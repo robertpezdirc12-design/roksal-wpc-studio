@@ -1202,3 +1202,27 @@ main{padding:12px 24px 56px}
 
 /* atribut hidden mora ostati skrit tudi pri display:flex komponentah */
 [hidden]{display:none!important}
+
+/* UI v2.2 — vse v eni opravilni vrstici; preostalo v spustnih menijih */
+.flow-host{display:none!important}
+.tb-item.on{color:var(--v2-accent-2);font-weight:750;background:var(--v2-accent-soft)}
+.tb-item.on::after{content:'✓';margin-left:auto;font-size:10px}
+.tb-item.tb-go{color:var(--v2-accent-2)}
+.tb-drop{max-height:65vh;overflow-y:auto}
+
+/* UI v2.2 – enovrstični gumbi menija in kompaktnejša glava */
+.tb-menu-btn{white-space:nowrap}
+.tb-search{min-width:118px;max-width:170px}
+.tb-project input{min-width:96px;max-width:170px}
+.brand-sub{display:none}
+@media (min-width:1560px){.brand-sub{display:block}}
+.chip-badge{padding:0 9px}
+.tb-cluster{gap:5px}
+
+/* UI v2.2 – kompaktna desna stran glave */
+.tb-search{white-space:nowrap;overflow:hidden}
+.tb-search .pal-kbd{margin-left:6px}
+.tb-role select{max-width:88px;font-size:11px}
+.chip-badge.val{font-size:11px}
+.sync-chip.slim #sync-text{display:none}
+@media (min-width:1560px){.sync-chip.slim #sync-text{display:inline-block}}

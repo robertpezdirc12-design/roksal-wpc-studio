@@ -274,38 +274,61 @@ function wireTopbar() {
   bus.on('cmd-redo', () => { redo(); renderPropPanel(); renderDimList(); });
 }
 
-// ---------------- kontekstna vrstica: dva spustna seznama namesto pasov ----------------
+// ---------------- ena opravilna vrstica: spustna menija namesto pasov ----------------
 function wireContextBar() {
-  const nav = el('ctx-nav');
-  const sub = el('ctx-sub');
-  if (!nav || !sub) return;
+  const navList = el('nav-menu-list');
+  const subList = el('sub-menu-list');
+  const navLabel = el('nav-menu-label');
+  const subLabel = el('sub-menu-label');
+  const subMenu = el('sub-menu');
+  if (!navList || !subList) return;
   const tabBtns = [...document.querySelectorAll('.nav-host .tab-btn')];
-  nav.innerHTML = tabBtns.map((b, i) => `<option value="${i}">${b.textContent.trim().replace(/\s+/g, ' ')}</option>`).join('');
-  const syncNav = () => {
-    const i = tabBtns.findIndex(b => b.classList.contains('active'));
-    if (i >= 0) nav.value = String(i);
+  const clean = (b) => (b.textContent || '').trim().replace(/\s+/g, ' ').replace(/^\d+\s*/, '');
+
+  const buildNav = () => {
+    const next = document.querySelector('#flow-strip .next-chip');
+    navList.innerHTML =
+      (next ? `<button class="tb-item tb-go" id="nav-menu-next" role="menuitem">➤ ${next.textContent.trim().replace(/\s+/g, ' ')}</button><div class="tb-sep"></div>` : '') +
+      tabBtns.map((b, i) => `<button class="tb-item ${b.classList.contains('active') ? 'on' : ''}" data-nav-idx="${i}" role="menuitem">${clean(b)}</button>`).join('');
+    navList.querySelectorAll('[data-nav-idx]').forEach(x => x.addEventListener('click', () => {
+      tabBtns[+x.dataset.navIdx]?.click();
+      el('nav-menu')?.removeAttribute('open');
+    }));
+    el('nav-menu-next')?.addEventListener('click', () => {
+      document.querySelector('#flow-strip .next-chip')?.click();
+      el('nav-menu')?.removeAttribute('open');
+    });
+    const active = tabBtns.find(b => b.classList.contains('active'));
+    if (navLabel && active) navLabel.textContent = clean(active).split('·')[0].trim();
   };
-  nav.addEventListener('change', () => tabBtns[+nav.value]?.click());
-  let currentSubs = [];
-  const syncSub = () => {
+
+  const buildSub = () => {
     const page = document.querySelector('.tab-page.active');
     const btns = page ? [...page.querySelectorAll('.msub, .bsub, .osub')] : [];
-    currentSubs = btns;
-    if (!btns.length) { sub.style.display = 'none'; return; }
-    sub.style.display = '';
-    sub.innerHTML = btns.map((b, i) => `<option value="${i}">${b.textContent.trim().replace(/\s+/g, ' ')}</option>`).join('');
-    const i = btns.findIndex(b => b.classList.contains('active'));
-    sub.value = String(Math.max(0, i));
+    if (!btns.length) { if (subMenu) subMenu.style.display = 'none'; return; }
+    if (subMenu) subMenu.style.display = '';
+    subList.innerHTML = btns.map((b, i) => `<button class="tb-item ${b.classList.contains('active') ? 'on' : ''}" data-sub-idx="${i}" role="menuitem">${clean(b)}</button>`).join('');
+    subList.querySelectorAll('[data-sub-idx]').forEach(x => x.addEventListener('click', () => {
+      btns[+x.dataset.subIdx]?.click();
+      el('sub-menu')?.removeAttribute('open');
+      setTimeout(buildSub, 40);
+    }));
+    const active = btns.find(b => b.classList.contains('active'));
+    if (subLabel) subLabel.textContent = active ? clean(active).split('·')[0].trim() : 'Vsebina';
   };
-  sub.addEventListener('change', () => currentSubs[+sub.value]?.click());
+
   document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => {
-    setTimeout(() => { syncNav(); syncSub(); }, 25);
+    setTimeout(() => { buildNav(); buildSub(); }, 35);
   }));
   document.addEventListener('click', (ev) => {
-    if (ev.target.closest && ev.target.closest('.msub, .bsub, .osub')) setTimeout(syncSub, 15);
+    if (ev.target.closest && ev.target.closest('.msub, .bsub, .osub')) setTimeout(buildSub, 35);
+    // zapri odprta spustna menija ob kliku zunaj
+    if (!(ev.target.closest && ev.target.closest('.tb-menu'))) {
+      document.querySelectorAll('.tb-menu[open]').forEach(d => d.removeAttribute('open'));
+    }
   });
-  syncNav();
-  syncSub();
+  buildNav();
+  buildSub();
 }
 
 // ---------------- lepljiva navigacija: sinhronizacija višine ----------------

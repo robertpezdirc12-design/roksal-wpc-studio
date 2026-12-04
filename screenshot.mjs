@@ -51,6 +51,11 @@ await shot('09-paleta', async () => {
   await page.keyboard.up('Control');
   await page.type('#pal-input', 'razrez');
 });
+await shot('11-menij', async () => {
+  await page.keyboard.press('Escape');
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.evaluate(() => document.querySelector('#nav-menu').setAttribute('open', ''));
+});
 await shot('10-mobilno', async () => {
   await page.keyboard.press('Escape');
   await page.setViewport({ width: 420, height: 880 });

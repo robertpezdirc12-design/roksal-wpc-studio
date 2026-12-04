@@ -24,6 +24,15 @@
     <input id="project-name" value="Nov projekt" size="22" aria-label="Ime projekta" title="Ime projekta">
   </div>
 
+  <details class="tb-menu" id="nav-menu">
+    <summary class="btn tb-menu-btn" title="Glavni prikaz (Stopnice, Terase, Fasade, Ograje, orodja …)"><span id="nav-menu-label">Prikaz</span> <span class="tb-caret">▾</span></summary>
+    <div class="tb-drop" id="nav-menu-list" role="menu"></div>
+  </details>
+  <details class="tb-menu" id="sub-menu">
+    <summary class="btn tb-menu-btn" title="Prikaz znotraj strani"><span id="sub-menu-label">Vsebina</span> <span class="tb-caret">▾</span></summary>
+    <div class="tb-drop" id="sub-menu-list" role="menu"></div>
+  </details>
+
   <details class="tb-menu" id="tb-menu">
     <summary class="btn tb-menu-btn" title="Datotečni ukazi">Datoteka <span class="tb-caret">▾</span></summary>
     <div class="tb-drop" role="menu">
@@ -73,11 +82,7 @@
   </div>
 </header>
 
-<div class="ctx-bar">
-  <select id="ctx-nav" class="ctx-select" aria-label="Glavna navigacija"></select>
-  <select id="ctx-sub" class="ctx-select" aria-label="Prikaz znotraj strani"></select>
-  <div id="flow-strip" class="flow-strip slim-flow" title="Tok dela: naročilo → meritve → konstrukcija → dokumentacija → kontrola"></div>
-</div>
+<div class="flow-host" aria-hidden="true"><div id="flow-strip" class="flow-strip" title="Tok dela"></div></div>
 
 <nav class="tabs nav-host" aria-hidden="true">
   <span class="tab-group">ROKSAL CAD / SOMA – projektantsko okolje za WPC konstrukcije</span>
