@@ -191,7 +191,16 @@ export function cloudToProposal(out, text) {
 
 const AI_PROVIDER_KEY = 'roksal-copilot-provider';
 const PROVIDER_LABELS = { kado: 'Kado oblak', crow: 'CrowLLM' };
-const PROVIDERS_DEFAULT = { kado: 'kado', crow: 'nemotron-3.5-super-vl:free' };
+const PROVIDERS_DEFAULT = { kado: 'kado', crow: 'nemotron-3.5-bolt-e4b:free' };
+// Usmerjanje nalog na najbolj odzivne modele (benchmark 4. 12. 2026,
+// benchmark/ai-benchmark.py – ocene: bolt 0,93 · kado-overflow 0,92 · kado 0,88 ·
+// ultra-550b 0,88 (počasen) · minimax/mistral 0,60 · super-vl 0,32 (pušča razmislek)).
+export const TASK_ROUTES = {
+  intent: ['crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'kado:kado', 'crow:nemotron-3-ultra-550b-a55b:free'],
+  explain: ['kado:kado-overflow', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado', 'crow:nemotron-3-ultra-550b-a55b:free'],
+  customer: ['kado:kado-overflow', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado', 'crow:nemotron-3-ultra-550b-a55b:free'],
+  review: ['crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'kado:kado', 'crow:nemotron-3-ultra-550b-a55b:free'],
+};
 const CHAIN_AUTO = [
   { provider: 'kado', model: 'kado' },
   { provider: 'crow', model: 'nemotron-3.5-super-vl:free' },
@@ -234,12 +243,19 @@ async function fetchAi(provider, model, text, promptId = 'intent', wantJson = tr
 export async function aiComplete(promptId, userText, opts = {}) {
   const sel = selectedProvider();
   const wantJson = opts.json !== false && (promptId === 'intent' || promptId === 'review' ? true : !!opts.json);
+  const parse = (s) => { const [p2, m2] = s.split(':'); return { provider: p2, model: m2 }; };
+  const dedupe = (list) => {
+    const seen = new Set();
+    return list.filter(c => { const k = c.provider + ':' + c.model; if (seen.has(k)) return false; seen.add(k); return true; });
+  };
+  const route = (TASK_ROUTES[promptId] || TASK_ROUTES.intent).map(parse);
   let chain;
-  if (sel === 'auto') chain = CHAIN_AUTO;
-  else {
-    const [p2, m2] = sel.split(':');
-    chain = [{ provider: p2, model: m2 || PROVIDERS_DEFAULT[p2] || 'kado' },
-      ...CHAIN_AUTO.filter(c => !(c.provider === p2 && c.model === m2))];
+  if (sel === 'auto') {
+    chain = dedupe([...route, ...CHAIN_AUTO]);
+  } else {
+    const chosen = parse(sel);
+    if (!chosen.model) chosen.model = PROVIDERS_DEFAULT[chosen.provider] || 'kado';
+    chain = dedupe([chosen, ...route, ...CHAIN_AUTO]);
   }
   let lastErr = null;
   for (const step of chain) {
@@ -715,7 +731,7 @@ function initModelSelect() {
       </optgroup>`;
     sel.value = [...sel.options].some(o => o.value === cur) ? cur : 'auto';
   };
-  fill(['nemotron-3.5-super-vl:free', 'nemotron-3.5-lightning-30b-a3b:free', 'deepseek-v4-flash-0731:free', 'minimax-m3.1-flash:free']);
+  fill(['nemotron-3.5-bolt-e4b:free', 'nemotron-3.5-super-vl:free', 'nemotron-3-ultra-550b-a55b:free', 'minimax-m3.1-flash:free']);
   // osveži sezname modelov prek posrednika (če je na voljo)
   if (typeof fetch === 'function') {
     fetch('/api/ai/models').then(r => r.ok ? r.json() : null).then(d => {

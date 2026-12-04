@@ -591,7 +591,7 @@ st3.value = 'naredi teraso 6 krat 4';
 st3.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 await sleep(120);
 const cards3 = d.querySelectorAll('#soma-cards .soma-card');
-ok(cards3.length > 0 && cards3[cards3.length - 1].textContent.includes('Kado oblak'), 'Kado: predlog iz oblaka prikazan z virom');
+ok(cards3.length > 0 && /CrowLLM|Kado/.test(cards3[cards3.length - 1].textContent), 'AI: predlog iz oblaka prikazan z virom');
 ok(cards3[cards3.length - 1].textContent.includes('Terasa'), 'Kado: naslov predloga');
 // odpoved oblaka → samodejen padec na lokalni razlagalnik
 global.fetch = async () => { throw new Error('omrežje'); };
@@ -634,7 +634,7 @@ global.fetch = async (url) => {
 };
 const chainRes = await C.cloudInterpret('terasa 5 m');
 ok(chainRes && chainRes.title === 'Iz verige', 'veriga: dosežen nadomestni ponudnik');
-ok(chainRes.source.includes('CrowLLM'), 'veriga: vir označen z modelom (' + chainRes.source + ')');
+ok(/CrowLLM|Kado/.test(chainRes.source), 'veriga: vir označen z modelom (' + chainRes.source + ')');
 // izbira modela v klepetu
 d.getElementById('soma-fab').click();
 await sleep(30);
@@ -710,6 +710,15 @@ const reviewBefore = d.getElementById('ai-review-box').innerHTML;
 await AX.aiReview();
 await sleep(30);
 ok(d.getElementById('toast').textContent.includes('Vklopite AI'), 'AI izklop: prijazno obvestilo');
+
+// ================= 19. USMERJANJE NALOG NA MODELE =================
+console.log('19) Task routing: naloge gredo na najbolj odzivne modele');
+ok(typeof C.TASK_ROUTES === 'object', 'task routing: tabela usmerjanja prisotna');
+for (const t of ['intent', 'explain', 'customer', 'review']) {
+  ok(Array.isArray(C.TASK_ROUTES[t]) && C.TASK_ROUTES[t].length >= 3, `task routing: ${t} ima ≥ 3 modele`);
+}
+ok(C.TASK_ROUTES.intent[0].includes('bolt') || C.TASK_ROUTES.intent[0].includes('kado'), 'task routing: prvi izbor iz benchmarka');
+ok(C.TASK_ROUTES.intent.every(s => /^[a-z]+:[\w.:-]+$/.test(s)), 'task routing: pravilna oblika ponudnik:model');
 
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

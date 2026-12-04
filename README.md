@@ -51,6 +51,20 @@ python3 deploy/vercel-deploy.py   # objavi v projekt »roksal-wpc-studio«
 
 Skripta zbere aplikacijo + `api/` funkcije, objavi deployment, počaka na pripravljenost in nastavi AI ključe kot zaščitene okoljske spremenljivke projekta. Deluje enako kot lokalni `server.py` (isti `/api/ai/*` klici).
 
+## Izbira AI modelov (merjeno, ne ugibano)
+
+`benchmark/ai-benchmark.py` izmeri vsak model na treh resničnih nalogah (strukturiran predlog, pojasnilo v slovenščini, strokovni pregled). Rezultati (4. 12. 2026):
+
+| Model | Povprečje | Hitrost | Opomba |
+|---|---|---|---|
+| `crow/nemotron-3.5-bolt-e4b:free` | **0,93** | 2–3 s | najbolj dosleden JSON |
+| `kado/kado-overflow` | 0,92 | 3–6 s | stabilen |
+| `kado/kado` | 0,88 | 3–6 s | stabilen |
+| `crow/nemotron-3-ultra-550b-a55b:free` | 0,88 | 7–40 s | močan, a počasen |
+| `crow/nemotron-3.5-super-vl:free` | 0,32 | 5–10 s | včasih pušča razmislek v besedilu |
+
+Sistem **usmerja naloge na najboljše modele** (`TASK_ROUTES` v `js/copilot.js`) in ob napaki preide na naslednjega — na koncu ostane lokalni razlagalnik.
+
 ## Testi
 
 ```bash
