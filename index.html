@@ -47,7 +47,8 @@
     <button id="value-badge" class="btn val-badge" title="Vrednost projekta z DDV – klik za ponudbo">—</button>
     <button id="qc-badge" class="btn qc-badge">Kontrola: —</button>
     <button id="btn-field" class="btn">Terenski način</button>
-    <button id="btn-theme" class="btn" title="Preklop temnega/svetlega načina">◐ Tema</button>
+    <button id="btn-theme" class="btn" title="Preklop teme: sistemsko → svetlo → temno">◐ Tema</button>
+    <button id="btn-settings" class="btn" title="Nastavitve: tema, zvok, gibanje">⚙</button>
     <button id="btn-install" class="btn" hidden title="Namesti aplikacijo na napravo (deluje tudi brez povezave)">⭳ Namesti</button>
     <button id="btn-templates" class="btn" title="Galerija predlog projektov">Predloge</button>
     <button id="btn-palette" class="btn primary" title="Ukazna paleta (Ctrl+K)"></button>
@@ -1111,6 +1112,15 @@
       </tbody>
     </table>
     <div class="row right"><button class="btn primary" id="keys-close">Zapri</button></div>
+  </div>
+</div>
+
+<!-- Modal: nastavitve izkušnje -->
+<div class="modal" id="modal-settings">
+  <div class="modal-box">
+    <h3>Nastavitve</h3>
+    <div id="settings-body"></div>
+    <div class="row right"><button class="btn primary" id="set-close">Zapri</button></div>
   </div>
 </div>
 

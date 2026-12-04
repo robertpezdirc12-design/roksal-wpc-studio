@@ -2,6 +2,7 @@
 // odpiranje, podvajanje in brisanje z vizualnimi podobami in povzetki.
 // Podatki ostanejo lokalno (zasebnost naročnikov); izvoz/uvoz JSON ostaja
 // glavni način prenosa med računalniki.
+import { toast } from './measure.js';
 import { state, setState, exportJSON, importJSON, commit, bus } from './state.js';
 import { computeOffer } from './pisarna.js';
 
@@ -207,13 +208,8 @@ function afterLoad() {
   setTimeout(() => { const btn = document.getElementById('btn-zoomfit'); btn?.click(); }, 120);
 }
 function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-function toast(m) {
-  const t = el('toast');
-  if (!t) return;
-  t.textContent = m;
-  t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 3200);
-}
+// (obvestila: skupna vrsta iz measure.js)
+
 
 // ---- zagon ----
 export function initProjects() {

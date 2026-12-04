@@ -2,6 +2,7 @@
 // aktivnega generatorja se primerjajo zraven – parametri, kosi in vrednost.
 // Odločitev z enim klikom: izbrano varianto uporabimo prek normalnega toka
 // (obrazec → generator → 2D + 3D + kosovnica).
+import { toast } from './measure.js';
 import { state, commit, pushUndo, bus } from './state.js';
 import { GEN_FORMS, applyParamsToForm, readFormParams, generateFromForm } from './formmap.js';
 import { GEN_FN, describeKind } from './templates.js';
@@ -184,13 +185,8 @@ function genPreviewSVGFor(v) {
   } catch (e) { return ''; }
 }
 
-function toast(m) {
-  const t = el('toast');
-  if (!t) return;
-  t.textContent = m;
-  t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 3200);
-}
+// (obvestila: skupna vrsta iz measure.js)
+
 
 // ---- zagon ----
 export function initVariants() {

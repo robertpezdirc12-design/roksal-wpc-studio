@@ -35,6 +35,7 @@ import { initKpis } from './kpis.js';
 import { initProjects } from './projects.js';
 import { initAiExtras } from './aiextras.js';
 import { initVoice } from './voice.js';
+import { initSettings, cycleTheme, playSound } from './settings.js';
 import { initExport } from './export.js';
 import { phaseStatus } from './pisarna.js';
 import { runChecks } from './kontrola.js';
@@ -76,6 +77,7 @@ function boot() {
   initProjects();
   initAiExtras();
   initVoice();
+  initSettings();
   wirePWA();
   wireDragDrop();
   wireTabs();
@@ -166,8 +168,15 @@ function wireTabs() {
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       const tab = btn.dataset.tab;
-      document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
-      el('tab-' + tab).classList.add('active');
+      const swap = () => {
+        document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
+        el('tab-' + tab).classList.add('active');
+      };
+      if (document.startViewTransition && !document.body.classList.contains('motion-reduced')) {
+        document.startViewTransition(swap);
+      } else {
+        swap();
+      }
       if (btn.dataset.sub) {
         // glavne postavke SOMA odprejo ustrezno vrsto konstrukcije
         const sub = document.querySelector(`.bsub[data-b="${btn.dataset.sub}"]`);
@@ -297,6 +306,7 @@ function wirePWA() {
 // mikrointerakcija: kratek utrip uspeha na gumbih generiranja
 function flashSuccess(btn, label = '✓ Generirano') {
   if (!btn || btn.dataset.flash) return;
+  playSound('ok');
   btn.dataset.flash = '1';
   const old = btn.textContent;
   btn.classList.add('btn-success');
@@ -578,8 +588,8 @@ function editDimDialog(d) {
 // ---------------- modalna okna ----------------
 function wireModals() {
   el('btn-theme')?.addEventListener('click', () => {
-    document.body.classList.toggle('theme-dark');
-    toast(document.body.classList.contains('theme-dark') ? 'Temni način vklopljen' : 'Svetli način vklopljen');
+    const now = cycleTheme();
+    toast('Tema: ' + (now === 'system' ? 'sistemska' : now === 'dark' ? 'temna' : 'svetla'));
   });
   el('value-badge')?.addEventListener('click', () => {
     document.querySelector('.tab-btn[data-tab="office"]')?.click();

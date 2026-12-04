@@ -863,5 +863,55 @@ ok(d.getElementById('soma-text').value.includes('višino') && d.getElementById('
 fakeBtn.remove();
 key('Escape');
 
+// ================= 23. NASTAVITVE, UREDLJIVI PREDLOGI, VRSTA OBVESTIL =================
+console.log('23) Nastavitve izkušnje, draft-then-refine, vrsta obvestil');
+const SET = await import('../js/settings.js');
+// nastavitve: privzete vrednosti in shranjevanje
+const s0 = SET.getSettings();
+ok(['system', 'light', 'dark'].includes(s0.theme), 'nastavitve: tema veljavna');
+ok(s0.sound === false, 'nastavitve: zvok privzeto izklopljen (dostopnost)');
+SET.playSound('ok'); // brez zvoka = brez zrušitve
+ok(true, 'nastavitve: playSound varno tudi brez AudioContext');
+const cycled = SET.cycleTheme();
+ok(['system', 'light', 'dark'].includes(cycled), 'nastavitve: cikel teme');
+ok(JSON.parse(localStorage.getItem('roksal-settings-v1')).theme === cycled, 'nastavitve: tema shranjena');
+SET.setSetting('motion', 'reduced');
+ok(d.body.classList.contains('motion-reduced'), 'nastavitve: zmanjšano gibanje uveljavljeno');
+SET.setSetting('motion', 'system');
+ok(!d.body.classList.contains('motion-reduced'), 'nastavitve: gibanje povrnjeno');
+// UI: modal nastavitev
+d.getElementById('btn-settings').click();
+await sleep(30);
+ok(d.getElementById('modal-settings').classList.contains('open'), 'nastavitve: modal odprt');
+ok(d.getElementById('set-theme') !== null && d.getElementById('set-sound') !== null, 'nastavitve: kontrolniki prisotni');
+click(d.getElementById('set-close'));
+// uredljivi predlog (draft → refine → apply)
+localStorage.setItem('roksal-copilot-cloud', 'off');
+d.getElementById('soma-fab').click();
+await sleep(30);
+const st8 = d.getElementById('soma-text');
+st8.value = 'naredi ograjo 8 m, visoko 1800 mm';
+st8.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+await sleep(150);
+const editInp = d.querySelector('#soma-cards [data-edit-key="height"]');
+ok(editInp !== null, 'uredljivi predlog: številčno polje v kartici');
+ok(editInp && editInp.value === '1800', 'uredljivi predlog: začetna vrednost (' + (editInp?.value) + ')');
+if (editInp) {
+  editInp.value = '2200';
+  click(editInp.closest('.soma-card').querySelector('[data-soma="apply"]'));
+  await sleep(350);
+  ok(d.getElementById('wf-height').value === '2200', 'uredljivost: uporabljena urejena vrednost (' + d.getElementById('wf-height').value + ')');
+}
+key('Escape');
+// vrsta obvestil: dve obvestili hkrati
+const sharedToast = await import('../js/measure.js');
+sharedToast.toast('prvo obvestilo');
+sharedToast.toast('drugo obvestilo');
+const items = d.querySelectorAll('#toast .toast-item');
+ok(items.length === 2, 'vrsta obvestil: dve obvestili hkrati (' + items.length + ')');
+ok(d.getElementById('toast').textContent.includes('prvo') && d.getElementById('toast').textContent.includes('drugo'), 'vrsta obvestil: obe vsebini vidni');
+await sleep(3600);
+ok(d.querySelectorAll('#toast .toast-item.out').length >= 1 || d.querySelectorAll('#toast .toast-item').length < 2, 'vrsta obvestil: zbledijo');
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

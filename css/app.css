@@ -864,3 +864,20 @@ body.field-mode [data-tip]::after{display:none}
 .soma-q-opt:hover{background:#e8eefc;border-color:#2563eb;color:#1d3fa8}
 .param-row{display:flex;gap:5px;align-items:center}
 .param-row input{flex:1}
+
+/* ================= nastavitve, vrsta obvestil, uredljivi predlogi ================= */
+#toast{flex-direction:column;align-items:stretch;gap:6px;padding:10px 12px}
+.toast-item{display:flex;align-items:center;gap:12px;animation:toastIn .22s var(--ease)}
+.toast-item.out{opacity:0;transform:translateY(-6px);transition:opacity .25s,transform .25s}
+.toast-item button{margin-left:auto}
+.soma-edit{width:96px;font-weight:700;border:1.5px solid #93c5fd;border-radius:6px;padding:2px 7px;font-family:var(--mono);font-size:11.5px;background:#fff;color:#17202e}
+.soma-edit:focus{border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.22);outline:none}
+/* prehodi med zavihki (native view transitions kot izboljšava) */
+::view-transition-old(root){animation:fadeOut .16s ease}
+::view-transition-new(root){animation:fadeUp .2s var(--ease)}
+@keyframes fadeOut{to{opacity:0}}
+/* zmanjšano gemanje – neodvisno od nastavitve naprave */
+body.motion-reduced *,body.motion-reduced *::before,body.motion-reduced *::after{animation-duration:.001s!important;transition-duration:.001s!important}
+body.motion-reduced .btn:hover,body.motion-reduced .tool:hover,body.motion-reduced .tpl-card:hover{transform:none}
+/* @starting-style: sodobnejši vstop modalov (kjer brskalnik podpira) */
+@starting-style{.modal-box{opacity:0;transform:translateY(10px) scale(.98)}.pal-\boxed{opacity:0;transform:translateY(-6px)}}

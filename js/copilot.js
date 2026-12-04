@@ -3,6 +3,8 @@
 // potrdi → izvedi). Deluje lokalno (pravilni razlagalnik) – brez zunanjih storitev.
 // Večtočkovni pogovor: »in vrata 1200« se nanaša na nazadnje obravnavani modul.
 // Geometrija in količine ostajajo v pristojnosti programa, nosilnost statika.
+import { toast } from './measure.js';
+import { playSound } from './settings.js';
 import { state, commit, pushUndo, bus } from './state.js';
 import { parseLen } from './geometry.js';
 import { GEN_FORMS, applyParamsToForm, readFormParams, generateFromForm } from './formmap.js';
@@ -172,7 +174,8 @@ export function cloudToProposal(out, text) {
       else if (typeof v === 'string' && isFinite(parseFloat(v.replace(',', '.')))) val = parseFloat(v.replace(',', '.'));
       else val = v;
       params[k] = val;
-      diff.push({ label: LABELS[k] || k, from: current[k], to: val, same: JSON.stringify(current[k]) === JSON.stringify(val) });
+      diff.push({ label: LABELS[k] || k, from: current[k], to: val, same: JSON.stringify(current[k]) === JSON.stringify(val),
+                  key: k, editable: typeof val === 'number' });
     }
   }
   // strukturirana vprašanja z klikljivimi možnostmi (kadar manjkajo ključni podatki)
@@ -196,6 +199,8 @@ export function cloudToProposal(out, text) {
   return {
     title: sanitizeKado(String(out.title || 'Predlog (Kado)')),
     answer: answer ? sanitizeKado(String(answer)) : '',
+    module: moduleKey,
+    params,
     diff: diff.length ? diff : undefined,
     evidence: ['Vir: Kado oblak (AI predlog – preverite pred uporabo)', 'Omejitev: geometrijsko pravilnost preverja program; nosilnost potrdi pooblaščeni statik'],
     apply: moduleKey && diff.length ? () => {
@@ -372,7 +377,7 @@ export function interpret(text) {
       if (value == null) return;
       const disp = shown != null ? shown : value;
       const same = JSON.stringify(params[key]) === JSON.stringify(value);
-      diff.push({ label, from: params[key], to: disp, same });
+      diff.push({ label, from: params[key], to: disp, same, key, editable: typeof value === 'number' });
       params[key] = value;
       evidence.push(`${label}: ${fmtVal(disp)}${same ? ' (že nastavljeno)' : ''}`);
     };
@@ -432,6 +437,8 @@ export function interpret(text) {
     lastContext.kind = kind;
     return {
       title: `${GEN_FORMS[kind].title}: predlagane spremembe`,
+      module: kind,
+      params,
       diff,
       evidence: ['Vir: ukaz v naravnem jeziku', ...evidence, 'Omejitev: geometrija se preračuna samodejno; nosilnost potrdi statik'],
       apply: () => {
@@ -455,7 +462,9 @@ export function interpret(text) {
         : value;
       return {
         title: `${GEN_FORMS[activeKind].title}: ${paramIntent.label} → ${fmtVal(value)}`,
-        diff: [{ label: paramIntent.label, from: params[paramIntent.key], to: value }],
+        module: activeKind,
+        params,
+        diff: [{ label: paramIntent.label, from: params[paramIntent.key], to: value, key: paramIntent.key, editable: paramIntent.key !== 'gates' }],
         evidence: ['Vir: ukaz v naravnem jeziku', `Modul: ${GEN_FORMS[activeKind].title}`, 'Omejitev: nosilnost potrdi statik'],
         apply: () => {
           params[paramIntent.key] = finalVal;
@@ -698,7 +707,11 @@ function cardHTML(res) {
       <h5>${esc(res.title)}</h5>
       ${res.answer ? `<div class="soma-answer">${res.answer}</div>` : ''}
       ${res.diff ? `<table class="soma-diff">${res.diff.map(d => `
-        <tr><td>${esc(d.label)}</td><td>${esc(fmtVal(d.from))}</td><td>→</td><td><b>${esc(fmtVal(d.to))}</b></td></tr>`).join('')}</table>` : ''}
+        <tr><td>${esc(d.label)}</td><td>${esc(fmtVal(d.from))}</td><td>→</td><td>${
+          d.editable && typeof d.to === 'number'
+            ? `<input class="soma-edit" data-edit-key="${esc(d.key)}" value="${String(d.to).replace('.', ',')}" aria-label="${esc(d.label)} – uredljiva vrednost">`
+            : `<b>${esc(fmtVal(d.to))}</b>`
+        }</td></tr>`).join('')}</table>` : ''}
       ${res.source ? `<div class="soma-src-tag">Vir razlage: <b>${esc(res.source)}</b></div>` : ''}
       ${res.evidence?.length ? `<div class="soma-evidence"><b>Dokazi:</b><br>${res.evidence.map(e => '• ' + esc(e)).join('<br>')}</div>` : ''}
       ${res.questions && res.questions.length ? `<div class="soma-ask">${res.questions.map((q, qi) => `
@@ -726,9 +739,23 @@ function renderCards() {
     const res = history.slice(-3)[i];
     card.querySelector('[data-soma="apply"]')?.addEventListener('click', () => {
       pushUndo();
-      try { res.apply(); } catch (e) { toast('Ukrep ni uspel: ' + e.message); return; }
+      try {
+        // uredljivi predlog: uporabimo vrednosti iz polj (draft → refine → apply)
+        if (res.module && res.params) {
+          const edited = { ...res.params };
+          card.querySelectorAll('[data-edit-key]').forEach(inp => {
+            const v = parseFloat(String(inp.value).replace(',', '.'));
+            if (isFinite(v)) edited[inp.dataset.editKey] = v;
+          });
+          applyParamsToForm(res.module, { ...(lastParams(res.module) || {}), ...edited });
+          setTimeout(() => generateFromForm(res.module), 80);
+        } else {
+          res.apply();
+        }
+      } catch (e) { toast('Ukrep ni uspel: ' + e.message); return; }
       commit();
       bumpStat('applied');
+      playSound('ok');
       toast('SOMA: ukrep izveden – model, risbe in kosovnica posodobljeni');
       res.applied = true;
       renderCards();
@@ -746,6 +773,7 @@ function renderCards() {
     card.querySelectorAll('[data-follow]').forEach(b => b.addEventListener('click', () => send(b.dataset.follow)));
     card.querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => {
       const qText = b.closest('.soma-q-item')?.querySelector('.soma-q-text')?.textContent || '';
+      playSound('ok');
       send(`${qText.replace(/\?/g, '').trim()}: ${b.dataset.ask}`);
     }));
     card.querySelector('[data-soma="dismiss"]')?.addEventListener('click', () => {
@@ -824,13 +852,8 @@ async function send(text) {
   renderFoot();
 }
 
-function toast(m) {
-  const t = el('toast');
-  if (!t) return;
-  t.textContent = m;
-  t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 3200);
-}
+// (obvestila: skupna vrsta iz measure.js)
+
 
 function initModelSelect() {
   const sel = el('soma-model');

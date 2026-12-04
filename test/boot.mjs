@@ -147,6 +147,7 @@ ok(d.getElementById('cut-stocks') !== null, 'UI: dodatne standardne dolžine pal
 ok(d.getElementById('soma-cloud') !== null, 'UI: preklop AI v pomočniku');
 ok(d.querySelector('link[rel="manifest"]') !== null, 'UI: PWA manifest');
 ok(d.getElementById('btn-install') !== null, 'UI: gumb za namestitev aplikacije');
+ok(d.getElementById('btn-settings') !== null && d.getElementById('modal-settings') !== null, 'UI: nastavitve izkušnje');
 
 console.log(failed ? `\nNAPAKE: ${failed}` : '\nBoot test uspešen.');
 process.exit(failed ? 1 : 0);

@@ -380,17 +380,26 @@ function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&
 export function toast(msg, action = null) {
   const t = document.getElementById('toast');
   if (!t) { console.log(msg); return; }
-  t.textContent = msg;
+  // vrsta obvestil: vsako svoj element, največ tri naenkrat
+  const item = document.createElement('div');
+  item.className = 'toast-item';
+  item.textContent = msg;
   if (action && action.label) {
     const b = document.createElement('button');
     b.textContent = action.label;
     b.addEventListener('click', () => {
       action.fn && action.fn();
-      t.classList.remove('show');
+      item.remove();
     });
-    t.appendChild(b);
+    item.appendChild(b);
   }
+  t.appendChild(item);
+  while (t.children.length > 3) t.removeChild(t.firstChild);
   t.classList.add('show');
+  setTimeout(() => {
+    item.classList.add('out');
+    setTimeout(() => item.remove(), 260);
+  }, action ? 6000 : 3200);
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove('show'), action ? 6000 : 3200);
+  toast._t = setTimeout(() => { if (!t.children.length) t.classList.remove('show'); }, 6300);
 }
