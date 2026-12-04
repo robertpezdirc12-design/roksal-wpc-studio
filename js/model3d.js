@@ -619,6 +619,22 @@ function draw3D() {
     g.fillStyle = '#b91c1c';
     g.fillText(label, mx - tw / 2, my - 6);
   }
+  // lebdeče mere izbranega elementa (vzorec oznak na modelu)
+  const selEl = ui.selected ? allModelElements().find(x => x.id === ui.selected) : null;
+  if (selEl) {
+    const P = projector(ui.cam, canvas.clientWidth, canvas.clientHeight);
+    for (const lb of elementDimLabels(selEl)) {
+      const q = P(lb.p);
+      g.font = 'bold 11px sans-serif';
+      const tw = g.measureText(lb.text).width;
+      g.fillStyle = 'rgba(255,255,255,0.92)';
+      g.fillRect(q.x - tw / 2 - 6, q.y - 13, tw + 12, 19);
+      g.strokeStyle = '#4f46e5'; g.lineWidth = 1;
+      g.strokeRect(q.x - tw / 2 - 6, q.y - 13, tw + 12, 19);
+      g.fillStyle = '#3730a3';
+      g.fillText(lb.text, q.x - tw / 2, q.y + 1);
+    }
+  }
   syncViewCube();
   // HUD
   g.fillStyle = 'rgba(20,30,45,0.75)';
@@ -676,6 +692,18 @@ function renderTree() {
     renderTree(); draw3D();
   }));
   host.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => selectElement(b.dataset.pick)));
+}
+
+// lebdeče mere na modelu (vzorec: oznake dimenzij neposredno v 3D)
+export function elementDimLabels(element) {
+  if (!element) return [];
+  const c = boxCorners(element);
+  const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
+  return [
+    { text: `${Math.round(element.L)} mm`, p: mid(c[0], c[1]) },
+    { text: `${Math.round(element.W)} mm`, p: mid(c[1], c[2]) },
+    { text: `${Math.round(element.H)} mm`, p: mid(c[1], c[5]) },
+  ];
 }
 
 // merjenje razdalje med dvema elementoma: najbližji točki oglišč in razčlenitev po oseh

@@ -50,6 +50,7 @@
       <button id="btn-open" class="tb-item" role="menuitem">Odpri</button>
       <button id="btn-export" class="tb-item" role="menuitem">Izvozi JSON</button>
       <button id="btn-print" class="tb-item" role="menuitem">Tiskaj / PDF</button>
+      <button id="btn-customer" class="tb-item" role="menuitem">Pogled za stranko (poenostavljen)</button>
       <div class="tb-sep"></div>
       <label class="tb-item tb-row">Enote
         <select id="unit-select">
@@ -1038,6 +1039,7 @@
 </main>
 
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="calc-status" class="calc-status" hidden aria-live="polite"></div>
 <div id="print-root"></div>
 
 <!-- Modal: podatki projekta -->
@@ -1094,7 +1096,7 @@
 <!-- Modal: galerija predlog -->
 <div class="modal" id="modal-templates">
   <div class="modal-box wide">
-    <h3>Galija predlog projektov</h3>
+    <h3>Galerija predlog projektov</h3>
     <p class="hint">Začnite iz preverjene zasnove ali shranite trenutni projekt kot predlogo za prihodnja naročila.</p>
     <div class="row">
       <label class="grow">Ime predloge <input id="tpl-name" placeholder="npr. Ograja standard 6 m"></label>
@@ -1150,6 +1152,19 @@
     <div id="settings-body"></div>
     <div class="row right"><button class="btn primary" id="set-close">Zapri</button></div>
   </div>
+</div>
+
+<!-- Pogled za stranko: poenostavljen 3-korakov prikaz -->
+<div class="customer-view" id="customer-view" hidden>
+  <div class="cv-top">
+    <div>
+      <div class="cv-brand">Roksal <b>WPC Studio</b></div>
+      <div class="cv-title" id="cv-title">Projekt</div>
+    </div>
+    <button class="btn" id="cv-close">Zapri pogled</button>
+  </div>
+  <div class="cv-body" id="cv-body"></div>
+  <div class="cv-foot">Predlog je informativen – končna ponudba in statična potrditev sledita po ogledu in potrditvi meritev.</div>
 </div>
 
 <script type="module" src="js/main.js"></script>

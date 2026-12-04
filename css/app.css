@@ -1252,3 +1252,30 @@ body.theme-dark .gen-proof b{color:#9db8f0}
 body.theme-dark .gp.ok{color:#4ade80}
 body.theme-dark .gp.warn{color:#fbbf24}
 .soma-head b{white-space:nowrap}
+
+/* ================= Customizer drsniki, status izračuna, pogled za stranko ================= */
+.param-slider{width:100%;margin:6px 0 2px;accent-color:#4f46e5;height:20px;min-height:20px;padding:0;border:0;background:transparent;box-shadow:none}
+.param-slider:focus{box-shadow:0 0 0 3px rgba(79,70,229,.18)}
+.calc-status{position:fixed;left:16px;bottom:16px;z-index:120;background:rgba(23,30,44,.92);color:#e8edf6;font-size:11.5px;font-weight:650;border-radius:999px;padding:7px 14px;display:flex;align-items:center;gap:7px;box-shadow:0 10px 26px rgba(10,16,28,.3)}
+.calc-status b{font-family:var(--mono);color:#7dd3fc}
+.calc-dot{width:7px;height:7px;border-radius:50%;background:#22c55e}
+.calc-status.fade{animation:calcFade 4.6s ease forwards}
+@keyframes calcFade{0%,80%{opacity:1}100%{opacity:0}}
+.customer-view{position:fixed;inset:0;background:#f6f7f9;z-index:1000;overflow-y:auto;padding:0 0 40px}
+.cv-top{display:flex;justify-content:space-between;align-items:center;background:#fff;border-bottom:1px solid var(--line,#e4e8f0);padding:16px 28px;position:sticky;top:0;z-index:2}
+.cv-brand{font-size:13px;font-weight:800;color:#4f46e5}
+.cv-title{font-size:18px;font-weight:800}
+.cv-body{max-width:1020px;margin:0 auto;padding:22px 24px}
+.cv-steps{display:flex;gap:10px;align-items:center;font-size:12px;font-weight:700;color:#8b95a7;margin:4px 0 16px;flex-wrap:wrap}
+.cv-steps .on{color:#0b7a55}
+.cv-card{background:#fff;border:1px solid var(--line,#e4e8f0);border-radius:14px;padding:18px 20px;margin:14px 0;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.cv-card h3{margin:0 0 10px;font-size:15px}
+.cv-svg svg{width:100%;height:190px}
+.cv-nums{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:#5b6676;margin-top:8px}
+.cv-nums span{background:#eef2f8;border-radius:999px;padding:4px 11px;font-weight:650}
+.cv-price{text-align:center;border-top:3px solid #4f46e5}
+.cv-total{font-size:32px;font-weight:850;color:#1d4ed8;font-family:var(--mono)}
+.cv-total i{font-size:13px;font-style:normal;color:#8b95a7}
+.cv-foot{max-width:1020px;margin:10px auto;padding:0 24px;font-size:11.5px;color:#8b95a7}
+.tpl-demo{border:1.5px dashed #b9c0f2}
+.tpl-demo-thumb{font-size:44px;color:#4f46e5;display:flex;align-items:center;justify-content:center}

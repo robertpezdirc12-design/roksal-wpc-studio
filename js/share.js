@@ -49,7 +49,7 @@ function formatNum(v) {
 }
 
 // SVG posameznega pogleda (mini predogled za stranko)
-function viewSVG(view) {
+export function viewSVG(view) {
   try {
     const prims = [];
     for (const e of view.entities.slice(0, 260)) {

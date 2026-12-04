@@ -32,6 +32,8 @@ import { initCopilot } from './copilot.js';
 import { initContextMenu } from './contextmenu.js';
 import { initTour } from './tour.js';
 import { initKpis } from './kpis.js';
+import { viewSVG } from './share.js';
+import { genPreviewSVG } from './draw.js';
 import { initProjects } from './projects.js';
 import { initAiExtras } from './aiextras.js';
 import { initVoice } from './voice.js';
@@ -88,6 +90,7 @@ function boot() {
   bus.on('change', () => { clearTimeout(updateValueBadge._t); updateValueBadge._t = setTimeout(updateValueBadge, 250); });
   wireHud();
   enhanceFormInputs();
+  enhanceSliders();
   enhanceTips();
   enhanceTables();
   bus.on('change', () => { clearTimeout(wireFlowStrip._t); wireFlowStrip._t = setTimeout(renderFlow, 300); });
@@ -97,6 +100,11 @@ function boot() {
   wireShortcuts();
   wireKeysHelp();
   wireContextBar();
+  el('btn-customer')?.addEventListener('click', () => {
+    renderCustomerView();
+    el('customer-view').hidden = false;
+  });
+  el('cv-close')?.addEventListener('click', () => { el('customer-view').hidden = true; });
   document.addEventListener('click', (ev) => {
     const gen = ev.target.closest && ev.target.closest('#wf-generate, #d-generate, #s-generate, #fa-generate');
     if (gen) flashSuccess(gen);
@@ -365,6 +373,44 @@ function wireContextBar() {
     n.setAttribute('hidden', '');
   });
 }
+
+// ---------------- pogled za stranko (poenostavljen 3-korakov prikaz) ----------------
+function renderCustomerView() {
+  const body = el('cv-body');
+  if (!body) return;
+  const p = state.project || {};
+  el('cv-title').textContent = `${p.name || 'Projekt'} · ${p.number || ''} · rev. ${p.rev || 'A'}`;
+  const KINDS = [['wpcfence', 'Ograja'], ['deck', 'Terasa'], ['stairs', 'Stopnice'], ['facade', 'Fasada']];
+  const views = { wpcfence: 'wf-elev', deck: 'deck-plan', stairs: 'stair-side', facade: 'fac-elev' };
+  let cards = '';
+  for (const [kind, title] of KINDS) {
+    const key = kind === 'wpcfence' ? 'wpcfence' : kind;
+    const g = state.generators?.[key] || state.generators?.[kind];
+    if (!g || !g.summary) continue;
+    const v = state.views.find(v => v.id === views[kind]);
+    const svg = v ? viewSVG(v) : '';
+    const s = g.summary;
+    const nums = [];
+    if (s.length) nums.push(`dolžina ${Math.round(s.length)} mm`);
+    if (s.height) nums.push(`višina ${Math.round(s.height)} mm`);
+    if (s.area ?? s.areaM2) nums.push(`površina ${(s.area ?? s.areaM2).toFixed(1).replace('.', ',')} m²`);
+    if (s.steps) nums.push(`${s.steps} stopenj`);
+    if (s.posts) nums.push(`${s.posts} stebrov`);
+    if (s.boardPieces) nums.push(`${s.boardPieces} kosov desk`);
+    cards += `<div class="cv-card"><h3>${title}: ${escC(g.name || '')}</h3>
+      <div class="cv-svg">${svg}</div>
+      <div class="cv-nums">${nums.map(n => `<span>${n}</span>`).join('')}</div></div>`;
+  }
+  let offer = null;
+  try { offer = computeOffer(); } catch (e) { /* tiho */ }
+  body.innerHTML = `
+    <div class="cv-steps"><span class="on">1 Predlog konstrukcij</span><span>→</span><span class="on">2 Ključne mere</span><span>→</span><span class="on">3 Okvirna vrednost</span></div>
+    ${cards || '<div class="empty-box">Projekt še nima generiranih konstrukcij.</div>'}
+    ${offer ? `<div class="cv-card cv-price"><h3>Okvirna vrednost materiala</h3>
+      <div class="cv-total">${String(offer.total).replace('.', ',')} € <i>z DDV</i></div>
+      <div class="cv-nums"><span>${offer.items.length} postavk</span><span>material in pritrditev</span><span>montaža po dogovoru</span></div></div>` : ''}`;
+}
+function escC(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
 
 // ---------------- lepljiva navigacija: sinhronizacija višine ----------------
 function syncTopbarHeight() {
@@ -835,6 +881,50 @@ function enhanceFormInputs() {
     validateField(inp);
   });
 }
+
+// ---- drsniki parametrov (Customizer vzorec): živ predogled ključnih mer ----
+const SLIDER_RANGES = {
+  'wf-height': [300, 3000], 'wf-post-spacing': [1000, 3000],
+  'd-l': [1000, 20000], 'd-w': [1000, 15000], 'd-gap': [3, 10], 'd-joist-spacing': [150, 600],
+  's-h': [300, 4000], 's-w': [500, 2200],
+  'fa-len': [1000, 30000], 'fa-h': [1000, 15000], 'fa-batten-spacing': [150, 900], 'fa-vent': [20, 60],
+};
+function enhanceSliders() {
+  for (const [id, [mn, mx]] of Object.entries(SLIDER_RANGES)) {
+    const inp = el(id);
+    if (!inp || inp.dataset.slider) continue;
+    inp.dataset.slider = '1';
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = mn; slider.max = mx;
+    slider.step = (mx - mn) > 200 ? 10 : 1;
+    slider.className = 'param-slider';
+    slider.value = Math.min(mx, Math.max(mn, parseFloat(inp.value) || mn));
+    slider.setAttribute('aria-label', (inp.closest('label')?.childNodes[0]?.textContent || id).trim() + ' – drsnik');
+    slider.addEventListener('input', () => {
+      inp.value = slider.value;
+      inp.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
+    inp.addEventListener('input', () => {
+      const v = parseFloat(inp.value);
+      if (isFinite(v)) slider.value = String(Math.min(mx, Math.max(mn, v)));
+    });
+    inp.insertAdjacentElement('afterend', slider);
+  }
+}
+
+// ---- statusna vrstica izračuna (»izračunano v X ms · N elementov«) ----
+function setCalcStatus(ms, elements) {
+  const s = el('calc-status');
+  if (!s) return;
+  const t = Math.max(0, Math.round(ms * 10) / 10);
+  s.innerHTML = `<span class="calc-dot"></span> izračunano v <b>${String(t).replace('.', ',')} ms</b> · ${elements} elementov · mere v MM`;
+  s.hidden = false;
+  s.classList.remove('fade');
+  void s.offsetWidth;
+  s.classList.add('fade');
+}
+window.setCalcStatus = setCalcStatus;
 
 // ---- kontekstualni namigi za zahtevna polja (sistem data-tip) ----
 const FIELD_TIPS = {

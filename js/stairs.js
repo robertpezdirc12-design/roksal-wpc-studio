@@ -431,7 +431,9 @@ export function initStairs() {
   }
   document.getElementById('s-generate')?.addEventListener('click', () => {
     const p = stairsParamsFromForm();
+    const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const gen = stairsGeometry(p);
+    setTimeout(() => window.setCalcStatus && window.setCalcStatus((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0, (gen.model || []).length), 0);
     gen.params = p;
     applyGenerated(gen);
     const undoToast = () => { undo(); };

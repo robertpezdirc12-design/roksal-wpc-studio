@@ -482,7 +482,9 @@ export function initDeck() {
   }
   document.getElementById('d-generate')?.addEventListener('click', () => {
     const p = deckParamsFromForm();
+    const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const gen = deckGeometry(p);
+    setTimeout(() => window.setCalcStatus && window.setCalcStatus((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0, (gen.model || []).length), 0);
     gen.params = p;
     applyGenerated(gen);
     const undoToast = () => { undo(); };

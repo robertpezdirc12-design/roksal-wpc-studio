@@ -143,7 +143,9 @@ export function renderGallery() {
   const host = el('tpl-gallery');
   if (!host) return;
   const list = listTemplates();
-  host.innerHTML = `<div class="tpl-grid">${list.map(t => `
+  const builtins = list.filter(t => t.builtin);
+  const mine = list.filter(t => !t.builtin);
+  const cardHTML = (t) => `
     <div class="tpl-card" data-tpl="${t.id}" tabindex="0" role="button" aria-label="Uporabi predlogo ${t.name}">
       <div class="tpl-thumb">${thumbFor(t)}</div>
       <div class="tpl-body">
@@ -153,8 +155,29 @@ export function renderGallery() {
         ${t.builtin ? '<div class="tpl-badge" style="background:#dcfce7;color:#15803d">vgrajena</div>' : '<div class="tpl-badge" style="background:#f1f5f9;color:#475569">moja</div>'}
         ${t.builtin ? '' : `<button class="mini danger" data-tpl-del="${t.id}" title="Izbriši predlogo">×</button>`}
       </div>
-    </div>`).join('')}</div>
-    ${list.length <= BUILTIN_TEMPLATES.length ? '<p class="hint">Namig: odprite modul, nastavite parametre in kliknite »Shrani trenutni projekt kot predlogo«.</p>' : ''}`;
+    </div>`;
+  host.innerHTML = `
+    <h4>Primeri projektov</h4>
+    <div class="tpl-grid">
+      <div class="tpl-card tpl-demo" id="tpl-demo-all" tabindex="0" role="button" aria-label="Odpri celoten demo projekt">
+        <div class="tpl-thumb tpl-demo-thumb">⌂</div>
+        <div class="tpl-body"><h4>Celoten demo projekt</h4><p>Ograja + terasa + stopnice + fasada v enem projektu</p><div class="tpl-badge">vsi moduli</div></div>
+      </div>
+      ${builtins.map(cardHTML).join('')}
+    </div>
+    ${mine.length ? `<h4>Moje predloge</h4><div class="tpl-grid">${mine.map(cardHTML).join('')}</div>` : ''}
+    <p class="hint">Namig: odprite modul, nastavite parametre in kliknite »Shrani trenutni projekt kot predlogo«.</p>`;
+  el('tpl-demo-all')?.addEventListener('click', () => {
+    import('./deck.js').then(({ buildDemo }) => {
+      buildDemo();
+      el('modal-templates')?.classList.remove('open');
+      document.querySelector('.tab-btn[data-tab="build"]')?.click();
+      if (typeof window !== 'undefined') {
+        const t = el('toast');
+        if (t) { t.textContent = 'Demo projekt naložen: ograja + terasa + stopnice + fasada'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3200); }
+      }
+    });
+  });
   host.querySelectorAll('[data-tpl]').forEach(card => {
     const go = () => {
       const tpl = list.find(x => x.id === card.dataset.tpl);

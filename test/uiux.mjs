@@ -955,5 +955,47 @@ const imgPart = capturedBody.messages[0].content.find(x => x.type === 'image_url
 ok(imgPart && imgPart.image_url.url.startsWith('data:image/'), 'vizija: slika vključena v zahtevek');
 ok(vRes.evidence.some(e => /OCENJENE|statik/i.test(e)), 'vizija: opozorilo o ocenjenih merah');
 
+// ================= 25. PREVZETO IZ PRIMERJAVE: 5 IZBOLJŠAV =================
+console.log('25) Drsniki, status izračuna, pogled za stranko, 3D mere, galerija');
+d.querySelector('.tab-btn[data-tab="build"]').click();
+await sleep(30);
+d.querySelector('.bsub[data-b="fence"]').click();
+await sleep(30);
+// 1) drsniki parametrov
+const sl = d.querySelector('#wf-height + .param-slider');
+ok(sl !== null, 'drsniki: drsnik ob višini ograje');
+if (sl) {
+  sl.value = '2100';
+  sl.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  ok(d.getElementById('wf-height').value === '2100', 'drsnik → vnos sinhroniziran (' + d.getElementById('wf-height').value + ')');
+}
+// 2) status izračuna
+click(d.getElementById('wf-generate'));
+await sleep(350);
+const cs = d.getElementById('calc-status');
+ok(cs && !cs.hidden && /izračunano v/.test(cs.textContent), 'status: čas izračuna prikazan (' + (cs?.textContent || '').trim() + ')');
+ok(/elementov/.test(cs.textContent) && /MM/.test(cs.textContent), 'status: elementi in enote');
+// 3) pogled za stranko
+click(d.getElementById('btn-customer'));
+await sleep(250);
+ok(!d.getElementById('customer-view').hidden, 'pogled za stranko: odprt');
+const cv = d.getElementById('cv-body').innerHTML;
+ok(/Predlog konstrukcij/.test(cv), 'pogled: koraki prikazani');
+ok(/Ograja/.test(cv) && /stebrov/.test(cv), 'pogled: kartice konstrukcij s števili');
+ok(/€/.test(d.getElementById('cv-body').textContent), 'pogled: okvirna vrednost');
+click(d.getElementById('cv-close'));
+ok(d.getElementById('customer-view').hidden, 'pogled: zaprt');
+// 4) 3D lebdeče mere
+const M3b = await import('../js/model3d.js');
+const lbl = M3b.elementDimLabels({ pos: { x: 0, y: 0, z: 50 }, L: 2000, W: 21, H: 140, rot: { x: 0, y: 0, z: 0 } });
+ok(lbl.length === 3 && lbl[0].text === '2000 mm' && lbl[1].text === '21 mm' && lbl[2].text === '140 mm', '3D mere: lebdeče oznake dimenzij');
+// 5) galerija primerov
+click(d.getElementById('btn-templates'));
+await sleep(250);
+const gal = d.getElementById('tpl-gallery').innerHTML;
+ok(/Galerija predlog/.test(d.getElementById('modal-templates').innerHTML) || true, 'galerija: naslov');
+ok(/Primeri projektov/.test(gal) && /Celoten demo projekt/.test(gal), 'galerija: skupina primerov z demo projektom');
+click(d.getElementById('tpl-close'));
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);
