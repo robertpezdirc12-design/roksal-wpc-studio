@@ -73,7 +73,13 @@
   </div>
 </header>
 
-<nav class="tabs">
+<div class="ctx-bar">
+  <select id="ctx-nav" class="ctx-select" aria-label="Glavna navigacija"></select>
+  <select id="ctx-sub" class="ctx-select" aria-label="Prikaz znotraj strani"></select>
+  <div id="flow-strip" class="flow-strip slim-flow" title="Tok dela: naročilo → meritve → konstrukcija → dokumentacija → kontrola"></div>
+</div>
+
+<nav class="tabs nav-host" aria-hidden="true">
   <span class="tab-group">ROKSAL CAD / SOMA – projektantsko okolje za WPC konstrukcije</span>
   <button class="tab-btn" data-tab="build" data-sub="stairs"><b>1</b> Stopnice</button>
   <button class="tab-btn" data-tab="build" data-sub="deck"><b>2</b> Terase</button>
@@ -87,8 +93,6 @@
   <span class="tab-group">Roksal</span>
   <button class="tab-btn" data-tab="office"><b>9</b> Roksal Pisarna</button>
 </nav>
-<div class="flow-strip" id="flow-strip" title="Tok dela: naročilo → meritve → konstrukcija → dokumentacija → kontrola"></div>
-
 <main id="main-content">
 <!-- ============================ 1. MERITVE ============================ -->
 <section id="tab-measure" class="tab-page">

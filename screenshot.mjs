@@ -24,17 +24,17 @@ const shot = async (name, fn) => {
 await shot('01-zacetek');
 await shot('02-generator-ograja');
 await shot('03-risalnik', async () => {
-  await page.click('.tab-btn[data-tab="draw"]');
+  await page.evaluate(() => document.querySelector('.tab-btn[data-tab="draw"]').click());
 });
 await shot('04-3d', async () => {
-  await page.click('.tab-btn[data-tab="model"]');
+  await page.evaluate(() => document.querySelector('.tab-btn[data-tab="model"]').click());
 });
 await shot('05-kosovnica', async () => {
-  await page.click('.tab-btn[data-tab="out"]');
-  await page.click('.osub[data-o="bom"]');
+  await page.evaluate(() => { document.querySelector('.tab-btn[data-tab="out"]').click(); setTimeout(() => document.querySelector('.osub[data-o="bom"]').click(), 60); });
+  await new Promise(r => setTimeout(r, 250));
 });
 await shot('06-kontrola', async () => {
-  await page.click('.osub[data-o="qc"]');
+  await page.evaluate(() => document.querySelector('.osub[data-o="qc"]').click());
 });
 await shot('07-pomocnik', async () => {
   await page.click('#soma-fab');
@@ -43,7 +43,7 @@ await shot('07-pomocnik', async () => {
 });
 await shot('08-pisarna', async () => {
   await page.keyboard.press('Escape');
-  await page.click('.tab-btn[data-tab="office"]');
+  await page.evaluate(() => document.querySelector('.tab-btn[data-tab="office"]').click());
 });
 await shot('09-paleta', async () => {
   await page.keyboard.down('Control');
@@ -54,7 +54,7 @@ await shot('09-paleta', async () => {
 await shot('10-mobilno', async () => {
   await page.keyboard.press('Escape');
   await page.setViewport({ width: 420, height: 880 });
-  await page.click('.tab-btn[data-tab="build"]');
+  await page.evaluate(() => document.querySelector('.tab-btn[data-tab="build"]').click());
 });
 
 await browser.close();

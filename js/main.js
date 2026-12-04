@@ -96,6 +96,7 @@ function boot() {
   wireModals();
   wireShortcuts();
   wireKeysHelp();
+  wireContextBar();
   document.addEventListener('click', (ev) => {
     const gen = ev.target.closest && ev.target.closest('#wf-generate, #d-generate, #s-generate, #fa-generate');
     if (gen) flashSuccess(gen);
@@ -271,6 +272,40 @@ function wireTopbar() {
   el('btn-redo')?.addEventListener('click', () => { redo(); renderPropPanel(); renderDimList(); });
   bus.on('cmd-undo', () => { undo(); renderPropPanel(); renderDimList(); });
   bus.on('cmd-redo', () => { redo(); renderPropPanel(); renderDimList(); });
+}
+
+// ---------------- kontekstna vrstica: dva spustna seznama namesto pasov ----------------
+function wireContextBar() {
+  const nav = el('ctx-nav');
+  const sub = el('ctx-sub');
+  if (!nav || !sub) return;
+  const tabBtns = [...document.querySelectorAll('.nav-host .tab-btn')];
+  nav.innerHTML = tabBtns.map((b, i) => `<option value="${i}">${b.textContent.trim().replace(/\s+/g, ' ')}</option>`).join('');
+  const syncNav = () => {
+    const i = tabBtns.findIndex(b => b.classList.contains('active'));
+    if (i >= 0) nav.value = String(i);
+  };
+  nav.addEventListener('change', () => tabBtns[+nav.value]?.click());
+  let currentSubs = [];
+  const syncSub = () => {
+    const page = document.querySelector('.tab-page.active');
+    const btns = page ? [...page.querySelectorAll('.msub, .bsub, .osub')] : [];
+    currentSubs = btns;
+    if (!btns.length) { sub.style.display = 'none'; return; }
+    sub.style.display = '';
+    sub.innerHTML = btns.map((b, i) => `<option value="${i}">${b.textContent.trim().replace(/\s+/g, ' ')}</option>`).join('');
+    const i = btns.findIndex(b => b.classList.contains('active'));
+    sub.value = String(Math.max(0, i));
+  };
+  sub.addEventListener('change', () => currentSubs[+sub.value]?.click());
+  document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => {
+    setTimeout(() => { syncNav(); syncSub(); }, 25);
+  }));
+  document.addEventListener('click', (ev) => {
+    if (ev.target.closest && ev.target.closest('.msub, .bsub, .osub')) setTimeout(syncSub, 15);
+  });
+  syncNav();
+  syncSub();
 }
 
 // ---------------- lepljiva navigacija: sinhronizacija višine ----------------
