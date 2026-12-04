@@ -286,9 +286,13 @@ ul.items { margin: 4px 0 6px; padding-left: 18px; font-size: 12px; color: #37415
 #print-root { display: none; }
 @media print {
   body { background: #fff; }
-  .topbar, .tabs, main, #toast, .modal { display: none !important; }
+  .topbar, .tabs, main, #toast, .modal, .ctx-bar, .flow-host, .soma-fab, .soma-panel { display: none !important; }
   #print-root { display: block !important; }
-  .sheet { border: none; box-shadow: none; page-break-after: always; }
+  /* vsak list mora cel na svojo stran – pomanjšanje prepreči lom naslovne tabele */
+  .sheet {
+    border: none; box-shadow: none; page-break-after: always; page-break-inside: avoid;
+    zoom: 0.93; width: 100% !important; max-width: 100% !important;
+  }
   .panel { border: none; }
   @page { margin: 8mm; }
 }
