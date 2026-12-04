@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Primerjalna analiza — Roksal WPC Studio × najboljša spletna CAD/gradbena orodja</title>
+<style>
+  :root{--bg:#f6f7f9;--card:#fff;--ink:#1a2233;--muted:#5b6676;--line:#e4e8f0;--accent:#4f46e5;--ok:#0e9f6e;--warn:#d97706;--bad:#dc2626}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Inter',ui-sans-serif,system-ui,'Segoe UI',sans-serif;background:var(--bg);color:var(--ink);line-height:1.55;font-size:14px}
+  .wrap{max-width:1140px;margin:0 auto;padding:0 24px}
+  header{background:linear-gradient(135deg,#1a2233,#312e81);color:#eef1f8;padding:42px 0}
+  header h1{margin:8px 0 6px;font-size:26px}
+  header p{margin:0;opacity:.92;max-width:840px}
+  .stats{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
+  .stat{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:11px;padding:11px 16px;min-width:150px}
+  .stat b{display:block;font-size:20px}.stat span{font-size:11.5px;opacity:.85}
+  section{padding:32px 0 4px}
+  h2{font-size:20px;margin:0 0 12px}
+  h3{font-size:15px;margin:18px 0 8px}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:11px;overflow:hidden;font-size:12.8px;margin:12px 0}
+  th{background:#eef1f6;padding:9px 12px;text-align:left;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#4b5568}
+  td{padding:9px 12px;border-top:1px solid var(--line);vertical-align:top}
+  .s{font-weight:800;font-size:10.5px;border-radius:6px;padding:2px 9px;white-space:nowrap}
+  .s.ok{background:#e7f6ef;color:#0b7a55}.s.warn{background:#fdf2e0;color:#a35d05}.s.bad{background:#fdecec;color:#b4232c}
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+  .vs figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .vs img{width:100%;display:block}
+  .vs figcaption{padding:10px 13px;font-size:12px;color:var(--muted)}
+  .vs figcaption b{color:var(--ink);display:block;font-size:12.5px}
+  .note{background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;padding:13px 16px;font-size:13px;margin:14px 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:12px 0}
+  .k{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:14px 16px}
+  .k b{color:var(--accent)}
+  ul{margin:8px 0 8px 20px} li{margin:4px 0}
+  footer{margin-top:40px;padding:20px 0 40px;color:var(--muted);font-size:11.5px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div style="font-size:11.5px;letter-spacing:.8px;text-transform:uppercase;opacity:.8">Primerjalna analiza · december 2026</div>
+  <h1>Roksal WPC Studio × najboljša spletna CAD in gradbena orodja</h1>
+  <p>V živo poslikani vmesniki konkurentov (Extrudo, TimberTech, Trex), pregled trga specializiranih orodij za ograje/terase ter temeljita vizualna in UX primerjava z našim sistemom.</p>
+  <div class="stats">
+    <div class="stat"><b>8</b><span>posnetih programov</span></div>
+    <div class="stat"><b>12</b><span>meril primerjave</span></div>
+    <div class="stat"><b>5</b><span>idej za prevzem</span></div>
+    <div class="stat"><b>16</b><span>naših zaslonov v primerjavi</span></div>
+  </div>
+</div></header>
+
+<div class="wrap">
+
+<section>
+  <h2>1. Trg podobnih programov (raziskava 2026)</h2>
+  <table>
+    <thead><tr><th>Program</th><th>Vrsta</th><th>Moč</th><th>Kaj mu manjka v primerjavi z nami</th></tr></thead>
+    <tbody>
+      <tr><td><b>Extrudo</b> (splet)</td><td>Parametrični CAD</td><td>Natančno jedro (OCCT WASM), Customizer z drsniki, timeline, STEP/STL</td><td class="s warn">Splošni CAD — nič ograj/teras, brez kosovnice, razreza, statičnih opozoril</td></tr>
+      <tr><td><b>TimberTech / Trex Designer</b></td><td>Konfigurator teras</td><td>Fotorealističen 3D, galerije, kosovnica za nakup</td><td class="s warn">Brez tehničnih risb z naslovno tabelo, brez razreza, vezano na znamko</td></tr>
+      <tr><td><b>FenceSoft / Fence Planner / Fence Builder Pro</b></td><td>Ograjarska orodja</td><td>Postavitev stebrov, paneli, izračun razponov</td><td class="s warn">Večinoma namizno; redko 3D + AI + dokumentacija v enem</td></tr>
+      <tr><td><b>ArcSite</b></td><td>Terensko risanje + ponudba</td><td>Risba na tablici → takojšnja ponudba na kraju</td><td class="s warn">Osnovna dokumentacija; brez poglobljenih detajlov</td></tr>
+      <tr><td><b>MochaSoft / Pencal / PlanSwift</b></td><td>Ocenjevanje, razrez</td><td>Rezanje (TigerStop), QuickBooks, delovne liste</td><td class="s warn">Brez 3D/risalnika; ločena orodja za risanje</td></tr>
+      <tr><td><b>AutoCAD / SketchUp / SmartDraw</b></td><td>Splošni CAD</td><td>DWG, bloki, prosto modeliranje</td><td class="s warn">Brez avtomatskih izračunov ograj/teras – vse ročno</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><b>Ugotovitev:</b> trg je razcepljen — CAD orodja znajo risati, ograjarska znajo računati, konfiguratorji znajo prikazati. <b>Nobenega ne združuje vsega: meritev → parametrična zasnova → tehnične risbe → 3D → kosovnica → razrez → kontrola → dokumentacija</b>, kot naš sistem.</div>
+</section>
+
+<section>
+  <h2>2. Vizualna primerjava: glavni delovni zasloni</h2>
+  <p style="color:var(--muted);font-size:13px">Levo: <b>Extrudo</b> — pravi spletni parametrični CAD (posneto v živo). Desno: <b>Roksal WPC Studio</b> — naš generator z dokaznim panelom.</p>
+  <div class="vs">
+    <figure><img src="test/visual/primerjava/x7-extrudo-model.png" alt="Extrudo urejevalnik">
+      <figcaption><b>Extrudo — urejevalnik</b>Trak z ikonami (SOLID/MODIFY/CONSTRUCT), drevo (ravnine, osi, skice, telesa), 3D osi, kocka pogleda, statusna vrstica »0 features · mm · computed in 0.6 ms«. Odlična gostota informacij.</figcaption></figure>
+    <figure><img src="test/visual/pregled/01-generator-dokazi.png" alt="Roksal generator">
+      <figcaption><b>Roksal — generator z dokaznim panelom</b>Ena opravilna vrstica, vodeni koraki, živa vrednost, panel »✓ Izmerjeno in preverjeno« z mejami norm. Manj ikon, več vodenja.</figcaption></figure>
+  </div>
+  <div class="vs">
+    <figure><img src="test/visual/primerjava/x2-extrudo-uredovalnik.png" alt="Extrudo Customizer">
+      <figcaption><b>Extrudo — Customizer z drsniki</b>Parametri (width/height/fillet) kot drsniki z živimi vrednostmi in takojšnjim 3D prikazom; mere kot lebdeče oznake na modelu (R15, 28).</figcaption></figure>
+    <figure><img src="test/visual/pregled/03-pomocnik.png" alt="Roksal pomočnik">
+      <figcaption><b>Roksal — AI pomočnik z uredljivimi predlogi</b>Ukaz v naravnem jeziku → predlog z uredljivimi polji, dokazi, potrditvijo; ob strani živi izračun s kotami.</figcaption></figure>
+  </div>
+  <div class="vs">
+    <figure><img src="test/visual/primerjava/x3-timbertech.png" alt="TimberTech Deck Designer">
+      <figcaption><b>TimberTech — konfigurator teras</b>Tržna vstopna stran s fotorealističnim 3D v aplikaciji; orodje je osredotočeno na vizualizacijo in nakup materiala.</figcaption></figure>
+    <figure><img src="test/visual/pregled/09-dokumentacija.png" alt="Roksal dokumentacija">
+      <figcaption><b>Roksal — dokumentacija</b>34-stranski komplet s številkami risb, merili in moduli — nekaj, česar konfiguratorji sploh ne proizvajajo.</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>3. UI/UX merila primerjave</h2>
+  <table>
+    <thead><tr><th>Merilo</th><th>Roksal WPC Studio</th><th>Extrudo (CAD)</th><th>TimberTech/Trex (konfigurator)</th></tr></thead>
+    <tbody>
+      <tr><td><b>Postavitev / navigacija</b></td><td><span class="s ok">✓</span> ena opravilna vrstica + spustni meniji; manj šuma</td><td><span class="s ok">✓</span> klasika: trak + drevo (gostejše, za strokovnjake)</td><td>koraki čarovnika + galerije</td></tr>
+      <tr><td><b>Parametričnost</b></td><td><span class="s ok">✓</span> generatorji + dokazni panel + izrazi v poljih</td><td><span class="s ok">✓</span> drsniki Customizer, timeline, omejitve</td><td>omejeni parametri (mere, stil)</td></tr>
+      <tr><td><b>Tehnične risbe</b></td><td><span class="s ok">✓</span> 28 listov, naslovna tabela, kote se zapirajo</td><td>osnovni izris</td><td><span class="s bad">✗</span> le osnutki</td></tr>
+      <tr><td><b>3D</b></td><td><span class="s ok">✓</span> naš izrisovalnik, eksplozija, merjenje, kocka</td><td>polni OCCT + WebGL</td><td>fotorealističen vizualizator</td></tr>
+      <tr><td><b>Kosovnica / razrez</b></td><td><span class="s ok">✓</span> kosovnica + optimizacija razreza + QR</td><td><span class="s bad">✗</span></td><td>kosovnica za nakup, brez razreza</td></tr>
+      <tr><td><b>Kontrola kakovosti</b></td><td><span class="s ok">✓</span> 12 kontrol z ukrepi in dokaznim panelom</td><td>geometrijske omejitve</td><td><span class="s bad">✗</span></td></tr>
+      <tr><td><b>AI</b></td><td><span class="s ok">✓</span> klepet, skica→parametri, pregled projekta, dva modela</td><td>makro/snemanje (brez AI)</td><td>ni AI</td></tr>
+      <tr><td><b>Deljenje / sodelovanje</b></td><td>paket za stranko, revizije, primerjava variant</td><td>izvoz datotek</td><td><span class="s ok">✓</span> povezave, računi, deljenje z izvajalcem</td></tr>
+      <tr><td><b>Terensko delo</b></td><td><span class="s ok">✓</span> glas, fotografija, offline način</td><td><span class="s bad">✗</span></td><td>delno (tablica)</td></tr>
+      <tr><td><b>Dokazi / merljivost</b></td><td><span class="s ok">✓</span> izmerjene vrednosti proti normam, KPI plošča</td><td>statusna vrstica (izračuni v ms)</td><td>osnovno</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>4. Sklep: kje smo vodilni in kaj prevzamemo</h2>
+  <div class="grid">
+    <div class="k"><b>Kje vodimo</b>
+      <ul>
+        <li>Celovit tok: meritve → risbe → 3D → kosovnica → razrez → kontrola → dokumentacija</li>
+        <li>Tehnične risbe s celimi verigami kot in naslovno tabelo (konfiguratorji jih nimajo)</li>
+        <li>Kontrola z ukrepi, dokazni panel, AI s skicami in potrjevanjem</li>
+        <li>Ena mirna opravilna vrstica — manj kognitivne obremenitve kot gosti trakovi</li>
+      </ul>
+    </div>
+    <div class="k"><b>Kje oni vodijo</b>
+      <ul>
+        <li>Extrudo: drsniki parametrov (Customizer) in status »izračunano v X ms«</li>
+        <li>TimberTech: fotorealistična vizualizacija in navdih/galerije</li>
+        <li>Extrudo: zelo gost trak ikon za strokovnjake (power users)</li>
+        <li>Konfiguratorji: preprost tok za stranko (3 koraki do slike)</li>
+      </ul>
+    </div>
+  </div>
+  <div class="note">
+    <b>5 idej za prevzem (po vrednosti):</b>
+    1. <b>Drsniki parametrov</b> (Customizer vzorec) — ob vnosnih poljih hitri drsnik za ključne mere z živim predogledom.
+    2. <b>Statusna vrstica izračuna</b> — »izračunano v X ms · N elementov« gradi zaupanje v hitrost in točnost.
+    3. <b>Način za stranko</b> — poenostavljen 3-korakov pogled (kot konfiguratorji) za prikaz stranki, iz našega jedra.
+    4. <b>Lebdeče mere na 3D</b> (R15/28 vzorec) — ključne mere kot oznake neposredno na modelu.
+    5. <b>Galerija primerov</b> — navdih s shranjenimi predlogami in slikami (že delno imamo predloge).
+  </div>
+</section>
+
+<footer>
+  Viri posnetkov: extrudo.org in app.extrudo.org (odprtokodno), timbertech.com, trex.com — zajeto v živo decembra 2026 za interno primerjavo; naši posnetki: test/visual/pregled/. Tržni pregled: worldmetrics.org, zipdo.co, wifitalents.com, scopetakeoff.com (2026). · Roksal WPC Studio — programska geometrija; nosilnost potrdi pooblaščeni statik.
+</footer>
+
+</div>
+</body>
+</html>
