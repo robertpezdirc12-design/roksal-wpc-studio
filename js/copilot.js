@@ -240,23 +240,75 @@ async function fetchAi(provider, model, text, promptId = 'intent', wantJson = tr
 }
 
 // splošni AI klic prek verige ponudnikov (za pregled, pojasnila, besedila)
-export async function aiComplete(promptId, userText, opts = {}) {
+function buildChain(promptId) {
   const sel = selectedProvider();
-  const wantJson = opts.json !== false && (promptId === 'intent' || promptId === 'review' ? true : !!opts.json);
   const parse = (s) => { const [p2, m2] = s.split(':'); return { provider: p2, model: m2 }; };
   const dedupe = (list) => {
     const seen = new Set();
     return list.filter(c => { const k = c.provider + ':' + c.model; if (seen.has(k)) return false; seen.add(k); return true; });
   };
   const route = (TASK_ROUTES[promptId] || TASK_ROUTES.intent).map(parse);
-  let chain;
-  if (sel === 'auto') {
-    chain = dedupe([...route, ...CHAIN_AUTO]);
-  } else {
-    const chosen = parse(sel);
-    if (!chosen.model) chosen.model = PROVIDERS_DEFAULT[chosen.provider] || 'kado';
-    chain = dedupe([chosen, ...route, ...CHAIN_AUTO]);
+  if (sel === 'auto') return dedupe([...route, ...CHAIN_AUTO]);
+  const chosen = parse(sel);
+  if (!chosen.model) chosen.model = PROVIDERS_DEFAULT[chosen.provider] || 'kado';
+  return dedupe([chosen, ...route, ...CHAIN_AUTO]);
+}
+
+// pretakanje odgovora po delih (SSE) – živ prikaz med oblikovanjem odgovora
+export async function aiStream(promptId, userText, onDelta) {
+  const chain = buildChain(promptId);
+  let lastErr = null;
+  for (const step of chain) {
+    try {
+      const resp = await fetch('/api/ai/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: step.provider, model: step.model, safety_id: installId(),
+          max_tokens: 1200, prompt_id: promptId, stream: true,
+          response_format: { type: 'json_object' },
+          messages: [{ role: 'user', content: userText }],
+        }),
+      });
+      if (!resp.ok || !resp.body || !resp.body.getReader) throw new Error('tok ni na voljo');
+      const reader = resp.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '', full = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop();
+        for (const line of lines) {
+          const t = line.trim();
+          if (!t.startsWith('data:')) continue;
+          const data = t.slice(5).trim();
+          if (!data || data === '[DONE]') continue;
+          try {
+            const j = JSON.parse(data);
+            const d = j?.delta?.content || '';
+            if (d) {
+              full += d;
+              onDelta && onDelta(sanitizeKado(full), false);
+            }
+          } catch (e) { /* delni okvir */ }
+        }
+      }
+      if (!full) throw new Error('prazen tok');
+      const source = `${PROVIDER_LABELS[step.provider] || step.provider} · ${step.model}`;
+      onDelta && onDelta(sanitizeKado(full), true, source);
+      return { text: sanitizeKado(full), json: extractJSON(full), source };
+    } catch (e) {
+      lastErr = e;
+    }
   }
+  throw lastErr || new Error('AI ni na voljo');
+}
+
+export async function aiComplete(promptId, userText, opts = {}) {
+  const wantJson = opts.json !== false && (promptId === 'intent' || promptId === 'review' ? true : !!opts.json);
+  const chain = buildChain(promptId);
   let lastErr = null;
   for (const step of chain) {
     try {
@@ -622,6 +674,7 @@ function cardHTML(res) {
         <tr><td>${esc(d.label)}</td><td>${esc(fmtVal(d.from))}</td><td>→</td><td><b>${esc(fmtVal(d.to))}</b></td></tr>`).join('')}</table>` : ''}
       ${res.source ? `<div class="soma-src-tag">Vir razlage: <b>${esc(res.source)}</b></div>` : ''}
       ${res.evidence?.length ? `<div class="soma-evidence"><b>Dokazi:</b><br>${res.evidence.map(e => '• ' + esc(e)).join('<br>')}</div>` : ''}
+      ${res.follow && res.follow.length ? `<div class="soma-follow">${res.follow.map(f => `<button class="chip" data-follow="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : ''}
       <div class="soma-btns">
         ${res.apply ? `<button class="btn primary small" data-soma="apply">Potrdi in uporabi</button>` : ''}
         ${res.nav ? `<button class="btn primary small" data-soma="nav">${esc(res.navLabel || 'Odpri')}</button>` : ''}
@@ -656,6 +709,7 @@ function renderCards() {
       if (res.apply) { res.apply(); }
       toast('Parametri naloženi v obrazec – uredite jih po potrebi');
     });
+    card.querySelectorAll('[data-follow]').forEach(b => b.addEventListener('click', () => send(b.dataset.follow)));
     card.querySelector('[data-soma="dismiss"]')?.addEventListener('click', () => {
       bumpStat('dismissed');
       history = history.filter(h => h !== res);
@@ -679,20 +733,44 @@ function renderFoot() {
     + (rate != null ? ` · Sprejetost predlogov: <b>${rate} %</b> (${total} odločitev)` : '');
 }
 
+function followUps(res) {
+  if (res.diff && res.apply) return ['Koliko stane?', 'Prikaži kosovnico', 'Preveri kontrolo'];
+  if (/kontrol/i.test(res.title || '')) return ['Pojasni največje tveganje', 'Prikaži kosovnico'];
+  return ['Pojasni podrobneje', 'Koliko stane projekt?', 'Preveri kontrolo'];
+}
+
 async function send(text) {
   let res = null;
   if (cloudEnabled() && typeof fetch === 'function') {
     const pending = {
       title: 'Razmišljam (AI) …',
       q: text,
-      evidence: ['Pošiljam vprašanje izbranemu ponudniku; ob napaki veriga poskusi naslednjega, na koncu ostane lokalni razlagalnik.'],
+      answer: '',
+      streaming: true,
+      evidence: ['Odgovor se pretaka v živo; ob napaki veriga poskusi naslednjega ponudnika, na koncu ostane lokalni razlagalnik.'],
     };
     history.push(pending);
     renderCards();
     try {
-      res = await cloudInterpret(text);
+      const r = await aiStream('intent', text, (full, done, source) => {
+        pending.answer = full;
+        if (done) { pending.source = source; pending.title = 'AI odgovor'; }
+        clearTimeout(send._t);
+        send._t = setTimeout(renderCards, 90);
+      });
+      const proposal = r.json ? cloudToProposal(r.json, text) : null;
+      res = proposal || {
+        title: 'AI odgovor',
+        answer: r.text,
+        source: r.source,
+        evidence: ['Vir: AI (preverite pred uporabo)', 'Omejitev: nosilnost potrdi pooblaščeni statik'],
+      };
     } catch (e) {
-      res = null; // padec na lokalni razlagalnik
+      try {
+        res = await cloudInterpret(text);
+      } catch (e2) {
+        res = null; // padec na lokalni razlagalnik
+      }
     }
     history = history.filter(h => h !== pending);
   }
@@ -701,6 +779,7 @@ async function send(text) {
     res.source = 'lokalno';
   }
   if (!res.q) res.q = text;
+  res.follow = followUps(res);
   if (!res.help && (res.apply || res.diff)) bumpStat('shown');
   history.push(res);
   renderCards();

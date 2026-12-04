@@ -254,12 +254,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             payload['messages'] = [{'role': 'system', 'content': system_prompt}] + clean_msgs
 
         target = p['base'] + '/' + suffix
+        stream = bool(payload.pop('stream', False))
+        if stream:
+            payload['stream'] = True  # ponudnik mora vračati SSE
         req = urllib.request.Request(
             target,
             data=json.dumps(payload).encode('utf-8'),
             headers={**HTTP_HEADERS, 'Authorization': 'Bearer ' + p['key']},
             method='POST',
         )
+        if stream:
+            return self._stream(req)
         try:
             with urllib.request.urlopen(req, timeout=120) as resp:
                 data = json.loads(resp.read().decode('utf-8'))
@@ -277,6 +282,39 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as e:
             self._json(502, {'error': {'message': 'Povezava s ponudnikom ni uspela: ' + str(e)[:200],
                                        'provider': provider}})
+
+    def _stream(self, req):
+        """Posreduje odgovor po delih (SSE) – le prečiščene vsebinske delte."""
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                for raw in resp:
+                    line = raw.decode('utf-8', 'replace').strip()
+                    if not line.startswith('data:'):
+                        continue
+                    data = line[5:].strip()
+                    if data == '[DONE]':
+                        self.wfile.write(b'data: [DONE]\n\n')
+                        self.wfile.flush()
+                        break
+                    try:
+                        j = json.loads(data)
+                        delta = ((j.get('choices') or [{}])[0].get('delta') or {})
+                        content = delta.get('content') or ''
+                        if content:
+                            safe = sanitize_text(content) or ''
+                            if safe:
+                                out = json.dumps({'delta': {'content': safe}}, ensure_ascii=False)
+                                self.wfile.write(('data: ' + out + '\n\n').encode('utf-8'))
+                                self.wfile.flush()
+                    except Exception:
+                        continue
+        except Exception:
+            self.wfile.write(b'data: [DONE]\n\n')
+            self.wfile.flush()
 
 
 class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):

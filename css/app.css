@@ -848,3 +848,8 @@ body.field-mode [data-tip]::after{display:none}
   .voice-btn.listening{animation:none}
   #toast{animation:none}
 }
+
+/* sledi pogovora (predlagane nadaljnje poteze) */
+.soma-follow{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 2px}
+.soma-follow .chip{cursor:pointer;font-size:10.5px;border:1px dashed #b9c6dd;background:#f6f8fc}
+.soma-follow .chip:hover{border-style:solid;background:#e8eefc;color:#1d3fa8}

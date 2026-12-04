@@ -93,6 +93,7 @@ function boot() {
   wireEditorPanels();
   wireModals();
   wireShortcuts();
+  wireKeysHelp();
   document.addEventListener('click', (ev) => {
     const gen = ev.target.closest && ev.target.closest('#wf-generate, #d-generate, #s-generate, #fa-generate');
     if (gen) flashSuccess(gen);
@@ -317,6 +318,24 @@ function wireShortcuts() {
       const node = el('sheet-container');
       if (node) printElement(node, 'Tehnične risbe – ' + state.project.name);
     }
+  });
+}
+
+// ---------------- pomoč z bližnjicami (Shift+?) ----------------
+function wireKeysHelp() {
+  el('btn-keys')?.addEventListener('click', () => el('modal-keys')?.classList.add('open'));
+  el('keys-close')?.addEventListener('click', () => el('modal-keys')?.classList.remove('open'));
+  el('modal-keys')?.addEventListener('click', (ev) => {
+    if (ev.target === el('modal-keys')) el('modal-keys')?.classList.remove('open');
+  });
+  document.addEventListener('keydown', (ev) => {
+    const tag = ev.target && ev.target.tagName;
+    const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    if (ev.key === '?' && !typing) {
+      ev.preventDefault();
+      el('modal-keys')?.classList.toggle('open');
+    }
+    if (ev.key === 'Escape') el('modal-keys')?.classList.remove('open');
   });
 }
 

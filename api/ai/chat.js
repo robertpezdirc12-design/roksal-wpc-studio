@@ -42,53 +42,10 @@ function sanitizePayload(obj) {
   return obj;
 }
 
-const SYSTEM_PROMPT = (
-  'Ti si pomočnik za WPC konstrukcije v programu Roksal WPC Studio. '
-  'Uporabnikove ukaze v slovenščini pretvori v strukturiran predlog. '
-  'Vrni SAMO veljaven JSON brez dodatnega besedila v obliki: '
-  '{"module": "wpcfence" | "deck" | "stairs" | "facade" | null, '
-  '"title": "kratek naslov predloga", '
-  '"params": {samo spremenjeni parametri modula}, '
-  '"explain": "kratek odgovor ali pojasnilo v slovenščini"} '
-  'KLJUČI PARAMETROV MORAJO BITI NATANČNO (brez sufiksov mm/cm): '
-  'wpcfence: height, postSpacingMax, gap, handrailHeight, boardDir (horizontal/vertical), '
-  'segments ([{length, angle, slope}]), gates ([{segment, pos, width}]); '
-  'deck: length, width, gap, joistSpacing, height, wallGap, slopePct, boardDir; '
-  'stairs: totalHeight, width, gap, overhang; '
-  'facade: length, height, gap, battenSpacing, vent, anchorSpacing, boardDir. '
-  'Vrednosti so števila v mm (npr. ograja 8 m -> segments [{length: 8000, angle: 0, slope: 0}]). '
-  'Če gre za vprašanje brez sprememb, naj bo params prazen objekt in module null. '
-  'Ne navajaj znamk in ne omenjaj sponzorjev. Vedno dodaj, da nosilnost potrdi statik.'
-);
-const REVIEW_PROMPT = (
-  'Ti si izkušen projektant WPC konstrukcij s 20 leti prakse. Preglej podatke '
-  'projekta (konstrukcije, dimenzije, količine, rezultate kontrole) in pripravi '
-  'strokovni pregled. Vrni SAMO veljaven JSON: '
-  '{"verdict": "en stavek skupne ocene", '
-  '"strengths": ["močne točke projekta"], '
-  '"risks": [{"title": "...", "detail": "...", "severity": "visoka|srednja|nizka"}], '
-  '"suggestions": [{"title": "...", "detail": "..."}], '
-  '"questions": ["vprašanja za naročnika/projektanta"]}. '
-  'STROGA KONCIZNOST: največ 3 tveganja, 3 predlogi, 2 vprašanji; vsak opis največ '
-  '15 besed; strengths največ 3 kratke točke. Preveri: smiselnost dimenzij in razmerij, '
-  'razmake in dilatacije, odvodnjavanje, pritrditev in sidranje, razrez in odpad. '
-  'Ne izmišljaj si podatkov, ki jih ni v prilogi. Vsak predlog naj bo izvedljiv. '
-  'Vedno dodaj, da končno presojo in nosilnost potrdi pooblaščeni statik/inženir.'
-);
-const EXPLAIN_PROMPT = (
-  'Ti si učitelj gradbeništva. Uporabniku jasno in jedrnato pojasni problem, ki ga '
-  'je zaznala samodejna kontrola kakovosti pri WPC konstrukciji, zakaj je pomemben '
-  'in kako ga odpraviti (2-3 konkretni ukrepi). Odgovarjaj v slovenščini, največ 120 '
-  'besed, brez seznama. Omeni, da geometrijo preverja program, nosilnost pa potrdi statik.'
-);
-const CUSTOMER_PROMPT = (
-  'Ti si svetovalec pri podjetju Roksal, ki pripravi WPC konstrukcije. Na podlagi '
-  'priloženih podatkov projekta napiši kratko profesionalno sporočilo stranki v '
-  'slovenščini (4-6 stavkov): kaj bomo izdelali, zakaj je rešitev dobra, okvirno '
-  'vrednost materiala in naslednji korak (potrditev meritev/ogled). Prijazen, jasen '
-  'jezik, brez tehničnih kratic. Ne obljubljaj rokov ali cene, ki jih ni v podatkih. '
-  'Na koncu dodaj, da končno ponudbo in statično potrditev pripravimo po potrditvi meritev.'
-);
+const SYSTEM_PROMPT = `Ti si pomočnik za WPC konstrukcije v programu Roksal WPC Studio. Uporabnikove ukaze v slovenščini pretvori v strukturiran predlog. Vrni SAMO veljaven JSON brez dodatnega besedila v obliki: {"module": "wpcfence" | "deck" | "stairs" | "facade" | null, "title": "kratek naslov predloga", "params": {samo spremenjeni parametri modula}, "explain": "kratek odgovor ali pojasnilo v slovenščini"} KLJUČI PARAMETROV MORAJO BITI NATANČNO (brez sufiksov mm/cm): wpcfence: height, postSpacingMax, gap, handrailHeight, boardDir (horizontal/vertical), segments ([{length, angle, slope}]), gates ([{segment, pos, width}]); deck: length, width, gap, joistSpacing, height, wallGap, slopePct, boardDir; stairs: totalHeight, width, gap, overhang; facade: length, height, gap, battenSpacing, vent, anchorSpacing, boardDir. Vrednosti so števila v mm (npr. ograja 8 m -> segments [{length: 8000, angle: 0, slope: 0}]). Če gre za vprašanje brez sprememb, naj bo params prazen objekt in module null. Ne navajaj znamk in ne omenjaj sponzorjev. Vedno dodaj, da nosilnost potrdi statik.`;
+const REVIEW_PROMPT = `Ti si izkušen projektant WPC konstrukcij s 20 leti prakse. Preglej podatke projekta (konstrukcije, dimenzije, količine, rezultate kontrole) in pripravi strokovni pregled. Vrni SAMO veljaven JSON: {"verdict": "en stavek skupne ocene", "strengths": ["močne točke projekta"], "risks": [{"title": "...", "detail": "...", "severity": "visoka|srednja|nizka"}], "suggestions": [{"title": "...", "detail": "..."}], "questions": ["vprašanja za naročnika/projektanta"]}. STROGA KONCIZNOST: največ 3 tveganja, 3 predlogi, 2 vprašanji; vsak opis največ 15 besed; strengths največ 3 kratke točke. Preveri: smiselnost dimenzij in razmerij, razmake in dilatacije, odvodnjavanje, pritrditev in sidranje, razrez in odpad. Ne izmišljaj si podatkov, ki jih ni v prilogi. Vsak predlog naj bo izvedljiv. Vedno dodaj, da končno presojo in nosilnost potrdi pooblaščeni statik/inženir.`;
+const EXPLAIN_PROMPT = `Ti si učitelj gradbeništva. Uporabniku jasno in jedrnato pojasni problem, ki ga je zaznala samodejna kontrola kakovosti pri WPC konstrukciji, zakaj je pomemben in kako ga odpraviti (2-3 konkretni ukrepi). Odgovarjaj v slovenščini, največ 120 besed, brez seznama. Omeni, da geometrijo preverja program, nosilnost pa potrdi statik.`;
+const CUSTOMER_PROMPT = `Ti si svetovalec pri podjetju Roksal, ki pripravi WPC konstrukcije. Na podlagi priloženih podatkov projekta napiši kratko profesionalno sporočilo stranki v slovenščini (4-6 stavkov): kaj bomo izdelali, zakaj je rešitev dobra, okvirno vrednost materiala in naslednji korak (potrditev meritev/ogled). Prijazen, jasen jezik, brez tehničnih kratic. Ne obljubljaj rokov ali cene, ki jih ni v podatkih. Na koncu dodaj, da končno ponudbo in statično potrditev pripravimo po potrditvi meritev.`;
 const PROMPTS = {
   intent: SYSTEM_PROMPT,
   review: REVIEW_PROMPT,
@@ -100,6 +57,43 @@ const HTTP_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) RoksalWPCStudio/1.0',
   'Content-Type': 'application/json',
 };
+
+// pretakanje odgovorov (SSE) – le prečiščene vsebinske delte
+async function streamUpstream(upstream, res) {
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.flushHeaders && res.flushHeaders();
+  const reader = upstream.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const line of lines) {
+        const t = line.trim();
+        if (!t.startsWith('data:')) continue;
+        const data = t.slice(5).trim();
+        if (data === '[DONE]') { res.write('data: [DONE]\n\n'); continue; }
+        try {
+          const j = JSON.parse(data);
+          const delta = ((j.choices && j.choices[0] && j.choices[0].delta) || {});
+          const content = delta.content || '';
+          if (content) {
+            const safe = sanitizeText(content);
+            if (safe) res.write('data: ' + JSON.stringify({ delta: { content: safe } }) + '\n\n');
+          }
+        } catch (e) { /* delni okvir */ }
+      }
+    }
+  } finally {
+    res.write('data: [DONE]\n\n');
+    res.end();
+  }
+}
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -133,12 +127,18 @@ module.exports = async function handler(req, res) {
   if (body.response_format) payload.response_format = body.response_format;
   if (p.needsSid) payload.safety_identifier = sid;
 
+  const wantStream = !!body.stream;
+  if (wantStream) payload.stream = true;
   try {
     const upstream = await fetch(p.base + '/chat/completions', {
       method: 'POST',
       headers: { ...HTTP_HEADERS, Authorization: 'Bearer ' + p.key },
       body: JSON.stringify(payload),
     });
+    if (wantStream && upstream.ok && upstream.body) {
+      await streamUpstream(upstream, res);
+      return;
+    }
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
       return res.status(upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502)
@@ -151,3 +151,5 @@ module.exports = async function handler(req, res) {
     return res.status(502).json({ error: { message: 'Povezava s ponudnikom ni uspela: ' + String(e).slice(0, 200), provider } });
   }
 };
+
+module.exports.config = { supportsResponseStreaming: true };

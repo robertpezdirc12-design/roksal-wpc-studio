@@ -775,5 +775,54 @@ click(micBtn);
 await sleep(80);
 ok(somaInp.value.includes('ograjo'), 'glas: govor se prepiše v polje (' + somaInp.value + ')');
 
+// ================= 21. PRETAKANJE ODGOVOROV, SLEDI POGOVORA, BLIŽNJICE =================
+console.log('21) Pretakanje AI odgovorov, predlagane poteze, pomoč z bližnjicami');
+// pretakanje (SSE) prek mockanega toka
+const enc = new TextEncoder();
+const chunks = [
+  'data: {"delta":{"content":"Pozdravljen"}}\n\n',
+  'data: {"delta":{"content":", kako"}}\n\ndata: {"delta":{"content":" vam pomagam?"}}\n\n',
+  'data: [DONE]\n\n',
+];
+let ci = 0;
+global.fetch = async () => ({
+  ok: true,
+  body: { getReader: () => ({ read: async () => ci < chunks.length ? { done: false, value: enc.encode(chunks[ci++]) } : { done: true, value: undefined } }) },
+});
+const deltas = [];
+const streamed = await C.aiStream('intent', 'pozdrav', (full, done, source) => deltas.push({ full, done, source }));
+ok(streamed.text === 'Pozdravljen, kako vam pomagam?', 'pretakanje: sestavljeno besedilo (' + streamed.text + ')');
+ok(deltas.length >= 3 && deltas[deltas.length - 1].done === true, 'pretakanje: vmesni deli in zaključek');
+ok(/Kado|CrowLLM/.test(deltas[deltas.length - 1].source || ''), 'pretakanje: vir naveden');
+// sledi pogovora v kartici
+ci = 0;
+const sseJson = 'data: {"delta":{"content":"{\"module\":null,\"title\":\"Odgovor\",\"params\":{},\"explain\":\"V redu.\"}"}}\n\ndata: [DONE]\n\n';
+global.fetch = async () => ({
+  ok: true,
+  body: { getReader: () => { let sent = false; return { read: async () => sent ? { done: true, value: undefined } : (sent = true, { done: false, value: enc.encode(sseJson) }) }; } },
+});
+localStorage.setItem('roksal-copilot-cloud', 'on');
+d.getElementById('soma-fab').click();
+await sleep(30);
+const st6 = d.getElementById('soma-text');
+st6.value = 'pozdravljeni';
+st6.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+await sleep(400);
+const followChips = d.querySelectorAll('#soma-cards .soma-follow .chip');
+ok(followChips.length >= 2, 'sledi: predlagane nadaljnje poteze (' + followChips.length + ')');
+ok([...followChips].some(c => /stane|kontrol|kosovnico/.test(c.textContent)), 'sledi: smiselni predlogi');
+click(followChips[0]);
+await sleep(400);
+ok(d.querySelectorAll('#soma-cards .soma-q').length >= 2, 'sledi: klik na predlog pošlje novo vprašanje');
+key('Escape');
+// pomoč z bližnjicami (najprej iz fokusa vnosa – tam je ? znak)
+if (d.activeElement && d.activeElement.blur) d.activeElement.blur();
+key('?', { shiftKey: true });
+await sleep(20);
+ok(d.getElementById('modal-keys').classList.contains('open'), 'bližnjice: Shift+? odpre pomoč');
+ok(d.getElementById('modal-keys').textContent.includes('Ctrl'), 'bližnjice: seznam prikazan');
+click(d.getElementById('keys-close'));
+ok(!d.getElementById('modal-keys').classList.contains('open'), 'bližnjice: zaprto');
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

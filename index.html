@@ -1055,6 +1055,7 @@
     <h4>Bližnjice</h4>
     <p class="hint">L črta · P polilinija · R pravokotnik · C krog · A lok · D vodoravna kota · T verižna kota · G kotna kota · E višinska kota · O oznaka · M premik · X kopija · F8 pravokotno · F7 mreža · F3 snap · Ctrl+Z razveljavi · Ctrl+Shift+Z uveljavi · Delete briši · Esc prekliči</p>
     <div class="row right">
+      <button class="btn" id="btn-keys">Bližnjice (Shift+?)</button>
       <button class="btn" id="btn-tour">Voden ogled</button>
       <button class="btn primary" id="help-close">Razumem</button>
     </div>
@@ -1086,6 +1087,30 @@
       <button class="btn" id="prj-close">Zapri</button>
     </div>
     <div id="prj-gallery"></div>
+  </div>
+</div>
+
+<!-- Modal: bližnjice -->
+<div class="modal" id="modal-keys">
+  <div class="modal-box">
+    <h3>Bližnjice</h3>
+    <table class="data">
+      <thead><tr><th>Bližnjica</th><th>Ukaz</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Ukazna paleta (iskanje vseh ukazov)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Shrani projekt</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>P</kbd></td><td>Natisni tehnične risbe</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Razveljavi / uveljavi</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>?</kbd></td><td>Ta seznam bližnjic</td></tr>
+        <tr><td><kbd>V</kbd> <kbd>L</kbd> <kbd>P</kbd> <kbd>R</kbd> <kbd>C</kbd> <kbd>A</kbd></td><td>Orodja: izbira, črta, polilinija, pravokotnik, krog, lok</td></tr>
+        <tr><td><kbd>D</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>E</kbd></td><td>Kote: vodoravna, verižna, kotna, višinska</td></tr>
+        <tr><td><kbd>O</kbd> <kbd>M</kbd> <kbd>X</kbd></td><td>Oznaka, premik, kopiraj</td></tr>
+        <tr><td><kbd>F3</kbd> <kbd>F7</kbd> <kbd>F8</kbd></td><td>Snap, mreža, pravokotno risanje</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Prekliči / zapri</td></tr>
+        <tr><td>Desni klik</td><td>Kontekstualni meni (tudi ✦ Vprašaj AI)</td></tr>
+      </tbody>
+    </table>
+    <div class="row right"><button class="btn primary" id="keys-close">Zapri</button></div>
   </div>
 </div>
 
