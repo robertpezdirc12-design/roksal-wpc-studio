@@ -770,8 +770,19 @@ function paramFields(genKey, params) {
     stairs: [['totalHeight', 'Skupna višina (mm)'], ['width', 'Širina (mm)'], ['overhang', 'Previs pohoda (mm)']],
     facade: [['length', 'Dolžina (mm)'], ['height', 'Višina (mm)'], ['battenSpacing', 'Razmik letev (mm)'], ['vent', 'Prezračevalni prostor (mm)']],
   }[genKey] || [];
+  const RANGES = {
+    height: '300–6000 mm', postSpacingMax: '1000–3000 mm', gap: '3–6 mm', handrailHeight: '800–1100 mm',
+    length: '500–60000 mm', width: '500–30000 mm', joistSpacing: '150–600 mm',
+    totalHeight: '300–6000 mm', overhang: '20–40 mm', battenSpacing: '150–900 mm',
+    vent: '20–60 mm',
+  };
   return defs.filter(([k]) => params[k] != null).map(([k, label]) =>
-    `<label>${label}<input data-param="${k}" value="${params[k]}"></label>`).join('');
+    `<label>${label}${RANGES[k] ? ` <span class="muted">(${RANGES[k]})</span>` : ''}
+      <span class="param-row">
+        <input data-param="${k}" value="${params[k]}">
+        <button class="mini" data-param-chat="${k}" data-param-val="${params[k]}" title="Vstavi spremembo tega parametra v SOMA pomočnik">✦</button>
+      </span>
+    </label>`).join('');
 }
 function applyParams(genKey) {
   const params = JSON.parse(JSON.stringify(state.generators?.[genKey]?.params || {}));

@@ -175,8 +175,24 @@ export function cloudToProposal(out, text) {
       diff.push({ label: LABELS[k] || k, from: current[k], to: val, same: JSON.stringify(current[k]) === JSON.stringify(val) });
     }
   }
+  // strukturirana vprašanja z klikljivimi možnostmi (kadar manjkajo ključni podatki)
+  const questions = (Array.isArray(out.questions) ? out.questions : []).slice(0, 3).map(q => ({
+    question: sanitizeKado(String(q?.question || '')),
+    options: (Array.isArray(q?.options) ? q.options : []).slice(0, 4).map(o => ({
+      label: sanitizeKado(String(typeof o === 'string' ? o : o?.label || '')),
+      description: sanitizeKado(String(o?.description || '')),
+    })),
+  })).filter(q => q.question && q.options.length);
   const answer = out.explain || out.answer || out.error || '';
-  if (!moduleKey && !diff.length && !answer) return null; // neuporaben odgovor → lokalni razlagalnik
+  if (!moduleKey && !diff.length && !answer && !questions.length) return null; // neuporaben odgovor → lokalni razlagalnik
+  if (questions.length && !diff.length) {
+    return {
+      title: sanitizeKado(String(out.title || 'Potrebujem še nekaj podatkov')),
+      answer: answer ? sanitizeKado(String(answer)) : '',
+      questions,
+      evidence: ['Vir: AI (preverite pred uporabo)', 'Odgovorite s klikom ali vpišite svojo vrednost'],
+    };
+  }
   return {
     title: sanitizeKado(String(out.title || 'Predlog (Kado)')),
     answer: answer ? sanitizeKado(String(answer)) : '',
@@ -396,9 +412,20 @@ export function interpret(text) {
       }
     }
     if (!diff.length) {
+      // vprašanja z klikljivimi možnostmi (namesto ugibanja mer)
+      const Q = {
+        wpcfence: [{ question: 'Kakšna naj bo dolžina ograje?', options: ['4 m', '6 m', '8 m', '12 m'] },
+                   { question: 'Kakšna naj bo višina?', options: ['1500 mm', '1800 mm', '2000 mm', '2100 mm'] }],
+        deck: [{ question: 'Kakšne naj bodo mere terase?', options: ['4 × 3 m', '6 × 4 m', '8 × 5 m'] },
+               { question: 'Kakšna naj bo višina konstrukcije?', options: ['150 mm', '200 mm', '300 mm'] }],
+        stairs: [{ question: 'Kakšna je skupna višina?', options: ['2500 mm', '2800 mm', '3000 mm'] },
+                 { question: 'Kakšna naj bo širina stopnic?', options: ['900 mm', '1000 mm', '1200 mm'] }],
+        facade: [{ question: 'Kakšne so mere fasade?', options: ['8 × 6 m', '10 × 6 m', '12 × 6 m'] }],
+      }[kind] || [];
       return {
-        title: `${GEN_FORMS[kind].title}: brez sprememb parametrov`,
-        answer: 'Prepoznal sem vrsto konstrukcije, a ne najdem številčnih vrednosti. Poskusite npr. »naredi ograjo 8 m, visoko 1800 mm, z vrati 1000 mm«.',
+        title: `${GEN_FORMS[kind].title}: potrebujem še mere`,
+        answer: 'Prepoznal sem vrsto konstrukcije, a manjkajo mere. Odgovorite s klikom ali vpišite svoje vrednosti.',
+        questions: Q.map(q => ({ question: q.question, options: q.options.map(o => ({ label: o, description: '' })) })),
         evidence: ['Prisotne mere v besedilu: ' + (nums.length ? nums.map(n => n.raw).join(', ') : 'nič')],
       };
     }
@@ -674,7 +701,14 @@ function cardHTML(res) {
         <tr><td>${esc(d.label)}</td><td>${esc(fmtVal(d.from))}</td><td>→</td><td><b>${esc(fmtVal(d.to))}</b></td></tr>`).join('')}</table>` : ''}
       ${res.source ? `<div class="soma-src-tag">Vir razlage: <b>${esc(res.source)}</b></div>` : ''}
       ${res.evidence?.length ? `<div class="soma-evidence"><b>Dokazi:</b><br>${res.evidence.map(e => '• ' + esc(e)).join('<br>')}</div>` : ''}
-      ${res.follow && res.follow.length ? `<div class="soma-follow">${res.follow.map(f => `<button class="chip" data-follow="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : ''}
+      ${res.questions && res.questions.length ? `<div class="soma-ask">${res.questions.map((q, qi) => `
+        <div class="soma-q-item">
+          <div class="soma-q-text">${esc(q.question)}</div>
+          <div class="soma-q-opts">${q.options.map(o => `
+            <button class="chip soma-q-opt" data-ask="${esc(o.label)}" title="${esc(o.description || '')}">${esc(o.label)}</button>`).join('')}
+          </div>
+        </div>`).join('')}</div>` : ''}
+      ${!(res.questions && res.questions.length) && res.follow && res.follow.length ? `<div class="soma-follow">${res.follow.map(f => `<button class="chip" data-follow="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : ''}
       <div class="soma-btns">
         ${res.apply ? `<button class="btn primary small" data-soma="apply">Potrdi in uporabi</button>` : ''}
         ${res.nav ? `<button class="btn primary small" data-soma="nav">${esc(res.navLabel || 'Odpri')}</button>` : ''}
@@ -710,6 +744,10 @@ function renderCards() {
       toast('Parametri naloženi v obrazec – uredite jih po potrebi');
     });
     card.querySelectorAll('[data-follow]').forEach(b => b.addEventListener('click', () => send(b.dataset.follow)));
+    card.querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => {
+      const qText = b.closest('.soma-q-item')?.querySelector('.soma-q-text')?.textContent || '';
+      send(`${qText.replace(/\?/g, '').trim()}: ${b.dataset.ask}`);
+    }));
     card.querySelector('[data-soma="dismiss"]')?.addEventListener('click', () => {
       bumpStat('dismissed');
       history = history.filter(h => h !== res);
@@ -834,6 +872,30 @@ export function openCopilot() {
   renderFoot();
 }
 export function closeCopilot() { el('soma-panel')?.classList.remove('open'); }
+
+// vstavljanje parametra v klepet iz 3D panela (vzorec »insert« iz SOMA)
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest && ev.target.closest('[data-param-chat]');
+    if (!b) return;
+    const key = b.dataset.paramChat;
+    const val = b.dataset.paramVal || '';
+    const ACC = {
+      height: 'višino', length: 'dolžino', width: 'širino', gap: 'režo med deskami',
+      postSpacingMax: 'razmik stebrov', joistSpacing: 'razmik letev', battenSpacing: 'razmik letev',
+      handrailHeight: 'višino ročaja', totalHeight: 'skupno višino', overhang: 'previs pohoda',
+      vent: 'prezračevalni prostor', anchorSpacing: 'razmik sidranja', wallGap: 'dilatacijo ob steni',
+      slopePct: 'naklon',
+    };
+    const label = ACC[key] || `parameter »${(LABELS[key] || key).toLowerCase()}«`;
+    openCopilot();
+    const inp = el('soma-text');
+    if (inp) {
+      inp.value = `Spremeni ${label} na ${val}`;
+      inp.focus();
+    }
+  });
+}
 
 // AI glagol na obstoječi površini (kontekstualni meni): vprašanje o elementu
 export function askCopilot(text) {

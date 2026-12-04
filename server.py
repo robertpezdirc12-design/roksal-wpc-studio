@@ -118,7 +118,7 @@ SYSTEM_PROMPT = (
     'stairs: totalHeight, width, gap, overhang; '
     'facade: length, height, gap, battenSpacing, vent, anchorSpacing, boardDir. '
     'Vrednosti so števila v mm (npr. ograja 8 m -> segments [{length: 8000, angle: 0, slope: 0}]). '
-    'Če gre za vprašanje brez sprememb, naj bo params prazen objekt in module null. '
+    'Če gre za vprašanje brez sprememb, naj bo params prazen objekt in module null. Če za ukaz manjkajo nujne mere, NE ugibaj, ampak vrni še polje "questions": [{"question": "vprašanje", "options": ["možnost 1", "možnost 2"]}] (največ 2 vprašanji, po 3 možnosti). '
     'Ne navajaj znamk in ne omenjaj sponzorjev. Vedno dodaj, da nosilnost potrdi statik.'
 )
 

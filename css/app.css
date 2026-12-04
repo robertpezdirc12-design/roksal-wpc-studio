@@ -853,3 +853,14 @@ body.field-mode [data-tip]::after{display:none}
 .soma-follow{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 2px}
 .soma-follow .chip{cursor:pointer;font-size:10.5px;border:1px dashed #b9c6dd;background:#f6f8fc}
 .soma-follow .chip:hover{border-style:solid;background:#e8eefc;color:#1d3fa8}
+
+/* vprašanja z klikljivimi odgovori (ask_user vzorec) */
+.soma-ask{margin:8px 0 2px}
+.soma-q-item{border:1px solid var(--line,#e4e8f0);border-radius:9px;padding:9px 12px;margin:6px 0;background:#fbfcff}
+.theme-dark .soma-q-item{background:#222e46}
+.soma-q-text{font-size:12px;font-weight:700;margin-bottom:6px}
+.soma-q-opts{display:flex;flex-wrap:wrap;gap:5px}
+.soma-q-opt{cursor:pointer;border:1px solid #b9c6dd;background:#fff}
+.soma-q-opt:hover{background:#e8eefc;border-color:#2563eb;color:#1d3fa8}
+.param-row{display:flex;gap:5px;align-items:center}
+.param-row input{flex:1}

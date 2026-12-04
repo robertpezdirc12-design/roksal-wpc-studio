@@ -824,5 +824,44 @@ ok(d.getElementById('modal-keys').textContent.includes('Ctrl'), 'bližnjice: sez
 click(d.getElementById('keys-close'));
 ok(!d.getElementById('modal-keys').classList.contains('open'), 'bližnjice: zaprto');
 
+// ================= 22. VPRAŠANJA Z ODGOVORI (ask_user vzorec) =================
+console.log('22) Klikljiva vprašanja in vstavljanje parametrov v klepet');
+// lokalni razlagalnik: manjkajoče mere → vprašanja z možnostmi
+const rq = C.interpret('naredi ograjo');
+ok(rq.questions && rq.questions.length >= 1, 'vprašanja: ob manjkajočih merah predlaga vprašanja');
+ok(rq.questions[0].options.length >= 3, 'vprašanja: ponujene možnosti');
+ok(rq.questions[0].question.includes('dolžina'), 'vprašanja: vprašanje o dolžini');
+ok(rq.diff === undefined, 'vprašanja: brez ugibanih parametrov');
+// oblak: model lahko vrne vprašanja po shemi
+const qProp = C.cloudToProposal({ module: 'deck', title: 'Terasa', questions: [{ question: 'Kakšne mere?', options: ['6 × 4 m', '8 × 5 m'] }], explain: 'Manjkajo mere.' });
+ok(qProp && qProp.questions && qProp.questions.length === 1, 'vprašanja: shema modela podprta');
+ok(qProp.questions[0].options[0].label === '6 × 4 m', 'vprašanja: možnosti ohranjene');
+// UI: klik na možnost pošlje odgovor nazaj
+localStorage.setItem('roksal-copilot-cloud', 'off');
+d.getElementById('soma-fab').click();
+await sleep(30);
+const st7 = d.getElementById('soma-text');
+st7.value = 'naredi teraso';
+st7.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+await sleep(150);
+const askBtn = d.querySelector('#soma-cards .soma-q-opt');
+ok(askBtn !== null, 'vprašanja: možnosti prikazane v kartici');
+click(askBtn);
+await sleep(150);
+const bubbles2 = d.querySelectorAll('#soma-cards .soma-q');
+ok(bubbles2.length > 0, 'vprašanja: klik pošlje odgovor v klepet');
+ok(bubbles2[bubbles2.length - 1].textContent.includes(askBtn.dataset.ask), 'vprašanja: odgovor zabeležen v mehurčku');
+key('Escape');
+// vstavljanje parametra v klepet (vzorec E11)
+const fakeBtn = d.createElement('button');
+fakeBtn.dataset.paramChat = 'height';
+fakeBtn.dataset.paramVal = '2100';
+d.body.appendChild(fakeBtn);
+click(fakeBtn);
+await sleep(30);
+ok(d.getElementById('soma-text').value.includes('višino') && d.getElementById('soma-text').value.includes('2100'), 'vstavljanje: pripravljen ukaz v klepetu (' + d.getElementById('soma-text').value + ')');
+fakeBtn.remove();
+key('Escape');
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);
