@@ -236,7 +236,7 @@ function setSelectedProvider(v) {
   try { if (typeof localStorage !== 'undefined') localStorage.setItem(AI_PROVIDER_KEY, v); } catch (e) { /* tiho */ }
 }
 
-async function fetchAi(provider, model, text, promptId = 'intent', wantJson = true, maxTokens = 1200) {
+async function fetchAi(provider, model, text, promptId = 'intent', wantJson = true, maxTokens = 1200, contentArg = null) {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), 45000) : null;
   try {
@@ -246,7 +246,7 @@ async function fetchAi(provider, model, text, promptId = 'intent', wantJson = tr
       body: JSON.stringify({
         provider, model, safety_id: installId(), max_tokens: maxTokens, prompt_id: promptId,
         ...(wantJson ? { response_format: { type: 'json_object' } } : {}),
-        messages: [{ role: 'user', content: text }],
+        messages: [{ role: 'user', content: contentArg || text }],
       }),
       signal: ctrl ? ctrl.signal : undefined,
     });
@@ -589,6 +589,39 @@ export function interpret(text) {
   };
 }
 
+// skica/slika -> parametri (vzorec: tekst/skica → parametrični predlog);
+// vizija poteka le ob izrecnem vklopu AI in izbiri slike (zasebnost!)
+export async function visionInterpret(dataUrl, userText) {
+  const prompt = userText || 'Preberi mere s te skice ali fotografije WPC konstrukcije. ' +
+    'Prepoznaj vrsto (ograja/terasa/stopnice/fasada) in ključne mere v mm. ' +
+    'Vrni SAMO JSON po shemi: {"module":..., "title":..., "params":{...}, "questions":[{"question","options"}], "explain":"..."}. ' +
+    'Če mere niso zanesljivo berljive, jih ne ugibaj – vprašaj z možnostmi. Vedno dodaj: nosilnost potrdi statik.';
+  const content = [
+    { type: 'text', text: prompt },
+    { type: 'image_url', image_url: { url: dataUrl } },
+  ];
+  const chain = [
+    { provider: 'crow', model: 'nemotron-3.5-super-vl:free' },   // vizualni model
+    ...buildChain('vision'),
+  ];
+  const seen = new Set();
+  let lastErr = null;
+  for (const step of chain) {
+    const key = step.provider + ':' + step.model;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    try {
+      const r = await fetchAi(step.provider, step.model, prompt, 'intent', true, 1200, content);
+      const proposal = r.out ? cloudToProposal(r.out, 'skica') : null;
+      if (proposal) {
+        proposal.source = `${PROVIDER_LABELS[step.provider] || step.provider} · ${step.model}`;
+        return proposal;
+      }
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('vizualni model ni na voljo');
+}
+
 // ---- pomožni vzorci ----
 function currentKind() {
   if (lastContext.kind) return lastContext.kind;
@@ -695,6 +728,9 @@ function panelHTML() {
     </div>
     <div class="soma-input">
       <input id="soma-text" placeholder="Napišite ukaz v naravnem jeziku …" aria-label="Ukaz za SOMA pomočnika">
+      <label class="voice-btn" title="Naložite skico ali fotografijo – AI prebere mere (vizija deluje le ob vklopljenem AI)" aria-label="Naloži skico za AI">
+        📎<input type="file" id="soma-img" accept="image/*" hidden>
+      </label>
       <button class="btn primary" id="soma-send">Pošlji</button>
     </div>
     <div class="soma-foot">Geometrija in količine: program · nosilnost in varnost: pooblaščeni statik</div>`;
@@ -703,6 +739,7 @@ function panelHTML() {
 function cardHTML(res) {
   return `
     ${res.q ? `<div class="soma-q">${esc(res.q)}</div>` : ''}
+    ${res.img ? `<div class="soma-thumb"><img src="${res.img}" alt="Naložena skica"></div>` : ''}
     <div class="soma-card">
       <h5>${esc(res.title)}</h5>
       ${res.answer ? `<div class="soma-answer">${res.answer}</div>` : ''}
@@ -803,6 +840,40 @@ function followUps(res) {
   if (res.diff && res.apply) return ['Koliko stane?', 'Prikaži kosovnico', 'Preveri kontrolo'];
   if (/kontrol/i.test(res.title || '')) return ['Pojasni največje tveganje', 'Prikaži kosovnico'];
   return ['Pojasni podrobneje', 'Koliko stane projekt?', 'Preveri kontrolo'];
+}
+
+async function sendImage(dataUrl) {
+  const pending = {
+    title: 'Berem skico (AI vizija) …',
+    q: '📎 skica / fotografija',
+    img: dataUrl,
+    answer: '',
+    streaming: true,
+    evidence: ['Slika je bila poslana izbranemu AI modelu. Mere iz skice so ocenjene – pred uporabo jih preverite!'],
+  };
+  history.push(pending);
+  renderCards();
+  try {
+    const res = await visionInterpret(dataUrl);
+    history = history.filter(h => h !== pending);
+    if (!res) return;
+    res.q = '📎 skica / fotografija';
+    res.img = dataUrl;
+    res.evidence = ['Vir: AI vizija iz skice (mere so OCENJENE – preverite pred uporabo)', 'Omejitev: nosilnost potrdi pooblaščeni statik'];
+    res.follow = followUps(res);
+    history.push(res);
+  } catch (e) {
+    history = history.filter(h => h !== pending);
+    history.push({
+      title: 'Branje skice ni uspelo',
+      q: '📎 skica / fotografija',
+      img: dataUrl,
+      answer: 'Vizualni model trenutno ni dosegljiv. Poskusite znova ali mere vpišite ročno / z glasom.',
+      evidence: ['Nadomestilo: lokalni razlagalnik deluje za besedilne ukaze.'],
+    });
+  }
+  renderCards();
+  renderFoot();
 }
 
 async function send(text) {
@@ -974,6 +1045,31 @@ export function initCopilot() {
   el('soma-text')?.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && ev.target.value.trim()) { send(ev.target.value); ev.target.value = ''; }
     if (ev.key === 'Escape') closeCopilot();
+  });
+  el('soma-img')?.addEventListener('change', (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    if (!cloudEnabled()) {
+      toast('Za branje skice vklopite AI (izbirnik zgoraj) – slika se pošlje izbranemu modelu');
+      ev.target.value = '';
+      return;
+    }
+    const rd = new FileReader();
+    rd.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        // pomanjšamo na največ 1024 px (varčno in zasebno prijazno)
+        const scale = Math.min(1, 1024 / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * scale);
+        cv.height = Math.round(img.height * scale);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        sendImage(cv.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = String(rd.result);
+    };
+    rd.readAsDataURL(f);
+    ev.target.value = '';
   });
   el('soma-chips')?.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-say]');

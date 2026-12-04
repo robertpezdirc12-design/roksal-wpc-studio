@@ -3,7 +3,7 @@
 import { round, clamp, polyArea, polyLen, dist, uid, bbox, DEG } from './geometry.js';
 import { state, profileById, undo, applyGenerated, commit } from './state.js';
 import { genPreviewSVG } from './draw.js';
-import { checkDeck, DECK_NORMS, DISCLAIMER } from './norms.js';
+import { checkDeck, DECK_NORMS, DISCLAIMER, proofHTML } from './norms.js';
 import { wpcFenceGeometry } from './wpcfence.js';
 import { facadeGeometry } from './facade.js';
 import { elBox, finalizeModel } from './model3d.js';
@@ -470,7 +470,7 @@ function showGen(gen, previewId, warnId, notesId) {
   const n = document.getElementById(notesId);
   if (n) {
     const s = gen.summary;
-    n.innerHTML = `Oblika: <b>${s.poly} vogalov</b> · površina: <b>${dn(s.area, 2)} m²</b> · deske: <b>${s.boardPieces} kosov</b> (${s.boardCount} vrst) · letev: <b>${s.joistPieces}</b> · podnožij: <b>${s.pedestalQty}</b> · <b>${s.joints} stikov desk</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>načrtovana vrednost: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}`;
+    n.innerHTML = `Oblika: <b>${s.poly} vogalov</b> · površina: <b>${dn(s.area, 2)} m²</b> · deske: <b>${s.boardPieces} kosov</b> (${s.boardCount} vrst) · letev: <b>${s.joistPieces}</b> · podnožij: <b>${s.pedestalQty}</b> · <b>${s.joints} stikov desk</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>načrtovana vrednost: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('deck', s);
   }
 }
 

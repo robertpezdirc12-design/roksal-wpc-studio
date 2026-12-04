@@ -3,7 +3,7 @@
 import { round, clamp, DEG, uid, dist } from './geometry.js';
 import { state, profileById, undo, applyGenerated, pushUndo, commit } from './state.js';
 import { genPreviewSVG } from './draw.js';
-import { checkStairs, STAIR_NORMS, DISCLAIMER } from './norms.js';
+import { checkStairs, STAIR_NORMS, DISCLAIMER, proofHTML } from './norms.js';
 import { elBox, finalizeModel } from './model3d.js';
 import { estimateGenPrice } from './output.js';
 
@@ -419,7 +419,7 @@ function showGen(gen, previewId, warnId, notesId) {
   const n = document.getElementById(notesId);
   if (n) {
     const s = gen.summary;
-    n.innerHTML = `Stopnic: <b>${s.steps}</b> · višina stopnice: <b>${dn(s.riser, 1)} mm</b> · pohod: <b>${dn(s.tread)} mm</b> · naklon: <b>${dn(s.slopeDeg, 1)}°</b> · skupna dolžina: <b>${dn(s.runTotal)} mm</b> · udobje 2h+g: <b>${dn(s.comfort)} mm</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>načrtovana vrednost: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}`;
+    n.innerHTML = `Stopnic: <b>${s.steps}</b> · višina stopnice: <b>${dn(s.riser, 1)} mm</b> · pohod: <b>${dn(s.tread)} mm</b> · naklon: <b>${dn(s.slopeDeg, 1)}°</b> · skupna dolžina: <b>${dn(s.runTotal)} mm</b> · udobje 2h+g: <b>${dn(s.comfort)} mm</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>načrtovana vrednost: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('stairs', s);
   }
 }
 

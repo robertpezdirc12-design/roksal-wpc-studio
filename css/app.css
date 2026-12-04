@@ -1232,3 +1232,16 @@ main{padding:12px 24px 56px}
 @media (min-width:1560px){.sync-chip.slim #sync-text{display:inline-block}}
 
 .topbar::-webkit-scrollbar{display:none}
+
+/* skica v klepetu (AI vizija) */
+.soma-thumb{margin:8px 0 2px}
+.soma-thumb img{max-width:180px;max-height:130px;border-radius:9px;border:1px solid var(--v2-line);object-fit:cover}
+
+/* dokazni panel preverjenih mer (vzorec measured checks) */
+.gen-proof{margin:10px 0 0;padding:9px 12px;background:#f6f9ff;border:1px solid #d9e4f7;border-radius:10px;font-size:11.5px;line-height:1.9}
+.gen-proof b{display:block;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#3b5da8;margin-bottom:3px}
+.gp{display:inline-block;margin-right:14px;white-space:nowrap}
+.gp b{display:inline;font-size:11.5px;text-transform:none;letter-spacing:0}
+.gp i{color:var(--v2-ink-3);font-style:normal;font-size:10.5px}
+.gp.ok{color:#0b7a55}
+.gp.warn{color:#a35d05}

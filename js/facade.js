@@ -4,7 +4,7 @@
 import { round, clamp, bbox, uid } from './geometry.js';
 import { state, profileById, undo, applyGenerated, commit } from './state.js';
 import { genPreviewSVG } from './draw.js';
-import { checkFacade, FACADE_NORMS, DISCLAIMER } from './norms.js';
+import { checkFacade, FACADE_NORMS, DISCLAIMER, proofHTML } from './norms.js';
 import { elBox, finalizeModel } from './model3d.js';
 import { estimateGenPrice } from './output.js';
 
@@ -610,7 +610,7 @@ function showGen(gen, previewId, warnId, notesId) {
   const n = document.getElementById(notesId);
   if (n) {
     const s = gen.summary;
-    n.innerHTML = `Površina: <b>${dn(s.areaM2, 2)} m²</b> · delovnih površin: <b>${s.zones}</b> · desk: <b>${s.boardPieces} kosov</b> · letev: <b>${s.battenPieces}</b> · prečnih letev: <b>${s.counterPieces}</b> · sider: <b>${s.anchorQty}</b> · odprtin: <b>${s.openings}</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>načrtovana vrednost: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}`;
+    n.innerHTML = `Površina: <b>${dn(s.areaM2, 2)} m²</b> · delovnih površin: <b>${s.zones}</b> · desk: <b>${s.boardPieces} kosov</b> · letev: <b>${s.battenPieces}</b> · prečnih letev: <b>${s.counterPieces}</b> · sider: <b>${s.anchorQty}</b> · odprtin: <b>${s.openings}</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>načrtovana vrednost: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('facade', s);
   }
 }
 

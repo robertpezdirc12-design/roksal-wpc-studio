@@ -2,6 +2,38 @@
 // POZOR: modul preverja LE geometrijo. Statične nosilnosti in skladnosti z gradbenimi
 // predpisi programska oprema NE potrjuje.
 
+// Dokazni panel (vzorec »measured checks«): izmerjene vrednosti proti priporočenim
+// mejam – uporabnik takoj vidi, kaj je bilo izračunano in preverjeno.
+export function proofHTML(kind, s = {}) {
+  const rows = [];
+  const add = (label, val, lo, hi, unit = 'mm') => {
+    if (val == null || !isFinite(val)) return;
+    const okv = (lo == null || val >= lo) && (hi == null || val <= hi);
+    const range = lo != null && hi != null ? `${lo}–${hi}` : lo != null ? `≥ ${lo}` : `≤ ${hi}`;
+    rows.push({ label, val: `${Math.round(val * 10) / 10} ${unit}`, range, ok: okv });
+  };
+  if (kind === 'stairs') {
+    add('Višina stopnice', s.riser, 150, 200);
+    add('Globina pohoda', s.tread, 260, 400);
+    add('Naklon', s.slopeDeg, 20, 45, '°');
+  } else if (kind === 'deck') {
+    add('Reža med deskami', s.gap, 4, 6);
+    add('Razmik letev', s.joistSpacing, null, 600);
+    add('Nagib', s.slopePct ?? s.slope, null, 2.5, '%');
+  } else if (kind === 'wpcfence') {
+    add('Reža med deskami', s.gap, 3, 5);
+    add('Razmik stebrov', s.postSpacingMax ?? s.postSpacing, null, 2500);
+    add('Višina ograje', s.height, null, 2100);
+  } else if (kind === 'facade') {
+    add('Prezračevalni prostor', s.vent, 20, 60);
+    add('Razmik letev', s.battenSpacing, null, 900);
+    add('Dilatacijska reža', s.gap, 4, 6);
+  }
+  if (!rows.length) return '';
+  return `<div class="gen-proof"><b>✓ Izmerjeno in preverjeno</b>${rows.map(r =>
+    `<span class="gp ${r.ok ? 'ok' : 'warn'}" title="Priporočeno: ${r.range}">${r.ok ? '✓' : '⚠'} ${r.label}: <b>${r.val}</b> <i>(${r.range})</i></span>`).join('')}</div>`;
+}
+
 export const DISCLAIMER =
   'OPOZORILO: Programska oprema preverja izključno geometrijo in skladnost dimenzij s priporočenimi ' +
   'vrednostmi gradbene prakse. Statične nosilnosti, stabilnosti in skladnosti z veljavnimi gradbenimi ' +

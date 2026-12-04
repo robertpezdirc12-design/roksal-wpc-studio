@@ -807,6 +807,20 @@ function enhanceFormInputs() {
     inp.dataset.smart = '1';
     inp.addEventListener('change', () => {
       const raw = inp.value;
+      // dovolimo preproste izraze: 2*900, 1800+50, (4000-200)/2
+      const expr = raw.trim();
+      if (/[+\-*/()]/.test(expr) && /^[0-9+\-*/().,\s]+$/.test(expr)) {
+        try {
+          const v = Function('"use strict"; return (' + expr.replace(/,/g, '.') + ')')();
+          if (isFinite(v)) {
+            inp.value = String(Math.round(v * 100) / 100);
+            toast('Izračunano: ' + expr + ' = ' + inp.value);
+            inp.dispatchEvent(new window.Event('input', { bubbles: true }));
+            validateField(inp);
+            return;
+          }
+        } catch (e) { /* neveljaven izraz – običajen vnos spodaj */ }
+      }
       if (/[a-zA-Z]/.test(raw)) {
         const mm = parseLen(raw);
         if (mm != null && Math.abs(mm) > 0) {

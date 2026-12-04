@@ -913,5 +913,47 @@ ok(d.getElementById('toast').textContent.includes('prvo') && d.getElementById('t
 await sleep(3600);
 ok(d.querySelectorAll('#toast .toast-item.out').length >= 1 || d.querySelectorAll('#toast .toast-item').length < 2, 'vrsta obvestil: zbledijo');
 
+// ================= 24. SKICA → PARAMETRI, IZRAZI, DOKAZNI PANEL =================
+console.log('24) AI vizija skice, izrazi v poljih, preverjene mere');
+// izrazi v vnosnih poljih: 2*900 -> 1800
+d.querySelector('.tab-btn[data-tab="build"]').click();
+await sleep(30);
+d.querySelector('.bsub[data-b="fence"]').click();
+await sleep(30);
+const hInp = d.getElementById('wf-height');
+hInp.value = '2*900';
+hInp.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+ok(hInp.value === '1800', `izrazi: 2*900 → ${hInp.value}`);
+const spInp = d.getElementById('wf-post-spacing');
+spInp.value = '(4000-200)/2';
+spInp.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+ok(spInp.value === '1900', `izrazi: (4000-200)/2 → ${spInp.value}`);
+ok(d.getElementById('toast').textContent.includes('Izračunano'), 'izrazi: povratno obvestilo');
+// dokazni panel preverjenih mer
+click(d.getElementById('s-generate') ? d.getElementById('s-generate') : d.querySelector('.bsub[data-b="stairs"]'));
+await sleep(30);
+d.querySelector('.bsub[data-b="stairs"]').click();
+await sleep(30);
+click(d.getElementById('s-generate'));
+await sleep(450);
+const sNotes2 = d.getElementById('s-notes').innerHTML;
+ok(sNotes2.includes('Izmerjeno in preverjeno'), 'dokazni panel: naslov prisoten');
+ok(/Višina stopnice/.test(sNotes2) && /Globina pohoda/.test(sNotes2), 'dokazni panel: mere prikazane');
+ok(/✓|⚠/.test(sNotes2), 'dokazni panel: statusi preverjenih mer');
+// AI vizija: skica -> parametri (mockan fetch)
+ok(d.getElementById('soma-img') !== null, 'vizija: vnos za skico prisoten');
+let capturedBody = null;
+global.fetch = async (url, opts) => {
+  capturedBody = JSON.parse(opts.body);
+  return { ok: true, json: async () => ({ choices: [{ message: { content: '{"module":"wpcfence","title":"Ograja s skice","params":{"height":1900},"explain":"Mere s skice (ocenjene)."}' } }], model: 'nemotron-3.5-super-vl:free' }) };
+};
+const vRes = await C.visionInterpret('data:image/jpeg;base64,AAAA', '');
+ok(vRes && vRes.title === 'Ograja s skice', 'vizija: predlog iz skice sestavljen');
+ok(vRes.source && /super-vl|CrowLLM/.test(vRes.source), 'vizija: vizualni model naveden (' + vRes.source + ')');
+ok(Array.isArray(capturedBody.messages[0].content), 'vizija: vsebina poslana kot niz (slika)');
+const imgPart = capturedBody.messages[0].content.find(x => x.type === 'image_url');
+ok(imgPart && imgPart.image_url.url.startsWith('data:image/'), 'vizija: slika vključena v zahtevek');
+ok(vRes.evidence.some(e => /OCENJENE|statik/i.test(e)), 'vizija: opozorilo o ocenjenih merah');
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);
