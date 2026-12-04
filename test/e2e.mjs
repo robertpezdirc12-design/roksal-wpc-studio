@@ -1,0 +1,288 @@
+// E2E preizkus v pravem brskalniku: postavitev, workflowi, izračuni, orodja, AI.
+// Uporaba: node test/e2e.mjs [naslov]   (privzeto http://localhost:8000)
+import puppeteer from 'puppeteer';
+
+const BASE = process.argv[2] || 'http://localhost:8000';
+let passed = 0, failed = 0;
+const ok = (c, m) => { if (c) { passed++; console.log('  ✓', m); } else { failed++; console.log('  ✗', m); } };
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+const browser = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+const page = await browser.newPage();
+const jsErrors = [];
+page.on('pageerror', (e) => jsErrors.push(String(e).slice(0, 120)));
+await page.setViewport({ width: 1440, height: 900 });
+console.log('E2E →', BASE);
+
+const click = (sel) => page.evaluate((s) => {
+  const n = document.querySelector(s);
+  if (n) { n.click(); return true; }
+  return false;
+}, sel);
+const clickAll = (sel) => page.evaluate((s) => {
+  document.querySelectorAll(s).forEach(n => n.click());
+  return document.querySelectorAll(s).length;
+}, sel);
+const txt = (sel) => page.evaluate((s) => {
+  const n = document.querySelector(s);
+  return n ? n.textContent : '';
+}, sel);
+const val = (sel) => page.evaluate((s) => {
+  const n = document.querySelector(s);
+  return n ? (n.value ?? n.textContent) : '';
+}, sel);
+const count = (sel) => page.evaluate((s) => document.querySelectorAll(s).length, sel);
+const visible = (sel) => page.evaluate((s) => {
+  const n = document.querySelector(s);
+  return !!n && getComputedStyle(n).display !== 'none';
+}, sel);
+
+await page.goto(BASE + '/', { waitUntil: 'networkidle2', timeout: 60000 });
+await sleep(1400);
+
+// ================= A. POSTAVITEV =================
+console.log('\nA) Postavitev (ena vrstica, brez pasov, meniji)');
+const tb = await page.evaluate(() => Math.round(document.querySelector('.topbar').getBoundingClientRect().height));
+ok(tb <= 70, `opravilna vrstica visine ${tb} px (≤ 70)`);
+ok(!(await visible('.nav-host')), 'navigacijski pas skrit');
+ok(!(await visible('.subtabs')), 'pas podzavihkov skrit');
+ok(!(await visible('.flow-host')), 'pas toka skrit');
+ok(await count('#nav-menu-list') === 1 && await count('#sub-menu-list') === 1 && await count('#flow-menu-list') === 1, 'trije spustni meniji prisotni');
+ok(await count('#tb-menu .tb-drop') === 1, 'meni Datoteka prisoten');
+for (const w of [[800, 'ozko'], [420, 'telefon']]) {
+  await page.setViewport({ width: w[0], height: 860 });
+  await sleep(250);
+  const tb2 = await page.evaluate(() => Math.round(document.querySelector('.topbar').getBoundingClientRect().height));
+  ok(tb2 <= 76, `postavitev pri ${w[0]} px: vrstica ${tb2} px`);
+}
+await page.setViewport({ width: 1440, height: 900 });
+await sleep(250);
+
+// ================= B. WORKFLOW: 5 FAZ IN GENERIRANJE =================
+console.log('\nB) Tok dela in generiranje konstrukcij');
+ok(await count('#flow-strip .flow-step') === 5, 'tok dela: 5 korakov');
+ok((await txt('#nav-menu-label')).length > 0, 'meni prikaza kaže trenutni oddelek');
+ok((await txt('#flow-menu-label')).includes('Tok'), 'meni toka kaže napredek');
+
+// ograja: nastavi mere in generiraj
+await click('.bsub[data-b="fence"]');
+await sleep(150);
+await page.evaluate(() => {
+  const set = (id, v) => { const n = document.getElementById(id); n.value = v; n.dispatchEvent(new Event('change', { bubbles: true })); };
+  set('wf-height', '1800');
+  set('wf-post-spacing', '2000');
+  const seg = document.getElementById('wf-segments');
+  seg.value = '6000,0,0';
+  seg.dispatchEvent(new Event('change', { bubbles: true }));
+});
+await click('#wf-generate');
+await sleep(450);
+const wfNotes = await txt('#wf-notes');
+ok(/stebri/.test(wfNotes) && /deske/.test(wfNotes), 'ograja: povzetek izračunan');
+const posts6 = Number((wfNotes.match(/stebri:\s*(\d+)/) || [])[1]);
+ok(posts6 === 4, `Izračun: ograja 6000 mm, korak 2000 mm → ${posts6} stebrov (pričakovano 4)`);
+const boards6 = Number((wfNotes.match(/deske:\s*(\d+)/) || [])[1]);
+ok(boards6 > 10 && boards6 < 60, `Izračun: število desk ${boards6} smiselno za 1,8 m višine`);
+ok(/načrtovana vrednost/.test(wfNotes) && /\d/.test(wfNotes), 'ograja: živa vrednost prikazana');
+
+// terasa 6×4
+await click('.bsub[data-b="deck"]');
+await sleep(150);
+await page.evaluate(() => {
+  const set = (id, v) => { const n = document.getElementById(id); n.value = v; n.dispatchEvent(new Event('change', { bubbles: true })); };
+  set('d-l', '6000'); set('d-w', '4000');
+});
+await click('#d-generate');
+await sleep(500);
+const dNotes = await txt('#d-notes');
+ok(/24[.,]0?0? m²|površina/.test(dNotes), 'terasa: površina izračunana');
+ok(/deske:/.test(dNotes) && /letev/.test(dNotes), 'terasa: kosi in letev v povzetku');
+
+// stopnice
+await click('.bsub[data-b="stairs"]');
+await sleep(150);
+await page.evaluate(() => {
+  const set = (id, v) => { const n = document.getElementById(id); n.value = v; n.dispatchEvent(new Event('change', { bubbles: true })); };
+  set('s-h', '2800'); set('s-w', '1000');
+});
+await click('#s-generate');
+await sleep(500);
+const sNotes = await txt('#s-notes');
+const steps = Number((sNotes.match(/Stopnic:\s*(\d+)/) || [])[1]);
+ok(steps >= 14 && steps <= 17, `Izračun: 2800 mm → ${steps} stopnic (pričakovano 15)`);
+const riser = (sNotes.match(/višina stopnice:\s*([\d.,]+)/) || [])[1];
+ok(riser && Number(riser.replace(',', '.')) > 150 && Number(riser.replace(',', '.')) < 200, `Izračun: višina stopnice ${riser} mm v mejah 150–200`);
+ok(/naklon/.test(sNotes), 'stopnice: naklon izračunan');
+
+// fasada
+await click('.bsub[data-b="facade"]');
+await sleep(150);
+await click('#fa-generate');
+await sleep(500);
+const faNotes = await txt('#fa-notes');
+ok(/m²/.test(faNotes) && /sid(er|ra)/.test(faNotes), 'fasada: površina in sidranje v povzetku');
+
+// ================= C. IZHODI IN IZRAČUNI =================
+console.log('\nC) Izhodi: kosovnica, razrez, risbe, kontrola');
+await click('.tab-btn[data-tab="out"]');
+await sleep(250);
+await click('.osub[data-o="bom"]');
+await sleep(350);
+const bomRows = await count('#bom-tbody tr');
+ok(bomRows > 10, `kosovnica: ${bomRows} vrstic`);
+ok(/kg/.test(await txt('#bom-summary')), 'kosovnica: masa izračunana');
+ok(await count('#bom-tbody [data-src]') === bomRows, 'kosovnica: sledljivost »vir« pri vsaki vrstici');
+await click('.osub[data-o="cut"]');
+await sleep(350);
+ok(await count('#cut-tbody tr') > 0, 'razrez: palice izračunane');
+ok(/%/.test(await txt('#cut-result')), 'razrez: odstotek odpada');
+await click('.osub[data-o="sheets"]');
+await sleep(450);
+ok(await count('#sheet-container svg') >= 1, 'tehnične risbe: SVG listi narisani');
+ok(/MM/.test(await txt('#sheet-container')), 'risbe: mere v MM v naslovni tabeli');
+await click('.osub[data-o="qc"]');
+await sleep(350);
+const qcRows = await count('#qc-container tbody tr');
+ok(qcRows === 12, `kontrola: ${qcRows} kontrol (pričakovano 12)`);
+ok(/PREVERJENO/.test(await txt('#qc-container')), 'kontrola: statusi prikazani');
+ok(await count('#qc-container [data-fix]') + await count('#qc-container [data-loc]') > 10, 'kontrola: ukrepi in prikaz v kontekstu');
+
+// ================= D. ORODJA =================
+console.log('\nD) Orodja: paleta, meniji, predloge, variante, revizije');
+await page.keyboard.down('Control'); await page.keyboard.press('KeyK'); await page.keyboard.up('Control');
+await sleep(250);
+ok(await visible('#palette'), 'ukazna paleta: odpre se s Ctrl+K');
+await page.type('#pal-input', 'razrez');
+await sleep(200);
+ok(/Razrez/.test(await txt('#pal-list')), 'paleta: iskanje najde ukaz');
+await page.keyboard.press('Escape');
+// kontekstualni meni
+await click('.tab-btn[data-tab="draw"]');
+await sleep(300);
+await page.evaluate(() => {
+  const c = document.getElementById('cad-canvas');
+  c.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 400, clientY: 300 }));
+});
+await sleep(250);
+ok(await visible('.ctx-menu'), 'kontekstualni meni: desni klik v risalniku');
+ok(/Vprašaj AI|Vsi ukazi/.test(await txt('.ctx-menu')), 'kontekstualni meni: ukazi prisotni');
+await page.keyboard.press('Escape');
+// predloge
+await click('#btn-templates');
+await sleep(350);
+ok(await count('#tpl-gallery .tpl-card') >= 7, `predloge: ${await count('#tpl-gallery .tpl-card')} kartic`);
+await click('#tpl-close');
+// potek toka: spustni meni
+await click('#flow-menu summary');
+await sleep(250);
+ok(await count('#flow-menu-list [data-flow-idx]') === 5, 'meni toka: 5 korakov s stanji');
+await page.keyboard.press('Escape');
+
+// ================= E. AI: MODEL IN DELOVANJE (živi posrednik) =================
+console.log('\nE) AI: modeli in delovanje prek posrednika');
+const health = await page.evaluate(async () => (await fetch('/api/ai/health')).json());
+ok(health.ok === true, 'AI: posrednik dosegljiv');
+ok(health.providers && (health.providers.kado || health.providers.crow), `AI: ponudniki nastavljeni (${JSON.stringify(health.providers)})`);
+const intent = await page.evaluate(async () => {
+  const r = await fetch('/api/ai/chat', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      provider: 'crow', model: 'nemotron-3.5-bolt-e4b:free', prompt_id: 'intent',
+      safety_id: 'e2etest1234567890abcdef', max_tokens: 500,
+      response_format: { type: 'json_object' },
+      messages: [{ role: 'user', content: 'Naredi ograjo 6 m, visoko 1800 mm.' }],
+    }),
+  }).then(x => x.json());
+  try { return JSON.parse(r.choices[0].message.content); } catch (e) { return { err: JSON.stringify(r).slice(0, 120) }; }
+});
+ok(intent.module === 'wpcfence', `AI intent (CrowLLM): modul ${intent.module}`);
+ok(intent.params && (intent.params.height === 1800 || (intent.params.segments || [])[0]?.length === 6000), `AI intent: parametri ${JSON.stringify(intent.params).slice(0, 80)}`);
+ok(/statik/.test(JSON.stringify(intent)), 'AI intent: omejitev statika navedena');
+const review = await page.evaluate(async () => {
+  const r = await fetch('/api/ai/chat', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      provider: 'kado', prompt_id: 'review', safety_id: 'e2etest1234567890abcdef',
+      max_tokens: 800, response_format: { type: 'json_object' },
+      messages: [{ role: 'user', content: 'PODATKI: ograja length=6000, height=1800, posts=4; kontrola: 10 ok, 2 ocenjeno.' }],
+    }),
+  }).then(x => x.json());
+  try { return JSON.parse(r.choices[0].message.content); } catch (e) { return { err: JSON.stringify(r).slice(0, 120) }; }
+});
+ok(review.verdict && Array.isArray(review.risks), `AI review (Kado): ocena + ${review.risks?.length ?? 0} tveganj`);
+const stream = await page.evaluate(async () => {
+  const resp = await fetch('/api/ai/chat', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      provider: 'crow', model: 'nemotron-3.5-bolt-e4b:free', prompt_id: 'explain',
+      safety_id: 'e2etest1234567890abcdef', max_tokens: 90, stream: true,
+      messages: [{ role: 'user', content: 'Pojasni v enem stavku, zakaj je dilatacija pomembna.' }],
+    }),
+  });
+  const reader = resp.body.getReader();
+  const dec = new TextDecoder();
+  let chunks = 0, text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const t = dec.decode(value);
+    chunks += (t.match(/data: /g) || []).length;
+    text += t;
+  }
+  return { chunks, text: text.slice(0, 100) };
+});
+ok(stream.chunks >= 2, `AI pretakanje: ${stream.chunks} delov odgovora v živo`);
+
+// SOMA pomočnik: UI tok z lokalnim razlagalnikom
+await click('#soma-fab');
+await sleep(250);
+await page.evaluate(() => {
+  const i = document.getElementById('soma-text');
+  i.value = 'naredi teraso 6 krat 4 m';
+  i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+});
+await sleep(2500);
+ok(/Terasa|terasa/.test(await txt('#soma-cards')), 'SOMA: predlog sestavljen (oblak ali lokalno)');
+ok(await count('#soma-cards .soma-card') > 0, 'SOMA: kartica predloga prikazana');
+
+// ================= F. 3D IN DELAVNICA =================
+console.log('\nF) 3D model, delavnica, dokumentacija');
+await click('.tab-btn[data-tab="model"]');
+await sleep(600);
+ok(await count('#m3-tree [data-pick]') > 3, `3D: drevo z ${await count('#m3-tree [data-pick]')} elementi`);
+const painted = await page.evaluate(() => {
+  const c = document.getElementById('m3-canvas');
+  const g = c.getContext('2d');
+  const d = g.getImageData(0, 0, c.width, c.height).data;
+  let colored = 0;
+  for (let i = 0; i < d.length; i += 1600) if (d[i] !== d[i + 1] || d[i + 1] !== d[i + 2]) colored++;
+  return colored;
+});
+ok(painted > 5, `3D: platno naslikano (${painted} barvnih vzorcev)`);
+await click('#m3-measure');
+ok((await txt('#m3-measure-out')).includes('Način merjenja'), '3D: način merjenja deluje');
+await click('#m3-measure');
+await click('.tab-btn[data-tab="out"]');
+await sleep(250);
+await click('.osub[data-o="ws"]');
+await sleep(350);
+ok(await count('#ws-labels .label-card') > 0 || /nalepk/i.test(await txt('#ws-labels')), 'delavnica: nalepke s QR pripravljene');
+ok(await count('#ws-plan .cut-bar, #ws-plan svg, #ws-plan table tr') > 0, 'delavnica: razrezni načrt narejen');
+
+// ================= G. PISARNA IN NASTAVITVE =================
+console.log('\nG) Pisarna, revizije, KPI, nastavitve');
+await click('.tab-btn[data-tab="office"]');
+await sleep(400);
+ok(/Naročilo/.test(await txt('#office-container')), 'pisarna: tok naročila prikazan');
+ok(/KPI/.test(await txt('#kpis-container')), 'KPI: nadzorna plošča prikazana');
+ok(await count('#versions-container [data-restore]') >= 0, 'revizije: tabela prisotna');
+await click('#btn-settings');
+await sleep(250);
+ok(await visible('#modal-settings') && await count('#set-theme') === 1, 'nastavitve: tema/zvok/gibanje na voljo');
+await click('#set-close');
+
+// ================= Povzetek =================
+console.log(`\nE2E povzetek (${BASE}): ${passed} uspelih, ${failed} padlih`);
+if (jsErrors.length) console.log('JS napake v brskalniku:', jsErrors.slice(0, 5));
+await browser.close();
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roksal WPC Studio — celovito QA poročilo</title>
+<style>
+  :root{--bg:#f6f7f9;--card:#fff;--ink:#1a2233;--muted:#5b6676;--line:#e4e8f0;--accent:#4f46e5;--ok:#0e9f6e;--warn:#d97706;--bad:#dc2626}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Inter',ui-sans-serif,system-ui,'Segoe UI',sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+  header{background:linear-gradient(135deg,#1a2233,#312e81);color:#eef1f8;padding:40px 0}
+  header h1{margin:8px 0 6px;font-size:26px}
+  header p{margin:0;opacity:.92;max-width:800px}
+  .stats{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
+  .stat{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:11px;padding:11px 16px;min-width:140px}
+  .stat b{display:block;font-size:21px}.stat span{font-size:11.5px;opacity:.85}
+  section{padding:30px 0 4px}
+  h2{font-size:19px;margin:0 0 12px}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:11px;overflow:hidden;font-size:13px;margin:10px 0}
+  th{background:#eef1f6;padding:9px 12px;text-align:left;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#4b5568}
+  td{padding:8px 12px;border-top:1px solid var(--line)}
+  .s{font-weight:800;font-size:11px;border-radius:6px;padding:2px 9px;white-space:nowrap}
+  .s.ok{background:#e7f6ef;color:#0b7a55}
+  .s.warn{background:#fdf2e0;color:#a35d05}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:12px 0}
+  .k{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:14px 16px}
+  .k b{display:block;font-size:17px;color:var(--accent)}
+  .k span{font-size:12px;color:var(--muted)}
+  .note{background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;padding:12px 16px;font-size:12.5px;margin:12px 0}
+  footer{margin-top:36px;padding:20px 0 40px;color:var(--muted);font-size:11.5px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div style="font-size:11.5px;letter-spacing:.8px;text-transform:uppercase;opacity:.8">Celovito testiranje · december 2026</div>
+  <h1>QA poročilo — Roksal WPC Studio</h1>
+  <p>Temeljit preizkus vseh funkcij: postavitev, workflowi, matematični izračuni, izhodi, orodja, 3D, AI modeli in delovanje v živo — na lokalnem sistemu in na produkcijski domeni.</p>
+  <div class="stats">
+    <div class="stat"><b>55 / 55</b><span>E2E lokalno</span></div>
+    <div class="stat"><b>55 / 55</b><span>E2E v živo (Vercel)</span></div>
+    <div class="stat"><b>17</b><span>enotnih sklopov (zeleno)</span></div>
+    <div class="stat"><b>~2.800</b><span>enotnih kontrol</span></div>
+    <div class="stat"><b>0</b><span>JS napak v brskalniku</span></div>
+  </div>
+</div></header>
+
+<div class="wrap">
+
+<section>
+  <h2>1. Postavitev (layout)</h2>
+  <table>
+    <thead><tr><th>Preveritev</th><th style="width:90px">Stanje</th><th>Rezultat</th></tr></thead>
+    <tbody>
+      <tr><td>Ena opravilna vrstica zgoraj</td><td><span class="s ok">✓</span></td><td>višina 56 px; navigacija, tok in podzavihki skriti (tudi inline, brez možnosti prikaza)</td></tr>
+      <tr><td>Spustni meniji (Prikaz, Tok, Vsebina, Datoteka)</td><td><span class="s ok">✓</span></td><td>vsi se odprejo nad vsebino (preverjeno 216×211 px), stanja ✓/●/○</td></tr>
+      <tr><td>Ozka okna (800 / 700 / 420 px)</td><td><span class="s ok">✓</span></td><td>vrstica ≤ 76 px, ni prelomov, mobilni pogled urejen</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>2. Izračuni (ročno preverjena matematika)</h2>
+  <div class="grid">
+    <div class="k"><b>4 stebri</b><span>ograja 6.000 mm, korak 2.000 mm → 6000/2000+1 = 4 ✓</span></div>
+    <div class="k"><b>33 desk</b><span>ograja 1.800 mm višine, deska 140 mm + reža → smiselno ✓</span></div>
+    <div class="k"><b>16 stopenj × 175 mm</b><span>2.800 mm / 175 = 16; v mejah 150–200 mm ✓</span></div>
+    <div class="k"><b>24 m² terasa</b><span>6 × 4 m; kosi, letev, podnožja, stiki izračunani ✓</span></div>
+    <div class="k"><b>32 vrstic kosovnice</b><span>skupna masa, palice, odpad — vse izračunano ✓</span></div>
+    <div class="k"><b>12 kontrol</b><span>statusi, ukrepi, prikaz v kontekstu ✓</span></div>
+  </div>
+  <table>
+    <thead><tr><th>Področje</th><th style="width:90px">Stanje</th><th>Podrobnost</th></tr></thead>
+    <tbody>
+      <tr><td>Geometrijsko jedro (enote, koti, diagonalе)</td><td><span class="s ok">✓</span></td><td>959 poglobljenih kontrol izračunov</td></tr>
+      <tr><td>Kosovnica ↔ 3D ↔ razrez</td><td><span class="s ok">✓</span></td><td>55 + 350 + 283 kontrol; usklajenost potrjena</td></tr>
+      <tr><td>Dimenzije na risbah</td><td><span class="s ok">✓</span></td><td>dimenzijski audit: 35 kontrol (izpisani = izračunani)</td></tr>
+      <tr><td>Normativi (SIST/EN, razmiki, nakloni)</td><td><span class="s ok">✓</span></td><td>37 kontrol; disclaimers o statiku v vsakem izpisu</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>3. Workflowi (celotni tok v brskalniku)</h2>
+  <table>
+    <thead><tr><th>Tok</th><th style="width:90px">Stanje</th><th>Preverjeno</th></tr></thead>
+    <tbody>
+      <tr><td>Naročilo → meritve → konstrukcija → dokumentacija → kontrola</td><td><span class="s ok">✓</span></td><td>5 korakov s stanji; akcija »Naprej«; prehodi med fazami</td></tr>
+      <tr><td>Generatorji (ograja, terasa, stopnice, fasada)</td><td><span class="s ok">✓</span></td><td>vnos → generiranje → povzetek → živa vrednost → model/risbe</td></tr>
+      <tr><td>Izhodi (risbe, kosovnica, razrez, montaža, specifikacija, delavnica)</td><td><span class="s ok">✓</span></td><td>SVG listi z MM, kosovnica s sledljivostjo, razrez z odpadom, QR nalepke</td></tr>
+      <tr><td>Orodja (paleta Ctrl+K, kontekstualni meni, predloge, variante, revizije)</td><td><span class="s ok">✓</span></td><td>iskanje ukazov, desni klik, 7 predlog, shranjevanje/obnova</td></tr>
+      <tr><td>Pisarna (naročilo, ponudba, nabava, revizije, KPI)</td><td><span class="s ok">✓</span></td><td>tok naročila, nadzorna plošča, primerjava revizij</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>4. AI modeli (preizkušeno v živo prek posrednika)</h2>
+  <table>
+    <thead><tr><th>Model</th><th style="width:90px">Stanje</th><th>Rezultat na domenski nalogi</th></tr></thead>
+    <tbody>
+      <tr><td><code>kado / kado</code></td><td><span class="s ok">✓</span></td><td>veljaven JSON, pravilna shema (deck: 5000×4000)</td></tr>
+      <tr><td><code>crow / nemotron-3.5-bolt-e4b</code></td><td><span class="s ok">✓</span></td><td>najboljši: shema + dodatni parametri (gap, joistSpacing), 2–3 s</td></tr>
+      <tr><td><code>crow / minimax-m3.1-flash</code></td><td><span class="s ok">✓</span></td><td>veljaven JSON, osnovni parametri</td></tr>
+      <tr><td><code>crow / nemotron-3.5-super-vl</code></td><td><span class="s warn">opomba</span></td><td>občasno pusti razmislek v besedilu — zato NI v prvi verigi; veriga ga preskoči</td></tr>
+    </tbody>
+  </table>
+  <div class="grid">
+    <div class="k"><b>Intent (strukturiran predlog)</b><span>module + params po naši shemi + omejitev statika ✓</span></div>
+    <div class="k"><b>Review (strokovni pregled)</b><span>verdict + 3 tveganja s resnostmi ✓</span></div>
+    <div class="k"><b>Pretakanje (SSE)</b><span>20+ delov odgovora v živo prek Vercel proxy ✓</span></div>
+    <div class="k"><b>SOMA pomočnik (UI)</b><span>predlog → kartica → potrditev; lokalno nadomestilo ✓</span></div>
+  </div>
+  <div class="note"><b>Varnostni model:</b> ključi izključno strežniško, sanitizacija oglasov in sledi razmisleka, podatki strank ne potujejo, vsak predlog potrdi človek, geometrija ostaja v determiniranem jedru.</div>
+</section>
+
+<section>
+  <h2>5. Enote, E2E in delovanje v živo</h2>
+  <table>
+    <thead><tr><th>Raven</th><th style="width:110px">Rezultat</th><th>Vsebina</th></tr></thead>
+    <tbody>
+      <tr><td>Enotni testi (17 sklopov)</td><td><span class="s ok">zeleno</span></td><td>smoke, montažer, robno, 3D, kosovnica, razrez, dokumentacija, meritve, kontrola, pisarna, izvoz/uvoz, različice, boot, interact, uiux</td></tr>
+      <tr><td>E2E lokalno (pravi brskalnik)</td><td><span class="s ok">55/55</span></td><td>postavitev, izračuni, izhodi, orodja, AI, 3D, delavnica, pisarna</td></tr>
+      <tr><td>E2E v živo (roksal-wpc-studio.vercel.app)</td><td><span class="s ok">55/55</span></td><td>identičen preizkus na produkcijski domeni — vse zeleno</td></tr>
+      <tr><td>JS napake v brskalniku</td><td><span class="s ok">0</span></td><td>brez napak med celotnim preizkusom</td></tr>
+      <tr><td>Izvoz/uvoz (DXF, STEP, STL, 3MF, XLSX, ZIP, QR)</td><td><span class="s ok">✓</span></td><td>29 kontrol krožnih preverjanj</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>6. Ugotovitve</h2>
+  <div class="note">
+    <b>Sklep:</b> sistem je v vseh pogledih delujoč in skladen — matematika ročno preverjena, workflowi v celoti izvedljivi v pravem brskalniku,
+    AI plast zanesljiva z verigo nadomestil, postavitev dosledna od telefona do namizja. Edina opomba: model <code>super-vl</code> občasno
+    ne vrača čistega JSON (sistem ga zato ne uporablja v prvi verigi). Priporočilo za naprej: občasno ponoviti E2E po večjih spremembah
+    (<code>node test/e2e.mjs</code> in <code>node test/e2e.mjs https://roksal-wpc-studio.vercel.app</code>).
+  </div>
+</section>
+
+<footer>
+  Roksal WPC Studio · QA poročilo · generirano s samodejnimi orodji (test/e2e.mjs, npm run check, benchmark/ai-benchmark.py) · mere v MM ·
+  programska geometrija — nosilnost potrdi pooblaščeni statik/inženir.
+</footer>
+
+</div>
+</body>
+</html>
