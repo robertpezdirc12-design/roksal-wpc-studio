@@ -328,10 +328,13 @@ click(d.getElementById('ex-dxf'));
 ok(true, 'izvoz DXF: brez zrušitve vmesnika');
 
 console.log('K) UI izboljšave');
-click(d.getElementById('btn-theme'));
+click(d.getElementById('btn-theme')); // sistemsko -> svetlo
+ok(d.getElementById('toast').textContent.includes('Tema'), 'tema: preklop sporočen (' + d.getElementById('toast').textContent + ')');
+click(d.getElementById('btn-theme')); // svetlo -> temno
 ok(d.body.classList.contains('theme-dark'), 'tema: temni način vklopljen');
-click(d.getElementById('btn-theme'));
-ok(!d.body.classList.contains('theme-dark'), 'tema: svetli način povrnjen');
+click(d.getElementById('btn-theme')); // temno -> sistemsko (v jsdom svetlo)
+ok(!d.body.classList.contains('theme-dark'), 'tema: povrnjena na sistemsko');
+ok(JSON.parse(localStorage.getItem('roksal-settings-v1')).theme === 'system', 'tema: izbira shranjena');
 click(d.querySelector('.tab-btn[data-tab="out"]'));
 click(d.querySelector('.osub[data-o="bom"]'));
 input(d.getElementById('bom-search'), 'vijak');
