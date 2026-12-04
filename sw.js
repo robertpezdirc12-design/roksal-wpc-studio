@@ -2,7 +2,7 @@
 // Lupina aplikacije se predpomni ob namestitvi; /api/ zahtevke vedno
 // pošljemo v omrežje (AI), ob padcu pa ostaneta na voljo lokalni razlagalnik
 // in vsi shranjeni projekti.
-const CACHE = 'roksal-wpc-v3';
+const CACHE = 'roksal-wpc-v4';
 const SHELL = [
   './',
   './index.html',

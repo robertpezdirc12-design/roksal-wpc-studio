@@ -905,7 +905,7 @@ body{
 /* ---------- glava aplikacije ---------- */
 .topbar{
   display:flex; align-items:center; gap:12px; height:56px; min-height:56px; padding:0 18px;
-  flex-wrap:nowrap; overflow:visible; justify-content:flex-start;
+  flex-wrap:nowrap; overflow-x:auto; overflow-y:visible; justify-content:flex-start; scrollbar-width:none;
   background:rgba(255,255,255,.92); backdrop-filter:blur(10px) saturate(1.4);
   border-bottom:1px solid var(--v2-line); color:var(--v2-ink);
 }
@@ -1226,3 +1226,5 @@ main{padding:12px 24px 56px}
 .chip-badge.val{font-size:11px}
 .sync-chip.slim #sync-text{display:none}
 @media (min-width:1560px){.sync-chip.slim #sync-text{display:inline-block}}
+
+.topbar::-webkit-scrollbar{display:none}
