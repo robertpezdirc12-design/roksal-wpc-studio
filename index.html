@@ -14,29 +14,52 @@
 <header class="topbar">
   <div class="brand">
     <div class="logo">R</div>
-    <div>
+    <div class="brand-txt">
       <div class="brand-name">Roksal <b>WPC Studio</b></div>
-      <div class="brand-sub">Meritve · Projektiranje · Tehnične risbe · Kosovnica · Razrez · Montaža</div>
+      <div class="brand-sub">Parametrično projektiranje WPC konstrukcij</div>
     </div>
   </div>
-  <div class="top-actions">
-    <label class="tb-field">Projekt: <input id="project-name" value="Nov projekt" size="22"></label>
-    <label class="tb-field">Enote:
-      <select id="unit-select">
-        <option value="mm">mm</option>
-        <option value="cm">cm</option>
-        <option value="m">m</option>
-      </select>
-    </label>
-    <button id="btn-project" class="btn">Podatki projekta</button>
-    <button id="btn-demo" class="btn">Demo projekt</button>
-    <button id="btn-projects" class="btn" title="Projektna knjižnica: odprite, shranite ali podvojite projekte">Projekti</button>
-    <button id="btn-new" class="btn">Nov</button>
-    <button id="btn-save" class="btn">Shrani</button>
-    <button id="btn-open" class="btn">Odpri</button>
-    <button id="btn-export" class="btn">Izvozi JSON</button>
-    <button id="btn-print" class="btn primary">Tiskaj / PDF</button>
-    <label class="tb-field">Vloga:
+
+  <div class="tb-project">
+    <input id="project-name" value="Nov projekt" size="22" aria-label="Ime projekta" title="Ime projekta">
+  </div>
+
+  <details class="tb-menu" id="tb-menu">
+    <summary class="btn tb-menu-btn" title="Datotečni ukazi">Datoteka <span class="tb-caret">▾</span></summary>
+    <div class="tb-drop" role="menu">
+      <button id="btn-project" class="tb-item" role="menuitem">Podatki projekta</button>
+      <button id="btn-templates" class="tb-item" role="menuitem">Predloge projektov</button>
+      <button id="btn-projects" class="tb-item" role="menuitem">Projektna knjižnica</button>
+      <div class="tb-sep"></div>
+      <button id="btn-new" class="tb-item" role="menuitem">Nov projekt</button>
+      <button id="btn-demo" class="tb-item" role="menuitem">Demo projekt</button>
+      <button id="btn-save" class="tb-item" role="menuitem">Shrani</button>
+      <button id="btn-open" class="tb-item" role="menuitem">Odpri</button>
+      <button id="btn-export" class="tb-item" role="menuitem">Izvozi JSON</button>
+      <button id="btn-print" class="tb-item" role="menuitem">Tiskaj / PDF</button>
+      <div class="tb-sep"></div>
+      <label class="tb-item tb-row">Enote
+        <select id="unit-select">
+          <option value="mm">mm</option>
+          <option value="cm">cm</option>
+          <option value="m">m</option>
+        </select>
+      </label>
+    </div>
+  </details>
+
+  <div class="tb-spacer"></div>
+
+  <div class="tb-cluster">
+    <button id="btn-palette" class="tb-search" title="Ukazna paleta (Ctrl+K)"></button>
+    <button id="value-badge" class="chip-badge val" title="Vrednost projekta z DDV – klik za ponudbo">—</button>
+    <button id="qc-badge" class="chip-badge qc" title="Stanje kontrole kakovosti">Kontrola: —</button>
+    <span class="tb-div" aria-hidden="true"></span>
+    <button id="btn-field" class="btn tb-ghost" title="Terenski način: večji cilji, merjenje v ospredju">Terenski</button>
+    <button id="btn-theme" class="btn tb-ghost" title="Preklop teme: sistemsko → svetlo → temno">◐</button>
+    <button id="btn-settings" class="btn tb-ghost" title="Nastavitve: tema, zvok, gibanje">⚙</button>
+    <button id="btn-install" class="btn tb-ghost" hidden title="Namesti aplikacijo na napravo (deluje tudi brez povezave)">Namesti</button>
+    <label class="tb-role" title="Vloga uporabnika (pravice)">
       <select id="role-select">
         <option value="upravitelj">Upravitelj</option>
         <option value="projektant">Projektant</option>
@@ -44,17 +67,9 @@
         <option value="ogled">Ogled</option>
       </select>
     </label>
-    <button id="value-badge" class="btn val-badge" title="Vrednost projekta z DDV – klik za ponudbo">—</button>
-    <button id="qc-badge" class="btn qc-badge">Kontrola: —</button>
-    <button id="btn-field" class="btn">Terenski način</button>
-    <button id="btn-theme" class="btn" title="Preklop teme: sistemsko → svetlo → temno">◐ Tema</button>
-    <button id="btn-settings" class="btn" title="Nastavitve: tema, zvok, gibanje">⚙</button>
-    <button id="btn-install" class="btn" hidden title="Namesti aplikacijo na napravo (deluje tudi brez povezave)">⭳ Namesti</button>
-    <button id="btn-templates" class="btn" title="Galerija predlog projektov">Predloge</button>
-    <button id="btn-palette" class="btn primary" title="Ukazna paleta (Ctrl+K)"></button>
-    <span id="sync-chip" class="sync-chip" title="Stanje shranjevanja in povezave"><span class="sync-dot"></span><span id="sync-text">Shranjeno</span></span>
+    <button id="btn-help" class="btn tb-ghost" title="Pomoč in voden ogled">?</button>
+    <span id="sync-chip" class="sync-chip slim" title="Stanje shranjevanja in povezave"><span class="sync-dot"></span><span id="sync-text">Shranjeno</span></span>
     <span id="save-indicator" class="save-ind">Samodejno shranjeno</span>
-    <button id="btn-help" class="btn">Pomoč</button>
   </div>
 </header>
 

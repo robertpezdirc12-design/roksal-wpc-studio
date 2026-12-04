@@ -450,7 +450,7 @@ export function updateQcBadge() {
   const res = runChecks();
   const counts = { ok: 0, ocenjeno: 0, pregled: 0 };
   res.forEach(r => counts[r.status]++);
-  badge.textContent = `Kontrola: ${counts.ok}✓ ${counts.ocenjeno}🟠 ${counts.pregled}🔴`;
+  badge.innerHTML = `Kontrola: <span class="cd ok"></span>${counts.ok}<span class="cd warn"></span>${counts.ocenjeno}<span class="cd err"></span>${counts.pregled}`;
   badge.classList.toggle('ok', counts.pregled === 0);
   badge.classList.toggle('warn', counts.pregled > 0);
   badge.title = counts.pregled
