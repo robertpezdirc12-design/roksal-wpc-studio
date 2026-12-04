@@ -57,29 +57,45 @@ export function layoutFencePosts(segments, spacingMax, gates = []) {
       .map(g => ({ pos: clamp(+g.pos || 0, 0, len), width: +g.width }))
       .filter(g => g.pos + g.width < len - 100 && g.pos > 100)
       .sort((a, b) => a.pos - b.pos);
-    for (const g of segGates) effGates.push({ segment: i, pos: g.pos, width: g.width });
-    // razdelitev odseka na razpone (brez vrat)
-    const spans = [];
-    let cur = 0;
-    for (const g of segGates) { spans.push({ from: cur, to: g.pos, gateAfter: g }); cur = g.pos + g.width; }
-    spans.push({ from: cur, to: len, gateAfter: null });
-    for (const sp of spans) {
-      const spLen = sp.to - sp.from;
-      const n = Math.max(1, Math.ceil(spLen / spacingMax));
-      const step = spLen / n;
-      for (let k = 0; k <= n; k++) {
-        const t = sp.from + k * step;
-        let kind = 'mid';
-        if (Math.abs(t) < 1 || Math.abs(t - len) < 1) kind = 'end';
-        else if (Math.abs(t - sp.from) < 1 && sp.from > 1) kind = 'gate';
-        else if (Math.abs(t - sp.to) < 1 && sp.gateAfter) kind = 'gate';
-        const px = pts[i].x + Math.cos(dirs[i]) * t;
-        const py = pts[i].y + Math.sin(dirs[i]) * t;
-        raw.push({ x: px, y: py, seg: i, t, kind });
+    // ENAKOMERNA POLJA CEZ CELOTEN ODSEK: vrata stojijo na mejah polj.
+    // Tako so vsa polja enaka in se verige kotov zapirajo natanko do skupne kote
+    // (npr. 8400 − 1000 vrat = 4 × 1850; 5200 = 3 × 1733,33 -> 1733 + 1733 + 1734).
+    const gateTotal = segGates.reduce((s, g) => s + g.width, 0);
+    const usable = Math.max(1, len - gateTotal);
+    const n = Math.max(1, Math.ceil(usable / spacingMax));
+    const field = usable / n;
+    // vsaka vrata na svojo najbližjo mejo polja (vsaj eno polje ob vsaki strani)
+    const taken = new Set();
+    const placed = segGates.map(g => {
+      let k = Math.round(g.pos / field);
+      const lo = n > 1 ? 1 : 0, hi = n > 1 ? n - 1 : 0;
+      k = clamp(k, lo, hi);
+      while (taken.has(k) && k < hi) k++;
+      while (taken.has(k) && k > lo) k--;
+      taken.add(k);
+      return { ...g, k };
+    }).sort((a, b) => a.k - b.k);
+    const pushPost = (t, kind) => {
+      const px = pts[i].x + Math.cos(dirs[i]) * t;
+      const py = pts[i].y + Math.sin(dirs[i]) * t;
+      raw.push({ x: px, y: py, seg: i, t, kind });
+    };
+    let cur = 0, gi = 0;
+    for (let f = 0; f <= n; f++) {
+      while (gi < placed.length && placed[gi].k === f) {
+        const g = placed[gi];
+        pushPost(cur, 'gate');
+        cur += g.width;
+        pushPost(cur, 'gate');
+        effGates.push({ segment: i, pos: cur - g.width, width: g.width });
+        gi++;
       }
-      for (let k = 0; k < n; k++) {
-        bays.push({ seg: i, from: sp.from + k * step, to: sp.from + (k + 1) * step, len: step });
-      }
+      if (f === n) break;
+      const from = cur;
+      bays.push({ seg: i, from, to: from + field, len: field });
+      pushPost(from, from < 1 ? 'end' : 'mid');
+      pushPost(from + field, Math.abs(from + field - len) < 1 ? 'end' : 'mid');
+      cur = from + field;
     }
   }
   // deduplikacija: vogalni stebri so skupni dvema odsekoma -> štejejo se ENKRAT
@@ -329,7 +345,7 @@ export function wpcFenceGeometry(o) {
   });
   elev.dims.push(dim('v', [P(-700, 0), P(-700, HH)], { off: 0, side: -1, genKey, text: String(HH) }));
   if (handrail) elev.dims.push(dim('v', [P(-1300, 0), P(-1300, handrailH)], { off: 0, side: -1, genKey, text: String(handrailH) }));
-  elev.entities.push(T({ x: 0, y: -1800 }, `Stebrov: ${posts.length} (vogali šteti enkrat) · razponov: ${bays.length} · vrst desk: ${rows || 'navpične'} · pritrditev: ${mount === 'ground' ? 'v tla' : mount === 'slab' ? 'ob rob' : 'v steno'}`, 150));
+  elev.entities.push(T({ x: 0, y: -1800 }, `Stebrov: ${posts.length} (vogali šteti enkrat) · razponov: ${bays.length + effGates.length} · vrst desk: ${rows || 'navpične'} · pritrditev: ${mount === 'ground' ? 'v tla' : mount === 'slab' ? 'ob rob' : 'v steno'}`, 150));
 
   // ---- tloris: lomljena ograja z globalnimi koordinatami ----
   for (let i = 0; i < pts.length - 1; i++) {
@@ -342,7 +358,13 @@ export function wpcFenceGeometry(o) {
     const isCorner = p.kind === 'corner';
     plan.entities.push(R(p.x - postW / 2, p.y - postW / 2, p.x + postW / 2, p.y + postW / 2, isCorner ? 'l-izrezi' : 'l-stebri', null, 'post', genKey, isCorner ? { fill: 'rgba(147,51,234,0.25)' } : {}));
     if (isCorner) plan.entities.push(T({ x: p.x + 120, y: p.y + 120 }, 'VOGAL', 120));
-    if (p.kind === 'gate') plan.entities.push(T({ x: p.x + 120, y: p.y - 350 }, 'vrata', 110));
+  }
+  // oznaka »vrata« ENKRAT na sredini vsake odprtine (ne ob vsakem vratašu)
+  for (const g of effGates) {
+    const t = g.pos + g.width / 2;
+    const gx = pts[g.segment].x + Math.cos(dirs[g.segment]) * t;
+    const gy = pts[g.segment].y + Math.sin(dirs[g.segment]) * t;
+    plan.entities.push(T({ x: gx + 120, y: gy - 350 }, 'vrata', 110));
   }
   corners.forEach((c, i) => {
     plan.dims.push(dim('angle', [P(pts[i].x, pts[i].y), P(pts[i + 1].x, pts[i + 1].y), P(pts[i + 2].x, pts[i + 2].y)], { off: 1100, genKey, text: `${Math.abs(c.angle)}°` }));
@@ -504,7 +526,7 @@ export function wpcFenceGeometry(o) {
     summary: {
       segments: segments.length, length: round(totalLen), height: HH,
       posts: posts.length, corners: cornerCount, gates: gateCount,
-      bays: bays.length, boardPieces: boardPieces.length, rows,
+      bays: bays.length + effGates.length, boardPieces: boardPieces.length, rows,
       spacingMax: round(maxStep), handrailHeight: handrailH, mount, substrate,
     },
     reports: {
@@ -512,7 +534,7 @@ export function wpcFenceGeometry(o) {
       joints: bays.map((b, i) => ({ row: i + 1, pieces: [Math.round(b.len)], joints: [] })).slice(0, 60),
       notes: [
         `Lomljena ograja: ${segments.length} odsekov, ${cornerCount} vogalov – vogalni stebri in vogalni elementi se štejejo ENKRAT (brez dvojnega štetja).`,
-        `Skupna dolžina ${Math.round(totalLen)} mm · stebri ${posts.length} · razponi ${bays.length} · deske ${boardPieces.length} kosov.`,
+        `Skupna dolžina ${Math.round(totalLen)} mm · stebri ${posts.length} · razponi ${bays.length + effGates.length} · deske ${boardPieces.length} kosov.`,
         `Pritrditev: ${mount === 'ground' ? 'v tla (betoniranje)' : mount === 'slab' ? 'ob rob (podnožna plošča)' : `v steno (${substrate})`}.`,
         `Spaji dveh desk so vedno nad nosilcem (glejte detajl spoja), reže ${gap} mm.`,
         DISCLAIMER,

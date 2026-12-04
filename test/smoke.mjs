@@ -65,7 +65,7 @@ ok(Object.keys(fence.views).length === 9, 'ograja: 9 pogledov risb');
 ok(fence.summary.posts === 6, 'ograja: 6 stebrov (vogal štet enkrat – ročni izračun 6)');
 ok(fence.summary.corners === 1, 'ograja: 1 vogal');
 ok(fence.summary.gates === 1, 'ograja: 1 vrata');
-ok(fence.summary.bays === 4, 'ograja: 4 razponi (2 + 2)');
+ok(fence.summary.bays === 5, 'ograja: 5 razponov (2 polji + vrata + 2 polji – razpon vključuje odprtino)');
 ok(fence.summary.rows === 11, 'ograja: 11 vrst desk (floor(1720/145))');
 ok(fence.summary.boardPieces === 44, 'ograja: 44 kosov desk (11 vrst × 4 razponi)');
 ok(fence.warnings.some(w => w.includes('dvojnega štetja')), 'ograja: opozorilo o dvojnem štetju vogalov');

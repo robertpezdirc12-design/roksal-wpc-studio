@@ -53,6 +53,22 @@ export function dimText(dim, view) {
   }
 }
 
+// Zapiranje verige: zaokrožene vrednosti se morajo sešteti v točno skupno koto
+// (npr. 5200/3 -> 1733 + 1733 + 1734, ne 1733 × 3 = 5199).
+export function roundChain(values) {
+  const total = Math.round(values.reduce((s, v) => s + v, 0));
+  const floors = values.map(v => Math.max(0, Math.floor(v)));
+  const res = floors.slice();
+  let rest = total - floors.reduce((s, v) => s + v, 0);
+  const order = values.map((v, i) => ({ i, f: v - Math.floor(v) })).sort((a, b) => (b.f - a.f) || (b.i - a.i));
+  for (const { i } of order) {
+    if (rest <= 0) break;
+    res[i] += 1;
+    rest--;
+  }
+  return res;
+}
+
 // ---- Izris: primitivi (skupni za canvas in SVG) ----
 // kind: line | arc | poly | text | dot
 export function dimPrimitives(dim, ctx) {
@@ -77,7 +93,13 @@ export function dimPrimitives(dim, ctx) {
     const pairs = dim.type === 'chain'
       ? dim.refs.slice(0, -1).map((_, i) => [i, i + 1])
       : [[0, 1]];
-    for (const [i, j] of pairs) {
+    // veriga: prikazane vrednosti se seštejejo v natanko skupno koto
+    let chainTexts = null;
+    if (dim.type === 'chain' && dim.refs.length > 2) {
+      const raws = pairs.map(([i, j]) => { const a = R(i), b = R(j); return a && b ? dist(a, b) : 0; });
+      chainTexts = roundChain(raws).map(v => String(v).replace('.', ','));
+    }
+    for (const [pairIdx, [i, j]] of pairs.entries()) {
       const a = R(i), b = R(j);
       if (!a || !b) continue;
       let dir, meas;
@@ -100,8 +122,7 @@ export function dimPrimitives(dim, ctx) {
       arrowAt(b2, dir, A);
       const m = mid(a2, b2);
       const rotA = dim.type === 'aligned' ? Math.atan2(dir.y, dir.x) : 0;
-      const txt = dim.type === 'chain' && dim.refs.length > 2
-        ? fmtMshort(dist(a, meas)) : dimText(dim, view);
+      const txt = chainTexts ? chainTexts[pairIdx] : dimText(dim, view);
       mkText(add(m, mul(n, th * 1.05)), txt, rotA);
     }
     if (dim.type === 'chain' && dim.refs.length > 2 && dim.showTotal !== false) {
