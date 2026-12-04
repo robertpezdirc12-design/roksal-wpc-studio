@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Eno-ukazna objava Roksal WPC Studio na Vercel (nov deployment v obstoječi projekt).
+
+Uporaba:
+    export VERCEL_TOKEN=vcp_...      # osebni dostopni žeton Vercel
+    export KADO_API_KEY=...          # izbirno: AI ključi se nastavijo kot okoljske spremenljivke
+    export CROW_API_KEY=...          # izbirno
+    python3 deploy/vercel-deploy.py
+
+Varnost: žeton in ključi so izključno v okoljskih spremenljivkah in se ne
+zapišejo v nobeno datoteko. Skripta objavi v projekt »roksal-wpc-studio«
+(ta mora obstajati) in ne posega v noben drug projekt.
+"""
+import base64
+import json
+import os
+import sys
+import time
+import urllib.request
+import urllib.error
+
+API = 'https://api.vercel.com'
+PROJECT = 'roksal-wpc-studio'
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def call(method, path, token, body=None):
+    req = urllib.request.Request(
+        API + path,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
+        method=method)
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        return json.loads(resp.read().decode())
+
+
+def collect_files():
+    files = []
+
+    def add(rel):
+        with open(os.path.join(ROOT, rel), 'rb') as f:
+            files.append({'file': rel.replace(os.sep, '/'),
+                          'data': base64.b64encode(f.read()).decode(),
+                          'encoding': 'base64'})
+
+    add('index.html')
+    add('README.md')
+    add('css/app.css')
+    for name in sorted(os.listdir(os.path.join(ROOT, 'js'))):
+        if name.endswith('.js'):
+            add('js/' + name)
+    for root, _, names in os.walk(os.path.join(ROOT, 'api')):
+        for n in sorted(names):
+            if n.endswith('.js'):
+                add(os.path.relpath(os.path.join(root, n), ROOT))
+    return files
+
+
+def main():
+    token = os.environ.get('VERCEL_TOKEN', '').strip()
+    if not token:
+        sys.exit('Manjka VERCEL_TOKEN (okoljska spremenljivka).')
+
+    print('Zbiram datoteke …')
+    files = collect_files()
+    print(f'  {len(files)} datotek')
+
+    print('Objavljam deployment …')
+    try:
+        d = call('POST', '/v13/deployments', token, {
+            'name': PROJECT,
+            'files': files,
+            'projectSettings': {'framework': None, 'buildCommand': None, 'outputDirectory': None},
+            'target': 'production',
+        })
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode()[:400]
+        sys.exit(f'Objava ni uspela ({e.code}): {detail}')
+
+    print(f'  deployment: {d.get("id")}  stanje: {d.get("readyState")}')
+    dep_id = d['id']
+
+    for _ in range(60):
+        st = call('GET', f'/v13/deployments/{dep_id}', token).get('readyState')
+        if st in ('READY', 'ERROR', 'CANCELED'):
+            break
+        time.sleep(3)
+    print(f'  končno stanje: {st}')
+    if st != 'READY':
+        sys.exit('Deployment ni pripravljen – preverite dnevnike v nadzorni plošči Vercel.')
+
+    # okoljske spremenljivke (AI ključi) – samo na tem projektu
+    project_id = d.get('project', {}).get('id') or call('GET', f'/v9/projects/{PROJECT}', token)['id']
+    for key in ('KADO_API_KEY', 'CROW_API_KEY'):
+        val = os.environ.get(key, '').strip()
+        if not val:
+            print(f'  {key}: ni nastavljen – AI za ta vir bo onemogočen')
+            continue
+        try:
+            call('POST', f'/v10/projects/{project_id}/env?projectId={project_id}', token, {
+                'key': key, 'value': val, 'type': 'encrypted',
+                'target': ['production', 'preview', 'development'],
+            })
+            print(f'  {key}: nastavljen')
+        except urllib.error.HTTPError as e:
+            print(f'  {key}: napaka {e.code} (morda že obstaja – preverite v nadzorni plošči)')
+
+    url = d.get('url') or f'{PROJECT}.vercel.app'
+    print(f'\nPripravljeno: https://{url}')
+    print('Preverite: /api/ai/health (stanje AI ponudnikov).')
+
+
+if __name__ == '__main__':
+    main()

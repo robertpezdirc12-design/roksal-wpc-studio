@@ -40,6 +40,17 @@ export CROW_API_KEY=...    # ali server/crow_key.txt (gitignorano)
 
 Brez ključev aplikacija deluje v celoti z **lokalnim razlagalnikom** naravnega jezika.
 
+## Namestitev na Vercel
+
+```bash
+export VERCEL_TOKEN=vcp_...       # osebni žeton (nikoli v repo!)
+export KADO_API_KEY=...           # izbirno
+export CROW_API_KEY=...           # izbirno
+python3 deploy/vercel-deploy.py   # objavi v projekt »roksal-wpc-studio«
+```
+
+Skripta zbere aplikacijo + `api/` funkcije, objavi deployment, počaka na pripravljenost in nastavi AI ključe kot zaščitene okoljske spremenljivke projekta. Deluje enako kot lokalni `server.py` (isti `/api/ai/*` klici).
+
 ## Testi
 
 ```bash
