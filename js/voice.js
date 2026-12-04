@@ -4,6 +4,13 @@
 // skrijemo; branje na glas ostane na voljo, kjer je sinteza podprta.
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 
+// SVG ikone (namesto čustvenih znakov, ki se v nekaterih brskalnikih ne izrišejo)
+export const SVG_ICONS = {
+  mic: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21"/></svg>',
+  speaker: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg>',
+  camera: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+};
+
 function getRecognition() {
   if (typeof window === 'undefined') return null;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -80,7 +87,7 @@ function buildMicButton(targetId) {
   btn.className = 'voice-btn';
   btn.setAttribute('aria-label', 'Glasovni vnos – začnite govoriti');
   btn.title = 'Glasovni vnos (govorite namesto tipkanja)';
-  btn.textContent = '🎤';
+  btn.innerHTML = SVG_ICONS.mic;
   btn.addEventListener('click', () => {
     const target = el(targetId) || document.getElementById(targetId);
     if (!target) return;
@@ -138,7 +145,7 @@ export function initVoice() {
         b.className = 'voice-btn small';
         b.setAttribute('aria-label', 'Preberi odgovor na glas');
         b.title = 'Preberi na glas';
-        b.textContent = '🔊';
+        b.innerHTML = SVG_ICONS.speaker;
         b.dataset.speak = node.textContent;
         node.insertAdjacentElement('beforebegin', b);
       });

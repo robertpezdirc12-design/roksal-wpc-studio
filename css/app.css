@@ -1245,3 +1245,10 @@ main{padding:12px 24px 56px}
 .gp i{color:var(--v2-ink-3);font-style:normal;font-size:10.5px}
 .gp.ok{color:#0b7a55}
 .gp.warn{color:#a35d05}
+
+/* dokazni panel v temni temi */
+body.theme-dark .gen-proof{background:#1b2740;border-color:#2c3a55}
+body.theme-dark .gen-proof b{color:#9db8f0}
+body.theme-dark .gp.ok{color:#4ade80}
+body.theme-dark .gp.warn{color:#fbbf24}
+.soma-head b{white-space:nowrap}

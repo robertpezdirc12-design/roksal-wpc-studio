@@ -729,7 +729,7 @@ function panelHTML() {
     <div class="soma-input">
       <input id="soma-text" placeholder="Napišite ukaz v naravnem jeziku …" aria-label="Ukaz za SOMA pomočnika">
       <label class="voice-btn" title="Naložite skico ali fotografijo – AI prebere mere (vizija deluje le ob vklopljenem AI)" aria-label="Naloži skico za AI">
-        📎<input type="file" id="soma-img" accept="image/*" hidden>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8z"/><circle cx="12" cy="13" r="3.5"/></svg><input type="file" id="soma-img" accept="image/*" hidden>
       </label>
       <button class="btn primary" id="soma-send">Pošlji</button>
     </div>
@@ -738,7 +738,7 @@ function panelHTML() {
 
 function cardHTML(res) {
   return `
-    ${res.q ? `<div class="soma-q">${esc(res.q)}</div>` : ''}
+    ${res.q ? `<div class="soma-q">${/📎/.test(res.q) ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-1px"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8z"/><circle cx="12" cy="13" r="3.5"/></svg> skica / fotografija' : esc(res.q)}</div>` : ''}
     ${res.img ? `<div class="soma-thumb"><img src="${res.img}" alt="Naložena skica"></div>` : ''}
     <div class="soma-card">
       <h5>${esc(res.title)}</h5>
