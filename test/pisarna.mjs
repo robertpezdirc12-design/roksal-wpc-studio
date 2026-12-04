@@ -1,0 +1,132 @@
+// TEST ROKSAL PISARNE: enoten sistem (naročilo → meritve → projekt → risbe → poslovni del),
+// potrjeni rezultati se vračajo v Roksal, povezava naročila z revizijo risb.
+import { round } from '../js/geometry.js';
+import { state, newState, setState, applyGenerated, addMeasurement, profileById } from '../js/state.js';
+import { wpcFenceGeometry } from '../js/wpcfence.js';
+import { deckGeometry } from '../js/deck.js';
+import { phaseStatus, computeOffer, computeProcurement } from '../js/pisarna.js';
+import { titleBlockHTML, buildDocSet } from '../js/dokumentacija.js';
+import { computeBOM } from '../js/output.js';
+
+let failed = 0, checks = 0;
+const ok = (c, m) => { checks++; if (!c) { console.error('  ✗', m); failed++; } };
+const near = (a, b, eps = 0.05) => Math.abs(a - b) <= eps;
+
+setState(newState());
+
+// ================= 1. ENOTEN SISTEM: FAZE =================
+console.log('1) Potek naročila (5 faz, samodejno zaznavanje)');
+let phases = phaseStatus();
+ok(phases.length === 5, '5 faz poteka');
+ok(phases[0].title.includes('naročilo') && phases[4].title.includes('poslovni del'), 'faze po specifikaciji (naročilo … poslovni del)');
+ok(phases[0].done === false, 'naročilo brez podatkov: nedokončano');
+// izpolni naročilo
+state.order.number = 'NR-2026-007';
+state.order.customer = 'Janez Novak';
+state.order.object = 'Hiša Novak';
+state.order.productType = 'WPC ograja';
+state.project.client = 'Janez Novak';
+phases = phaseStatus();
+ok(phases[0].done === true, 'naročilo izpolnjeno → dokončano');
+ok(phases[1].done === false, 'brez meritev: faza meritev nedokončana');
+addMeasurement({ name: 'Dolžina', type: 'dolzina', value: 8.4, unit: 'm', source: 'laser', confidence: 'measured' });
+phases = phaseStatus();
+ok(phases[1].done === true, 'meritve prisotne → faza meritev dokončana');
+ok(phases[1].state.includes('1 merjenih'), 'faza meritev: stanje merjenih/ocenjenih');
+applyGenerated(wpcFenceGeometry({ segments: [{ length: 6000 }], height: 1800, postSpacingMax: 2000 }));
+phases = phaseStatus();
+ok(phases[2].done === true, 'generirana zasnova → faza projektiranja dokončana');
+ok(phases[2].state.includes('3D elementov'), 'faza projektiranja: število 3D elementov');
+ok(phases[3].done === true, 'pogledi + kosovnica → faza risb dokončana');
+
+// ================= 2. POTRJENI REZULTATI =================
+console.log('2) Potrjeni rezultati se vrnejo v Roksal (z revizijo)');
+state.project.rev = 'B';
+state.order.confirmed = {};
+state.order.confirmed.measurements = { rev: 'B', date: '2026-12-03' };
+state.order.confirmed.docs = { rev: 'B', date: '2026-12-03' };
+ok(state.order.confirmed.measurements.rev === 'B', 'potrjene meritve nosijo revizijo risb B');
+const tb = titleBlockHTML(buildDocSet()[0]);
+ok(tb.includes('NR-2026-007'), 'glava risbe vsebuje št. naročila (povezava naročilo ↔ risba)');
+ok(tb.includes('>B<'), 'glava risbe vsebuje revizijo B');
+
+// ================= 3. PONUDBA =================
+console.log('3) Ponudba iz kosovnice (ročni izračun)');
+const offer = computeOffer();
+ok(offer.items.length === computeBOM().length, `ponudba: ${offer.items.length} pozicij = kosovnica`);
+const handNet = offer.items.reduce((s, i) => s + i.total, 0);
+ok(near(offer.net, handNet), `neto ${offer.net} € = seštevek postavk`);
+ok(near(offer.ddv, offer.net * 0.22), `DDV ${offer.ddv} € = 22 %`);
+ok(near(offer.total, offer.net * 1.22), `skupaj ${offer.total} € = neto + DDV`);
+// ročni primer: stebri 6 × 2,2 m × 5,8 €/m
+const fenceBom = computeBOM();
+const postRow = fenceBom.find(r => r.name === 'Stebri ograje');
+const postPrice = profileById('jeklo-60x60').cena;
+ok(near(postPrice, 5.8), 'cena stebra 5,8 €/m v katalogu');
+const postItem = offer.items.find(i => i.name === 'Stebri ograje');
+const postExpected = postRow.qty * (postRow.pieceLen / 1000) * postPrice;
+ok(postItem && near(postItem.total, postExpected, 0.5), `stebri: ${postItem ? postItem.total : '?'} € = ${postRow.qty} kos × ${round(postRow.pieceLen / 1000, 2)} m × ${postPrice} €/m = ${round(postExpected, 2)} €`);
+// vse cene iz kataloga
+ok(offer.items.every(i => i.cena > 0), 'vsaka pozicija ima ceno');
+
+// ================= 4. NABAVA IN SKLADIŠČE =================
+console.log('4) Nabava = potrebno − skladišče');
+state.stock = [];
+let proc = computeProcurement();
+ok(proc.length > 0, `nabavni seznam: ${proc.length} profilov`);
+const anyNeed = proc.find(p => p.need > 0);
+ok(anyNeed && anyNeed.order === anyNeed.need, 'prazno skladišče: za naročilo = potrebno');
+ok(proc.every(p => p.order >= 0), 'ni negativnih naročil');
+// napolni skladišče
+state.stock = [{ id: 's1', profileId: 'wpc-deska-21x140', name: 'WPC deska 21×140', profile: 'WPC deska 21×140', len: 5800, qty: 6, note: '' }];
+proc = computeProcurement();
+const letev = proc.find(p => p.profile.includes('deska 21×140'));
+ok(letev && letev.inStock > 0 && letev.order < letev.need, `skladišče zmanjša naročilo (potrebno ${letev.need} m, za naročilo ${letev.order} m)`);
+// faza poslovnega dela po izdelavi ponudbe in nabave
+state.order.offer = { status: 'izdelana', date: '2026-12-03' };
+state.order.procurement = { status: 'izdelan', date: '2026-12-03' };
+phases = phaseStatus();
+ok(phases[4].done === true, 'ponudba + nabava → poslovni del dokončan');
+
+// ================= 5. POVEZAVA NAROČILA IN REVIZIJE =================
+console.log('5) Projekt ohrani povezavo z naročilom in revizijo');
+ok(state.order.number === 'NR-2026-007', 'št. naročila shranjeno v projektu');
+ok(state.project.rev === 'B', 'revizija risb shranjena');
+ok(titleBlockHTML(buildDocSet()[0]).includes('NR-2026-007'), 'naročilo v vsaki glavi risbe');
+ok(titleBlockHTML(buildDocSet()[0]).includes('RS-'), 'št. projekta v glavi risbe');
+// izvoz ponudbe vsebuje povezavo
+const off2 = computeOffer();
+ok(off2.total > 0 && state.order.number, 'ponudba povezana z naročilom');
+
+// ================= 6. CENOVNA OCENA GENERATORJA (live cena) =================
+console.log('6) Cenovna ocena generatorja (live cena v obrazcih)');
+const { estimateGenPrice } = await import('../js/output.js');
+const genF = wpcFenceGeometry({ segments: [{ length: 6000 }], height: 1800, postSpacingMax: 2000 });
+const est1 = estimateGenPrice(genF);
+ok(est1 && est1.net > 0, 'ocena cene ograje: neto > 0 (' + est1?.net + ' €)');
+ok(near(est1.total, est1.net * 1.22, 0.01), 'DDV 22 % upoštevan: ' + est1.net + ' → ' + est1.total);
+// daljša ograja → višja cena
+const genG = wpcFenceGeometry({ segments: [{ length: 12000 }], height: 1800, postSpacingMax: 2000 });
+const est2 = estimateGenPrice(genG);
+ok(est2.net > est1.net * 1.5, `daljša ograja dražja (${est1.net} → ${est2.net} €)`);
+// ocena ustreza kosovnici (isti vir podatkov)
+applyGenerated(genF);
+const { PROFILES } = await import('../js/state.js');
+const priceOf = (code) => (PROFILES.find(p => p.code === code) || {}).cena || 0;
+const bomNet = computeBOM().reduce((s, r) => {
+  const cena = priceOf(r.code);
+  let net = 0;
+  if (r.mode === 'fixed') {
+    const meters = r.pieceLen > 50 ? r.qty * r.pieceLen / 1000 : 0;
+    net = meters ? meters * cena : r.qty * cena;
+  } else {
+    net = (r.totalLen / 1000) * cena;
+  }
+  return s + net;
+}, 0);
+ok(bomNet > 0, 'kosovnica ima vrednost materiala (' + round(bomNet, 2) + ' €)');
+ok(Math.abs(est1.net - bomNet) < Math.max(30, bomNet * 0.12), `ocena (${est1.net} €) v mejah kosovnice (${round(bomNet, 2)} €)`);
+ok(estimateGenPrice(null) === null, 'brez modela ni ocene');
+
+console.log(checks === 0 ? 'ni kontrol!' : failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST ROKSAL PISARNE: vseh ${checks} kontrol uspešnih.`);
+process.exit(failed ? 1 : 0);

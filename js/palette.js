@@ -1,0 +1,351 @@
+// Ukazna paleta (Ctrl+K) – globalno iskanje in izvajanje ukazov, modulov, pogledov
+// in elementov. Vzorec: Linear/Notion/Figma – fuzzy ujemanje, skupine, bližnjice,
+// »zadnji in pogosti« (frecency), tipkovnična navigacija, aria-vloge.
+import { state, activeView, findEntity, bus } from './state.js';
+
+const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
+
+// ---- registri ukazov ----
+const registry = [];        // osnovni ukazi (doda jih ta modul)
+const providerFns = [];     // dinamični viri (pogledi, elementi, ukazi drugih modulov)
+export function registerCommands(cmds) { registry.push(...cmds); }
+export function registerCommandProvider(fn) { providerFns.push(fn); }
+
+// ---- frecency (pogostost + svežina uporabe ukazov) ----
+const FR_KEY = 'roksal-frecency-v1';
+let frData = {};
+try { frData = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem(FR_KEY)) || '{}'); } catch (e) { frData = {}; }
+function bumpFrecency(id) {
+  const now = Date.now();
+  const rec = frData[id] || { n: 0, t: 0 };
+  rec.n += 1;
+  rec.t = now;
+  frData[id] = rec;
+  if (Object.keys(frData).length > 300) {
+    // zastareli vnosi izpadejo
+    const arr = Object.entries(frData).sort((a, b) => a[1].t - b[1].t).slice(0, 100);
+    frData = Object.fromEntries(arr);
+  }
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(FR_KEY, JSON.stringify(frData)); } catch (e) { /* tiho */ }
+}
+function frecencyScore(id) {
+  const rec = frData[id];
+  if (!rec) return 0;
+  const ageDays = Math.max(0, (Date.now() - rec.t) / 86400000);
+  return rec.n * Math.exp(-ageDays / 14); // razpad v dveh tednih
+}
+
+// ---- fuzzy ujemanje (podniz z utežmi + označba zadetkov) ----
+export function fuzzyMatch(query, text) {
+  const q = query.toLowerCase().trim();
+  const t = text.toLowerCase();
+  if (!q) return { score: 1, marks: [] };
+  // neposreden podniz = močan zadetek
+  const direct = t.indexOf(q);
+  if (direct >= 0) {
+    const marks = [];
+    for (let i = 0; i < q.length; i++) marks.push(direct + i);
+    return { score: 100 - direct + (direct === 0 ? 40 : 0), marks };
+  }
+  // podzaporedje (fuzzy)
+  let ti = 0, score = 0, streak = 0;
+  const marks = [];
+  for (let i = 0; i < q.length; i++) {
+    const ch = q[i];
+    let found = -1;
+    while (ti < t.length) {
+      if (t[ti] === ch) { found = ti; break; }
+      ti++;
+    }
+    if (found < 0) return null;
+    marks.push(found);
+    streak = (marks.length > 1 && marks[marks.length - 2] === found - 1) ? streak + 1 : 0;
+    score += 10 + streak * 6 - Math.min(8, found - (marks[marks.length - 2] ?? found));
+    ti++;
+  }
+  return { score, marks };
+}
+function highlight(text, marks) {
+  if (!marks || !marks.length) return esc(text);
+  const s = new Set(marks);
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    out += s.has(i) ? `<b class="pal-hl">${esc(text[i])}</b>` : esc(text[i]);
+  }
+  return out;
+}
+function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+// ---- sestava seznama ukazov ----
+export function allCommands() {
+  const cmds = [...registry];
+  for (const fn of providerFns) {
+    try { cmds.push(...(fn() || [])); } catch (e) { /* vir napak ne sme podreti palete */ }
+  }
+  return cmds;
+}
+
+// ---- stanje palete ----
+let open = false;
+let query = '';
+let cursor = 0;
+let flat = [];   // poravnani zadetki za tipkovnico
+const recents = []; // id-ji zadnjih uporabljenih ukazov
+
+function buildResults() {
+  const cmds = allCommands();
+  const scored = [];
+  for (const c of cmds) {
+    const hay = [c.label, ...(c.keywords || []), c.category].join(' ');
+    const m = fuzzyMatch(query, hay);
+    if (!m) continue;
+    scored.push({ cmd: c, score: m.score * 10 + frecencyScore(c.id) * 6 + (recents.includes(c.id) ? 25 : 0), marks: m.marks });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const groups = [];
+  const push = (title, items) => { if (items.length) groups.push({ title, items }); };
+  if (!query.trim()) {
+    const recentItems = recents.map(id => scored.find(s => s.cmd.id === id)).filter(Boolean).slice(0, 5);
+    push('Zadnji in pogosti', recentItems);
+    push('Priporočeno', scored.filter(s => !recents.includes(s.cmd.id)).slice(0, 5));
+    push('Vsi ukazi', scored.slice(5, 24));
+  } else {
+    const byCat = new Map();
+    for (const s of scored.slice(0, 24)) {
+      const cat = s.cmd.category || 'Ostalo';
+      if (!byCat.has(cat)) byCat.set(cat, []);
+      byCat.get(cat).push(s);
+    }
+    for (const [cat, items] of byCat) push(cat, items);
+  }
+  return groups;
+}
+
+function render() {
+  const list = el('pal-list');
+  if (!list) return;
+  const groups = buildResults();
+  flat = [];
+  if (!groups.length) {
+    list.innerHTML = `<div class="pal-empty">Ni zadetkov za »${esc(query)}«.<br><span>Poskusite: <b>ograja</b>, <b>kosovnica</b>, <b>razrez</b>, <b>pogled</b>, <b>uloži</b> …</span></div>`;
+    return;
+  }
+  list.innerHTML = groups.map(g => `
+    <div class="pal-grp">${esc(g.title)}</div>
+    ${g.items.map(s => {
+      const idx = flat.length;
+      flat.push(s.cmd);
+      return `<div class="pal-row ${idx === cursor ? 'active' : ''}" role="option" id="pal-opt-${idx}" data-idx="${idx}">
+        <span class="pal-ic">${s.cmd.icon || '▸'}</span>
+        <span class="pal-label">${highlight(s.cmd.label, s.marks)}</span>
+        ${s.cmd.hint ? `<span class="pal-hint">${esc(s.cmd.hint)}</span>` : ''}
+        ${s.cmd.shortcut ? `<kbd class="pal-kbd">${esc(s.cmd.shortcut)}</kbd>` : ''}
+      </div>`;
+    }).join('')}`).join('');
+  list.querySelectorAll('.pal-row').forEach(row => {
+    row.addEventListener('mousemove', () => { const i = +row.dataset.idx; if (i !== cursor) { cursor = i; paintCursor(); } });
+    row.addEventListener('click', () => execute(+row.dataset.idx));
+  });
+  paintCursor();
+}
+function paintCursor() {
+  const list = el('pal-list');
+  if (!list) return;
+  list.querySelectorAll('.pal-row').forEach(r => r.classList.toggle('active', +r.dataset.idx === cursor));
+  const act = list.querySelector('.pal-row.active');
+  if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
+  const inp = el('pal-input');
+  if (inp) inp.setAttribute('aria-activedescendant', 'pal-opt-' + cursor);
+}
+
+function execute(idx) {
+  const cmd = flat[idx];
+  if (!cmd) return;
+  bus.emit('kpi', { name: 'paletteExec' });
+  recents.unshift(cmd.id);
+  while (recents.length > 8) recents.pop();
+  bumpFrecency(cmd.id);
+  close();
+  try { cmd.action(); } catch (e) { console.error('ukaz', e); }
+}
+
+export function openPalette(initial = '') {
+  const box = el('palette');
+  if (!box) return;
+  bus.emit('kpi', { name: 'paletteOpen' });
+  open = true;
+  query = initial;
+  cursor = 0;
+  box.classList.add('open');
+  box.setAttribute('aria-hidden', 'false');
+  const inp = el('pal-input');
+  if (inp) { inp.value = query; setTimeout(() => inp.focus(), 10); }
+  render();
+}
+export function close() {
+  const box = el('palette');
+  if (!box) return;
+  open = false;
+  box.classList.remove('open');
+  box.setAttribute('aria-hidden', 'true');
+}
+export function isPaletteOpen() { return open; }
+
+// ---- tipkovnica ----
+function onKeydown(ev) {
+  // globalni sprožilec: Ctrl+K / Cmd+K (ne v konfliktu z vnosi, ker je izrecen)
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+    ev.preventDefault();
+    open ? close() : openPalette('');
+    return;
+  }
+  if (!open) return;
+  if (ev.key === 'Escape') { ev.preventDefault(); close(); }
+  else if (ev.key === 'ArrowDown') { ev.preventDefault(); if (flat.length) { cursor = (cursor + 1) % flat.length; paintCursor(); } }
+  else if (ev.key === 'ArrowUp') { ev.preventDefault(); if (flat.length) { cursor = (cursor - 1 + flat.length) % flat.length; paintCursor(); } }
+  else if (ev.key === 'Enter') { ev.preventDefault(); execute(cursor); }
+  else if (ev.key === 'Home') { ev.preventDefault(); cursor = 0; paintCursor(); }
+  else if (ev.key === 'End') { ev.preventDefault(); cursor = Math.max(0, flat.length - 1); paintCursor(); }
+}
+
+// ---- vgrajeni ukazi (navigacija, orodja, pogledi) ----
+function goTab(tab, sub = null, osel = null) {
+  const btn = document.querySelector(`.tab-btn[data-tab="${tab}"]`) || document.querySelector(`.tab-btn[data-sub="${sub}"]`);
+  if (btn) btn.click();
+  if (tab === 'build' && sub) setTimeout(() => document.querySelector(`.bsub[data-b="${sub}"]`)?.click(), 20);
+  if (osel) setTimeout(() => document.querySelector(`.osub[data-o="${osel}"]`)?.click(), 40);
+}
+const navCommands = () => [
+  { id: 'nav:measure', label: 'Odpri: Meritve in geometrija', category: 'Navigacija', icon: '📏', shortcut: '', action: () => goTab('measure'), keywords: ['meritve', 'mere', 'laser', 'fotografija'] },
+  { id: 'nav:draw', label: 'Odpri: 2D risalnik', category: 'Navigacija', icon: '✏️', action: () => goTab('draw'), keywords: ['risba', 'risalnik', 'cad', 'sketch'] },
+  { id: 'nav:model', label: 'Odpri: 3D model', category: 'Navigacija', icon: '🧊', action: () => goTab('model'), keywords: ['3d', 'model', 'pogled'] },
+  { id: 'nav:out', label: 'Odpri: Izhodi (risbe, kosovnica, razrez)', category: 'Navigacija', icon: '📄', action: () => goTab('out'), keywords: ['izhodi', 'risbe', 'kosovnica', 'razrez'] },
+  { id: 'nav:office', label: 'Odpri: Roksal Pisarna', category: 'Navigacija', icon: '🏢', action: () => goTab('office'), keywords: ['pisarna', 'naročilo', 'ponudba', 'poslovni'] },
+  { id: 'nav:fence', label: 'Modul: WPC ograje', category: 'Navigacija', icon: '④', action: () => goTab('build', 'fence'), keywords: ['ograja', 'ograja', 'fence', 'stebri', 'vrata'] },
+  { id: 'nav:deck', label: 'Modul: Terase', category: 'Navigacija', icon: '②', action: () => goTab('build', 'deck'), keywords: ['terasa', 'terase', 'deck', 'deske', 'letev'] },
+  { id: 'nav:stairs', label: 'Modul: Stopnice', category: 'Navigacija', icon: '①', action: () => goTab('build', 'stairs'), keywords: ['stopnice', 'stopenj', 'pohod', 'stopnišče'] },
+  { id: 'nav:facade', label: 'Modul: Fasade', category: 'Navigacija', icon: '③', action: () => goTab('build', 'facade'), keywords: ['fasada', 'obloga', 'letve', 'sidranje'] },
+  { id: 'out:bom', label: 'Prikaži: Kosovnica', category: 'Izhodi', icon: '📋', action: () => goTab('out', null, 'bom'), keywords: ['kosovnica', 'bom', 'materiali', 'količine'] },
+  { id: 'out:cut', label: 'Prikaži: Razrez in optimizacija', category: 'Izhodi', icon: '🪚', action: () => goTab('out', null, 'cut'), keywords: ['razrez', 'palice', 'odpad', 'optimizacija'] },
+  { id: 'out:sheets', label: 'Prikaži: Tehnične risbe', category: 'Izhodi', icon: '📐', action: () => goTab('out', null, 'sheets'), keywords: ['risbe', 'listi', 'tisk', 'pdf'] },
+  { id: 'out:qc', label: 'Prikaži: Kontrola kakovosti', category: 'Izhodi', icon: '✅', action: () => goTab('out', null, 'qc'), keywords: ['kontrola', 'napake', 'preveri', 'qc'] },
+  { id: 'out:doc', label: 'Prikaži: Dokumentacija projekta', category: 'Izhodi', icon: '🗂', action: () => goTab('out', null, 'doc'), keywords: ['dokumentacija', 'komplet', 'dokumenti'] },
+  { id: 'out:ws', label: 'Prikaži: Delavnica (razrez, nalepke)', category: 'Izhodi', icon: '🏷', action: () => goTab('out', null, 'ws'), keywords: ['delavnica', 'nalepke', 'qr', 'skladišče'] },
+  { id: 'out:var', label: 'Prikaži: Primerjava variant A/B', category: 'Izhodi', icon: '⚖', action: () => goTab('out', null, 'variants'), keywords: ['variante', 'primerjava', 'a/b', 'opcije'] },
+  { id: 'ai:copilot', label: 'Odpri: SOMA pomočnik (ukazi v naravnem jeziku)', category: 'Orodja', icon: '✦', action: () => { import('./copilot.js').then(m => m.openCopilot()); }, keywords: ['pomočnik', 'ai', 'soma', 'naravni jezik', 'asistent'] },
+];
+const toolCommands = () => {
+  const tools = [
+    ['select', 'Izberi', 'V'], ['line', 'Črta', 'L'], ['poly', 'Polilinija', 'P'], ['rect', 'Pravokotnik', 'R'],
+    ['circle', 'Krog', 'C'], ['arc', 'Lok', 'A'], ['move', 'Premik', 'M'], ['copy', 'Kopiraj', 'X'],
+    ['dim-h', 'Vodoravna kota', 'D'], ['dim-chain', 'Verižna kota', 'T'], ['dim-angle', 'Kotna kota', 'G'],
+    ['dim-elev', 'Višinska kota', 'E'], ['label', 'Oznaka materiala', 'O'],
+  ];
+  return tools.map(([t, label, sc]) => ({
+    id: 'tool:' + t,
+    label: 'Orodje: ' + label,
+    category: 'Orodja',
+    icon: '🛠',
+    shortcut: sc,
+    keywords: ['orodje', 'risanje', label.toLowerCase()],
+    action: () => {
+      goTab('draw');
+      setTimeout(() => document.querySelector(`.tool[data-tool="${t}"]`)?.click(), 40);
+    },
+  }));
+};
+const viewCommands = () => {
+  try {
+    return state.views.map(v => ({
+      id: 'view:' + v.id,
+      label: 'Pogled: ' + v.name,
+      category: 'Pogledi',
+      icon: '🗺',
+      hint: `${v.entities.length} el. · ${v.dims.length} kot`,
+      keywords: ['pogled', 'view', v.name.toLowerCase()],
+      action: () => {
+        goTab('draw');
+        setTimeout(() => {
+          const vs = el('view-select');
+          if (vs && [...vs.options].some(o => o.value === v.id)) {
+            vs.value = v.id;
+            vs.dispatchEvent(new window.Event('change', { bubbles: true }));
+          }
+        }, 60);
+      },
+    }));
+  } catch (e) { return []; }
+};
+const elementCommands = () => {
+  const out = [];
+  try {
+    for (const m of Object.values(state.models || {})) {
+      for (const e of m.elements.slice(0, 400)) {
+        if (!e.name) continue;
+        out.push({
+          id: 'el:' + e.id,
+          label: `Element: ${e.name} (${e.tag || ''})`,
+          category: 'Elementi',
+          icon: '▪',
+          hint: e.genKey ? String(e.genKey) : '',
+          keywords: ['element', e.tag || '', e.name.toLowerCase(), e.role || ''],
+          action: () => {
+            goTab('model');
+            setTimeout(() => {
+              const b = document.querySelector(`#m3-tree [data-pick="${e.id}"]`);
+              if (b) b.click();
+            }, 120);
+          },
+        });
+      }
+    }
+  } catch (e) { /* tiho */ }
+  return out;
+};
+
+// ---- zagon ----
+export function initPalette() {
+  if (typeof document === 'undefined') return;
+  // HTML lupina (če je ni v index.html, jo ustvarimo)
+  if (!el('palette')) {
+    const div = document.createElement('div');
+    div.id = 'palette';
+    div.className = 'palette';
+    div.setAttribute('role', 'dialog');
+    div.setAttribute('aria-label', 'Ukazna paleta');
+    div.setAttribute('aria-hidden', 'true');
+    div.innerHTML = `
+      <div class="pal-box">
+        <div class="pal-search">
+          <span class="pal-glass">🔍</span>
+          <input id="pal-input" role="combobox" aria-expanded="true" aria-controls="pal-list"
+                 aria-autocomplete="list" placeholder="Vnesi ukaz, modul, pogled ali element …" autocomplete="off">
+          <kbd class="pal-kbd">Esc</kbd>
+        </div>
+        <div id="pal-list" class="pal-list" role="listbox" aria-label="Zadetki"></div>
+        <div class="pal-foot">
+          <span><kbd>↑</kbd><kbd>↓</kbd> navigacija</span>
+          <span><kbd>Enter</kbd> izvedi</span>
+          <span><kbd>Esc</kbd> zapri</span>
+          <span class="pal-foot-hint">Fuzzy iskanje · pogosti ukazi se uvrstijo višje</span>
+        </div>
+      </div>`;
+    document.body.appendChild(div);
+    div.addEventListener('mousedown', (ev) => { if (ev.target === div) close(); });
+    div.addEventListener('click', (ev) => { if (ev.target.classList.contains('pal-box')) return; });
+    const backdrop = div;
+    backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) close(); });
+  }
+  const inp = el('pal-input');
+  inp?.addEventListener('input', () => { query = inp.value; cursor = 0; render(); });
+  document.addEventListener('keydown', onKeydown);
+  // vidni sprožilec v glavi (kot v Figma/Linear – natisnjena bližnjica uči uporabnika)
+  const btn = el('btn-palette');
+  if (btn) {
+    btn.addEventListener('click', () => openPalette(''));
+    btn.innerHTML = `Išči / ukazi <kbd class="pal-kbd">Ctrl K</kbd>`;
+  }
+  registerCommands([...navCommands(), ...toolCommands()]);
+  registerCommandProvider(viewCommands);
+  registerCommandProvider(elementCommands);
+}

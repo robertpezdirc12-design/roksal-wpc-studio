@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roksal WPC Studio – meritve, projektiranje, risbe</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip-link" href="#main-content">Preskoči na glavno vsebino</a>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">R</div>
+    <div>
+      <div class="brand-name">Roksal <b>WPC Studio</b></div>
+      <div class="brand-sub">Meritve · Projektiranje · Tehnične risbe · Kosovnica · Razrez · Montaža</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <label class="tb-field">Projekt: <input id="project-name" value="Nov projekt" size="22"></label>
+    <label class="tb-field">Enote:
+      <select id="unit-select">
+        <option value="mm">mm</option>
+        <option value="cm">cm</option>
+        <option value="m">m</option>
+      </select>
+    </label>
+    <button id="btn-project" class="btn">Podatki projekta</button>
+    <button id="btn-demo" class="btn">Demo projekt</button>
+    <button id="btn-projects" class="btn" title="Projektna knjižnica: odprite, shranite ali podvojite projekte">Projekti</button>
+    <button id="btn-new" class="btn">Nov</button>
+    <button id="btn-save" class="btn">Shrani</button>
+    <button id="btn-open" class="btn">Odpri</button>
+    <button id="btn-export" class="btn">Izvozi JSON</button>
+    <button id="btn-print" class="btn primary">Tiskaj / PDF</button>
+    <label class="tb-field">Vloga:
+      <select id="role-select">
+        <option value="upravitelj">Upravitelj</option>
+        <option value="projektant">Projektant</option>
+        <option value="monter">Monter</option>
+        <option value="ogled">Ogled</option>
+      </select>
+    </label>
+    <button id="value-badge" class="btn val-badge" title="Vrednost projekta z DDV – klik za ponudbo">—</button>
+    <button id="qc-badge" class="btn qc-badge">Kontrola: —</button>
+    <button id="btn-field" class="btn">Terenski način</button>
+    <button id="btn-theme" class="btn" title="Preklop temnega/svetlega načina">◐ Tema</button>
+    <button id="btn-templates" class="btn" title="Galerija predlog projektov">Predloge</button>
+    <button id="btn-palette" class="btn primary" title="Ukazna paleta (Ctrl+K)"></button>
+    <span id="sync-chip" class="sync-chip" title="Stanje shranjevanja in povezave"><span class="sync-dot"></span><span id="sync-text">Shranjeno</span></span>
+    <span id="save-indicator" class="save-ind">Samodejno shranjeno</span>
+    <button id="btn-help" class="btn">Pomoč</button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <span class="tab-group">ROKSAL CAD / SOMA – projektantsko okolje za WPC konstrukcije</span>
+  <button class="tab-btn" data-tab="build" data-sub="stairs"><b>1</b> Stopnice</button>
+  <button class="tab-btn" data-tab="build" data-sub="deck"><b>2</b> Terase</button>
+  <button class="tab-btn" data-tab="build" data-sub="facade"><b>3</b> Fasade</button>
+  <button class="tab-btn active" data-tab="build" data-sub="fence"><b>4</b> Ograje</button>
+  <span class="tab-group">Skupna orodja</span>
+  <button class="tab-btn" data-tab="measure"><b>5</b> Meritve in geometrija</button>
+  <button class="tab-btn" data-tab="draw"><b>6</b> 2D risalnik</button>
+  <button class="tab-btn" data-tab="model"><b>7</b> 3D model</button>
+  <button class="tab-btn" data-tab="out"><b>8</b> Kosovnica · Razrez · Dokumentacija · Kontrola · Izvoz</button>
+  <span class="tab-group">Roksal</span>
+  <button class="tab-btn" data-tab="office"><b>9</b> Roksal Pisarna</button>
+</nav>
+<div class="flow-strip" id="flow-strip" title="Tok dela: naročilo → meritve → konstrukcija → dokumentacija → kontrola"></div>
+
+<main id="main-content">
+<!-- ============================ 1. MERITVE ============================ -->
+<section id="tab-measure" class="tab-page">
+  <div class="subtabs">
+    <button class="msub active" data-m="list">Seznam meritev</button>
+    <button class="msub" data-m="chain">Verižno merjenje</button>
+    <button class="msub" data-m="coords">Koordinate točk</button>
+    <button class="msub" data-m="laser">Laserski merilnik</button>
+    <button class="msub" data-m="photo">Meritve iz fotografije</button>
+  </div>
+
+  <!-- Seznam meritev -->
+  <div class="msub-page active" data-m="list">
+    <div class="grid-2">
+      <div class="panel">
+        <h3>Ročni vnos mere</h3>
+        <div class="form">
+          <label>Tip mere
+            <select id="meas-type"></select>
+          </label>
+          <label>Ime / oznaka <input id="meas-name" placeholder="npr. Dolžina ograje A"></label>
+          <div class="row">
+            <label class="grow">Vrednost <input id="meas-value" placeholder="npr. 4500 ali 4,5"></label>
+            <label>Enota
+              <select id="meas-unit"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select>
+            </label>
+          </div>
+          <div class="row">
+            <label class="grow">Vir
+              <select id="meas-source"></select>
+            </label>
+            <label class="grow">Zanesljivost
+              <select id="meas-conf"><option value="measured">merjeno</option><option value="estimated">ocenjeno</option></select>
+            </label>
+          </div>
+          <label>Opomba <input id="meas-note" placeholder="npr. laserski merilnik Leica, 2. meritev"></label>
+          <button id="meas-add" class="btn primary">Dodaj meritev</button>
+          <p class="hint">Vrednost lahko vnesete v mm, cm ali m – program sam pretvarja. Mere iz fotografije so samodejno označene kot <b>ocenjene</b>.</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Orodja za izračun</h3>
+        <div class="calc-block">
+          <h4>Notranji / zunanji kot (3 točke)</h4>
+          <div class="row">
+            <input id="ang-a" class="grow" placeholder="točka A: x,y (mm)">
+            <input id="ang-b" class="grow" placeholder="oglišče B: x,y">
+            <input id="ang-c" class="grow" placeholder="točka C: x,y">
+            <button id="calc-angle" class="btn">Izračunaj kot</button>
+          </div>
+          <h4>Naklon (v % in °)</h4>
+          <div class="row">
+            <input id="slope-h1" class="grow" placeholder="višina 1 (mm)">
+            <input id="slope-h2" class="grow" placeholder="višina 2 (mm)">
+            <input id="slope-d" class="grow" placeholder="vodoravna razdalja">
+            <button id="calc-slope" class="btn">Izračunaj naklon</button>
+          </div>
+          <h4>Višinska razlika</h4>
+          <div class="row">
+            <input id="dh-1" class="grow" placeholder="višina 1 (mm)">
+            <input id="dh-2" class="grow" placeholder="višina 2 (mm)">
+            <button id="calc-dh" class="btn">Izračunaj</button>
+          </div>
+          <h4>Površina in obseg (točke lika)</h4>
+          <textarea id="area-pts" rows="3" placeholder="0,0&#10;6000,0&#10;6000,4000&#10;0,4000"></textarea>
+          <button id="calc-area" class="btn">Izračunaj površino/obseg</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="row bar">
+        <h3 class="grow">Seznam meritev</h3>
+        <input id="meas-search" placeholder="iskanje …">
+        <select id="meas-filter-conf">
+          <option value="all">vse</option>
+          <option value="measured">samo merjene</option>
+          <option value="estimated">samo ocenjene</option>
+        </select>
+      </div>
+      <div id="meas-summary" class="muted"></div>
+      <table class="data">
+        <thead><tr><th>#</th><th>Ime</th><th>Tip</th><th>Vrednost</th><th>Enota</th><th>Vir</th><th>Zanesljivost</th><th>Opomba</th><th></th></tr></thead>
+        <tbody id="meas-tbody"></tbody>
+      </table>
+      <p class="hint">Oznaka <span class="badge warn">ocenjeno</span> pomeni, da mera NI bila neposredno izmerjena (npr. iz fotografije). <b>Fotografija ni podlaga za natančen razrez</b> – takšne mere pred izvedbo preverite na objektu.</p>
+    </div>
+  </div>
+
+  <!-- Verižno merjenje -->
+  <div class="msub-page" data-m="chain">
+    <div class="grid-2">
+      <div class="panel">
+        <h3>Verižno merjenje odsekov</h3>
+        <p class="hint">Vnašajte zaporedne odseke (dolžina + naklon naslednjega odseka v stopinjah). Program vodi tekoči seštevek, obseg in površino lomljene linije.</p>
+        <div class="form">
+          <div class="row">
+            <label class="grow">Dolžina odseka <input id="chain-len" placeholder="npr. 2450"></label>
+            <label class="grow">Kot naslednjega odseka (°) <input id="chain-angle" placeholder="prazno = nadaljuj naravnost"></label>
+          </div>
+          <div class="row">
+            <button id="chain-add" class="btn primary">Dodaj odsek</button>
+            <button id="chain-close" class="btn">Shrani verigo v meritve</button>
+            <button id="chain-send" class="btn">Pošlji v risbo</button>
+            <button id="chain-reset" class="btn danger">Počisti</button>
+          </div>
+        </div>
+        <table class="data">
+          <thead><tr><th>#</th><th>Dolžina</th><th>Kot</th><th>Teče</th><th></th></tr></thead>
+          <tbody id="chain-tbody"></tbody>
+        </table>
+      </div>
+      <div class="panel">
+        <h3>Povzetek</h3>
+        <div class="big-stat">Skupna dolžina: <b id="chain-total">—</b></div>
+        <div class="big-stat">Površina lika: <b id="chain-area">—</b></div>
+        <p class="hint">Če verigo zaprete (zadnja točka sovpade s prvo), program izračuna tudi površino in obseg nepravilnega lika.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Koordinate -->
+  <div class="msub-page" data-m="coords">
+    <div class="panel">
+      <h3>Vnos koordinat posameznih točk</h3>
+      <div class="row">
+        <input id="coord-name" placeholder="ime točke (T1 …)" class="grow">
+        <input id="coord-x" placeholder="x (mm)" class="grow">
+        <input id="coord-y" placeholder="y (mm)" class="grow">
+        <input id="coord-z" placeholder="z (mm)" class="grow">
+        <button id="coord-add" class="btn primary">Dodaj točko</button>
+      </div>
+      <table class="data">
+        <thead><tr><th>Ime</th><th>x [mm]</th><th>y [mm]</th><th>z [mm]</th><th>Razdalja od prejšnje</th><th></th></tr></thead>
+        <tbody id="coord-tbody"></tbody>
+      </table>
+      <div class="row">
+        <button id="coord-send" class="btn">Pošlji točke v risbo</button>
+        <button id="coord-export" class="btn">Izvozi CSV</button>
+        <label class="btn file-btn">Uvozi CSV<input type="file" id="coord-import" accept=".csv,.txt" hidden></label>
+      </div>
+      <p class="hint">Oblika CSV: <code>ime;x;y;z</code> (v mm). Razdalje med zaporednimi točkami se izračunajo samodejno.</p>
+    </div>
+  </div>
+
+  <!-- Laser -->
+  <div class="msub-page" data-m="laser">
+    <div class="grid-2">
+      <div class="panel">
+        <h3>Laserski merilnik</h3>
+        <p class="hint">Branje vnesite ročno ali prilepite zapis iz merilnika (Bluetooth/USB izvoz). Podprti zapisi: <code>8.632 m</code>, <code>1250</code>, <code>45,5 cm</code>.</p>
+        <div class="form">
+          <div class="row">
+            <label class="grow">Branje <input id="laser-value" placeholder="npr. 8.632 m"></label>
+            <button id="laser-record" class="btn primary">Zapiši meritev</button>
+          </div>
+          <div class="row">
+            <button id="laser-plus" class="btn">＋ dodaj v verigo</button>
+            <button id="laser-minus" class="btn">－ odštej</button>
+            <button id="laser-clear" class="btn">Počisti verigo</button>
+            <button id="laser-save-chain" class="btn">Shrani verigo</button>
+          </div>
+          <div class="row">
+            <label class="grow">Opomba <input id="laser-note" placeholder="npr. merjeno od vogala A"></label>
+            <button id="laser-apply" class="btn">Nastavi dolžino izbrane črte</button>
+          </div>
+          <div class="big-stat">Tekoča veriga: <b id="laser-chain">—</b></div>
+          <h4>Uvoz zapisa meritev</h4>
+          <textarea id="laser-paste" rows="4" placeholder="Prilepite vrstice, npr.:&#10;8.632 m&#10;2.450 m&#10;1.150 m"></textarea>
+          <button id="laser-parse" class="btn">Uvozi branja</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Zadnja branja</h3>
+        <div id="laser-history"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fotografija -->
+  <div class="msub-page" data-m="photo">
+    <div class="warn-box">
+      <b>Pomembno:</b> meritve iz fotografije so <b>ocenjene</b> in niso podlaga za natančen razrez.
+      Za razrez obvezno uporabite merjene dolžine (ročno, lasersko). Program take mere označi z “≈ ocenjeno” in jih privzeto izloči iz razreza.
+    </div>
+    <div class="photo-wrap">
+      <div class="photo-main">
+        <canvas id="photo-canvas"></canvas>
+        <div id="photo-warn" class="photo-badge" style="display:none">Način: ocenjene mere iz fotografije</div>
+      </div>
+      <div class="panel photo-side">
+        <h3>Kalibracija</h3>
+        <label>Način
+          <select id="photo-mode">
+            <option value="sim">2 točki – znana razdalja</option>
+            <option value="hom">4 točke – perspektivna ravnina (priporočeno)</option>
+          </select>
+        </label>
+        <label>Znana razdalja med točkama (mm) <input id="cal-dist" placeholder="npr. 2000"></label>
+        <div class="row">
+          <label class="grow">Znana širina (mm) <input id="cal-w" placeholder="npr. 6000"></label>
+          <label class="grow">Znana višina (mm) <input id="cal-h" placeholder="npr. 4000"></label>
+        </div>
+        <div class="row">
+          <button id="photo-calibrate" class="btn primary">Kalibriraj</button>
+          <label class="btn file-btn">Naloži fotografijo<input type="file" id="photo-file" accept="image/*" hidden></label>
+        </div>
+        <div class="row">
+          <button id="photo-undo" class="btn">Razveljavi točko</button>
+          <button id="photo-clear" class="btn">Počisti</button>
+          <button id="photo-finish" class="btn">Zaključi in shrani</button>
+          <button id="photo-send" class="btn">Pošlji v risbo (≈)</button>
+        </div>
+        <h3>Rezultati</h3>
+        <div id="photo-readout"></div>
+        <p class="hint">Postopek: 1) naložite fotografijo, 2) izberite način in vnesite znano referenčno mero, 3) kliknite »Kalibriraj« in označite referenčne točke na sliki, 4) klikajte merilne točke. Perspektivna kalibracija s štirimi točkami odpravi popačenje objektiva in nagiba.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ 2. RISANJE ============================ -->
+<section id="tab-draw" class="tab-page">
+  <div class="ed-wrap">
+    <aside class="ed-tools">
+      <div class="tool-group"><div class="tg-title">Izbira</div>
+        <button class="tool" data-tool="select">⬚ Izberi <kbd>V</kbd></button>
+      </div>
+      <div class="tool-group"><div class="tg-title">Risanje</div>
+        <button class="tool" data-tool="line">╱ Črta <kbd>L</kbd></button>
+        <button class="tool" data-tool="poly">⌇ Polilinija <kbd>P</kbd></button>
+        <button class="tool" data-tool="rect">▭ Pravokotnik <kbd>R</kbd></button>
+        <button class="tool" data-tool="polygon">⬡ Poligon</button>
+        <button class="tool" data-tool="circle">◯ Krog <kbd>C</kbd></button>
+        <button class="tool" data-tool="arc">◠ Lok <kbd>A</kbd></button>
+        <button class="tool" data-tool="fillet">◠ Zaobljen rob</button>
+        <button class="tool" data-tool="cut">✂ Izrez / odprtina</button>
+      </div>
+      <div class="tool-group"><div class="tg-title">Urejanje</div>
+        <button class="tool" data-tool="move">✥ Premik <kbd>M</kbd></button>
+        <button class="tool" data-tool="copy">❐ Kopiraj <kbd>X</kbd></button>
+        <button class="tool" data-tool="rotate">⟳ Zavrti</button>
+        <button class="tool" data-tool="mirror">⇄ Zrcali</button>
+        <button class="tool" data-tool="divide">⋮ Razdeli črto</button>
+        <button class="tool" data-tool="offset">≣ Vzporednica</button>
+      </div>
+      <div class="tool-group"><div class="tg-title">Kote</div>
+        <button class="tool" data-tool="dim-h">↔ Vodoravna <kbd>D</kbd></button>
+        <button class="tool" data-tool="dim-v">↕ Navpična <kbd>⇧V</kbd></button>
+        <button class="tool" data-tool="dim-aligned">⤢ Poševna <kbd>Q</kbd></button>
+        <button class="tool" data-tool="dim-chain">⇔ Verižna <kbd>T</kbd></button>
+        <button class="tool" data-tool="dim-angle">∠ Kotna <kbd>G</kbd></button>
+        <button class="tool" data-tool="dim-rad">◔ Radij</button>
+        <button class="tool" data-tool="dim-dia">⊘ Premer</button>
+        <button class="tool" data-tool="dim-elev">▽ Višinska <kbd>E</kbd></button>
+      </div>
+      <div class="tool-group"><div class="tg-title">Oznake</div>
+        <button class="tool" data-tool="label">✎ Oznaka materiala <kbd>O</kbd></button>
+        <button class="tool" data-tool="section">✂ Oznaka prereza</button>
+        <button class="tool" data-tool="detail">🔍 Oznaka detajla</button>
+      </div>
+    </aside>
+
+    <div class="ed-main">
+      <div class="ed-top">
+        <label>Pogled: <select id="view-select"></select></label>
+        <label class="chk"><input type="checkbox" id="ortho-toggle" checked> Pravokotno (F8)</label>
+        <label class="chk"><input type="checkbox" id="grid-toggle" checked> Mreža (F7)</label>
+        <span class="spacer"></span>
+        <button id="btn-zoomfit" class="btn">Prilagodi pogled</button>
+        <button id="btn-undo" class="btn">Razveljavi</button>
+        <button id="btn-redo" class="btn">Uveljavi</button>
+      </div>
+      <div class="canvas-holder"><canvas id="cad-canvas"></canvas><div id="ed-hud" class="ed-hud"></div></div>
+      <div class="ed-status">
+        <span id="st-coord">X: 0 &nbsp; Y: 0</span>
+        <input id="cmd-input" placeholder="Ukaz ali vnos: 4500 · @1000,0 · 3000&lt;45 · line · dim …">
+        <span id="st-hint">Izberite orodje</span>
+      </div>
+    </div>
+
+    <aside class="ed-side">
+      <details open><summary>Sloji</summary>
+        <div id="layer-list"></div>
+        <button id="layer-add" class="btn small">＋ nov sloj</button>
+      </details>
+      <details open><summary>Lastnosti elementa</summary>
+        <div id="prop-panel"><div class="muted">Izberite element v risbi.</div></div>
+      </details>
+      <details><summary>Kote in oznake</summary>
+        <div id="dim-list"></div>
+      </details>
+      <details><summary>Pripenjanje (snap)</summary>
+        <label class="chk"><input type="checkbox" id="snap-end" checked> Oglišča / konce</label>
+        <label class="chk"><input type="checkbox" id="snap-mid" checked> Središča odsekov</label>
+        <label class="chk"><input type="checkbox" id="snap-center" checked> Središča krogov</label>
+        <label class="chk"><input type="checkbox" id="snap-inter" checked> Presečišča</label>
+        <label class="chk"><input type="checkbox" id="snap-perp" checked> Pravokotnice</label>
+        <label class="chk"><input type="checkbox" id="snap-grid" checked> Mreža</label>
+      </details>
+      <details><summary>Material / kosovnica</summary>
+        <p class="hint">Elementu dodelite profil – samodejno se vključi v kosovnico in razrez.</p>
+        <div id="mat-list"></div>
+      </details>
+    </aside>
+  </div>
+</section>
+
+<!-- ============================ 3. KONSTRUKCIJE ============================ -->
+<section id="tab-build" class="tab-page active">
+  <div class="subtabs">
+    <button class="bsub active" data-b="fence">WPC ograje</button>
+    <button class="bsub" data-b="deck">Terasa</button>
+    <button class="bsub" data-b="stairs">Stopnice</button>
+    <button class="bsub" data-b="facade">Fasada</button>
+  </div>
+
+  <div class="bsub-page active" data-b="fence">
+    <div class="build-wrap">
+      <div class="panel">
+        <h3>Meritve in parametri WPC ograje (lomljena ograja)</h3>
+        <div class="form">
+          <label>Ime ograje <input id="wf-name" value="WPC ograja"></label>
+          <label>Odseki ograje – en na vrstico: <code>dolžina,kot naslednjega odseka (°),naklon (%)</code>
+            <textarea id="wf-segments" rows="4" placeholder="5000,90,0&#10;4000,0,2"></textarea>
+          </label>
+          <div class="row">
+            <label class="grow">Višina ograje (mm) <input id="wf-height" value="1800"></label>
+            <label class="grow">Največji razmik stebrov (mm) <input id="wf-post-spacing" value="2000"></label>
+          </div>
+          <div class="row">
+            <label class="grow">Profil stebra
+              <select id="wf-post-profile">
+                <option value="jeklo-60x60">Jekleni steber 60×60</option>
+                <option value="jeklo-80x80">Jekleni steber 80×80</option>
+                <option value="wpc-profil-50x50">WPC profil 50×50</option>
+              </select>
+            </label>
+            <label class="grow">Način pritrditve
+              <select id="wf-mount">
+                <option value="ground">V tla (betoniranje)</option>
+                <option value="slab">Ob rob (podnožna plošča)</option>
+                <option value="wall">V steno (kotnik)</option>
+              </select>
+            </label>
+            <label class="grow">Podlaga (za sidranje)
+              <select id="wf-substrate">
+                <option value="beton">Beton</option>
+                <option value="opeka">Opeka / zid</option>
+                <option value="les">Les</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <label class="grow">Smer desk
+              <select id="wf-dir"><option value="horizontal">Vodoravne deske</option><option value="vertical">Navpične deske</option></select>
+            </label>
+            <label class="grow">Profil desk
+              <select id="wf-board"><option value="wpc-deska-21x140">WPC deska 21×140</option><option value="wpc-deska-21x146">WPC deska 21×146</option></select>
+            </label>
+            <label class="grow">Razmik med deskami (mm) <input id="wf-gap" data-min="3" data-max="5" value="5"></label>
+          </div>
+          <div class="row">
+            <label class="grow chk-inline"><input type="checkbox" id="wf-carriers" checked> Aluminijasti nosilci</label>
+            <label class="grow">Število nosilcev na razpon
+              <select id="wf-carrier-count"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select>
+            </label>
+          </div>
+          <div class="row">
+            <label class="grow chk-inline"><input type="checkbox" id="wf-handrail" checked> Ročaj</label>
+            <label class="grow">Višina ročaja (mm) <input id="wf-handrail-height" value="900"></label>
+            <label class="grow">Položaj ročaja
+              <select id="wf-handrail-pos"><option value="zgoraj">Zgoraj (na vrhu stebra)</option><option value="spredaj">Spredaj (na višini ročaja)</option></select>
+            </label>
+            <label class="grow">Profil ročaja
+              <select id="wf-handrail-profile"><option value="al-40x40">Aluminij 40×40</option><option value="wpc-letev-40x60">WPC letev 40×60</option></select>
+            </label>
+          </div>
+          <label>Vrata / prehodi – en na vrstico: <code>odsek,pozicija od začetka (mm),širina (mm)</code>
+            <textarea id="wf-gates" rows="2" placeholder="1,2000,1000"></textarea>
+          </label>
+          <div class="row">
+            <label class="grow chk-inline"><input type="checkbox" id="wf-finish" checked> Zaključni profili</label>
+            <label class="grow chk-inline"><input type="checkbox" id="wf-corner-el" checked> Vogalni elementi</label>
+          </div>
+          <button id="wf-generate" class="btn primary big">Generiraj ograjo v model</button>
+          <div id="wf-warnings"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Predogled in povzetek</h3>
+        <div id="wf-preview"></div>
+        <div id="wf-notes" class="hint"></div>
+        <div class="warn-box" style="border-color:#0e7490;background:#ecfeff;color:#155e75">
+          <b>Lomljena ograja brez dvojnega štetja:</b> vogalni steber pripada obema sosednjima odsekoma in se v kosovnici
+          ter razporedu šteje <b>enkrat</b>. Vsak vogal dobi en vogalni element.
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="bsub-page" data-b="deck">
+    <div class="build-wrap">
+      <div class="panel">
+        <h3>Parametri WPC terase</h3>
+        <div class="form">
+          <label>Ime konstrukcije <input id="d-name" value="Terasa"></label>
+          <div class="row">
+            <label class="grow">Dolžina (mm) <input id="d-l" value="6000"></label>
+            <label class="grow">Iz meritev <select id="d-l-src"></select></label>
+          </div>
+          <div class="row">
+            <label class="grow">Širina (mm) <input id="d-w" value="4000"></label>
+            <label class="grow">Iz meritev <select id="d-w-src"></select></label>
+          </div>
+          <div class="row">
+            <label class="grow">Smer polaganja desk
+              <select id="d-board-dir"><option value="length">Vzdolž dolžine</option><option value="width">Vzdolž širine</option></select>
+            </label>
+            <label class="grow">Profil deske
+              <select id="d-board-profile"><option value="wpc-deska-21x140">WPC deska 21×140</option><option value="wpc-deska-21x146">WPC deska 21×146</option></select>
+            </label>
+          </div>
+          <div class="row">
+            <label class="grow">Odmik med deskami (mm) <input id="d-gap" data-min="4" data-max="6" value="5"></label>
+            <label class="grow">Standardna dolžina deske (mm) <input id="d-stock" value="5800"></label>
+            <label class="grow">Dilatacija ob fasadi (mm) <input id="d-wallgap" data-min="10" data-max="200" value="10"></label>
+          </div>
+          <div class="row">
+            <label class="grow">Profil podporne letvi
+              <select id="d-joist-profile"><option value="wpc-letev-40x60">WPC letev 40×60</option><option value="jeklo-40x40">Jekleni nosilec 40×40</option></select>
+            </label>
+            <label class="grow">Razmik letev (mm) <input id="d-joist-spacing" data-min="150" data-max="600" value="350"></label>
+          </div>
+          <div class="row">
+            <label class="grow">Razmik podpor (mm) <input id="d-support-spacing" value="500"></label>
+            <label class="grow">Višina terase (mm) <input id="d-height" value="150"></label>
+            <label class="grow">Največja višina (izravnava) <input id="d-hmax" value="150"></label>
+            <label class="grow chk-inline"><input type="checkbox" id="d-fascia" checked> Zaključne letve</label>
+          </div>
+          <div class="row">
+            <label class="grow">Nagib za odvodnjavanje (%) <input id="d-slope" value="1.5"></label>
+            <label class="grow">Smer odvodnjavanja
+              <select id="d-slope-dir"><option value="x+">vzdolž +X</option><option value="x-">vzdolž −X</option><option value="y+">vzdolž +Y</option><option value="y-">vzdolž −Y</option></select>
+            </label>
+          </div>
+          <div class="row">
+            <label class="grow">Oblika terase
+              <select id="d-shape">
+                <option value="rect">Pravokotna (dolžina × širina)</option>
+                <option value="poly">L / U / nepravilna (koordinate vogalov)</option>
+              </select>
+            </label>
+          </div>
+          <label>Vogalne točke oblike (ena na vrstico: <code>x,y</code> v mm – L/U/nepravilna oblika)
+            <textarea id="d-poly" rows="4" placeholder="0,0&#10;6000,0&#10;6000,2500&#10;3500,2500&#10;3500,4000&#10;0,4000"></textarea>
+          </label>
+          <label>Ovire – stebri, drevesa, stopnice, odprtine (ena na vrstico: <code>x,y,širina,višina,ime</code>)
+            <textarea id="d-obstacles" rows="2" placeholder="4200,2600,1200,1000,drevo"></textarea>
+          </label>
+          <button id="d-generate" class="btn primary big">Generiraj teraso v model</button>
+          <div id="d-warnings"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Predogled</h3>
+        <div id="d-preview"></div>
+        <div id="d-notes" class="hint"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bsub-page" data-b="stairs">
+    <div class="build-wrap">
+      <div class="panel">
+        <h3>Vhodne meritve in parametri stopnic</h3>
+        <div class="form">
+          <label>Ime projekta stopnic <input id="s-name" value="Stopnice – terasa"></label>
+          <div class="row">
+            <label class="grow">Skupna višina (mm) <input id="s-h" data-min="300" data-max="6000" value="2800"></label>
+            <label class="grow">Razpoložljiva dolžina prostora (mm) <input id="s-len" value="4500"></label>
+          </div>
+          <div class="row">
+            <label class="grow">Razpoložljiva širina (mm) <input id="s-w" data-min="500" data-max="2200" value="1000"></label>
+            <label class="grow">Naklon stopnišča (°, 0 = samodejno) <input id="s-slope" value="0"></label>
+          </div>
+          <div class="row">
+            <label class="grow">Tip
+              <select id="s-turn">
+                <option value="straight">Enokrako</option>
+                <option value="L">Dvokrako z zavojem 90° (L)</option>
+              </select>
+            </label>
+            <label class="grow chk-inline"><input type="checkbox" id="s-landing"> Vmesni podest</label>
+          </div>
+          <div class="row">
+            <label class="grow">Dolžina odprtine v stropu (mm, 0 = ni podatka) <input id="s-opening" value="0"></label>
+            <label class="grow">Debelina etažne plošče (mm) <input id="s-floor" value="200"></label>
+          </div>
+          <div class="row">
+            <label class="grow">Oddaljenost od sten (mm) <input id="s-wall" value="50"></label>
+            <label class="grow">Začetek X (mm) <input id="s-startx" value="0"></label>
+            <label class="grow">Začetek Y (mm) <input id="s-starty" value="0"></label>
+          </div>
+          <div class="row">
+            <label class="grow chk-inline"><input type="checkbox" id="s-rail" checked> Ograja / oprijemalo</label>
+            <label class="grow">Strani oprijemala
+              <select id="s-rail-sides"><option value="1">1 stran</option><option value="2">2 strani</option></select>
+            </label>
+          </div>
+          <div class="row">
+            <label class="grow">Izvedba pohodov
+              <select id="s-tread">
+                <option value="boards">WPC deske čez širino</option>
+                <option value="plate">Plošča (ena na stopnico)</option>
+              </select>
+            </label>
+            <label class="grow">Profil desk
+              <select id="s-board"><option value="wpc-deska-21x140">WPC deska 21×140</option><option value="wpc-deska-21x146">WPC deska 21×146</option></select>
+            </label>
+          </div>
+          <div class="row">
+            <label class="grow">Reža med deskami (mm) <input id="s-gap" value="5"></label>
+            <label class="grow">Prednji previs pohoda (mm) <input id="s-overhang" value="30"></label>
+          </div>
+          <button id="s-generate" class="btn primary big">Generiraj stopnice v model</button>
+          <div id="s-warnings"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Predogled in izračun</h3>
+        <div id="s-preview"></div>
+        <div id="s-notes" class="hint"></div>
+        <div class="warn-box" style="border-color:#dc2626;background:#fef2f2;color:#7f1d1d">
+          <b>Konstrukcijska nosilnost in varnost:</b> programska geometrija preverja le dimenzije in priporočene vrednosti.
+          Statično zasnovo nosilcev, pritrditev in ograje mora potrditi pooblaščeni inženir (statik).
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bsub-page" data-b="facade">
+    <div class="build-wrap">
+      <div class="panel">
+        <h3>Meritve in parametri fasade</h3>
+        <div class="form">
+          <label>Ime fasade <input id="fa-name" value="Fasada – južna stran"></label>
+          <div class="row">
+            <label class="grow">Dolžina fasade (mm) <input id="fa-len" value="8000"></label>
+            <label class="grow">Iz meritev <select id="fa-len-src"></select></label>
+          </div>
+          <div class="row">
+            <label class="grow">Višina fasade (mm) <input id="fa-h" value="6000"></label>
+            <label class="grow">Širina delovne površine (mm) <input id="fa-zone" value="5000"></label>
+          </div>
+          <div class="row">
+            <label class="grow">Smer fasadnih desk
+              <select id="fa-dir"><option value="horizontal">Vodoravne deske</option><option value="vertical">Navpične deske</option></select>
+            </label>
+            <label class="grow">Profil desk
+              <select id="fa-board"><option value="wpc-deska-21x140">WPC deska 21×140</option><option value="wpc-deska-21x146">WPC deska 21×146</option></select>
+            </label>
+            <label class="grow">Dilatacijska reža (mm) <input id="fa-gap" value="5"></label>
+          </div>
+          <div class="row">
+            <label class="grow">Profil nosilnih letev
+              <select id="fa-batten"><option value="wpc-letev-40x60">WPC letev 40×60</option><option value="jeklo-40x40">Jekleni nosilec 40×40</option></select>
+            </label>
+            <label class="grow">Razmik nosilnih letev (mm) <input id="fa-batten-spacing" data-min="150" data-max="900" value="500"></label>
+          </div>
+          <div class="row">
+            <label class="grow chk-inline"><input type="checkbox" id="fa-counter" checked> Prečne letve (distančniki)</label>
+            <label class="grow">Profil prečnih letev
+              <select id="fa-counter-profile"><option value="jeklo-40x40">Jekleni nosilec 40×40</option><option value="wpc-letev-40x60">WPC letev 40×60</option></select>
+            </label>
+            <label class="grow">Razmik prečnih letev (mm) <input id="fa-counter-spacing" value="600"></label>
+          </div>
+          <div class="row">
+            <label class="grow">Prezračevalni prostor (mm) <input id="fa-vent" data-min="20" data-max="60" value="30"></label>
+            <label class="grow">Vrsta nosilne podlage
+              <select id="fa-substrate">
+                <option value="beton">Beton</option>
+                <option value="opeka">Opeka / zid</option>
+                <option value="les">Lesena konstrukcija</option>
+                <option value="panel">Panel / sandwich</option>
+              </select>
+            </label>
+            <label class="grow">Razmik sidranja (mm) <input id="fa-anchor-spacing" data-min="150" data-max="1200" value="500"></label>
+          </div>
+          <div class="row">
+            <label class="grow chk-inline"><input type="checkbox" id="fa-corner"> Vogalni ovitek</label>
+            <label class="grow">Dolžina povratka (mm) <input id="fa-corner-return" value="300"></label>
+            <label class="grow chk-inline"><input type="checkbox" id="fa-starter" checked> Začetni profil</label>
+            <label class="grow chk-inline"><input type="checkbox" id="fa-finish" checked> Zaključni profil</label>
+            <label class="grow chk-inline"><input type="checkbox" id="fa-mesh" checked> Mrežica proti žuželkam</label>
+          </div>
+          <label>Okna in vrata (ena na vrstico: <code>x,y,širina,višina,vrsta</code> – vrsta: okno/vrata)
+            <textarea id="fa-openings" rows="3" placeholder="1200,900,1200,1200,okno&#10;5200,900,1200,1200,okno&#10;3400,0,1000,2100,vrata"></textarea>
+          </label>
+          <label>Ovire – žlebovi, cevi, klima (ena na vrstico: <code>x,y,širina,višina,ime</code>)
+            <textarea id="fa-obstacles" rows="2" placeholder="200,0,150,6000,žleb&#10;7100,2000,200,3000,cev"></textarea>
+          </label>
+          <button id="fa-generate" class="btn primary big">Generiraj fasado v model</button>
+          <div id="fa-warnings"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Predogled in povzetek sistema</h3>
+        <div id="fa-preview"></div>
+        <div id="fa-notes" class="hint"></div>
+        <div class="warn-box" style="border-color:#0e7490;background:#ecfeff;color:#155e75">
+          <b>Štirje sloji sistema:</b> 1 nosilna podlaga → 2 sidranje → 3 podkonstrukcija (prečne + nosilne letve) → 4 WPC obloga.
+          Program ločeno izračuna količine, risbe in način pritrditve za vsak sloj.
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ 4. IZHODI ============================ -->
+<section id="tab-out" class="tab-page">
+  <div class="subtabs">
+    <button class="osub active" data-o="sheets">Tehnične risbe</button>
+    <button class="osub" data-o="bom">Kosovnica</button>
+    <button class="osub" data-o="cut">Razrez</button>
+    <button class="osub" data-o="assembly">Montaža</button>
+    <button class="osub" data-o="spec">Specifikacija: spoji in pritrditev</button>
+    <button class="osub" data-o="ws">Delavnica: razrez in nalepke</button>
+    <button class="osub" data-o="doc">Dokumentacija projekta</button>
+    <button class="osub" data-o="qc">Kontrola kakovosti</button>
+    <button class="osub" data-o="variants">Variante A/B</button>
+    <button class="osub" data-o="ex">Izvoz in uvoz CAD</button>
+  </div>
+
+  <div class="osub-page active" data-o="sheets">
+    <div class="panel">
+      <div class="row bar">
+        <h3 class="grow">Tehnične risbe (tisk / PDF)</h3>
+        <label>Format <select id="sheet-format"><option value="A3">A3</option><option value="A4">A4</option></select></label>
+        <label>Merilo <select id="sheet-scale">
+          <option value="auto" selected>samodejno (1:X)</option>
+          <option value="1">1:1</option><option value="2">1:2</option><option value="5">1:5</option>
+          <option value="10">1:10</option><option value="20">1:20</option><option value="50">1:50</option>
+        </select></label>
+        <label>Pogledi <select id="sheet-view">
+          <option value="all">vsi pogledi</option>
+          <option value="plan">samo tloris</option>
+          <option value="elev">samo pogled</option>
+          <option value="sect">samo prerez</option>
+          <option value="detail">samo detajl</option>
+        </select></label>
+        <button id="sheet-rebuild" class="btn">Osveži</button>
+        <button id="sheet-print" class="btn primary">Natisni / PDF</button>
+      </div>
+      <div id="sheet-container" class="sheet-container"></div>
+      <p class="hint">Vsak pogled (tloris, pogled, prerez, detajl) je na svojem listu z naslovno tabelo, merilom in revizijo. Kote so vezane na geometrijo – sprememba v risbi se samodejno odrazi na listih.</p>
+    </div>
+  </div>
+
+  <div class="osub-page" data-o="bom">
+    <div class="panel" id="bom-panel">
+      <div class="row bar">
+        <h3 class="grow">Kosovnica</h3>
+        <input id="bom-search" placeholder="išči po kosovnici …">
+        <button id="bom-export" class="btn">Izvozi CSV</button>
+        <button id="bom-print" class="btn primary">Natisni</button>
+      </div>
+      <div id="bom-summary" class="muted"></div>
+      <table class="data">
+        <thead><tr><th>Št</th><th>Koda</th><th>Naziv materiala</th><th>Prerez</th><th>Sloj sistema</th><th>Dolžina kosa (mm)</th><th>Št. kosov</th><th>Enota</th><th>Skupna dolžina</th><th>Palic</th><th>Masa</th><th>Odpad</th><th>Opomba</th></tr></thead>
+        <tbody id="bom-tbody"></tbody>
+      </table>
+      <p class="hint">Kosovnica se izračuna iz modela: elementi z dodeljenim profilom, kosi generiranih konstrukcij in količine pritrditev (formule: npr. vijaki = deske × 2). <b>Sprememba dolžine elementa v risbi takoj posodobi količine.</b></p>
+    </div>
+  </div>
+
+  <div class="osub-page" data-o="cut">
+    <div class="panel" id="cut-panel">
+      <div class="row bar">
+        <h3 class="grow">Razrez (optimizacija)</h3>
+        <label>Izguba žage (mm) <input id="cut-kerf" value="3" size="4"></label>
+        <label>Strategija
+          <select id="cut-strategy"><option value="ffd">FFD – največji kosi prvi</option><option value="bfd">BFD – najtesnejši prostor</option></select>
+        </label>
+        <label class="chk"><input type="checkbox" id="cut-use-offcuts" checked> Uporabi ostanke iz skladišča</label>
+        <label>Mejni ostanek (mm) <input id="cut-min-offcut" value="300" size="5"></label>
+        <label>Dodatne standardne dolžine (mm, z vejico) <input id="cut-stocks" size="14" placeholder="npr. 2900,4000" data-tip="Več dolžin palic omogoči mešani razrez z manj odpada. Privzeta dolžina profila se uporabi vedno."></label>
+        <label class="chk"><input type="checkbox" id="cut-include-est"> Upoštevaj ocenjene mere (ni priporočeno)</label>
+        <button id="cut-run" class="btn">Preračunaj</button>
+        <button id="cut-export" class="btn">Izvozi CSV</button>
+        <button id="cut-print" class="btn primary">Natisni</button>
+      </div>
+      <div id="cut-result"></div>
+      <table class="data">
+        <thead><tr><th>Palica</th><th>Rezi (mm)</th><th>Porabljeno</th><th>Ostanek</th><th></th><th></th></tr></thead>
+        <tbody id="cut-tbody"></tbody>
+      </table>
+      <div id="cut-bars"></div>
+      <div id="cut-offcuts"></div>
+      <p class="hint">Algoritem razreza: kosi se razporedijo na standardne dolžine (first-fit decreasing), najprej se uporabijo ostanki. Odmik žage (izguba) se upošteva pri vsakem rezu. Ocenjeni kosi (iz fotografij) so privzeto izločeni.</p>
+    </div>
+  </div>
+
+  <div class="osub-page" data-o="assembly">
+    <div class="panel" id="assembly-panel">
+      <div class="row bar">
+        <h3 class="grow">Podatki za montažo</h3>
+        <button id="assembly-print" class="btn primary">Natisni</button>
+      </div>
+      <div id="assembly-container"></div>
+    </div>
+  </div>
+
+  <div class="osub-page" data-o="ws">
+    <div class="panel" id="ws-panel">
+      <div class="row bar">
+        <h3 class="grow">Delavnica: razrez materiala, nalepke in skladišče ostankov</h3>
+        <button id="ws-compare" class="btn">Primerjaj različne rešitve</button>
+        <button id="ws-print-plan" class="btn">Natisni razrezni načrt</button>
+        <button id="ws-export-pieces" class="btn">Izvozi kose (CSV)</button>
+        <button id="ws-print-labels" class="btn primary">Natisni nalepke s QR</button>
+      </div>
+      <div class="grid-2">
+        <div>
+          <h4>Skladišče ostankov</h4>
+          <div class="row">
+            <label class="grow">Dolžina ostanka (mm) <input id="ws-oc-len" placeholder="npr. 1250"></label>
+            <label class="grow">Količina <input id="ws-oc-qty" value="1"></label>
+            <label class="grow">Opomba <input id="ws-oc-note" placeholder="iz prejšnjega naročila"></label>
+            <button id="ws-oc-add" class="btn">Dodaj</button>
+          </div>
+          <div id="ws-offcuts"></div>
+        </div>
+        <div>
+          <h4>Primerjava razreznih rešitev</h4>
+          <div id="ws-comparison"><div class="muted">Kliknite »Primerjaj različne rešitev« za izračun strategij (FFD/BFD ± ostanki).</div></div>
+        </div>
+      </div>
+      <div id="ws-plan"></div>
+      <div id="ws-labels"></div>
+      <p class="hint">Nalepka vsebuje QR kodo s podatki kosa (oznaka, profil, dolžina, projekt, palica) za skeniranje v delavnici.
+      Razrez upošteva širino žaginega lista, standardne dolžine palic in (če je izbrano) ostanke iz skladišča.</p>
+    </div>
+  </div>
+
+  <div class="osub-page" data-o="ex">
+    <div class="panel" id="ex-panel">
+      <div class="row bar">
+        <h3 class="grow">Izvoz in uvoz – PDF, SVG, DXF, STEP, STL, 3MF</h3>
+      </div>
+      <div class="grid-2">
+        <div>
+          <h4>Izvoz</h4>
+          <div class="row">
+            <button id="ex-pdf" class="btn primary">PDF (tisk / shrani)</button>
+            <button id="ex-svg" class="btn">SVG (risba)</button>
+            <button id="ex-dxf" class="btn">DXF (2D, mm)</button>
+            <button id="ex-xlsx" class="btn">Excel (XLSX)</button>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button id="ex-stl" class="btn">STL (3D tisk)</button>
+            <button id="ex-3mf" class="btn">3MF (3D)</button>
+            <button id="ex-step" class="btn">STEP (površinski)</button>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button id="ex-zip" class="btn primary">Pripravi paket za naročilo (ZIP)</button>
+            <button id="ex-preview" class="btn">Tiskalni predogled</button>
+          </div>
+          <h4 style="margin-top:14px">Deljenje s stranko</h4>
+          <div class="row">
+            <button id="ex-share" class="btn primary">Pogled za stranko (HTML)</button>
+            <button id="ex-share-print" class="btn">Natisni ponudbo za stranko</button>
+            <button id="ex-copy-summary" class="btn">Kopiraj povzetek projekta</button>
+            <button id="ex-ai-text" class="btn" data-tip="AI sestavi prijazno sporočilo stranki na podlagi projekta. Pred pošiljanjem preverite vsebino.">✦ AI besedilo za stranko</button>
+          </div>
+          <div id="share-preview"></div>
+          <div id="share-ai-box"></div>
+          <p class="hint">Vse mere v MM. DXF vključuje črte, kroge, loke, besedila in polilinije aktivnega ali vseh pogledov;
+          STL/3MF izvozita 3D model; STEP izvozi površinski (FACETED) model za CAD programe.</p>
+        </div>
+        <div>
+          <h4>Uvoz</h4>
+          <div class="row">
+            <label class="btn file-btn">Uvozi DXF (v 2D pogled)<input type="file" id="im-dxf" accept=".dxf" hidden></label>
+            <label class="btn file-btn">Uvozi STEP (v 3D model)<input type="file" id="im-step" accept=".step,.stp" hidden></label>
+          </div>
+          <p class="hint">Uvoz DXF prepozna LINE, CIRCLE, ARC, TEXT in LWPOLYLINE; uvoz STEP prepozna
+          POLY_LOOP površine (tudi naš lastni izvoz). Projekti se shranjujejo v JSON (Odpri/Shrani v glavi).</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="osub-page" data-o="variants">
+    <div class="panel" id="variants-panel">
+      <div class="row bar">
+        <h3 class="grow">Primerjava variant A/B – odločanje na podlagi parametrov, kosa in cene</h3>
+        <button id="var-snap" class="btn primary">Shrani trenutno kot varianto</button>
+        <select id="var-a" title="Varianta A"></select>
+        <select id="var-b" title="Varianta B"></select>
+        <button id="var-apply-a" class="btn">Uporabi varianto A</button>
+        <button id="var-print" class="btn">Natisni primerjavo</button>
+      </div>
+      <div id="variants-container"></div>
+      <p class="hint">Varianta zajame parametre aktivnega generatorja, povzetek (kosi, palice, odpad) in vrednost.
+      Dve varianti primerjate zraven – razlike so poudarjene, izbrano varianto uporabite z enim klikom.</p>
+    </div>
+  </div>
+
+  <div class="osub-page" data-o="qc">
+    <div class="panel" id="qc-panel">
+      <div class="row bar">
+        <h3 class="grow">Kontrola pravilnosti in napak – samodejna kontrola pred izdajo risbe</h3>
+        <button id="qc-run" class="btn primary">Zaženi kontrolo</button>
+        <button id="btn-ai-review" class="btn" data-tip="AI strokovno pregleda projekt (dimenzije, količine, kontrole) in predlaga izboljšave. Predlog preverite sami.">✦ AI pregled projekta</button>
+        <span id="qc-stamp" class="muted"></span>
+      </div>
+      <div id="ai-review-box"></div>
+      <div id="ai-explain-box"></div>
+      <div id="qc-container"></div>
+    </div>
+  </div>
+
+  <div class="osub-page" data-o="doc">
+    <div class="panel" id="doc-panel">
+      <div class="row bar">
+        <h3 class="grow">Celoten komplet dokumentacije (tehnične risbe + dokumenti)</h3>
+        <button id="doc-generate" class="btn primary">Generiraj komplet dokumentacije</button>
+        <button id="doc-print-all" class="btn">Natisni celoten komplet</button>
+        <button id="doc-export-list" class="btn">Izvozi seznam dokumentov (CSV)</button>
+      </div>
+      <div class="row">
+        <label class="grow">Merilo risb v kompletu
+          <select id="doc-scale">
+            <option value="auto" selected>samodejno (standardno)</option>
+            <option value="1">1:1</option><option value="2">1:2</option><option value="5">1:5</option>
+            <option value="10">1:10</option><option value="20">1:20</option><option value="50">1:50</option>
+          </select>
+        </label>
+        <label class="grow">Format <select id="doc-format"><option value="A3">A3</option><option value="A4">A4</option></select></label>
+      </div>
+      <div id="doc-list"></div>
+      <div id="doc-pages"></div>
+      <p class="hint">Komplet vsebuje: situacijski načrt, tloris, čelni in stranski pogled, prerez, detajlne načrte,
+      montažni načrt, kosovnico, razrezno listo, pritrdilni načrt in kontrolni list – vsak dokument z standardno
+      glavo risbe (št. projekta, št. risbe, datum, avtor, revizija, material, obdelava, tolerance, mere v MM).</p>
+    </div>
+  </div>
+
+  <div class="osub-page" data-o="spec">
+    <div class="panel" id="spec-panel">
+      <div class="row bar">
+        <h3 class="grow">Specifikacija: spoji desk, pritrditev in opombe</h3>
+        <button id="spec-print" class="btn primary">Natisni</button>
+      </div>
+      <div id="spec-container"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ 5. 3D MODEL ============================ -->
+<section id="tab-model" class="tab-page">
+  <div class="m3-wrap">
+    <aside class="m3-side">
+      <div class="row bar">
+        <select id="m3-filter">
+          <option value="all">Vsi moduli</option>
+          <option value="wpcfence">WPC ograja</option>
+          <option value="deck">Terasa</option>
+          <option value="stairs">Stopnice</option>
+          <option value="facade">Fasada</option>
+        </select>
+      </div>
+      <div class="row">
+        <button class="btn small" id="m3-showall">Pokaži vse</button>
+        <button class="btn small" id="m3-hide-fasteners">Skrij pritrditev</button>
+        <button class="btn small" id="m3-reset">Ponastavi</button>
+      </div>
+      <div class="row">
+        <button class="btn small" id="m3-view-iso">Izo</button>
+        <button class="btn small" id="m3-view-top">Zgoraj</button>
+        <button class="btn small" id="m3-view-front">Spredaj</button>
+      </div>
+      <label class="m3-slider">Eksplozijski pogled
+        <input type="range" id="m3-explode" min="0" max="100" value="0">
+        <span id="m3-explode-val">0 %</span>
+      </label>
+      <div class="row">
+        <button class="btn small" id="m3-measure" aria-pressed="false" data-tip="Izmerite razdaljo med dvema elementoma: kliknite prvi, nato drugi element.">📏 Meri</button>
+        <button class="btn small" id="m3-measure-clear">Počisti</button>
+      </div>
+      <div id="m3-measure-out" class="hint">Merjenje: vklopite »Meri« in kliknite dva elementa.</div>
+      <div id="m3-tree" class="m3-tree"></div>
+    </aside>
+    <div class="m3-main">
+      <div class="m3-canvas-wrap"><canvas id="m3-canvas"></canvas>
+        <div id="view-cube" class="view-cube" title="Klikni na stranico za pogled">
+          <div class="vc-inner" id="vc-inner">
+            <div class="vc-face vc-front" data-vc="0,4">SPREDAJ</div>
+            <div class="vc-face vc-back" data-vc="180,4">ZADAJ</div>
+            <div class="vc-face vc-right" data-vc="90,4">DESENO</div>
+            <div class="vc-face vc-left" data-vc="-90,4">LEVO</div>
+            <div class="vc-face vc-top" data-vc="0,88">ZGORAJ</div>
+            <div class="vc-face vc-bottom" data-vc="0,-88">SPODAJ</div>
+          </div>
+        </div>
+      </div>
+      <div class="m3-hintbar">
+        <b>3D model nastane iz istih podatkov kot tehnične risbe</b> – sprememba mere posodobi risbe, 3D in kosovnico skupaj.
+        Vrtenje: vleci z miško · približanje: kolesce · premik: desni klik · izbira elementa: klik.
+      </div>
+    </div>
+    <aside class="m3-side">
+      <div class="row"><button class="btn small" id="m3-focus-sel">Približaj izbranega</button></div>
+      <div id="m3-data"></div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============================ 6. ROKSAL PISARNA ============================ -->
+<section id="tab-office" class="tab-page">
+  <div class="panel" id="office-panel">
+    <div class="row bar">
+      <h3 class="grow">Roksal Pisarna – naročilo, meritve, projektiranje, risbe in poslovni del (enoten sistem)</h3>
+    </div>
+    <div id="office-container"></div>
+    <div id="versions-container"></div>
+    <div id="kpis-container"></div>
+    <p class="hint">Roksal je glavni sistem: projektantski modul (SOMA) se odpre znotraj njega in vanj vrača
+    potrjene rezultate. Vsak projekt ohrani povezavo z naročilom (<b>št. naročila</b>) in <b>revizijo risb</b> –
+    obe sta zapisani v glavi vsake risbe in v celotni dokumentaciji.</p>
+  </div>
+</section>
+</main>
+
+<div id="toast"></div>
+<div id="print-root"></div>
+
+<!-- Modal: podatki projekta -->
+<div class="modal" id="modal-project">
+  <div class="modal-box">
+    <h3>Podatki projekta</h3>
+    <div class="form">
+      <label>Naziv projekta <input id="proj-name"></label>
+      <label>Naročnik <input id="proj-client"></label>
+      <label>Objekt <input id="proj-objekt"></label>
+      <div class="row">
+        <label class="grow">Izdelal <input id="proj-author"></label>
+        <label class="grow">Revizija <input id="proj-rev"></label>
+        <label class="grow">Št. projekta <input id="proj-number"></label>
+      </div>
+      <label>Material <input id="proj-material"></label>
+      <label>Površinska obdelava <input id="proj-finish"></label>
+      <label>Tolerance <input id="proj-tolerance"></label>
+    </div>
+    <div class="row right">
+      <button class="btn" id="proj-cancel">Prekliči</button>
+      <button class="btn primary" id="proj-save">Shrani</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: pomoč -->
+<div class="modal" id="modal-help">
+  <div class="modal-box wide">
+    <h3>Roksal WPC Studio – potek dela</h3>
+    <ol class="help-steps">
+      <li><b>Meritve</b> – vnesite mere objekta ročno (mm/cm/m), z laserskim merilnikom ali iz fotografije (kalibrirano, označeno kot ocenjeno). Podpira dolžine, diagonale, kote, naklone, višinske razlike, verige odsekov, površine/obsege in koordinatne točke.</li>
+      <li><b>Risanje in geometrija</b> – narišite konstrukcijo v tlorisu, pogledu, prerezu ali detajlu. Orodja za črte, polilinije, kroge, loke, izreze, vzporednice, razdelitev, zrcaljenje … Sloji po materialih, snap, undo/redo.</li>
+      <li><b>Kote</b> – vodoravne, navpične, poševne, verižne, kotne, radiji/premeri, višinske kote in oznake materialov/pritrditev. <b>Dvoklik na koto</b> spremeni vrednost in geometrija se prilagodi – risba, količine in kosovnica se posodobijo samodejno.</li>
+      <li><b>Konstrukcije WPC</b> – generator ograje in terase: parametri (dolžine iz meritev, profili, razmiki) → celotna geometrija s kotami, kosovnica, koraki montaže in normativna opozorila.</li>
+      <li><b>Izhodi</b> – tehnične risbe (tloris/pogled/prerez/detajl) z naslovno tabelo za tisk ali PDF, kosovnica (CSV), optimiziran razrez z vizualizacijo palic in odpadom, podatki za montažo.</li>
+    </ol>
+    <h4>Ključna pravila</h4>
+    <ul>
+      <li>Vse mere so vezane na geometrijo modela (asociativne kote).</li>
+      <li>Mere iz fotografije so vedno <b>ocenjene (≈)</b> in niso podlaga za natančen razrez – program jih privzeto izloči iz razreza.</li>
+      <li>Fotografija zahteva znano referenčno mero ali perspektivno kalibracijo s štirimi točkami.</li>
+    </ul>
+    <h4>Bližnjice</h4>
+    <p class="hint">L črta · P polilinija · R pravokotnik · C krog · A lok · D vodoravna kota · T verižna kota · G kotna kota · E višinska kota · O oznaka · M premik · X kopija · F8 pravokotno · F7 mreža · F3 snap · Ctrl+Z razveljavi · Ctrl+Shift+Z uveljavi · Delete briši · Esc prekliči</p>
+    <div class="row right">
+      <button class="btn" id="btn-tour">Voden ogled</button>
+      <button class="btn primary" id="help-close">Razumem</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: galerija predlog -->
+<div class="modal" id="modal-templates">
+  <div class="modal-box wide">
+    <h3>Galija predlog projektov</h3>
+    <p class="hint">Začnite iz preverjene zasnove ali shranite trenutni projekt kot predlogo za prihodnja naročila.</p>
+    <div class="row">
+      <label class="grow">Ime predloge <input id="tpl-name" placeholder="npr. Ograja standard 6 m"></label>
+      <button id="tpl-save" class="btn primary">Shrani trenutni projekt kot predlogo</button>
+      <button class="btn" id="tpl-close">Zapri</button>
+    </div>
+    <div id="tpl-gallery" class="tpl-gallery"></div>
+  </div>
+</div>
+
+<!-- Modal: projektna knjižnica -->
+<div class="modal" id="modal-projects">
+  <div class="modal-box wide">
+    <h3>Projektna knjižnica</h3>
+    <p class="hint">Projekti so shranjeni lokalno v tem brskalniku (do 12). Za prenos med računalniki uporabite izvoz/uvoz JSON.</p>
+    <div class="row">
+      <label class="grow">Ime projekta <input id="prj-name" placeholder="npr. Novak – ograja in terasa"></label>
+      <button id="prj-save" class="btn primary">Shrani trenutni projekt v knjižnico</button>
+      <button class="btn" id="prj-close">Zapri</button>
+    </div>
+    <div id="prj-gallery"></div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

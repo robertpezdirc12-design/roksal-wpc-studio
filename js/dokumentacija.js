@@ -1,0 +1,366 @@
+// Tehnične risbe in dokumentacija: celoten komplet dokumentov projekta z standardno
+// glavo risbe (št. projekta, št. risbe, datum, avtor, revizija, material, površinska
+// obdelava, tolerance, mere v MM, standardna merila 1:1 … 1:50).
+import { round, bbox, bboxPad, bboxUnion, dist } from './geometry.js';
+import { state, viewById, bomRows, profileById, commit, bus } from './state.js';
+import { sheetSVG, sheetFits, computeBOM, computeCut, GROUP_LABELS } from './output.js';
+import { primsToSVG, mapPrims } from './draw.js';
+import { dimPrimitives } from './dims.js';
+import { downloadCSV, toast } from './measure.js';
+import { DISCLAIMER } from './norms.js';
+
+const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
+
+export const STANDARD_SCALES = [1, 2, 5, 10, 20, 50];
+export const DOC_TYPES = {
+  site: { code: 'SP', title: 'Situacijski načrt', purpose: 'Položaj konstrukcije na objektu' },
+  plan: { code: 'PL', title: 'Tloris', purpose: 'Pogled od zgoraj' },
+  front: { code: 'EL', title: 'Čelni pogled', purpose: 'Celotna širina in višina' },
+  side: { code: 'SI', title: 'Stranski pogled', purpose: 'Globina in višine' },
+  section: { code: 'SC', title: 'Prerez', purpose: 'Sestava konstrukcije' },
+  detail: { code: 'DT', title: 'Detajlni načrti', purpose: 'Pritrditve, spoji in vogali' },
+  assembly: { code: 'MA', title: 'Montažni načrt', purpose: 'Vrstni red montaže' },
+  bom: { code: 'KO', title: 'Kosovnica', purpose: 'Seznam vseh elementov' },
+  cutlist: { code: 'RL', title: 'Razrezna lista', purpose: 'Natančne dolžine posameznih kosov' },
+  fixing: { code: 'PR', title: 'Pritrdilni načrt', purpose: 'Vijaki, sidra, sponke' },
+  control: { code: 'KK', title: 'Kontrolni list', purpose: 'Kontrola pred izdelavo in montažo' },
+};
+
+// razvrsti pogled v tip dokumenta po imenu
+export function viewType(name) {
+  const n = (name || '').toLowerCase();
+  if (n.includes('tloris')) return 'plan';
+  if (n.includes('pogled') && !n.includes('stranski')) return 'front';
+  if (n.includes('stranski')) return 'side';
+  if (n.includes('prerez')) return 'section';
+  return 'detail';
+}
+const MODULE_NAMES = { wpcfence: 'WPC ograja', deck: 'Terasa', stairs: 'Stopnice', facade: 'Fasada' };
+
+function viewGenKey(view) {
+  const counts = {};
+  for (const e of view.entities) {
+    const k = e.meta && e.meta.genKey;
+    if (k) counts[k] = (counts[k] || 0) + 1;
+  }
+  const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  return best ? best[0] : 'other';
+}
+
+// standardna merila: najmanjše standardno, ki se prilega listu
+export function standardScale(viewId, availW, availH) {
+  const pref = el('doc-scale')?.value || 'auto';
+  if (pref !== 'auto') {
+    const s = +pref;
+    return STANDARD_SCALES.includes(s) ? s : 20;
+  }
+  for (const s of STANDARD_SCALES) if (sheetFits(viewId, s, availW, availH)) return s;
+  return 50;
+}
+
+// ---- celoten komplet dokumentov ----
+export function buildDocSet() {
+  const docs = [];
+  const p = state.project;
+  const dims = (el('doc-format')?.value === 'A4') ? { w: 297, h: 210 } : { w: 420, h: 297 };
+  const availW = dims.w - 24, availH = dims.h - 24 - 40;
+
+  docs.push({ type: 'site', kind: 'site', title: DOC_TYPES.site.title, purpose: DOC_TYPES.site.purpose, module: '' });
+  // pogledi po modulih
+  const byModule = new Map();
+  for (const v of state.views) {
+    if (!v.entities.length) continue;
+    const gk = viewGenKey(v);
+    if (!byModule.has(gk)) byModule.set(gk, []);
+    byModule.get(gk).push(v);
+  }
+  for (const [gk, views] of byModule) {
+    const mod = MODULE_NAMES[gk] || 'Ostalo';
+    for (const v of views) {
+      const t = viewType(v.name);
+      docs.push({ type: t, kind: 'view', viewId: v.id, title: `${DOC_TYPES[t].title} – ${mod}`, purpose: DOC_TYPES[t].purpose, module: mod, scale: standardScale(v.id, availW, availH) });
+    }
+  }
+  docs.push({ type: 'assembly', kind: 'assembly', title: DOC_TYPES.assembly.title, purpose: DOC_TYPES.assembly.purpose, module: '' });
+  docs.push({ type: 'bom', kind: 'bom', title: DOC_TYPES.bom.title, purpose: DOC_TYPES.bom.purpose, module: '' });
+  docs.push({ type: 'cutlist', kind: 'cutlist', title: DOC_TYPES.cutlist.title, purpose: DOC_TYPES.cutlist.purpose, module: '' });
+  docs.push({ type: 'fixing', kind: 'fixing', title: DOC_TYPES.fixing.title, purpose: DOC_TYPES.fixing.purpose, module: '' });
+  docs.push({ type: 'control', kind: 'control', title: DOC_TYPES.control.title, purpose: DOC_TYPES.control.purpose, module: '' });
+
+  // oštevilčenje risb: PROJEKTNA-ŠT-TIP-ZAP
+  const counters = {};
+  docs.forEach((d, i) => {
+    const code = DOC_TYPES[d.type].code;
+    counters[code] = (counters[code] || 0) + 1;
+    d.code = code;
+    d.docNo = `${p.number || 'RS'}-${code}${String(counters[code]).padStart(2, '0')}`;
+    d.seq = i + 1;
+  });
+  return docs;
+}
+
+// ---- standardna glava risbe ----
+export function titleBlockHTML(d) {
+  const p = state.project;
+  return `
+  <table class="title-block doc-tb">
+    <tr>
+      <td class="tb-label">Naročnik</td><td>${esc(p.client || '—')}</td>
+      <td class="tb-label">Projekt</td><td>${esc(p.name)}</td>
+      <td class="tb-label">Št. projekta</td><td><b>${esc(p.number || '—')}</b></td>
+      <td class="tb-label">Št. naročila</td><td><b>${esc(state.order?.number || '—')}</b></td>
+    </tr>
+    <tr>
+      <td class="tb-label">Dokument</td><td>${esc(d.title)}</td>
+      <td class="tb-label">Št. risbe</td><td><b>${esc(d.docNo)}</b></td>
+      <td class="tb-label">Merilo</td><td><b>${d.scale ? '1:' + d.scale : '—'}</b></td>
+    </tr>
+    <tr>
+      <td class="tb-label">Izdelal</td><td>${esc(p.author || '—')}</td>
+      <td class="tb-label">Datum</td><td>${esc(p.date || '—')}</td>
+      <td class="tb-label">Revizija</td><td>${esc(p.rev || 'A')}</td>
+    </tr>
+    <tr>
+      <td class="tb-label">Material</td><td colspan="3">${esc(p.material || '—')}</td>
+      <td class="tb-label">Površinska obdelava</td><td>${esc(p.finish || '—')}</td>
+    </tr>
+    <tr>
+      <td class="tb-label">Tolerance</td><td colspan="3">${esc(p.tolerance || '—')}</td>
+      <td class="tb-label">Enote</td><td><b>MM</b> (glavna proizvodna enota)</td>
+    </tr>
+    <tr>
+      <td class="tb-label">Namen</td><td colspan="5">${esc(d.purpose)} · List ${d.seq}</td>
+    </tr>
+  </table>`;
+}
+
+// ---- situacijski načrt (položaj konstrukcij na objektu) ----
+export function sitePlanSVG() {
+  const regions = [
+    { key: 'wpcfence', view: 'wf-plan', label: 'Ograja' },
+    { key: 'deck', view: 'deck-plan', label: 'Terasa' },
+    { key: 'stairs', view: 'stair-plan', label: 'Stopnice' },
+    { key: 'facade', view: 'fac-elev', label: 'Fasada' },
+  ].filter(r => {
+    const v = viewById(r.view);
+    return v && v.entities.length > 0;
+  });
+  if (!regions.length) return '';
+  // shematska postavitev modulov (vrsta brez prekrivanja, realne mere ohranjene)
+  const raw = [];
+  for (const r of regions) {
+    const v = viewById(r.view);
+    let bb = null;
+    for (const e of v.entities) {
+      const b2 = bbox(e.pts);
+      bb = bboxUnion(bb, b2);
+    }
+    if (bb) raw.push({ ...r, bb });
+  }
+  raw.sort((a, b) => (b.bb.w * b.bb.h) - (a.bb.w * a.bb.h));
+  const gapX = Math.max(...raw.map(r => r.bb.w)) * 0.12 + 600;
+  let cursorX = 0;
+  const maxH = Math.max(...raw.map(r => r.bb.h));
+  const boxes = raw.map(r => {
+    const off = { x: cursorX - r.bb.minx, y: (maxH - r.bb.h) / 2 - r.bb.miny };
+    cursorX += r.bb.w + gapX;
+    return { ...r, bb: { ...r.bb, minx: r.bb.minx + off.x, maxx: r.bb.maxx + off.x, miny: r.bb.miny + off.y, maxy: r.bb.maxy + off.y } };
+  });
+  let site = null;
+  for (const b of boxes) site = bboxUnion(site, b.bb);
+  const pad = Math.max(1500, Math.max(site.w, site.h) * 0.18);
+  site = bboxPad(site, pad);
+  const prims = [];
+  // rob objekta / zemljišča
+  prims.push({ kind: 'poly', pts: [
+    { x: site.minx, y: site.miny }, { x: site.maxx, y: site.miny },
+    { x: site.maxx, y: site.maxy }, { x: site.minx, y: site.maxy },
+  ], closed: true, stroke: '#8a8f98', w: 150, dash: [400, 200] });
+  const lines = [
+    { a: { x: site.minx, y: site.maxy }, b: { x: site.maxx, y: site.maxy }, color: '#bbb', w: 100 },
+    { a: { x: site.minx, y: site.miny }, b: { x: site.maxx, y: site.miny }, color: '#bbb', w: 100 },
+  ];
+  prims.push(...lines.map(l => ({ kind: 'line', ...l })));
+  for (const b of boxes) {
+    prims.push({ kind: 'poly', pts: [
+      { x: b.bb.minx, y: b.bb.miny }, { x: b.bb.maxx, y: b.bb.miny },
+      { x: b.bb.maxx, y: b.bb.maxy }, { x: b.bb.minx, y: b.bb.maxy },
+    ], closed: true, stroke: '#1d4ed8', w: 110 });
+    const labelSize = Math.min(Math.min(b.bb.w, b.bb.h) * 0.24, site.w * 0.03);
+    prims.push({ kind: 'text', p: { x: (b.bb.minx + b.bb.maxx) / 2, y: (b.bb.miny + b.bb.maxy) / 2 }, text: b.label, size: Math.max(site.w * 0.014, labelSize), color: '#1d4ed8', anchor: 'middle', bold: true });
+    // kotne oznake položaja (linearne)
+    prims.push({ kind: 'text', p: { x: b.bb.minx, y: b.bb.maxy + site.h * 0.03 }, text: `x=${round(b.bb.minx)} y=${round(b.bb.miny)}`, size: site.w * 0.018, color: '#555', anchor: 'start' });
+    prims.push({ kind: 'text', p: { x: b.bb.minx, y: b.bb.maxy + site.h * 0.07 }, text: `${round(b.bb.w)} × ${round(b.bb.h)} mm`, size: site.w * 0.018, color: '#555', anchor: 'start' });
+  }
+  // severna puščica
+  const ns = { x: site.maxx - site.w * 0.06, y: site.maxy - site.h * 0.06 };
+  prims.push({ kind: 'line', a: { x: ns.x, y: ns.y }, b: { x: ns.x, y: ns.y + site.h * 0.12 }, color: '#111', w: 130 });
+  prims.push({ kind: 'text', p: { x: ns.x, y: ns.y + site.h * 0.16 }, text: 'S', size: site.w * 0.03, color: '#111', anchor: 'middle', bold: true });
+  prims.push({ kind: 'text', p: { x: site.minx + site.w * 0.02, y: site.maxy - site.h * 0.04 }, text: 'SITUACIJSKI NAČRT – mere v mm', size: site.w * 0.028, color: '#111', anchor: 'start', bold: true });
+  prims.push({ kind: 'text', p: { x: site.minx + site.w * 0.02, y: site.miny + site.h * 0.04 }, text: 'Shematski prikaz modulov z realnimi merami – za dejanski položaj na objektu upoštevajte montažni načrt.', size: site.w * 0.017, color: '#666', anchor: 'start' });
+  const maxY = site.maxy;
+  const mapped = mapPrims(prims, q => ({ x: q.x, y: maxY - q.y }), true);
+  // okvir: vsebina v preslikanih koordinatah y ∈ [−0.25h, 1.1h]
+  const vx = site.minx - site.w * 0.06, vy = -site.h * 0.3, vw = site.w * 1.12, vh = site.h * 1.55;
+  return `<svg width="100%" height="100%" viewBox="${vx} ${vy} ${vw} ${vh}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" class="sheet-svg">
+    <rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#fff"/>
+    ${primsToSVG(mapped)}</svg>`;
+}
+
+// ---- vsebine dokumentov ----
+function bomTableHTML() {
+  const rows = computeBOM();
+  return `<table class="data doc-table">
+    <thead><tr><th>Št</th><th>Koda</th><th>Naziv</th><th>Prerez</th><th>Sloj</th><th>Dolžina kosa</th><th>Kosov</th><th>En.</th><th>Skupaj</th><th>Masa</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td>${r.pos}</td><td><code>${esc(r.code)}</code></td><td>${esc(r.name)}</td><td>${esc(r.spec)}</td>
+      <td>${esc(GROUP_LABELS[r.group] || '—')}</td><td class="num">${esc(r.pieceLenText)}</td>
+      <td class="num">${String(r.qty).replace('.', ',')}</td><td>${r.unit}</td>
+      <td class="num">${r.totalLen ? r.totalLen + ' mm' : '—'}</td><td class="num">${r.mass ? round(r.mass, 1) + ' kg' : '—'}</td></tr>`).join('')}</tbody>
+  </table>
+  <p class="hint">Skupaj: ${rows.length} pozicij · masa ${round(rows.reduce((s, r) => s + (r.mass || 0), 0), 1)} kg. Mere v MM.</p>`;
+}
+
+function cutListHTML() {
+  const res = computeCut();
+  let html = '<table class="data doc-table"><thead><tr><th>Oznaka</th><th>Profil</th><th>Koda</th><th>Dolžina (mm)</th><th>Palica</th><th>Vrstni red</th></tr></thead><tbody>';
+  let n = 0;
+  for (const g of res.groups) {
+    g.bars.forEach((b, bi) => b.cuts.forEach((c, ci) => {
+      n++;
+      html += `<tr><td><code>${esc(c.label || '')}</code></td><td>${esc(g.profile)}</td><td><code>${esc(g.code || '')}</code></td>
+        <td class="num"><b>${round(c.len, 1)}</b></td><td>${(b.source === 'skladišče' ? 'O' : 'P') + (bi + 1)}</td><td>${ci + 1}</td></tr>`;
+    }));
+  }
+  html += `</tbody></table><p class="hint">${n} kosov · tolerance razreza ±0,5 mm · žaga ${res.kerf} mm · vse dolžine v MM.</p>`;
+  return html;
+}
+
+function fixingPlanHTML() {
+  const rows = computeBOM().filter(r => r.group === 'pritrditev' || r.group === 'sidranje');
+  return `<table class="data doc-table">
+    <thead><tr><th>Koda</th><th>Element</th><th>Količina</th><th>En.</th><th>Opomba</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td><code>${esc(r.code)}</code></td><td>${esc(r.name)}</td>
+      <td class="num"><b>${String(r.qty).replace('.', ',')}</b></td><td>${r.unit}</td><td class="muted">${esc(r.note || '')}</td></tr>`).join('')}</tbody>
+  </table>
+  <p class="hint">Pravila: vijaki 5×60 skozi oblogo v nosilec (2 na kos) · sponke pri vsakem stiku · sidra glede na podlago (beton/opeka/les) · kotniki na vogalih.</p>`;
+}
+
+function assemblyHTML() {
+  const steps = [...state.assembly].sort((a, b) => (a.genKey || '').localeCompare(b.genKey || '') || a.n - b.n);
+  const genName = (k) => MODULE_NAMES[k] || k;
+  let last = null;
+  return steps.map(s => {
+    const head = s.genKey !== last ? `<h4>${genName(s.genKey)}</h4>` : '';
+    last = s.genKey;
+    return `${head}<div class="doc-step"><b>${s.n}.</b> <b>${esc(s.title)}</b> – ${esc(s.desc)}
+      ${s.items && s.items.length ? `<span class="muted"> (${s.items.map(i => `${esc(i.name)}: ${esc(String(i.qty))}`).join('; ')})</span>` : ''}</div>`;
+  }).join('') || '<div class="muted">Ni korakov montaže.</div>';
+}
+
+function controlListHTML() {
+  const items = [
+    ['sp-1', 'Mere na objektu preverjene (merjeno / ocenjeno)', 'splošno'],
+    ['sp-2', 'Risbe, mere in tolerance potrjene', 'splošno'],
+    ['sp-3', 'Material naročen po kosovnici (kode profilov)', 'splošno'],
+    ['sp-4', 'Orodja, stroji in varnostna oprema pripravljeni', 'splošno'],
+    ['pr-1', 'Kosi razrezani po razrezni listi (±0,5 mm)', 'pred izdelavo'],
+    ['pr-2', 'Oznake (QR) nalepljene na kose', 'pred izdelavo'],
+    ['pr-3', 'Uporabni ostanki shranjeni v skladišče', 'pred izdelavo'],
+    ['pr-4', 'Mere kosov naključno preverjene', 'pred izdelavo'],
+    ['mo-1', 'Tloris in položaji preneseni na objekt', 'pred montažo'],
+    ['mo-2', 'Sidranje prilagojeno vrsti podlage', 'pred montažo'],
+    ['mo-3', 'Dilatacijske reže vzpostavljene (4–6 mm, 10 mm ob steni)', 'pred montažo'],
+    ['mo-4', 'Nagib za odvodnjavanje preverjen (1–2 %)', 'pred montažo'],
+    ['mo-5', 'Ograje in ročaji varni in stabilni', 'pred montažo'],
+    ['mo-6', 'Kontrolni list izpolnjen in podpisan', 'pred montažo'],
+  ];
+  const checks = state.project.checks || {};
+  let html = '', group = '';
+  for (const [id, text, g] of items) {
+    if (g !== group) { html += `<h4>${g}</h4>`; group = g; }
+    html += `<label class="chk doc-check"><input type="checkbox" data-check="${id}" ${checks[id] ? 'checked' : ''}> ${esc(text)}</label>`;
+  }
+  return html + `<p class="hint">Odgovorna oseba: ______________________ &nbsp; Datum: __________ &nbsp; Podpis: __________</p>`;
+}
+
+// ---- izpis dokumenta ----
+export function docPageHTML(d) {
+  let body = '';
+  if (d.kind === 'view') body = `<div class="doc-body">${sheetSVG(d.viewId, d.scale || 20)}</div>`;
+  else if (d.kind === 'site') body = `<div class="doc-body">${sitePlanSVG()}</div>`;
+  else if (d.kind === 'bom') body = `<div class="doc-body">${bomTableHTML()}</div>`;
+  else if (d.kind === 'cutlist') body = `<div class="doc-body">${cutListHTML()}</div>`;
+  else if (d.kind === 'fixing') body = `<div class="doc-body">${fixingPlanHTML()}</div>`;
+  else if (d.kind === 'assembly') body = `<div class="doc-body">${assemblyHTML()}</div>`;
+  else if (d.kind === 'control') body = `<div class="doc-body">${controlListHTML()}</div>`;
+  const dims = (el('doc-format')?.value === 'A4') ? { w: 297, h: 210 } : { w: 420, h: 297 };
+  return `<div class="sheet doc-page" style="width:${dims.w}mm;height:${dims.h}mm" data-doc="${d.docNo}">
+    <div class="sheet-header">
+      <div class="sheet-title">${esc(d.title)} <span class="doc-no">${esc(d.docNo)}</span></div>
+      <div class="sheet-sub">Namen: ${esc(d.purpose)}${d.module ? ' · ' + esc(d.module) : ''}</div>
+    </div>
+    ${body}
+    <div class="sheet-note">MERE V MM · Merilo ${d.scale ? '1:' + d.scale : 'v izvirni velikosti'} · ${esc(DOC_TYPES[d.type].purpose)}</div>
+    ${titleBlockHTML(d)}
+  </div>`;
+}
+
+// ---- uporabniški vmesnik ----
+export function refreshDocs() { renderDocSet(); }
+
+export function initDokumentacija() {
+  el('doc-generate')?.addEventListener('click', () => {
+    renderDocSet();
+    toast('Komplet dokumentacije generiran');
+  });
+  el('doc-print-all')?.addEventListener('click', () => {
+    const pages = el('doc-pages');
+    if (pages) printAll(pages);
+  });
+  el('doc-export-list')?.addEventListener('click', () => {
+    const docs = buildDocSet();
+    downloadCSV('dokumentacija-seznam.csv', [
+      ['zap', 'st_risbe', 'tip', 'naslov', 'namen', 'modul', 'merilo'],
+      ...docs.map(d => [d.seq, d.docNo, d.code, d.title, d.purpose, d.module || '', d.scale ? '1:' + d.scale : '']),
+    ]);
+  });
+  let docTimer = null;
+  bus.on('change', () => {
+    const host = el('doc-pages');
+    if (!el('tab-out')?.classList.contains('active') && host && host.children.length) return;
+    clearTimeout(docTimer);
+    docTimer = setTimeout(() => { if (el('doc-pages') && el('doc-pages').children.length) renderDocSet(); }, 120);
+  });
+  renderDocSet();
+}
+
+function printAll(node) {
+  const root = document.getElementById('print-root');
+  if (!root) { window.print(); return; }
+  root.innerHTML = '';
+  root.appendChild(node.cloneNode(true));
+  document.title = 'Dokumentacija – ' + (state.project.name || '');
+  window.print();
+}
+
+export function renderDocSet() {
+  const docs = buildDocSet();
+  const list = el('doc-list');
+  const pages = el('doc-pages');
+  if (!list || !pages) return;
+  const counts = {};
+  for (const d of docs) counts[d.code] = (counts[d.code] || 0) + 1;
+  list.innerHTML = `<h4>Seznam dokumentov (${docs.length} strani)</h4>
+    <table class="data"><thead><tr><th>Zap.</th><th>Št. risbe</th><th>Dokument</th><th>Namen</th><th>Modul</th><th>Merilo</th></tr></thead>
+    <tbody>${docs.map(d => `<tr><td>${d.seq}</td><td><code>${esc(d.docNo)}</code></td><td>${esc(d.title)}</td>
+      <td class="muted">${esc(d.purpose)}</td><td>${esc(d.module || '—')}</td><td>${d.scale ? '1:' + d.scale : '—'}</td></tr>`).join('')}</tbody></table>`;
+  pages.innerHTML = docs.map(docPageHTML).join('');
+  // kontrolni list: shranjevanje kljukic
+  pages.querySelectorAll('[data-check]').forEach(cb => cb.addEventListener('change', () => {
+    state.project.checks = state.project.checks || {};
+    state.project.checks[cb.dataset.check] = cb.checked;
+    commit();
+  }));
+}
+
+function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }

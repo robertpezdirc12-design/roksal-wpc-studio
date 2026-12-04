@@ -1,0 +1,478 @@
+// Stanje projekta: model (pogledi), meritve, komponente (kosovnica), montaža, undo/redo, shranjevanje.
+import { uid, clone, dist, polyLen, round, parseLen, bbox, bboxUnion, arcFrom3, mid } from './geometry.js';
+
+// ---- Dogodki (event bus) ----
+const listeners = {};
+export const bus = {
+  on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+  emit(ev, data) { (listeners[ev] || []).forEach(fn => { try { fn(data); } catch (e) { console.error(ev, e); } }); },
+};
+
+// ---- Katalog profilov / materialov (code = koda profila, kgPerM = masa na meter, kgPerPc = masa kosa) ----
+export const PROFILES = [
+  { id: 'wpc-deska-21x140', name: 'WPC deska 21×140', spec: '21×140', stock: 5800, unit: 'kos', kind: 'board', code: 'WPC-D21-140', kgPerM: 3.38, note: 'WPC kompozit, rebrasta' , cena: 6.9},
+  { id: 'wpc-deska-21x146', name: 'WPC deska 21×146 (click)', spec: '21×146', stock: 5800, unit: 'kos', kind: 'board', code: 'WPC-D21-146', kgPerM: 3.53 , cena: 7.4},
+  { id: 'wpc-letev-40x60', name: 'WPC letev 40×60', spec: '40×60', stock: 5800, unit: 'kos', kind: 'rail', code: 'WPC-L40-60', kgPerM: 2.76 , cena: 4.2},
+  { id: 'wpc-profil-50x50', name: 'WPC profil 50×50', spec: '50×50', stock: 5800, unit: 'kos', kind: 'post', code: 'WPC-P50-50', kgPerM: 2.88 , cena: 4.5},
+  { id: 'wpc-konec-21x140', name: 'WPC zaključna letev 10×60', spec: '10×60', stock: 3000, unit: 'kos', kind: 'trim', code: 'WPC-K10-60', kgPerM: 0.69 , cena: 2.2},
+  { id: 'jeklo-60x60', name: 'Jekleni steber 60×60 (cinkan)', spec: '60×60×2', stock: 6000, unit: 'kos', kind: 'post', code: 'JEK-S60-60', kgPerM: 3.77 , cena: 5.8},
+  { id: 'jeklo-80x80', name: 'Jekleni steber 80×80 (cinkan)', spec: '80×80×3', stock: 6000, unit: 'kos', kind: 'post', code: 'JEK-S80-80', kgPerM: 7.54 , cena: 9.4},
+  { id: 'jeklo-40x40', name: 'Jekleni nosilec 40×40', spec: '40×40×2', stock: 6000, unit: 'kos', kind: 'rail', code: 'JEK-N40-40', kgPerM: 2.51 , cena: 3.6},
+  { id: 'jeklo-50x200', name: 'Jekleni nosilec 50×200', spec: '50×200', stock: 6000, unit: 'kos', kind: 'rail', code: 'JEK-N50-200', kgPerM: 7.85 , cena: 12.5},
+  { id: 'al-40x40', name: 'Aluminijasti profil 40×40', spec: '40×40', stock: 6000, unit: 'kos', kind: 'rail', code: 'ALU-P40-40', kgPerM: 0.65 , cena: 5.2},
+  { id: 'podnozje-nastavljivo', name: 'Nastavljivo podnožje (pedestal)', spec: '60–100 mm', stock: 0, unit: 'kos', kind: 'support', code: 'POD-N60', kgPerPc: 0.35 , cena: 4.5},
+  { id: 'vijak-5x60', name: 'Vijak 5×60 (nerjavni)', spec: '5×60', stock: 0, unit: 'kos', kind: 'screw', code: 'VIJ-5x60', kgPerPc: 0.012 , cena: 0.08},
+  { id: 'vijak-4.2x50', name: 'Vijak 4,2×50 (nerjavni)', spec: '4,2×50', stock: 0, unit: 'kos', kind: 'screw', code: 'VIJ-42x50', kgPerPc: 0.009 , cena: 0.06},
+  { id: 'vijak-4x35', name: 'Vijak 4×35 (montažni)', spec: '4×35', stock: 0, unit: 'kos', kind: 'screw', code: 'VIJ-4x35', kgPerPc: 0.006 , cena: 0.04},
+  { id: 'zlepek-8x80', name: 'Zidni vložek + vijak 8×80', spec: '8×80', stock: 0, unit: 'kos', kind: 'anchor', code: 'SID-8x80', kgPerPc: 0.02 , cena: 0.35},
+  { id: 'vijak-les-6x80', name: 'Lesni vijak 6×80 (sidranje)', spec: '6×80', stock: 0, unit: 'kos', kind: 'anchor', code: 'VIJ-6x80', kgPerPc: 0.018 , cena: 0.25},
+  { id: 'sidro-panel', name: 'Sidro za votle/sandwich podlage', spec: 'M8 kavelj', stock: 0, unit: 'kos', kind: 'anchor', code: 'SID-M8', kgPerPc: 0.03 , cena: 1.8},
+  { id: 'zacetni-profil', name: 'Začetni profil 30×25', spec: '30×25', stock: 3000, unit: 'kos', kind: 'profile', code: 'PRO-Z30', kgPerM: 0.45 , cena: 2.8},
+  { id: 'vogalni-profil', name: 'Vogalni profil 50×50', spec: '50×50', stock: 3000, unit: 'kos', kind: 'profile', code: 'PRO-V50', kgPerM: 0.5, kgPerPc: 0.15 , cena: 3.2},
+  { id: 'obroba-okno', name: 'Kaplja / obroba oken in vrat', spec: 'aluminij', stock: 3000, unit: 'kos', kind: 'profile', code: 'PRO-KAP', kgPerM: 0.4 , cena: 6.5},
+  { id: 'mrezica', name: 'Mrežica proti žuželkam', spec: 'aluminijasta', stock: 10000, unit: 'm', kind: 'profile', code: 'MRZ-A', kgPerM: 0.1 , cena: 1.9},
+  { id: 'klipsa', name: 'Montažna sponka (clip)', spec: 'univerzalna', stock: 0, unit: 'kos', kind: 'clip', code: 'KLP-U', kgPerPc: 0.005 , cena: 0.15},
+  { id: 'kapica-60', name: 'Zaključna kapica 60×60', spec: '60×60', stock: 0, unit: 'kos', kind: 'cap', code: 'KAP-60', kgPerPc: 0.03 , cena: 0.9},
+  { id: 'tecaj', name: 'Tečaj za vrata (par)', spec: 'nastavljiv', stock: 0, unit: 'par', kind: 'hinge', code: 'TEC-P', kgPerPc: 0.25 , cena: 6.5},
+  { id: 'kljukavn', name: 'Ključavnica / ročaj', spec: 'vrtna', stock: 0, unit: 'kos', kind: 'lock', code: 'KLU-V', kgPerPc: 0.4 , cena: 22},
+  { id: 'beton-c25', name: 'Beton C25/30 (temelj)', spec: 'volumen', stock: 0, unit: 'm³', kind: 'concrete', code: 'BET-C25', kgPerPc: 2400 , cena: 120},
+];
+
+export function profileById(id) { return PROFILES.find(p => p.id === id) || null; }
+
+// ---- Privzeti sloji ----
+const DEFAULT_LAYERS = [
+  { id: 'l-objekt', name: 'Objekt / rob', color: '#8a8f98', visible: true, locked: false, width: 1.6 },
+  { id: 'l-stebri', name: 'Stebri in nosilci', color: '#2563eb', visible: true, locked: false, width: 2.2 },
+  { id: 'l-podkon', name: 'Podkonstrukcija', color: '#0891b2', visible: true, locked: false, width: 1.6 },
+  { id: 'l-deske', name: 'WPC deske', color: '#16a34a', visible: true, locked: false, width: 1.8 },
+  { id: 'l-letve', name: 'Letve in profili', color: '#0d9488', visible: true, locked: false, width: 1.6 },
+  { id: 'l-pritrditev', name: 'Pritrditev / vijaki', color: '#dc2626', visible: true, locked: false, width: 1.1 },
+  { id: 'l-izrezi', name: 'Robovi, izrezi in odprtine', color: '#9333ea', visible: true, locked: false, width: 1.6 },
+  { id: 'l-konstr', name: 'Konstrukcijske črte', color: '#9ca3af', visible: true, locked: false, width: 0.8, dash: true },
+  { id: 'l-kote', name: 'Kote', color: '#e11d48', visible: true, locked: false, width: 1.1 },
+  { id: 'l-oznake', name: 'Oznake in besedilo', color: '#111827', visible: true, locked: false, width: 1.1 },
+  { id: 'l-foto', name: 'Meritve iz fotografije (ocenjeno)', color: '#f59e0b', visible: true, locked: false, width: 1.4 },
+];
+
+export function newState() {
+  return {
+    project: {
+      name: 'Nov projekt', client: '', objekt: '', author: 'Roksal', date: new Date().toISOString().slice(0, 10),
+      rev: 'A', units: 'mm', precision: 1,
+      number: 'RS-' + new Date().getFullYear() + '-001',
+      material: 'WPC kompozit / jeklo vroče cinkano / aluminij',
+      finish: 'WPC: naravno · jeklo: cinkano · aluminij: eloksirano',
+      tolerance: 'linearne ±1 mm · kotne ±0,5° · razrez ±0,5 mm · montaža ±2 mm',
+        checks: {},
+    },
+    order: {
+      number: 'NR-' + new Date().getFullYear() + '-001', customer: '', object: '', productType: 'WPC ograja',
+      date: new Date().toISOString().slice(0, 10), status: 'v pripravi',
+      confirmed: {}, offer: { status: 'ni izdelana', date: '' }, procurement: { status: 'ni izdelan', date: '' },
+      workshop: 'ni začeto', assembly: 'ni začeta',
+    },
+    stock: [], // skladišče: [{ id, profileId, name, len, qty, note }]
+    user: { role: 'upravitelj' },
+    versions: [],
+    layers: clone(DEFAULT_LAYERS),
+    views: [
+      { id: 'plan', name: 'Tloris', entities: [], dims: [] },
+      { id: 'elev', name: 'Pogled / fasada', entities: [], dims: [] },
+      { id: 'sect', name: 'Prerez', entities: [], dims: [] },
+      { id: 'detail', name: 'Detajl', entities: [], dims: [] },
+    ],
+    activeView: 'plan',
+    measurements: [],   // seznam meritev
+    points: [],         // koordinatne točke (x,y,z)
+    components: [],     // kosovnica – komponente
+    assembly: [],       // koraki montaže
+    cut: { kerf: 3, includeEstimated: false, offcuts: [], minOffcut: 300, strategy: 'ffd', useOffcuts: true },
+    generators: { fence: null, deck: null, stairs: null },
+    variants: [],   // shranjene variante za primerjavo A/B
+    reports: {},
+    models: {},   // 3D model: { [genKey]: { name, elements: [...] } }
+  };
+}
+
+export let state = newState();
+export function setState(s) { state = s; bus.emit('change'); }
+
+export function activeView() { return state.views.find(v => v.id === state.activeView) || state.views[0]; }
+export function viewById(id) { return state.views.find(v => v.id === id) || null; }
+
+// Dinamični pogledi risb (generatorski detajli, prerezi …)
+export function ensureView(id, name = null, group = '') {
+  let v = state.views.find(x => x.id === id);
+  if (!v) {
+    v = { id, name: name || id, group, entities: [], dims: [] };
+    state.views.push(v);
+  } else if (name) {
+    v.name = name;
+  }
+  if (group) v.group = group;
+  return v;
+}
+export function layerById(id) { return state.layers.find(l => l.id === id) || null; }
+export function layerVisible(id) { const l = layerById(id); return !l || l.visible; }
+export function layerLocked(id) { const l = layerById(id); return !!(l && l.locked); }
+
+export function findEntity(id, viewId = null) {
+  const views = viewId ? [viewById(viewId)] : state.views;
+  for (const v of views) {
+    const e = v && v.entities.find(e => e.id === id);
+    if (e) return e;
+  }
+  return null;
+}
+export function findDim(id) {
+  for (const v of state.views) {
+    const d = v.dims.find(d => d.id === id);
+    if (d) return d;
+  }
+  return null;
+}
+
+// ---- Undo / redo ----
+const undoStack = [];
+const redoStack = [];
+const MAX_UNDO = 80;
+function snapshot() {
+  return JSON.stringify({
+    views: state.views, measurements: state.measurements, points: state.points,
+    components: state.components, assembly: state.assembly, project: state.project,
+    models: state.models, reports: state.reports, generators: state.generators, cut: state.cut,
+    variants: state.variants || [],
+  });
+}
+export function pushUndo() {
+  undoStack.push(snapshot());
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
+  redoStack.length = 0;
+}
+export function undo() {
+  if (!undoStack.length) return false;
+  redoStack.push(snapshot());
+  const s = JSON.parse(undoStack.pop());
+  Object.assign(state, s);
+  bus.emit('change');
+  return true;
+}
+export function redo() {
+  if (!redoStack.length) return false;
+  undoStack.push(snapshot());
+  const s = JSON.parse(redoStack.pop());
+  Object.assign(state, s);
+  bus.emit('change');
+  return true;
+}
+
+// ---- Shranjevanje ----
+const LS_KEY = 'roksal-wpc-studio-v1';
+let saveTimer = null;
+export function saveLocal() {
+  if (typeof localStorage === 'undefined') return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) { console.warn('Shranjevanje ni uspelo', e); }
+  }, 400);
+}
+export function loadLocal() {
+  if (typeof localStorage === 'undefined') return false;
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return false;
+    const s = JSON.parse(raw);
+    if (!s || !s.views) return false;
+    state = s;
+    bus.emit('change');
+    return true;
+  } catch (e) { return false; }
+}
+export function exportJSON() { return JSON.stringify(state, null, 2); }
+export function importJSON(text) {
+  const s = JSON.parse(text);
+  if (!s || !s.views) throw new Error('Neveljavna datoteka projekta');
+  pushUndo();
+  state = s;
+  bus.emit('change');
+}
+
+// ---- Mutacije modela ----
+export function addEntity(ent, viewId = null, withUndo = true) {
+  if (withUndo) pushUndo();
+  const v = viewById(viewId) || activeView();
+  ent.id = ent.id || uid('e');
+  v.entities.push(ent);
+  commit();
+  return ent;
+}
+export function addEntities(ents, viewId = null) {
+  pushUndo();
+  const v = viewById(viewId) || activeView();
+  for (const e of ents) { e.id = e.id || uid('e'); v.entities.push(e); }
+  commit();
+  return ents;
+}
+export function removeEntities(ids, viewId = null) {
+  pushUndo();
+  const idSet = new Set(ids);
+  const views = viewId ? [viewById(viewId)] : state.views;
+  for (const v of views) if (v) v.entities = v.entities.filter(e => !idSet.has(e.id));
+  // odstrani tudi kote, ki se sklicujejo na izbrisane elemente
+  for (const v of state.views) v.dims = v.dims.filter(d => !(d.refs || []).some(r => r && r.e && idSet.has(r.e)));
+  commit();
+}
+export function updateEntity(id, patch, viewId = null) {
+  const e = findEntity(id, viewId);
+  if (!e) return null;
+  pushUndo();
+  Object.assign(e, patch);
+  commit();
+  return e;
+}
+export function addDim(dim, viewId = null) {
+  pushUndo();
+  const v = viewById(viewId) || activeView();
+  dim.id = dim.id || uid('d');
+  dim.layer = dim.layer || 'l-kote';
+  v.dims.push(dim);
+  commit();
+  return dim;
+}
+export function removeDims(ids) {
+  pushUndo();
+  const s = new Set(ids);
+  for (const v of state.views) v.dims = v.dims.filter(d => !s.has(d.id));
+  commit();
+}
+export function commit() { saveLocal(); bus.emit('change'); }
+
+// ---- Geometrija entitet ----
+export function entityPoints(e) {
+  switch (e.type) {
+    case 'circle': return [{ x: e.pts[0].x, y: e.pts[0].y }];
+    case 'arc': return e.pts.slice();
+    case 'text': return e.pts.slice();
+    default: return e.pts.slice();
+  }
+}
+export function entityLength(e) {
+  switch (e.type) {
+    case 'line': return dist(e.pts[0], e.pts[1]);
+    case 'poly': return polyLen(e.pts, !!e.closed);
+    case 'rect': return Math.max(Math.abs(e.pts[1].x - e.pts[0].x), Math.abs(e.pts[1].y - e.pts[0].y));
+    case 'circle': return TAUc(e.r);
+    case 'arc': {
+      const g = arcFrom3(e.pts[0], e.pts[1], e.pts[2]);
+      if (!g) return dist(e.pts[0], e.pts[2]);
+      let sweep = g.a1 - g.a0;
+      if (g.ccw && sweep < 0) sweep += Math.PI * 2;
+      if (!g.ccw && sweep > 0) sweep -= Math.PI * 2;
+      return Math.abs(sweep) * g.r;
+    }
+    default: return 0;
+  }
+}
+const TAUc = (r) => 2 * Math.PI * r;
+
+export function entityBBox(e) {
+  switch (e.type) {
+    case 'circle': return bbox([{ x: e.pts[0].x - e.r, y: e.pts[0].y - e.r }, { x: e.pts[0].x + e.r, y: e.pts[0].y + e.r }]);
+    case 'arc': {
+      const g = arcFrom3(e.pts[0], e.pts[1], e.pts[2]);
+      if (!g) return bbox(e.pts);
+      return bbox([{ x: g.c.x - g.r, y: g.c.y - g.r }, { x: g.c.x + g.r, y: g.c.y + g.r }]);
+    }
+    default: return bbox(e.pts);
+  }
+}
+export function allBBox(viewId = null) {
+  let bb = null;
+  const views = viewId ? [viewById(viewId)] : state.views;
+  for (const v of views) {
+    if (!v) continue;
+    for (const e of v.entities) {
+      if (!layerVisible(e.layer)) continue;
+      bb = bboxUnion(bb, entityBBox(e));
+    }
+    for (const d of v.dims) {
+      for (const r of d.refs || []) {
+        const p = resolveAnchor(r);
+        if (p) bb = bboxUnion(bb, bbox([p]));
+      }
+    }
+  }
+  return bb;
+}
+
+export function resolveAnchor(ref, viewId = null) {
+  if (!ref) return null;
+  if (ref.p) return { x: ref.p.x, y: ref.p.y };
+  const e = findEntity(ref.e, viewId || ref.v);
+  if (!e) return null;
+  if (e.type === 'circle') return { x: e.pts[0].x, y: e.pts[0].y };
+  if (e.type === 'arc' && ref.mid) return { x: e.pts[1].x, y: e.pts[1].y };
+  if (e.type === 'rect') {
+    // kotne točke pravokotnika: 0=spodnja leva, 1=desna spodnja, 2=desna zgornja, 3=leva zgornja
+    const a = e.pts[0], b = e.pts[1];
+    const corners = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
+    return { x: corners[ref.i % 4].x, y: corners[ref.i % 4].y };
+  }
+  const p = e.pts[ref.i] || e.pts[0];
+  return { x: p.x, y: p.y };
+}
+
+// Premakne sidro (in vse entitete, ki se dotikajo te točke) – asociativne kote
+export function moveAnchor(anchor, newPt, viewId = null) {
+  if (!anchor || anchor.p) return false;
+  const view = viewById(viewId || anchor.v) || activeView();
+  const e = view.entities.find(x => x.id === anchor.e);
+  if (!e) return false;
+  const old = resolveAnchor(anchor, view.id);
+  if (!old) return false;
+  if (e.type === 'rect') {
+    const i = anchor.i % 4;
+    if (i === 0) { e.pts[0].x = newPt.x; e.pts[0].y = newPt.y; }
+    else if (i === 1) { e.pts[1].x = newPt.x; e.pts[0].y = newPt.y; }
+    else if (i === 2) { e.pts[1].x = newPt.x; e.pts[1].y = newPt.y; }
+    else { e.pts[0].x = newPt.x; e.pts[1].y = newPt.y; }
+  } else {
+    const idx = e.type === 'circle' ? 0 : Math.min(anchor.i ?? 0, e.pts.length - 1);
+    e.pts[idx] = { x: newPt.x, y: newPt.y };
+  }
+  // povezane točke drugih entitet (skupna vozlišča)
+  for (const other of view.entities) {
+    if (other.id === e.id) continue;
+    for (let i = 0; i < other.pts.length; i++) {
+      if (dist(other.pts[i], old) < 1.5) other.pts[i] = { x: newPt.x, y: newPt.y };
+    }
+  }
+  return true;
+}
+
+// ---- Zapis generiranega modela v stanje (uporabljajo generatorji) ----
+export function applyGenerated(gen) {
+  pushUndo();
+  removeComponentsByGen(gen.genKey);
+  for (const [viewId, v] of Object.entries(gen.views)) {
+    const view = ensureView(viewId, v.name || viewId, gen.kind || '');
+    view.entities = view.entities.filter(e => !(e.meta && e.meta.genKey === gen.genKey));
+    view.dims = view.dims.filter(d => d.genKey !== gen.genKey);
+    view.entities.push(...v.entities);
+    view.dims.push(...v.dims);
+  }
+  for (const c of gen.components) state.components.push(c);
+  state.assembly = state.assembly.filter(a => a.genKey !== gen.genKey).concat(gen.assembly || []);
+  state.assembly.sort((a, b) => (a.genKey || '').localeCompare(b.genKey || '') || a.n - b.n);
+  if (gen.reports) {
+    state.reports = Object.assign({}, state.reports, { [gen.genKey]: gen.reports });
+  }
+  if (gen.model) {
+    state.models = Object.assign({}, state.models, { [gen.genKey]: { name: gen.name, elements: gen.model } });
+  }
+  state.generators[gen.kind] = { params: gen.params || null, summary: gen.summary, name: gen.name };
+  commit();
+}
+
+// ---- Kosovnica: agregacija komponent ----
+export function entitiesOfComponent(compId) {
+  const out = [];
+  for (const v of state.views) for (const e of v.entities) if (e.componentId === compId) out.push(e);
+  return out;
+}
+export function bomRows() {
+  const rows = [];
+  for (const c of state.components) {
+    const ents = entitiesOfComponent(c.id);
+    let modelPieces = [];
+    if (!ents.length) {
+      // kosi, ki živijo le v 3D modelu (npr. nosilci), se štejejo iz modela
+      for (const m of Object.values(state.models || {})) {
+        for (const e of m.elements) {
+          if (e.compId === c.id) modelPieces.push(e.pieceLen ?? Math.max(e.L, e.W, e.H));
+        }
+      }
+    }
+    let qty = 0, totalLen = 0, pieces = [];
+    if (c.mode === 'fixed') {
+      qty = c.qty || 0;
+      if (c.formula) {
+        const target = c.formula.compId ? entitiesOfComponent(c.formula.compId) : [];
+        qty = Math.round(target.length * (c.formula.factor || 1) * (c.formula.perEntity || 1));
+        if (c.formula.add) qty += c.formula.add;
+      }
+    } else if (c.mode === 'm') {
+      totalLen = ents.reduce((s, e) => s + entityLength(e), 0);
+      qty = totalLen / 1000;
+      const stock = c.stockLen || 5800;
+      pieces = splitLength(totalLen, stock);
+    } else { // kos
+      pieces = (ents.length ? ents.map(e => entityLength(e)) : modelPieces).filter(l => l > 0.5);
+      qty = pieces.length;
+      totalLen = pieces.reduce((s, l) => s + l, 0);
+      if (c.fixedQtyPerEntity) qty = pieces.length * c.fixedQtyPerEntity;
+    }
+    rows.push({ comp: c, qty, totalLen, pieces, unit: c.unit || (c.mode === 'm' ? 'm' : 'kos'), ents, est: ents.some(e => e.meta && e.meta.confidence === 'estimated') });
+  }
+  return rows;
+}
+function splitLength(total, stock) {
+  const out = [];
+  let rest = total;
+  while (rest > 0.5) {
+    const l = Math.min(rest, stock);
+    out.push(l);
+    rest -= l;
+  }
+  return out;
+}
+
+export function findComponent(id) { return state.components.find(c => c.id === id) || null; }
+export function addComponent(c) {
+  c.id = c.id || uid('c');
+  state.components.push(c);
+  return c;
+}
+export function removeComponentsByGen(genKey) {
+  const ids = new Set(state.components.filter(c => c.genKey === genKey).map(c => c.id));
+  state.components = state.components.filter(c => c.genKey !== genKey);
+  for (const v of state.views) v.entities = v.entities.filter(e => !e.componentId || !ids.has(e.componentId));
+}
+
+// ---- Meritve ----
+export function addMeasurement(m) {
+  m.id = m.id || uid('m');
+  m.created = m.created || new Date().toISOString().slice(0, 16).replace('T', ' ');
+  state.measurements.push(m);
+  commit();
+  return m;
+}
+export function updateMeasurement(id, patch) {
+  const m = state.measurements.find(m => m.id === id);
+  if (!m) return null;
+  Object.assign(m, patch);
+  commit();
+  return m;
+}
+export function removeMeasurement(id) {
+  state.measurements = state.measurements.filter(m => m.id !== id);
+  commit();
+}
+
+// ---- Formatiranje po enotah projekta ----
+export function unitLabel() { return state.project.units || 'mm'; }
+export function fmtM(mm, dec = null) {
+  const u = unitLabel();
+  const p = state.project.precision ?? 1;
+  const v = u === 'cm' ? mm / 10 : u === 'm' ? mm / 1000 : mm;
+  let d = dec;
+  if (d === null) d = u === 'm' ? 3 : u === 'cm' ? 1 : (p ?? 0);
+  return v.toFixed(d).replace('.', ',') + ' ' + u;
+}
+export function fmtMshort(mm) {
+  const u = unitLabel();
+  const v = u === 'cm' ? mm / 10 : u === 'm' ? mm / 1000 : mm;
+  const d = u === 'm' ? 3 : u === 'cm' ? 1 : 0;
+  return v.toFixed(d).replace('.', ',');
+}

@@ -1,0 +1,538 @@
+// Modul za terase: pravokotne, L-, U- in nepravilne oblike (poligon), ovire, spoji desk,
+// podkonstrukcija, odvodnjavanje, detajli. Kosovnica in razrez izhajajo iz modela.
+import { round, clamp, polyArea, polyLen, dist, uid, bbox, DEG } from './geometry.js';
+import { state, profileById, undo, applyGenerated, commit } from './state.js';
+import { genPreviewSVG } from './draw.js';
+import { checkDeck, DECK_NORMS, DISCLAIMER } from './norms.js';
+import { wpcFenceGeometry } from './wpcfence.js';
+import { facadeGeometry } from './facade.js';
+import { elBox, finalizeModel } from './model3d.js';
+import { estimateGenPrice } from './output.js';
+
+let idc = 0;
+const nid = (p) => `${p}-${Date.now().toString(36)}-${(idc++).toString(36)}`;
+const P = (x, y) => ({ p: { x, y } });
+function L(a, b, layer, compId, role, genKey, extra = {}) {
+  return Object.assign({ id: nid('e'), type: 'line', layer, pts: [{ x: a.x, y: a.y }, { x: b.x, y: b.y }], componentId: compId || null, meta: { genKey, role, confidence: 'measured' } }, extra);
+}
+function R(x1, y1, x2, y2, layer, compId, role, genKey, extra = {}) {
+  return Object.assign({ id: nid('e'), type: 'rect', layer, pts: [{ x: Math.min(x1, x2), y: Math.min(y1, y2) }, { x: Math.max(x1, x2), y: Math.max(y1, y2) }], componentId: compId || null, meta: { genKey, role, confidence: 'measured' } }, extra);
+}
+function dim(type, refs, opts = {}) {
+  return Object.assign({ id: nid('d'), type, refs, layer: 'l-kote', off: 400, side: 1 }, opts);
+}
+function T(p, text, height = 140, layer = 'l-oznake') {
+  return { id: nid('e'), type: 'text', layer, pts: [{ x: p.x, y: p.y }], text, height, meta: { role: 'label' } };
+}
+// slovenski decimalni zapis
+const dn = (v, d = 0) => String(d ? Number(v).toFixed(d) : Math.round(v)).replace('.', ',');
+
+// ---- Geometrija poligona: preseki s premicami (even-odd) ----
+function intervalsX(poly, y) {
+  const xs = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if ((a.y <= y && b.y > y) || (b.y <= y && a.y > y)) {
+      xs.push(a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x));
+    }
+  }
+  xs.sort((p, q) => p - q);
+  const out = [];
+  for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 20) out.push([xs[i], xs[i + 1]]);
+  return out;
+}
+function intervalsY(poly, x) {
+  const ys = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if ((a.x <= x && b.x > x) || (b.x <= x && a.x > x)) {
+      ys.push(a.y + (x - a.x) / (b.x - a.x) * (b.y - a.y));
+    }
+  }
+  ys.sort((p, q) => p - q);
+  const out = [];
+  for (let i = 0; i + 1 < ys.length; i += 2) if (ys[i + 1] - ys[i] > 20) out.push([ys[i], ys[i + 1]]);
+  return out;
+}
+function subtractSpans(intervals, spans) {
+  let out = intervals.map(iv => [...iv]);
+  for (const [s1, s2] of spans) {
+    const next = [];
+    for (const [a, b] of out) {
+      if (s2 <= a || s1 >= b) { next.push([a, b]); continue; }
+      if (a < s1) next.push([a, s1]);
+      if (b > s2) next.push([s2, b]);
+    }
+    out = next.filter(([a, b]) => b - a > 20);
+  }
+  return out;
+}
+// razdeli odsek na kose (z zamikom stikov) -> {pieces:[[a,b]], joints:[x]}
+function splitPieces(x1, x2, rowIdx, stock, stagger = 0.5) {
+  const pieces = [], joints = [];
+  const total = x2 - x1;
+  if (total <= stock) { pieces.push([x1, x2]); return { pieces, joints }; }
+  const off = (rowIdx % 2) ? stock * stagger : 0;
+  let x = x1 - off;
+  while (x < x2 - 20) {
+    const a = Math.max(x, x1), b = Math.min(x + stock, x2);
+    if (b - a > 20) {
+      pieces.push([a, b]);
+      if (a > x1 + 20) joints.push(a);
+      if (b < x2 - 20) joints.push(b);
+    }
+    x += stock;
+  }
+  return { pieces, joints };
+}
+
+// ================= TERASA =================
+export function deckGeometry(o) {
+  const genKey = 'deck';
+  // ---- oblika ----
+  let poly;
+  if (o.mode === 'poly' && Array.isArray(o.poly) && o.poly.length >= 3) {
+    poly = o.poly.map(p => ({ x: +p.x, y: +p.y })).filter(p => isFinite(p.x) && isFinite(p.y));
+  }
+  if (!poly || poly.length < 3) {
+    const Ltot = Math.max(1000, +o.length || 6000);
+    const W = Math.max(800, +o.width || 4000);
+    poly = [{ x: 0, y: 0 }, { x: Ltot, y: 0 }, { x: Ltot, y: W }, { x: 0, y: W }];
+  }
+  const bb = bbox(poly);
+  const area = Math.abs(polyArea(poly));
+  const perim = polyLen(poly, true);
+
+  const boardW = o.boardProfile === 'wpc-deska-21x146' ? 146 : 140;
+  const num = (v, d) => (v != null && v !== '' && isFinite(+v) ? +v : d);
+  const gap = num(o.gap, 5);
+  const stock = +o.stock || (profileById(o.boardProfile) || {}).stock || 5800;
+  const joistSpacing = clamp(+o.joistSpacing || 350, 150, 800);
+  const supportSpacing = clamp(+o.supportSpacing || 500, 200, 1500);
+  const H = +o.height || 150;
+  const Hmax = +o.heightMax || H;
+  const fascia = o.fascia !== false;
+  const alongLength = o.boardDir !== 'width';
+  const wallGap = num(o.wallGap, 10);
+  const edge = wallGap;
+  const slopePct = o.slopePct != null && o.slopePct !== '' ? +o.slopePct : null;
+  const slopeDir = o.slopeDir || 'x+';
+  const obstacles = (o.obstacles || []).filter(ob => isFinite(+ob.x) && isFinite(+ob.w));
+
+  // ---- normativna preverjanja ----
+  const warnings = checkDeck({ joistSpacing, supportSpacing, gap, height: H, slopePct, boardThickness: 21 });
+  if (slopePct == null) warnings.push('Ni nastavljenega nagiba za odvodnjavanje – priporočamo 1–2 % v smeri odvodnjavanja.');
+  if (Hmax - H > 40) warnings.push(`Višinska razlika ${round(Hmax - H)} mm med točkami terase – preverite razpon nastavljivih podnožij (običajno 60–100 mm) ali uporabite podložke.`);
+  if (poly.length > 4) warnings.push(`Nepravilna oblika s ${poly.length} vogali – preverite križišča letev in dilatacije pri notranjih vogalih.`);
+  for (const ob of obstacles) {
+    const inside = poly.some(p => p.x >= +ob.x && p.x <= +ob.x + +ob.w && p.y >= +ob.y && p.y <= +ob.y + +ob.h) ||
+      intervalsX(poly, +ob.y + +ob.h / 2).some(([a, b]) => +ob.x + +ob.w / 2 >= a && +ob.x + +ob.w / 2 <= b);
+    if (!inside) warnings.push(`Ovira "${ob.label || 'brez imene'}" je zunaj oboda terase – preverite vnos.`);
+  }
+  warnings.push(`Podlaga: nagib ${slopePct ?? '1–2'} % za odvodnjavanje, utrjen tampon in prezračevanje pod konstrukcijo.`);
+
+  // ---- komponente ----
+  const mk = (key, profId, name, mode, extra = {}) => {
+    const m = extra.mode || mode;
+    return {
+      id: nid('c'), name, profileId: profId, profileName: (profileById(profId) || {}).name || name,
+      spec: extra.spec || '', mode: m, unit: extra.unit || (m === 'm' ? 'm' : 'kos'),
+      stockLen: extra.stockLen || (profileById(profId) || {}).stock || 5800,
+      note: extra.note || '', group: extra.group || '', genKey, gen: 'deck',
+    };
+  };
+  const boardComp = mk('board', o.boardProfile || 'wpc-deska-21x140', 'WPC deske terase', 'kos', { spec: `21×${boardW}`, group: 'obloga' });
+  const joistComp = mk('joist', o.joistProfile || 'wpc-letev-40x60', 'Podporne letve (podkonstrukcija)', 'kos', { spec: '40×60', group: 'podkonstrukcija' });
+  const pedComp = mk('ped', 'podnozje-nastavljivo', 'Nastavljiva podnožja', 'kos', { spec: '60–100 mm', group: 'podkonstrukcija' });
+  const screwComp = mk('screw', 'vijak-4.2x50', 'Vijaki 4,2×50 (deske)', 'kos', { group: 'pritrditev' });
+  const clipComp = mk('clip', 'klipsa', 'Montažne sponke', 'kos', { group: 'pritrditev' });
+  const fasciaComp = fascia ? mk('fascia', 'wpc-konec-21x140', 'Zaključne letve (fasada terase)', 'kos', { spec: '10×60', stockLen: 3000, group: 'profili', note: '4 kosi po stranicah' }) : null;
+  const spacerComp = mk('spacer', 'wpc-konec-21x140', 'Podložke / distančniki', 'kos', { mode: 'fixed', qty: 0, group: 'profili', note: 'za izravnavo višinskih razlik' });
+
+  // ---- razporeditev desk ----
+  const plan = { name: 'Tloris terase', entities: [], dims: [] };
+  const boardsView = { name: 'Razpored desk', entities: [], dims: [] };
+  const joistsView = { name: 'Razpored nosilcev', entities: [], dims: [] };
+  const sect = { name: 'Prerez podkonstrukcije', entities: [], dims: [] };
+  const dFacade = { name: 'Detajl stika s fasado', entities: [], dims: [] };
+  const dCorner = { name: 'Vogalni detajl', entities: [], dims: [] };
+  const dEdge = { name: 'Detajl zaključnega roba', entities: [], dims: [] };
+  const dStair = { name: 'Detajl stopnic', entities: [], dims: [] };
+  const dDrain = { name: 'Detajl odvodnjavanja', entities: [], dims: [] };
+
+  const model = []; // 3D model – isti podatki kot risbe
+  // obod
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    plan.entities.push(L(a, b, 'l-objekt', null, 'outline', genKey));
+    if (fascia) {
+      plan.entities.push(L(a, b, 'l-letve', fasciaComp.id, 'fascia', genKey));
+      const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+      model.push(elBox({
+        genKey, compId: fasciaComp.id, name: `Zaključna letev ${round(dist(a, b))} mm`, profileId: 'wpc-konec-21x140',
+        profile: `10×60×${round(dist(a, b))}`, L: dist(a, b), W: 25, H: 60,
+        pos: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: -55 },
+        rot: { z: ang }, fixing: 'vijak 4,2×50 skozi letve v podkonstrukcijo', role: 'fascia',
+      }));
+    }
+  }
+  // vogali
+  poly.forEach((p, i) => {
+    const prev = poly[(i - 1 + poly.length) % poly.length], next = poly[(i + 1) % poly.length];
+    const cross = (p.x - prev.x) * (next.y - p.y) - (p.y - prev.y) * (next.x - p.x);
+    plan.entities.push({ id: nid('e'), type: 'point', layer: 'l-oznake', pts: [{ x: p.x, y: p.y }], name: `${cross > 0 ? 'V' : 'NV'}${i + 1}`, meta: { genKey, role: 'corner' } });
+  });
+  // ovire
+  for (const ob of obstacles) {
+    plan.entities.push(R(+ob.x, +ob.y, +ob.x + +ob.w, +ob.y + +ob.h, 'l-izrezi', null, 'obstacle', genKey, { fill: 'rgba(147,51,234,0.10)' }));
+    plan.entities.push(T({ x: +ob.x, y: +ob.y + +ob.h + 120 }, `ovira: ${ob.label || ''}`.trim(), 110));
+    boardsView.entities.push(R(+ob.x, +ob.y, +ob.x + +ob.w, +ob.y + +ob.h, 'l-izrezi', null, 'obstacle', genKey, { fill: 'rgba(147,51,234,0.10)' }));
+    joistsView.entities.push(R(+ob.x, +ob.y, +ob.x + +ob.w, +ob.y + +ob.h, 'l-izrezi', null, 'obstacle', genKey, { fill: 'rgba(147,51,234,0.10)' }));
+  }
+
+  // deske: scanline čez poligon
+  const crossMin = alongLength ? bb.miny : bb.minx;
+  const crossMax = alongLength ? bb.maxy : bb.maxx;
+  const runMin = alongLength ? bb.minx : bb.miny;
+  const runMax = alongLength ? bb.maxx : bb.maxy;
+  const boardCount = Math.max(1, Math.floor((crossMax - crossMin - 2 * edge) / (boardW + gap)) + 1);
+  const step = (crossMax - crossMin - 2 * edge) / boardCount;
+  const jointsReport = [];
+  let boardPieces = 0;
+
+  for (let i = 0; i < boardCount; i++) {
+    const c = crossMin + edge + (i + 0.5) * step;
+    let spans = [];
+    for (const ob of obstacles) {
+      const o1 = alongLength ? +ob.y : +ob.x, o2 = alongLength ? +ob.y + +ob.h : +ob.x + +ob.w;
+      if (c > o1 && c < o2) spans.push(alongLength ? [+ob.x, +ob.x + +ob.w] : [+ob.y, +ob.y + +ob.h]);
+    }
+    const intervals = subtractSpans(
+      alongLength ? intervalsX(poly, c) : intervalsY(poly, c),
+      spans
+    );
+    const rowPieces = [];
+    const rowJoints = [];
+    for (const [a, b] of intervals) {
+      const { pieces, joints } = splitPieces(a, b, i, stock);
+      for (const [pa, pb] of pieces) {
+        const p1 = alongLength ? { x: pa, y: c } : { x: c, y: pa };
+        const p2 = alongLength ? { x: pb, y: c } : { x: c, y: pb };
+        boardsView.entities.push(L(p1, p2, 'l-deske', boardComp.id, 'board', genKey, { width: Math.min(step - gap, 120) }));
+        boardPieces++;
+        rowPieces.push(round(pb - pa));
+        model.push(elBox({
+          genKey, compId: boardComp.id, name: `WPC deska (vrsta ${i + 1})`, profileId: o.boardProfile || 'wpc-deska-21x140',
+          profile: `21×${boardW}×${round(pb - pa)}`,
+          L: pb - pa, W: step - gap, H: 21,
+          pieceLen: pb - pa,
+          pos: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2, z: 10.5 },
+          rot: { z: alongLength ? 0 : 90 },
+          fixing: 'sponka + vijak 4,2×50 v letev', role: 'board',
+        }));
+      }
+      for (const j of joints) {
+        rowJoints.push(round(j));
+        const j1 = alongLength ? { x: j, y: c - step / 2 + 8 } : { x: c - step / 2 + 8, y: j };
+        const j2 = alongLength ? { x: j, y: c + step / 2 - 8 } : { x: c + step / 2 - 8, y: j };
+        boardsView.entities.push(L(j1, j2, 'l-izrezi', null, 'joint', genKey, { dash: true }));
+      }
+    }
+    if (rowPieces.length) jointsReport.push({ row: i + 1, pieces: rowPieces, joints: rowJoints });
+  }
+
+  // letve podkonstrukcije (pravokotno na deske) + podnožja
+  let joistPieces = 0, pedestalQty = 0;
+  const runLen = runMax - runMin;
+  const joistCount = Math.max(2, Math.floor(runLen / joistSpacing) + 1);
+  const jStep = runLen / (joistCount - 1);
+  for (let j = 0; j < joistCount; j++) {
+    const t = runMin + j * jStep;
+    let spans = [];
+    for (const ob of obstacles) {
+      const o1 = alongLength ? +ob.x : +ob.y, o2 = alongLength ? +ob.x + +ob.w : +ob.y + +ob.h;
+      if (t > o1 && t < o2) spans.push(alongLength ? [+ob.y, +ob.y + +ob.h] : [+ob.x, +ob.x + +ob.w]);
+    }
+    const intervals = subtractSpans(alongLength ? intervalsY(poly, t) : intervalsX(poly, t), spans);
+    for (const [a, b] of intervals) {
+      const p1 = alongLength ? { x: t, y: a } : { x: a, y: t };
+      const p2 = alongLength ? { x: t, y: b } : { x: b, y: t };
+      joistsView.entities.push(L(p1, p2, 'l-podkon', joistComp.id, 'joist', genKey, { dash: true, width: 2 }));
+      joistPieces++;
+      model.push(elBox({
+        genKey, compId: joistComp.id, name: 'Podporna letev', profileId: o.joistProfile || 'wpc-letev-40x60',
+        profile: `40×60×${round(b - a)}`,
+        L: alongLength ? 60 : b - a, W: alongLength ? b - a : 60, H: 60,
+        pos: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2, z: 5 },
+        fixing: 'vijak 4×35 skozi letev v podnožje', role: 'joist',
+      }));
+      const supports = Math.max(2, Math.floor((b - a) / supportSpacing) + 1);
+      for (let s = 0; s < supports; s++) {
+        const u = a + (b - a) * (supports === 1 ? 0.5 : s / (supports - 1));
+        const pc = alongLength ? { x: t, y: u } : { x: u, y: t };
+        joistsView.entities.push({ id: nid('e'), type: 'circle', layer: 'l-podkon', pts: [pc], r: 45, componentId: pedComp.id, meta: { genKey, role: 'pedestal' } });
+        pedestalQty++;
+        model.push(elBox({
+          genKey, compId: pedComp.id, name: 'Nastavljivo podnožje', profileId: 'podnozje-nastavljivo',
+          spec: '60–100', profile: '60–100 mm', L: 90, W: 90, H: H - 50,
+          pos: { x: pc.x, y: pc.y, z: -H / 2 },
+          fixing: 'nastavitev višine, brez sidranja v podlago', role: 'pedestal',
+        }));
+      }
+    }
+  }
+
+  // kote tlorisa
+  plan.dims.push(dim('h', [P(bb.minx, bb.miny - 600), P(bb.maxx, bb.miny - 600)], { off: 0, side: -1, genKey }));
+  plan.dims.push(dim('v', [P(bb.maxx + 600, bb.miny), P(bb.maxx + 600, bb.maxy)], { off: 0, side: 1, genKey }));
+  plan.entities.push(T({ x: bb.minx, y: bb.maxy + 900 }, `Površina: ${dn(area / 1e6, 2)} m² · Obseg: ${dn(perim)} mm`, 160));
+  // smer odvodnjavanja
+  if (slopePct != null) {
+    const cx = (bb.minx + bb.maxx) / 2, cy = (bb.miny + bb.maxy) / 2;
+    const dirV = { 'x+': { x: 1, y: 0 }, 'x-': { x: -1, y: 0 }, 'y+': { x: 0, y: 1 }, 'y-': { x: 0, y: -1 } }[slopeDir] || { x: 1, y: 0 };
+    const a = { x: cx - dirV.x * 600, y: cy - dirV.y * 600 }, b = { x: cx + dirV.x * 600, y: cy + dirV.y * 600 };
+    plan.entities.push(L(a, b, 'l-oznake', null, 'drain', genKey, { width: 3 }));
+    plan.entities.push(T({ x: b.x + dirV.x * 250, y: b.y + dirV.y * 250 }, `odvodnjavanje ${dn(slopePct, 1)} %`, 130));
+  }
+  // kote razporeda desk
+  boardsView.dims.push(dim('h', [P(bb.minx, bb.maxy + 500), P(bb.minx + step, bb.maxy + 500)], { off: 0, side: 1, genKey, text: String(dn(step)) }));
+  boardsView.entities.push(T({ x: bb.minx, y: bb.miny - 700 }, `Spoji desk so zamaknjeni; reža ${gap} mm, robna reža ${wallGap} mm. Skupaj kosov: ${boardPieces}`, 140));
+  // kote razporeda letev
+  joistsView.dims.push(dim('chain', Array.from({ length: Math.min(joistCount, 12) }, (_, i) => P(runMin + i * jStep, bb.miny - 500)), { off: 0, side: -1, genKey, showTotal: true }));
+  joistsView.entities.push(T({ x: bb.minx, y: bb.maxy + 500 }, `Razmik letev ${dn(jStep)} mm · podnožja na ${dn(supportSpacing)} mm`, 140));
+
+  // ---- prerez podkonstrukcije ----
+  const crossW = alongLength ? (bb.maxy - bb.miny) : (bb.maxx - bb.minx);
+  const yBase = 0;
+  const sectRowCount = Math.min(boardCount, Math.floor(crossW / (boardW + gap)));
+  for (let s = 0; s < 3; s++) {
+    const x = crossW * (s / 2);
+    sect.entities.push(R(x - 60, yBase - H + 25, x + 60, yBase - 25, 'l-podkon', null, 'pedestal', genKey, { fill: 'rgba(37,99,235,0.10)' }));
+  }
+  sect.entities.push(R(-40, yBase - 25, crossW + 40, yBase - 25 + 60, 'l-podkon', null, 'joist', genKey, { fill: 'rgba(8,145,178,0.12)' }));
+  for (let i = 0; i < sectRowCount; i++) {
+    const x0 = edge + i * step, x1 = x0 + step - gap;
+    sect.entities.push(R(x0, yBase, x1, yBase + 21, 'l-deske', null, 'board', genKey, { fill: 'rgba(22,163,74,0.12)' }));
+  }
+  if (fascia) sect.entities.push(R(-40, yBase - 85, crossW + 40, yBase - 25, 'l-letve', null, 'fascia', genKey));
+  sect.entities.push(L({ x: -250, y: yBase - H }, { x: crossW + 250, y: yBase - H }, 'l-objekt', null, 'ground', genKey, { dash: true }));
+  sect.dims.push(dim('v', [P(crossW + 320, yBase - H), P(crossW + 320, yBase + 21)], { off: 0, side: 1, genKey, text: String(H + 21) }));
+  sect.dims.push(dim('h', [P(edge, yBase + 600), P(edge + step, yBase + 600)], { off: 0, side: 1, genKey, text: String(dn(step)) }));
+  sect.entities.push(T({ x: 0, y: yBase + 1100 }, `Razmik podpor ≤ ${DECK_NORMS.supportSpacingMax} mm · višina ≥ ${DECK_NORMS.heightMin} mm za prezračevanje`, 130));
+
+  // ---- detajli ----
+  // stik s fasado
+  dFacade.entities.push(R(-260, -260, 0, 520, 'l-objekt', null, 'wall', genKey, { fill: 'rgba(120,120,120,0.18)' }));
+  dFacade.entities.push(R(wallGap, 0, wallGap + 320, 21, 'l-deske', null, 'board', genKey, { fill: 'rgba(22,163,74,0.12)' }));
+  dFacade.entities.push(R(wallGap + 320 + gap, 0, wallGap + 320 + gap + 150, 21, 'l-deske', null, 'board', genKey, { fill: 'rgba(22,163,74,0.08)' }));
+  dFacade.entities.push(R(wallGap - 20, -85, wallGap + 300, -25, 'l-podkon', null, 'joist', genKey, { fill: 'rgba(8,145,178,0.12)' }));
+  dFacade.entities.push(T({ x: 120, y: 420 }, `Dilatacija ob fasadi ${wallGap} mm (min. ${DECK_NORMS.wallGapMin} mm)`, 110));
+  dFacade.dims.push(dim('h', [P(0, 260), P(wallGap, 260)], { off: 0, side: 1, genKey, text: String(wallGap) }));
+  dFacade.dims.push(dim('h', [P(wallGap + 320, 260), P(wallGap + 320 + gap, 260)], { off: 0, side: 1, genKey, text: String(gap) }));
+  dFacade.dims.push(dim('v', [P(wallGap + 520, -85), P(wallGap + 520, 21)], { off: 0, side: 1, genKey }));
+
+  // vogalni detajl
+  dCorner.entities.push(R(0, 0, 420, 21, 'l-deske', null, 'board', genKey, { fill: 'rgba(22,163,74,0.12)' }));
+  dCorner.entities.push(R(420 + gap, 0, 420 + gap + 420, 21, 'l-deske', null, 'board', genKey, { fill: 'rgba(22,163,74,0.08)' }));
+  dCorner.entities.push(R(200, -85, 260, -25, 'l-podkon', null, 'joist', genKey, { fill: 'rgba(8,145,178,0.12)' }));
+  dCorner.entities.push({ id: nid('e'), type: 'circle', layer: 'l-pritrditev', pts: [{ x: 230, y: -25 }], r: 10, componentId: clipComp.id, meta: { genKey, role: 'clip' } });
+  dCorner.entities.push(T({ x: 60, y: 360 }, `Vogalni stik: reža ${gap} mm, sponka na vsaki letvi`, 110));
+  dCorner.dims.push(dim('h', [P(420, 260), P(420 + gap, 260)], { off: 0, side: 1, genKey, text: String(gap) }));
+
+  // zaključni rob
+  dEdge.entities.push(R(0, 0, 380, 21, 'l-deske', null, 'board', genKey, { fill: 'rgba(22,163,74,0.12)' }));
+  dEdge.entities.push(R(380, -85, 440, 21, 'l-letve', null, 'fascia', genKey, { fill: 'rgba(13,148,136,0.15)' }));
+  dEdge.entities.push(R(300, -85, 380, -25, 'l-podkon', null, 'joist', genKey, { fill: 'rgba(8,145,178,0.12)' }));
+  for (const p of [{ x: 120, y: 10 }, { x: 300, y: 10 }]) {
+    dEdge.entities.push({ id: nid('e'), type: 'circle', layer: 'l-pritrditev', pts: [p], r: 8, componentId: screwComp.id, meta: { genKey, role: 'screw' } });
+  }
+  dEdge.entities.push(T({ x: 40, y: 340 }, 'Zaključna letev 10×60, vijaki 4,2×50 skozi desko v letev', 110));
+  dEdge.dims.push(dim('h', [P(380, 260), P(440, 260)], { off: 0, side: 1, genKey, text: '60' }));
+
+  // stopnice (prehod)
+  for (let i = 0; i < 3; i++) {
+    const y0 = i * 150;
+    dStair.entities.push(R(0, y0, 280, y0 + 21, 'l-deske', null, 'board', genKey, { fill: 'rgba(22,163,74,0.12)' }));
+    dStair.entities.push(R(0, y0 - 129, 21, y0, 'l-deske', null, 'riser', genKey, { fill: 'rgba(22,163,74,0.08)' }));
+  }
+  dStair.entities.push(T({ x: 360, y: 300 }, 'Priporočeno: h 150 mm, g 280 mm, 2h+g ≈ 580–630 mm', 110));
+  dStair.dims.push(dim('v', [P(-200, 0), P(-200, 150)], { off: 0, side: -1, genKey, text: '150' }));
+  dStair.dims.push(dim('h', [P(0, 500), P(280, 500)], { off: 0, side: 1, genKey, text: '280' }));
+
+  // odvodnjavanje
+  dDrain.entities.push(R(0, 0, 380, 21, 'l-deske', null, 'board', genKey, { fill: 'rgba(22,163,74,0.12)' }));
+  dDrain.entities.push(R(380 + gap, 0, 500, 21, 'l-letve', null, 'edge-profile', genKey, { fill: 'rgba(13,148,136,0.15)' }));
+  dDrain.entities.push(R(380, -85, 380 + gap + 120, -25, 'l-objekt', null, 'channel', genKey, { fill: 'rgba(37,99,235,0.10)' }));
+  dDrain.entities.push(L({ x: -60, y: 21 }, { x: 380, y: 21 + 380 * ((slopePct || 1.5) / 100) }, 'l-oznake', null, 'slope', genKey, { width: 2 }));
+  dDrain.entities.push(T({ x: 20, y: 340 }, `Nagib ${slopePct != null ? dn(slopePct, 1) : '1–2'} % proti odvodnjavanju · reža ${gap} mm odvaja vodo`, 110));
+  dDrain.dims.push(dim('h', [P(380, 260), P(380 + gap, 260)], { off: 0, side: 1, genKey, text: String(gap) }));
+
+  // ---- količine ----
+  const clipQty = boardPieces * 2;
+  const compsOut = [
+    boardComp,
+    joistComp,
+    { ...pedComp, mode: 'fixed', formula: { compId: pedComp.id, factor: 1 } },
+    { ...screwComp, mode: 'fixed', formula: { compId: boardComp.id, factor: 2 } },
+    { ...clipComp, mode: 'fixed', formula: { compId: boardComp.id, factor: 2 } },
+    ...(fasciaComp ? [fasciaComp] : []),
+  ];
+
+  const assembly = [
+    { genKey, n: 1, title: 'Izmera in priprava podlage', desc: `Preverite obod (${poly.length} vogalov), višine ${H}–${Hmax} mm in nagib ${slopePct ?? '1–2'} % proti odvodnjavanju. Utrdite tampon.`, items: [], tools: ['meter', 'laserski merilnik', 'vrvica', 'libela'], time: 60 },
+    { genKey, n: 2, title: 'Nastavitev podnožij', desc: `Razporedite ${pedestalQty} nastavljivih podnožij (razmik ${round(supportSpacing)} mm) in jih nivelirajte. Pri višinskih razlikah uporabite podložke.`, items: [{ name: 'Nastavljiva podnožja', qty: `${pedestalQty} kos` }, { name: 'Podložke', qty: `${Math.ceil(pedestalQty / 4)} kos` }], tools: ['vodna tehtnica', 'libela'], time: 90 },
+    { genKey, n: 3, title: 'Podkonstrukcija', desc: `Montirajte ${joistPieces} letev z razmikom ${dn(jStep)} mm. Pri notranjih vogalih in ovirah prilagodite stike letev.`, items: [{ name: 'Letve 40×60', qty: `${joistPieces} kos` }, { name: 'Vijaki 4×35', qty: `${joistPieces * 3} kos` }], tools: ['vijačnik', 'libela'], time: 120 },
+    { genKey, n: 4, title: 'Polaganje desk', desc: `Začnite ob fasadi z dilatacijo ${wallGap} mm. Med deskami upoštevajte režo ${gap} mm (sponke). Stike desk ZAMAKAJTE – glejte razpored desk (skupaj ${boardPieces} kosov, ${jointsReport.reduce((s, r) => s + r.joints.length, 0)} stikov).`, items: [{ name: 'WPC deske', qty: `${boardPieces} kos` }, { name: 'Sponke', qty: `${clipQty} kos` }, { name: 'Vijaki 4,2×50', qty: `${clipQty} kos` }], tools: ['vijačnik', 'dist. klinčki'], time: 240 },
+    ...(fascia ? [{ genKey, n: 5, title: 'Zaključne letve in robovi', desc: 'Namestite zaključne letve okoli oboda, pri vogalih upoštevajte dilatacije.', items: [{ name: 'Zaključne letve', qty: `${Math.ceil(perim / 3000)} kos` }], tools: ['vijačnik'], time: 60 }] : []),
+    { genKey, n: fascia ? 6 : 5, title: 'Odvodnjavanje in kontrola', desc: `Preverite nagib ${slopePct ?? '1–2'} %, prehodnost (stopnice), odmike in vse pritrditve.`, items: [], tools: ['libela'], time: 25 },
+  ];
+
+  return {
+    genKey, kind: 'deck', name: o.name || 'Terasa',
+    params: o,
+    views: {
+      'deck-plan': { ...plan }, 'deck-boards': { ...boardsView }, 'deck-joists': { ...joistsView }, 'deck-sect': { ...sect },
+      'deck-facade': { ...dFacade }, 'deck-corner': { ...dCorner }, 'deck-edge': { ...dEdge },
+      'deck-stair': { ...dStair }, 'deck-drain': { ...dDrain },
+    },
+    model: finalizeModel(model),
+    components: compsOut,
+    assembly,
+    warnings,
+    summary: {
+      poly: poly.length, area: round(area / 1e6, 2), perim: round(perim),
+      length: round(bb.maxx - bb.minx), width: round(bb.maxy - bb.miny),
+      boardCount, boardPieces, joistCount, joistPieces, pedestalQty, step: round(step),
+      joints: jointsReport.reduce((s, r) => s + r.joints.length, 0),
+    },
+    reports: {
+      joints: jointsReport.slice(0, 60),
+      fastening: `Deske se pritrdijo s sponkami (clip) v vsako letev + vijak 4,2×50 na vsakem stiku deske. Skupaj sponk/vijakov: ${clipQty}. Spoji desk so zamaknjeni med vrstami (stagger), reže ${gap} mm.`,
+      notes: [
+        `Oblika: ${poly.length === 4 ? 'pravokotna' : poly.length + '-kotna (L/U/nepravilna)'}, površina ${(area / 1e6).toFixed(2)} m².`,
+        `Skupaj ${boardPieces} kosov desk, ${jointsReport.reduce((s, r) => s + r.joints.length, 0)} stikov – lokacije stikov so prikazane v pogledu »Razpored desk«.`,
+        DISCLAIMER,
+      ],
+    },
+  };
+}
+
+// ---- Vezava obrazca ----
+function val(id) { const e = document.getElementById(id); return e ? e.value : null; }
+function chk(id) { const e = document.getElementById(id); return e ? e.checked : true; }
+
+export function parsePolyText(text) {
+  return (text || '').split(/\r?\n/).map(l => {
+    const m = l.trim().split(/[,;\t\s]+/);
+    if (m.length < 2) return null;
+    const x = parseFloat(m[0].replace(',', '.')), y = parseFloat(m[1].replace(',', '.'));
+    return isFinite(x) && isFinite(y) ? { x, y } : null;
+  }).filter(Boolean);
+}
+export function parseObstaclesText(text) {
+  return (text || '').split(/\r?\n/).map(l => {
+    const m = l.trim().split(/[,;\t]+/);
+    if (m.length < 4) return null;
+    const [x, y, w, h] = m.map(v => parseFloat(String(v).replace(',', '.')));
+    return isFinite(x) && isFinite(y) && isFinite(w) && isFinite(h) ? { x, y, w, h, label: (m[4] || '').trim() } : null;
+  }).filter(Boolean);
+}
+
+export function deckParamsFromForm() {
+  return {
+    name: val('d-name') || 'Terasa',
+    mode: val('d-shape') || 'rect',
+    poly: parsePolyText(val('d-poly') || ''),
+    obstacles: parseObstaclesText(val('d-obstacles') || ''),
+    length: parseFloat(val('d-l')) || 6000,
+    width: parseFloat(val('d-w')) || 4000,
+    boardDir: val('d-board-dir') || 'length',
+    boardProfile: val('d-board-profile') || 'wpc-deska-21x140',
+    gap: parseFloat(val('d-gap')) || 5,
+    stock: parseFloat(val('d-stock')) || 5800,
+    joistProfile: val('d-joist-profile') || 'wpc-letev-40x60',
+    joistSpacing: parseFloat(val('d-joist-spacing')) || 350,
+    supportSpacing: parseFloat(val('d-support-spacing')) || 500,
+    height: parseFloat(val('d-height')) || 150,
+    heightMax: parseFloat(val('d-hmax')) || parseFloat(val('d-height')) || 150,
+    fascia: chk('d-fascia'),
+    slopePct: val('d-slope') != null && val('d-slope') !== '' ? parseFloat(val('d-slope')) : null,
+    slopeDir: val('d-slope-dir') || 'x+',
+    wallGap: parseFloat(val('d-wallgap')) || 10,
+  };
+}
+
+function showGen(gen, previewId, warnId, notesId) {
+  const pv = document.getElementById(previewId);
+  if (pv) pv.innerHTML = genPreviewSVG(gen, 'deck-plan') + genPreviewSVG(gen, 'deck-boards');
+  const w = document.getElementById(warnId);
+  if (w) w.innerHTML = gen.warnings.map(x => `<div class="warn-box">${x.replace(/</g, '&lt;')}</div>`).join('');
+  const n = document.getElementById(notesId);
+  if (n) {
+    const s = gen.summary;
+    n.innerHTML = `Oblika: <b>${s.poly} vogalov</b> · površina: <b>${dn(s.area, 2)} m²</b> · deske: <b>${s.boardPieces} kosov</b> (${s.boardCount} vrst) · letev: <b>${s.joistPieces}</b> · podnožij: <b>${s.pedestalQty}</b> · <b>${s.joints} stikov desk</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>načrtovana vrednost: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}`;
+  }
+}
+
+export function initDeck() {
+  const refresh = () => showGen(deckGeometry(deckParamsFromForm()), 'd-preview', 'd-warnings', 'd-notes');
+  for (const id of ['d-name', 'd-shape', 'd-poly', 'd-obstacles', 'd-l', 'd-w', 'd-board-dir', 'd-board-profile', 'd-gap', 'd-stock', 'd-joist-profile', 'd-joist-spacing', 'd-support-spacing', 'd-height', 'd-hmax', 'd-fascia', 'd-slope', 'd-slope-dir', 'd-wallgap']) {
+    document.getElementById(id)?.addEventListener('input', refresh);
+    document.getElementById(id)?.addEventListener('change', refresh);
+  }
+  document.getElementById('d-generate')?.addEventListener('click', () => {
+    const p = deckParamsFromForm();
+    const gen = deckGeometry(p);
+    gen.params = p;
+    applyGenerated(gen);
+    const undoToast = () => { undo(); };
+    const t = document.getElementById('toast');
+    if (t) {
+      t.textContent = `Terasa generirana: ${gen.summary.boardPieces} kosov desk, ${gen.summary.joints} stikov, ${gen.summary.pedestalQty} podnožij`;
+      const ub = document.createElement('button');
+      ub.textContent = 'Razveljavi';
+      ub.addEventListener('click', () => { undo(); t.classList.remove('show'); });
+      t.appendChild(ub);
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 6000);
+    }
+  });
+  refresh();
+}
+
+// ---- Demo projekt (ograja + terasa + stopnice + fasada) ----
+export function buildDemo() {
+  const fence = wpcFenceGeometry({
+    name: 'WPC ograja – dvorišče', segments: [{ length: 8400, angle: 90, slope: 0 }, { length: 5200, angle: 0, slope: 1.5 }],
+    height: 1800, postProfile: 'jeklo-60x60', postSpacingMax: 2100,
+    boardProfile: 'wpc-deska-21x140', gap: 5, boardDir: 'horizontal',
+    handrail: true, handrailHeight: 900, handrailPos: 'zgoraj', carriers: true, carrierCount: 2,
+    mount: 'ground', substrate: 'beton', gates: [{ segment: 0, pos: 5600, width: 1000 }],
+    finishProfiles: true, cornerElements: true,
+  });
+  fence.params = { name: 'WPC ograja – dvorišče', segments: [{ length: 8400, angle: 90, slope: 0 }, { length: 5200, angle: 0, slope: 1.5 }], height: 1800, postProfile: 'jeklo-60x60', postSpacingMax: 2100, boardProfile: 'wpc-deska-21x140', gap: 5, boardDir: 'horizontal', handrail: true, handrailHeight: 900, handrailPos: 'zgoraj', carriers: true, carrierCount: 2, mount: 'ground', substrate: 'beton', gates: [{ segment: 0, pos: 5600, width: 1000 }], finishProfiles: true, cornerElements: true };
+  applyGenerated(fence);
+  const deck = deckGeometry({
+    name: 'Terasa – južna stran', mode: 'rect', length: 6000, width: 4000, boardDir: 'length',
+    boardProfile: 'wpc-deska-21x140', gap: 5, stock: 5800, joistProfile: 'wpc-letev-40x60',
+    joistSpacing: 350, supportSpacing: 500, height: 150, fascia: true, slopePct: 1.5, slopeDir: 'x+',
+    wallGap: 10, obstacles: [{ x: 4200, y: 2600, w: 1200, h: 1000, label: 'drevo' }],
+  });
+  deck.params = { name: 'Terasa – južna stran', mode: 'rect', length: 6000, width: 4000, boardDir: 'length', boardProfile: 'wpc-deska-21x140', gap: 5, stock: 5800, joistProfile: 'wpc-letev-40x60', joistSpacing: 350, supportSpacing: 500, height: 150, fascia: true, slopePct: 1.5, slopeDir: 'x+', wallGap: 10, obstacles: [{ x: 4200, y: 2600, w: 1200, h: 1000, label: 'drevo' }] };
+  applyGenerated(deck);
+  const facade = facadeGeometry({
+    name: 'Fasada – južna stran', length: 8000, height: 6000, boardDir: 'horizontal',
+    boardProfile: 'wpc-deska-21x140', gap: 5, battenSpacing: 500, counter: true,
+    counterSpacing: 600, vent: 30, substrate: 'beton', anchorSpacing: 500, zoneWidth: 4500,
+    openings: [
+      { x: 1200, y: 900, w: 1200, h: 1200, type: 'okno', label: 'okno' },
+      { x: 5200, y: 900, w: 1200, h: 1200, type: 'okno', label: 'okno' },
+      { x: 3400, y: 0, w: 1000, h: 2100, type: 'vrata', label: 'vrata' },
+    ],
+    obstacles: [{ x: 200, y: 0, w: 150, h: 6000, label: 'žleb' }],
+    corner: true, cornerReturn: 300, starter: true, finish: true, mesh: true,
+  });
+  facade.params = { name: 'Fasada – južna stran', length: 8000, height: 6000, boardDir: 'horizontal', boardProfile: 'wpc-deska-21x140', gap: 5, battenSpacing: 500, counter: true, counterSpacing: 600, vent: 30, substrate: 'beton', anchorSpacing: 500, zoneWidth: 4500, corner: true, cornerReturn: 300, starter: true, finish: true, mesh: true };
+  applyGenerated(facade);
+  return { fence, deck, facade };
+}

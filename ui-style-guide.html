@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roksal WPC Studio — vzorčnik slogov (UI prenova)</title>
+<link rel="stylesheet" href="css/app.css">
+<style>
+  .sg-wrap{max-width:1080px;margin:0 auto;padding:28px 24px 60px}
+  .sg-hero{background:linear-gradient(135deg,#101827,#1c2f52);color:#eaf0fb;padding:34px 24px}
+  .sg-hero .in{max-width:1080px;margin:0 auto}
+  .sg-sec{margin:30px 0}
+  .sg-sec > h2{font-size:17px;margin:0 0 4px}
+  .sg-sec > p{color:#5b6676;font-size:12.5px;margin:0 0 14px}
+  .sg-row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0}
+  .sg-dark{background:#171c26;border-radius:16px;padding:20px;color:#e8edf5}
+  .sg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+</style>
+</head>
+<body>
+<header class="sg-hero">
+  <div class="in">
+    <div style="font-size:11.5px;letter-spacing:.9px;text-transform:uppercase;opacity:.8">Roksal WPC Studio · oblikovni sistem</div>
+    <h1 style="margin:8px 0 6px;font-size:26px">Vzorčnik slogov — UI prenova</h1>
+    <p style="margin:0;opacity:.9;max-width:760px">Enoten vizualni jezik: tipografija, barvni žetoni, gumbi, vnosi, tabele, značke, obvestila, prazna stanja, namigi in odzivni postavitvi. Vse komponente uporabljajo dejanski stylesheet aplikacije.</p>
+    <div class="sg-row" style="margin-top:16px">
+      <button class="btn primary">Primarni ukaz</button>
+      <button class="btn">Sekundarni</button>
+      <button class="btn danger">Nevarno</button>
+      <span class="badge ok">PREVERJENO</span>
+      <span class="badge warn">OCENJENO</span>
+      <span class="badge err">PREGLED</span>
+    </div>
+  </div>
+</header>
+
+<div class="sg-wrap">
+
+  <section class="sg-sec">
+    <h2>Gumbi</h2>
+    <p>Enotne višine, dvig ob prehodu, pritisk, onemogočeno stanje; primarni z mehkim sijajem.</p>
+    <div class="sg-row">
+      <button class="btn primary">Primarni</button>
+      <button class="btn">Navaden</button>
+      <button class="btn small">Majhen</button>
+      <button class="btn big" style="width:auto">Velik (CTA)</button>
+      <button class="btn danger">Izbriši</button>
+      <button class="btn" disabled>Onemogočeno</button>
+    </div>
+  </section>
+
+  <section class="sg-sec">
+    <h2>Vnosi in obrazci</h2>
+    <p>Fokus z obročem, prehodne obrobe, neveljavno stanje rdeče; namigi (data-tip) ob prehodu.</p>
+    <div class="sg-grid">
+      <div class="panel" style="padding:16px">
+        <div class="form">
+          <label>Višina ograje (mm) <input value="1800"></label>
+          <label>Razmik med deskami (mm) <input value="20" class="invalid"></label>
+          <label>Odseki – <code>dolžina,kot,naklon</code>
+            <textarea rows="3" data-tip="Vsaka vrstica je odsek: dolžina,kot naslednjega odseka (°),naklon (%). Primer: 5000,90,0">5000,90,0
+4000,0,2</textarea>
+          </label>
+          <label>Profil <select><option>WPC deska 21×140</option></select></label>
+          <label class="chk-inline"><input type="checkbox" checked> Aluminijasti nosilci</label>
+        </div>
+      </div>
+      <div class="panel" style="padding:16px">
+        <h4>Namigi (data-tip)</h4>
+        <p class="hint">Pomaknite se na polje zgoraj ali na spodnji gumb.</p>
+        <div class="sg-row">
+          <button class="btn" data-tip="Izguba žaginega lista se upošteva pri vsakem rezu.">Žagin list?</button>
+          <button class="btn" data-tip="Vogalni steber pripada obema sosednjima odsekoma in se šteje enkrat.">Vogali?</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sg-sec">
+    <h2>Tabele in značke</h2>
+    <p>Številke v monospace poravnavi, vrstice ob prehodu, izbira modro.</p>
+    <table class="data">
+      <thead><tr><th>Št</th><th>Koda</th><th>Naziv</th><th>Sloj</th><th>Dolžina</th><th>Kosov</th></tr></thead>
+      <tbody>
+        <tr class="row-sel"><td>1</td><td><code>WPC-D21-140</code></td><td>WPC deska 21×140</td><td><span class="badge ok">WPC obloga</span></td><td class="num">2450</td><td class="num">38</td></tr>
+        <tr><td>2</td><td><code>JEK-S60-60</code></td><td>Jekleni steber 60×60</td><td><span class="badge warn">Podkonstrukcija</span></td><td class="num">2600</td><td class="num">7</td></tr>
+        <tr><td>3</td><td><code>VIJ-5x60</code></td><td>Vijak 5×60</td><td><span class="badge err">Pritrditev</span></td><td class="num">—</td><td class="num">152</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="sg-sec">
+    <h2>Orodja, zavihki in tipkovnica</h2>
+    <p>Orodja z bližnjicami, aktivno stanje modro; podzavihki v obliki tablet.</p>
+    <div class="panel" style="padding:14px">
+      <div class="sg-row">
+        <button class="tool active">▭ Pravokotnik <kbd>R</kbd></button>
+        <button class="tool">╱ Črta <kbd>L</kbd></button>
+        <button class="tool">◯ Krog <kbd>C</kbd></button>
+        <button class="tool">↔ Vodoravna <kbd>D</kbd></button>
+      </div>
+      <div class="sg-row">
+        <button class="bsub active">WPC ograje</button>
+        <button class="bsub">Terasa</button>
+        <button class="bsub">Stopnice</button>
+        <button class="bsub">Fasada</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="sg-sec">
+    <h2>Prazna stanja in obvestila</h2>
+    <p>Prazna stanja vodijo naprej; obvestila imajo dejanje (npr. razveljavi).</p>
+    <div class="sg-grid">
+      <div class="empty-box">V tem pogledu ni kot.<br><span class="muted">Izberite orodje za koto (D, T, G, E) in označite točke.</span></div>
+      <div class="panel" style="padding:16px">
+        <div style="position:static;display:flex" class="toast-demo">
+          <div id="toast-demo" style="position:static;display:flex">Terasa generirana: 38 kosov desk, 12 stikov <button>Razveljavi</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sg-sec">
+    <h2>Temni način</h2>
+    <p>Vse komponente imajo temno različico s primernim kontrastom.</p>
+    <div class="sg-dark theme-dark">
+      <div class="sg-row">
+        <button class="btn primary">Primarni</button>
+        <button class="btn">Navaden</button>
+        <button class="btn danger">Nevarno</button>
+        <span class="badge ok">PREVERJENO</span>
+        <span class="badge warn">OCENJENO</span>
+      </div>
+      <div class="sg-row">
+        <input value="1800" style="max-width:160px">
+        <select><option>WPC deska 21×140</option></select>
+        <button class="tool active">▭ Pravokotnik <kbd>R</kbd></button>
+        <button class="bsub active">Terasa</button>
+      </div>
+      <div class="empty-box" style="margin-top:12px">Izberite element v risbi.</div>
+    </div>
+  </section>
+
+  <section class="sg-sec">
+    <h2>Odzivnost</h2>
+    <p>Postavitev se prilagodi tabličnemu in telefonu; terenski način poveča cilje in skrije šum.</p>
+    <div class="sg-row">
+      <span class="badge ok">≤ 1100 px: en stolpec</span>
+      <span class="badge ok">≤ 980 px: orodja v vrstico</span>
+      <span class="badge ok">≤ 720 px: telefon</span>
+      <span class="badge ok">field-mode: večji gumbi</span>
+      <span class="badge ok">prefers-reduced-motion</span>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Odvisnosti
+node_modules/
+
+# SKRIVNOSTI – API ključi nikoli ne gredo v repo!
+server/
+.env
+.env.*
+*.key
+
+# Preskusni izpisi in začasne datoteke
+test/visual/out/
+uploads/
+*.log
+nohup.out
+.DS_Store
+dbg*.mjs
+kontrola-porocilo.png
+pogled-za-stranko.html

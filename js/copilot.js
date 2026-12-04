@@ -1,0 +1,797 @@
+// SOMA pomočnik: ukazi v naravnem jeziku → strukturiran predlog z razliko
+// parametrov, dokazi in potrditvijo (vzorec: predlagaj → pokaži predogled →
+// potrdi → izvedi). Deluje lokalno (pravilni razlagalnik) – brez zunanjih storitev.
+// Večtočkovni pogovor: »in vrata 1200« se nanaša na nazadnje obravnavani modul.
+// Geometrija in količine ostajajo v pristojnosti programa, nosilnost statika.
+import { state, commit, pushUndo, bus } from './state.js';
+import { parseLen } from './geometry.js';
+import { GEN_FORMS, applyParamsToForm, readFormParams, generateFromForm } from './formmap.js';
+import { computeOffer } from './pisarna.js';
+import { runChecks } from './kontrola.js';
+import { DISCLAIMER } from './norms.js';
+import { snapshotVariant } from './variants.js';
+import { listTemplates, applyTemplate } from './templates.js';
+
+const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// kontekst pogovora (večtočkovnost)
+let lastContext = { kind: null };
+const STATS_KEY = 'roksal-copilot-stats';
+function copilotStats() {
+  try { return JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem(STATS_KEY)) || '{}') || {}; } catch (e) { return {}; }
+}
+function bumpStat(k) {
+  const s = copilotStats();
+  s[k] = (s[k] || 0) + 1;
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(STATS_KEY, JSON.stringify(s)); } catch (e) { /* tiho */ }
+}
+
+// ---- pretvorba števil v mm (slovenski decimalni zarezi, enote) ----
+function toMm(raw, { bareLikelyMeters = true } = {}) {
+  const s = String(raw).trim().replace(',', '.');
+  const m = s.match(/^(\d+(?:\.\d+)?)\s*(mm|cm|m)?$/i);
+  if (!m) return null;
+  const v = parseFloat(m[1]);
+  const u = (m[2] || '').toLowerCase();
+  if (u) return parseLen(s);
+  if (bareLikelyMeters && v <= 30) return Math.round(v * 1000); // »ograjo 8« → 8.000 mm
+  return Math.round(v);
+}
+function extractNumbers(text) {
+  const out = [];
+  const re = /(\d+(?:[.,]\d+)?)\s*(mm|cm|m|°|%)?/gi;
+  let m;
+  while ((m = re.exec(text))) {
+    out.push({ raw: m[1] + (m[2] || ''), unit: (m[2] || '').toLowerCase(), value: toMm(m[1] + (m[2] || '')) });
+  }
+  return out;
+}
+
+// ---- Kado oblak (izbirno): razumevanje jezika prek posrednika /api/kado ----
+// Ključ je izključno na strežniški strani (server.py); odjemalec pošilja le
+// ne-PII oznako namestitve. Ob vsaki napaki se uporabi lokalni razlagalnik.
+const CLOUD_KEY = 'roksal-copilot-cloud';
+const INSTALL_KEY = 'roksal-install-id';
+
+export function sanitizeKado(s) {
+  if (typeof s !== 'string') return s;
+  return s
+    .replace(/<kado_ad_context[^>]*>[\s\S]*?<\/kado_ad_context>/gi, '')
+    // odstrani vse oznake razen osnovne oblike (b/i/br) – tudi DSMS in HTML iz modela
+    .replace(/<[^<>]*>/g, (t) => (/^<\/?\s*(b|i|br|strong|em)\s*\/?>$/i.test(t) ? t : ''))
+    .trim();
+}
+export function cloudEnabled() {
+  try { return typeof localStorage !== 'undefined' && localStorage.getItem(CLOUD_KEY) === 'on'; } catch (e) { return false; }
+}
+function setCloudEnabled(on) {
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(CLOUD_KEY, on ? 'on' : 'off'); } catch (e) { /* tiho */ }
+}
+function installId() {
+  try {
+    if (typeof localStorage === 'undefined') return 'sess-' + Math.random().toString(36).slice(2, 12);
+    let id = localStorage.getItem(INSTALL_KEY);
+    if (!id) {
+      id = Array.from({ length: 32 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+      localStorage.setItem(INSTALL_KEY, id);
+    }
+    return id;
+  } catch (e) { return 'sess-' + Math.random().toString(36).slice(2, 12); }
+}
+
+const LABELS = {
+  height: 'Višina', length: 'Dolžina', width: 'Širina', gap: 'Razmik med deskami',
+  postSpacingMax: 'Razmik stebrov', joistSpacing: 'Razmik letev', battenSpacing: 'Razmik letev',
+  boardDir: 'Smer desk', handrailHeight: 'Višina ročaja', totalHeight: 'Skupna višina',
+  overhang: 'Previs pohoda', vent: 'Prezračevanje', anchorSpacing: 'Razmik sidranja',
+  wallGap: 'Dilatacija ob steni', slopePct: 'Nagib', segments: 'Odseki', gates: 'Vrata',
+  postProfile: 'Profil stebra', boardProfile: 'Profil deske', mount: 'Pritrditev', substrate: 'Podlaga',
+};
+
+// izlušči prvi veljaven JSON objekt iz besedila (model včasih razmišlja v content)
+export function extractJSON(text) {
+  if (typeof text !== 'string' || !text) return null;
+  const cleaned = sanitizeKado(text).replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+  try { return JSON.parse(cleaned); } catch (e) { /* iščemo naprej */ }
+  const start = cleaned.indexOf('{');
+  while (start >= 0) {
+    let depth = 0, inStr = false, esc = false;
+    for (let i = start; i < cleaned.length; i++) {
+      const ch = cleaned[i];
+      if (esc) { esc = false; continue; }
+      if (ch === '\\') { esc = true; continue; }
+      if (ch === '"') inStr = !inStr;
+      if (inStr) continue;
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          try { return JSON.parse(cleaned.slice(start, i + 1)); } catch (e) { break; }
+        }
+      }
+    }
+    return null;
+  }
+  return null;
+}
+
+// normalizacija imen parametrov (modeli včasih uporabijo length_mm, visina ipd.)
+const PARAM_ALIASES = {
+  visina: 'height', visina_ograje: 'height', height_mm: 'height', height_cm: 'height',
+  dolzina: 'length', dolzina_mm: 'length', sirina: 'width', sirina_mm: 'width', width_mm: 'width',
+  reza: 'gap', razmik: 'gap', razmik_med_deskami: 'gap', gap_mm: 'gap', odmik: 'gap',
+  razmik_stebrov: 'postSpacingMax', razmik_letev: 'joistSpacing', razmik_letvev: 'battenSpacing',
+  visina_rocaja: 'handrailHeight', skupna_visina: 'totalHeight', previs: 'overhang',
+  prezracevanje: 'vent', prezracevalni_prostor: 'vent', sidranje: 'anchorSpacing',
+  dolzina_terase: 'length', sirina_terase: 'width', dolzina_fasade: 'length', visina_fasade: 'height',
+  nagib: 'slopePct', smer_desk: 'boardDir', odseki: 'segments', vrata: 'gates',
+};
+const SCHEMA_KEYS = ['height', 'length', 'width', 'gap', 'postSpacingMax', 'joistSpacing',
+  'battenSpacing', 'handrailHeight', 'totalHeight', 'overhang', 'vent', 'anchorSpacing',
+  'wallGap', 'slopePct', 'boardDir', 'segments', 'gates', 'postProfile', 'boardProfile',
+  'mount', 'substrate', 'joistProfile', 'battenProfile', 'counterSpacing', 'handrailPos',
+  'handrailProfile', 'carrierCount', 'handrail', 'carriers', 'fascia', 'landing', 'turn',
+  'treadMode', 'openingL', 'floorThickness', 'wallOffset', 'startX', 'startY', 'handrailSides',
+  'availableLength', 'zoneWidth', 'counter', 'counterProfile', 'corner', 'cornerReturn',
+  'starter', 'finish', 'mesh', 'stock', 'heightMax', 'slopeDir', 'slope', 'mode', 'poly',
+  'obstacles', 'openings', 'name'];
+export function normalizeParamKey(k) {
+  const key = String(k).trim();
+  if (!key) return key;
+  const lower = key.toLowerCase().replace(/[\s-]+/g, '_');
+  if (PARAM_ALIASES[lower]) return PARAM_ALIASES[lower];
+  const stripped = lower.replace(/_(mm|cm|m)$/, '');
+  if (PARAM_ALIASES[stripped]) return PARAM_ALIASES[stripped];
+  // če po odstranitvi sufiksa dobimo znan shemski ključ (length_mm -> length)
+  const hit = SCHEMA_KEYS.find(s => s.toLowerCase() === stripped);
+  if (hit) return hit;
+  // camelCase neposredno iz sheme pustimo pri miru
+  return key;
+}
+
+// preverjanje in prevod modelnega izhoda v naš predlog (isti tok potrditve)
+export function cloudToProposal(out, text) {
+  if (!out || typeof out !== 'object') return null;
+  const moduleKey = out.module && GEN_FORMS[out.module] ? out.module : null;
+  const diff = [];
+  const params = {};
+  if (moduleKey) {
+    const fields = GEN_FORMS[moduleKey].fields;
+    const current = lastParams(moduleKey) || {};
+    for (const [rawK, v] of Object.entries(out.params || {})) {
+      const k = normalizeParamKey(rawK);
+      const f = fields[k];
+      if (!f) continue; // neznana polja zavržemo – model ne sme iti izven sheme
+      let val = v;
+      if (f.type === 'check') val = !!v;
+      else if (f.type === 'segments' && Array.isArray(v)) val = v.filter(s => isFinite(s?.length)).map(s => ({ length: +s.length, angle: +(s.angle || 0), slope: +(s.slope || 0) }));
+      else if (f.type === 'gates' && Array.isArray(v)) val = v.filter(g => isFinite(g?.width)).map(g => ({ segment: +(g.segment || 0), pos: +(g.pos || 500), width: +g.width }));
+      else if (Array.isArray(v)) val = v;
+      else if (typeof v === 'number') val = v;
+      else if (typeof v === 'string' && isFinite(parseFloat(v.replace(',', '.')))) val = parseFloat(v.replace(',', '.'));
+      else val = v;
+      params[k] = val;
+      diff.push({ label: LABELS[k] || k, from: current[k], to: val, same: JSON.stringify(current[k]) === JSON.stringify(val) });
+    }
+  }
+  const answer = out.explain || out.answer || out.error || '';
+  if (!moduleKey && !diff.length && !answer) return null; // neuporaben odgovor → lokalni razlagalnik
+  return {
+    title: sanitizeKado(String(out.title || 'Predlog (Kado)')),
+    answer: answer ? sanitizeKado(String(answer)) : '',
+    diff: diff.length ? diff : undefined,
+    evidence: ['Vir: Kado oblak (AI predlog – preverite pred uporabo)', 'Omejitev: geometrijsko pravilnost preverja program; nosilnost potrdi pooblaščeni statik'],
+    apply: moduleKey && diff.length ? () => {
+      applyParamsToForm(moduleKey, { ...(lastParams(moduleKey) || {}), ...params });
+      setTimeout(() => generateFromForm(moduleKey), 80);
+    } : undefined,
+  };
+}
+
+const AI_PROVIDER_KEY = 'roksal-copilot-provider';
+const PROVIDER_LABELS = { kado: 'Kado oblak', crow: 'CrowLLM' };
+const PROVIDERS_DEFAULT = { kado: 'kado', crow: 'nemotron-3.5-super-vl:free' };
+const CHAIN_AUTO = [
+  { provider: 'kado', model: 'kado' },
+  { provider: 'crow', model: 'nemotron-3.5-super-vl:free' },
+  { provider: 'crow', model: 'nemotron-3.5-lightning-30b-a3b:free' },
+  { provider: 'kado', model: 'kado-overflow' },
+];
+
+function selectedProvider() {
+  try { return localStorage.getItem(AI_PROVIDER_KEY) || 'auto'; } catch (e) { return 'auto'; }
+}
+function setSelectedProvider(v) {
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(AI_PROVIDER_KEY, v); } catch (e) { /* tiho */ }
+}
+
+async function fetchAi(provider, model, text, promptId = 'intent', wantJson = true, maxTokens = 1200) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 45000) : null;
+  try {
+    const resp = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        provider, model, safety_id: installId(), max_tokens: maxTokens, prompt_id: promptId,
+        ...(wantJson ? { response_format: { type: 'json_object' } } : {}),
+        messages: [{ role: 'user', content: text }],
+      }),
+      signal: ctrl ? ctrl.signal : undefined,
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || data?.error) throw new Error('AI napaka');
+    const content = data?.choices?.[0]?.message?.content || '';
+    return { text: content, out: wantJson ? extractJSON(content) : null,
+             provider, model: data?.model || model };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+// splošni AI klic prek verige ponudnikov (za pregled, pojasnila, besedila)
+export async function aiComplete(promptId, userText, opts = {}) {
+  const sel = selectedProvider();
+  const wantJson = opts.json !== false && (promptId === 'intent' || promptId === 'review' ? true : !!opts.json);
+  let chain;
+  if (sel === 'auto') chain = CHAIN_AUTO;
+  else {
+    const [p2, m2] = sel.split(':');
+    chain = [{ provider: p2, model: m2 || PROVIDERS_DEFAULT[p2] || 'kado' },
+      ...CHAIN_AUTO.filter(c => !(c.provider === p2 && c.model === m2))];
+  }
+  let lastErr = null;
+  for (const step of chain) {
+    try {
+      const r = await fetchAi(step.provider, step.model, userText, promptId, wantJson, opts.maxTokens || 1200);
+      if (wantJson && !r.out) throw new Error('neveljaven JSON');
+      return { text: sanitizeKado(r.text), json: r.out, source: `${PROVIDER_LABELS[r.provider] || r.provider} · ${r.model}` };
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('AI ni na voljo');
+}
+
+// veriga: izbrani vir → nadomestni → null (takrat uporabimo lokalni razlagalnik)
+export async function cloudInterpret(text) {
+  try {
+    const r = await aiComplete('intent', text, { json: true });
+    const proposal = r.json ? cloudToProposal(r.json, text) : null;
+    if (proposal) proposal.source = r.source;
+    return proposal;
+  } catch (e) {
+    throw e;
+  }
+}
+
+// ---- razlagalnik namenov ----
+const KIND_WORDS = [
+  [/ogra(j|j[ae]|ja)/i, 'wpcfence'], [/ograj/i, 'wpcfence'],
+  [/teras/i, 'deck'], [/stopnic/i, 'stairs'], [/fasad/i, 'facade'],
+];
+
+export function interpret(text) {
+  const t = (text || '').trim();
+  if (!t) return { title: 'Vnesite ukaz', help: true };
+  const lower = t.toLowerCase();
+  const nums = extractNumbers(t);
+  const evidence = [];
+  const kindHit = KIND_WORDS.find(([re]) => re.test(lower));
+  const activeKind = currentKind();
+
+  // 1) ustvarjanje / regeneracija konstrukcije
+  if (kindHit && (/(naredi|ustvari|generiraj|zgrad|postavi|prenovi|spremeni|prilagodi|dodaj)/i.test(lower) || nums.length > 0)) {
+    const kind = kindHit[1];
+    const params = { ...(lastParams(kind) || {}) };
+    const diff = [];
+    const set = (key, value, label, shown = null) => {
+      if (value == null) return;
+      const disp = shown != null ? shown : value;
+      const same = JSON.stringify(params[key]) === JSON.stringify(value);
+      diff.push({ label, from: params[key], to: disp, same });
+      params[key] = value;
+      evidence.push(`${label}: ${fmtVal(disp)}${same ? ' (že nastavljeno)' : ''}`);
+    };
+    if (kind === 'wpcfence') {
+      const len = firstWithUnit(nums, ['m', '']);
+      const h = matchAfter(lower, nums, t, /(visok|višina|visoko)/i);
+      const gate = matchAfter(lower, nums, t, /(vrat|prehod)/i);
+      if (len != null) {
+        set('segments', [{ length: len, angle: 0, slope: 0 }], 'Dolžina ograje', len);
+        evidence.push(`Razlaga: en odsek dolžine ${len} mm`);
+      }
+      set('height', h, 'Višina ograje');
+      if (gate != null) {
+        set('gates', [{ segment: 0, pos: Math.max(500, Math.round((params.segments?.[0]?.length || 6000) / 2) - Math.round(gate / 2)), width: gate }], 'Vrata', gate);
+      }
+    } else if (kind === 'deck') {
+      const pair = matchPair(t);
+      if (pair) {
+        set('length', pair[0], 'Dolžina terase');
+        set('width', pair[1], 'Širina terase');
+      } else {
+        set('length', firstWithUnit(nums, ['m', '']), 'Dolžina terase');
+        set('width', matchAfter(lower, nums, t, /(širina|širok)/i), 'Širina terase');
+      }
+      set('height', matchAfter(lower, nums, t, /(višina|visoko|visok)/i), 'Višina terase');
+    } else if (kind === 'stairs') {
+      set('totalHeight', matchAfter(lower, nums, t, /(višina|visoko|skupna)/i), 'Skupna višina');
+      set('width', matchAfter(lower, nums, t, /(širina|širok)/i), 'Širina stopnic');
+    } else if (kind === 'facade') {
+      const pair = matchPair(t);
+      if (pair) {
+        set('length', pair[0], 'Dolžina fasade');
+        set('height', pair[1], 'Višina fasade');
+      } else {
+        set('length', firstWithUnit(nums, ['m', '']), 'Dolžina fasade');
+        set('height', matchAfter(lower, nums, t, /(višina|visoko)/i), 'Višina fasade');
+      }
+    }
+    if (!diff.length) {
+      return {
+        title: `${GEN_FORMS[kind].title}: brez sprememb parametrov`,
+        answer: 'Prepoznal sem vrsto konstrukcije, a ne najdem številčnih vrednosti. Poskusite npr. »naredi ograjo 8 m, visoko 1800 mm, z vrati 1000 mm«.',
+        evidence: ['Prisotne mere v besedilu: ' + (nums.length ? nums.map(n => n.raw).join(', ') : 'nič')],
+      };
+    }
+    lastContext.kind = kind;
+    return {
+      title: `${GEN_FORMS[kind].title}: predlagane spremembe`,
+      diff,
+      evidence: ['Vir: ukaz v naravnem jeziku', ...evidence, 'Omejitev: geometrija se preračuna samodejno; nosilnost potrdi statik'],
+      apply: () => {
+        applyParamsToForm(kind, params);
+        openModule(kind);
+        setTimeout(() => generateFromForm(kind), 80);
+      },
+    };
+  }
+
+  // 2) sprememba parametra (npr. »višina 2100«, »reža 5«, »in vrata 1200«)
+  const paramIntent = matchParamIntent(lower);
+  if (paramIntent && nums.length && activeKind) {
+    const params = { ...(lastParams(activeKind) || {}) };
+    const value = matchAfter(lower, nums, t, paramIntent.re) ?? firstWithUnit(nums, []);
+    if (value != null) {
+      lastContext.kind = activeKind;
+      // vrata se zapisujejo kot niz zapisov (odsek, pozicija, širina)
+      const finalVal = paramIntent.key === 'gates'
+        ? [{ segment: 0, pos: Math.max(500, Math.round((params.segments?.[0]?.length || 6000) / 2) - Math.round(value / 2)), width: value }]
+        : value;
+      return {
+        title: `${GEN_FORMS[activeKind].title}: ${paramIntent.label} → ${fmtVal(value)}`,
+        diff: [{ label: paramIntent.label, from: params[paramIntent.key], to: value }],
+        evidence: ['Vir: ukaz v naravnem jeziku', `Modul: ${GEN_FORMS[activeKind].title}`, 'Omejitev: nosilnost potrdi statik'],
+        apply: () => {
+          params[paramIntent.key] = finalVal;
+          applyParamsToForm(activeKind, params);
+          setTimeout(() => generateFromForm(activeKind), 80);
+        },
+      };
+    }
+  }
+
+  // 2b) smer desk (»vertikalne deske«)
+  const dirMatch = lower.match(/(vertikal|navpič)/i) ? 'vertical' : lower.match(/(vodoravn|horizontal)/i) ? 'horizontal' : null;
+  if (dirMatch && kindHit && /(desk|oblog|polag)/i.test(lower)) {
+    const kind = kindHit[1];
+    const params = { ...(lastParams(kind) || {}) };
+    const from = params.boardDir === 'vertical' ? 'navpične' : 'vodoravne';
+    const to = dirMatch === 'vertical' ? 'navpične' : 'vodoravne';
+    lastContext.kind = kind;
+    return {
+      title: `${GEN_FORMS[kind].title}: smer desk → ${to}`,
+      diff: [{ label: 'Smer desk', from, to }],
+      evidence: ['Vir: ukaz v naravnem jeziku', 'Vpliv: spremeni se postavitev desk, letev in razrez', 'Omejitev: nosilnost potrdi statik'],
+      apply: () => {
+        params.boardDir = dirMatch;
+        applyParamsToForm(kind, params);
+        setTimeout(() => generateFromForm(kind), 80);
+      },
+    };
+  }
+
+  // 2c) variante: shranjevanje in primerjava
+  if (/(shrani|shranite|zabeleži)\s+variant/i.test(lower)) {
+    const nameM = t.match(/variant\w*\s+(.+)$/i);
+    return {
+      title: 'Shranjevanje trenutne zasnove kot variante',
+      evidence: ['Vir: ukaz v naravnem jeziku', 'Varianta zajame parametre, povzetek in vrednost'],
+      apply: () => {
+        const v = snapshotVariant(nameM ? nameM[1].trim() : undefined);
+        toast(v ? 'Varianta shranjena: ' + v.name : 'Za shranjevanje odprite generator konstrukcije');
+      },
+    };
+  }
+  if (/primerja/i.test(lower) && /variant/i.test(lower)) {
+    return {
+      title: 'Primerjava variant A/B',
+      answer: 'Odpiram primerjavo variant. Če ju še nimate, najprej shranite dve varianti (»shrani varianto A«, spremenite parametre, »shrani varianto B«).',
+      evidence: ['Vir: ukaz v naravnem jeziku'],
+      nav: () => { document.querySelector('.tab-btn[data-tab="out"]')?.click(); setTimeout(() => document.querySelector('.osub[data-o="variants"]')?.click(), 30); },
+      navLabel: 'Odpri primerjavo',
+    };
+  }
+
+  // 2d) predloge (»uporabi predlogo ograja standard«)
+  if (/(predlog|šablon|template)/i.test(lower) && /(uporabi|naloži|vzemi|odpre)/i.test(lower)) {
+    const q = lower.replace(/.*predlog\w*\s*/i, '').trim();
+    const tpls = listTemplates();
+    const tpl = tpls.find(x => x.name.toLowerCase().includes(q)) || tpls.find(x => x.name.toLowerCase().includes(q.split(' ')[0] || q));
+    if (tpl) {
+      return {
+        title: 'Uporaba predloge: ' + tpl.name,
+        answer: esc(tpl.desc || ''),
+        evidence: ['Vir: galerija predlog', 'Učinek: parametri se napolnijo in model se regenerira'],
+        apply: () => applyTemplate(tpl),
+      };
+    }
+    return {
+      title: 'Predloga ni najdena',
+      answer: 'Na voljo so: ' + tpls.map(x => esc(x.name)).join(' · '),
+      evidence: ['Vir: galerija predlog'],
+    };
+  }
+
+  // 3) poizvedbe o vrednosti / ponudbi
+  if (/(koliko|cena|ceni|stane|stroš|vrednost|ponudb)/i.test(lower)) {
+    const off = computeOffer();
+    return {
+      title: 'Okvirna vrednost projekta',
+      answer: `Material z DDV: <b>${String(off.total).replace('.', ',')} €</b> (brez DDV ${String(off.net).replace('.', ',')} €, DDV ${String(off.ddv).replace('.', ',')} €) · ${off.items.length} postavk.`,
+      evidence: ['Vir: kosovnica in cenik Roksal', 'Omejitev: okvirna vrednost materiala; montaža se obravnava ločeno'],
+    };
+  }
+
+  // 4) kontrola
+  if (/(preveri|kontrol|napak|praviln)/i.test(lower)) {
+    const res = runChecks();
+    const counts = { ok: 0, ocenjeno: 0, pregled: 0 };
+    res.forEach(r => counts[r.status]++);
+    const bad = res.filter(r => r.status !== 'ok').map(r => `• ${r.name}: ${r.status === 'ocenjeno' ? 'ocenjeno' : 'potreben pregled'}`);
+    return {
+      title: 'Kontrola pravilnosti',
+      answer: `Preverjeno: <b>${counts.ok}</b> · ocenjeno: <b>${counts.ocenjeno}</b> · potrebuje pregled projektanta/statika: <b>${counts.pregled}</b>${bad.length ? '<br>' + bad.join('<br>') : ''}`,
+      evidence: ['Vir: samodejna kontrola pred izdajo', DISCLAIMER],
+      nav: () => { document.querySelector('.tab-btn[data-tab="out"]')?.click(); setTimeout(() => document.querySelector('.osub[data-o="qc"]')?.click(), 30); },
+      navLabel: 'Odpri kontrolo',
+    };
+  }
+
+  // 5) navigacija
+  const nav = matchNav(lower);
+  if (nav) {
+    return {
+      title: 'Odpiram: ' + nav.label,
+      evidence: ['Navigacijski ukaz'],
+      apply: nav.go,
+    };
+  }
+
+  return {
+    title: 'Nisem prepričan, kaj želite',
+    help: true,
+    answer: 'Poskusite enega od primerov:',
+    evidence: [
+      '»naredi ograjo 8 m, visoko 1800 mm, z vrati 1000 mm«',
+      '»terasa 6 krat 4 m«',
+      '»vertikalne deske na ograji«',
+      '»shrani varianto B«',
+      '»uporabi predlogo terasa 24 m²«',
+      '»višina 2100« (spremeni aktivni modul)',
+      '»koliko stane projekt?«',
+      '»preveri kontrolo«',
+    ],
+  };
+}
+
+// ---- pomožni vzorci ----
+function currentKind() {
+  if (lastContext.kind) return lastContext.kind;
+  const active = typeof document !== 'undefined' ? document.querySelector('.bsub.active')?.dataset?.b : null;
+  return { fence: 'wpcfence', deck: 'deck', stairs: 'stairs', facade: 'facade' }[active] || 'wpcfence';
+}
+function lastParams(kind) {
+  const stored = state.generators?.[kind]?.params || state.generators?.[kind === 'wpcfence' ? 'fence' : kind]?.params;
+  if (stored) return JSON.parse(JSON.stringify(stored));
+  try { return readFormParams(kind) || {}; } catch (e) { return {}; }
+}
+function firstWithUnit(nums, units) {
+  for (const u of units) {
+    const n = nums.find(x => x.unit === u && x.value != null);
+    if (n) return n.value;
+  }
+  return null;
+}
+function matchAfter(lower, nums, text, re) {
+  const m = lower.match(re);
+  if (!m) return null;
+  const tail = lower.slice(m.index + m[0].length);
+  const n = tail.match(/(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?/i);
+  return n ? toMm(n[1] + (n[2] || '')) : null;
+}
+function matchPair(text) {
+  const m = text.toLowerCase().match(/(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?\s*(?:krat|x|×)\s*(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?/i);
+  if (!m) return null;
+  return [toMm(m[1] + (m[2] || '')), toMm(m[3] + (m[4] || ''))];
+}
+function matchParamIntent(lower) {
+  const intents = [
+    { re: /(višina|višino|visoko|visok)/i, key: 'height', label: 'Višina' },
+    { re: /(dolžina|dolžino|dolgo)/i, key: 'length', label: 'Dolžina' },
+    { re: /(širina|širino|širok)/i, key: 'width', label: 'Širina' },
+    { re: /(reža|razmik med deskami|odmik med deskami)/i, key: 'gap', label: 'Razmik med deskami' },
+    { re: /(razmik stebrov)/i, key: 'postSpacingMax', label: 'Razmik stebrov' },
+    { re: /(razmik letev)/i, key: 'joistSpacing', label: 'Razmik letev' },
+    { re: /(naklon)/i, key: 'slope', label: 'Naklon' },
+    { re: /(prezračevanje|prezračevalni)/i, key: 'vent', label: 'Prezračevalni prostor' },
+    { re: /(ročaj)/i, key: 'handrailHeight', label: 'Višina ročaja' },
+    { re: /(vrat)/i, key: 'gates', label: 'Vrata' },
+  ];
+  return intents.find(i => i.re.test(lower)) || null;
+}
+function matchNav(lower) {
+  const items = [
+    { re: /kosovnic/i, label: 'Kosovnica', go: () => navOut('bom') },
+    { re: /razrez/i, label: 'Razrez', go: () => navOut('cut') },
+    { re: /(tehnične risbe|risbe|liste)/i, label: 'Tehnične risbe', go: () => navOut('sheets') },
+    { re: /dokumentacij/i, label: 'Dokumentacija', go: () => navOut('doc') },
+    { re: /(3d|model)/i, label: '3D model', go: () => document.querySelector('.tab-btn[data-tab="model"]')?.click() },
+    { re: /meritv/i, label: 'Meritve', go: () => document.querySelector('.tab-btn[data-tab="measure"]')?.click() },
+    { re: /pisarn/i, label: 'Roksal Pisarna', go: () => document.querySelector('.tab-btn[data-tab="office"]')?.click() },
+    { re: /terens/i, label: 'Terenski način', go: () => document.getElementById('btn-field')?.click() },
+    { re: /delavnic/i, label: 'Delavnica', go: () => navOut('ws') },
+  ];
+  if (!/(odpri|prikaži|pokaži|odprem|preklopi|grem)/i.test(lower)) return null;
+  return items.find(i => i.re.test(lower)) || null;
+}
+function navOut(sub) {
+  document.querySelector('.tab-btn[data-tab="out"]')?.click();
+  setTimeout(() => document.querySelector(`.osub[data-o="${sub}"]`)?.click(), 30);
+}
+function openModule(kind) {
+  const spec = GEN_FORMS[kind];
+  document.querySelector('.tab-btn[data-tab="build"]')?.click();
+  setTimeout(() => document.querySelector(`.bsub[data-b="${spec.sub}"]`)?.click(), 30);
+}
+function fmtVal(v) {
+  if (Array.isArray(v)) return v.length === 1 && v[0].length ? `${v[0].length} mm` : `${v.length} vnosov`;
+  return typeof v === 'boolean' ? (v ? 'da' : 'ne') : String(v ?? '—').replace('.', ',');
+}
+
+// ================= UPORABNIŠKI VMESNIK =================
+let history = [];
+
+function panelHTML() {
+  const p = state.project || {};
+  const o = state.order || {};
+  return `
+    <div class="soma-head">
+      <div>
+        <b>✦ SOMA pomočnik</b>
+        <div class="soma-scope">Na podlagi: ${esc(p.name || 'projekt')} · ${esc(p.number || '')} · naročilo ${esc(o.number || '—')}</div>
+      </div>
+      <div class="soma-head-right">
+        <label class="soma-cloud-toggle" title="Razumevanje jezika prek AI (Kado / CrowLLM). Veriga nadomestil: ob napaki poskusi drugega, na koncu lokalni razlagalnik. Podatki strank se ne pošiljajo.">
+          <input type="checkbox" id="soma-cloud"> AI
+          <select id="soma-model" aria-label="Izbira AI modela" title="Izberite ponudnika in model"></select>
+        </label>
+        <button class="btn small" id="soma-close" aria-label="Zapri pomočnika">×</button>
+      </div>
+    </div>
+    <div class="soma-body" id="soma-body">
+      <div class="soma-empty">Povejte mi, kaj želite narediti, npr. <i>»naredi ograjo 8 m, visoko 1800 mm«</i> ali <i>»koliko stane projekt?«</i> Predlog vedno potrdite z ogledom razlike.</div>
+      <div class="soma-chips" id="soma-chips">
+        <button class="chip" data-say="naredi ograjo 8 m, visoko 1800 mm, z vrati 1000 mm">Naredi ograjo 8 m z vrati</button>
+        <button class="chip" data-say="terasa 6 krat 4 m">Terasa 6 × 4 m</button>
+        <button class="chip" data-say="koliko stane projekt?">Koliko stane projekt?</button>
+        <button class="chip" data-say="preveri kontrolo">Preveri kontrolo</button>
+      </div>
+      <div id="soma-cards"></div>
+    </div>
+    <div class="soma-input">
+      <input id="soma-text" placeholder="Napišite ukaz v naravnem jeziku …" aria-label="Ukaz za SOMA pomočnika">
+      <button class="btn primary" id="soma-send">Pošlji</button>
+    </div>
+    <div class="soma-foot">Geometrija in količine: program · nosilnost in varnost: pooblaščeni statik</div>`;
+}
+
+function cardHTML(res) {
+  return `
+    ${res.q ? `<div class="soma-q">${esc(res.q)}</div>` : ''}
+    <div class="soma-card">
+      <h5>${esc(res.title)}</h5>
+      ${res.answer ? `<div class="soma-answer">${res.answer}</div>` : ''}
+      ${res.diff ? `<table class="soma-diff">${res.diff.map(d => `
+        <tr><td>${esc(d.label)}</td><td>${esc(fmtVal(d.from))}</td><td>→</td><td><b>${esc(fmtVal(d.to))}</b></td></tr>`).join('')}</table>` : ''}
+      ${res.source ? `<div class="soma-src-tag">Vir razlage: <b>${esc(res.source)}</b></div>` : ''}
+      ${res.evidence?.length ? `<div class="soma-evidence"><b>Dokazi:</b><br>${res.evidence.map(e => '• ' + esc(e)).join('<br>')}</div>` : ''}
+      <div class="soma-btns">
+        ${res.apply ? `<button class="btn primary small" data-soma="apply">Potrdi in uporabi</button>` : ''}
+        ${res.nav ? `<button class="btn primary small" data-soma="nav">${esc(res.navLabel || 'Odpri')}</button>` : ''}
+        ${res.diff ? `<button class="btn small" data-soma="edit">Uredi parametre</button>` : ''}
+        <button class="btn small" data-soma="dismiss">Zavrni</button>
+      </div>
+    </div>`;
+}
+
+function renderCards() {
+  const host = el('soma-cards');
+  if (!host) return;
+  host.innerHTML = history.slice(-3).map(cardHTML).join('');
+  host.querySelectorAll('.soma-card').forEach((card, i) => {
+    const res = history.slice(-3)[i];
+    card.querySelector('[data-soma="apply"]')?.addEventListener('click', () => {
+      pushUndo();
+      try { res.apply(); } catch (e) { toast('Ukrep ni uspel: ' + e.message); return; }
+      commit();
+      bumpStat('applied');
+      toast('SOMA: ukrep izveden – model, risbe in kosovnica posodobljeni');
+      res.applied = true;
+      renderCards();
+      renderFoot();
+    });
+    card.querySelector('[data-soma="nav"]')?.addEventListener('click', () => {
+      bumpStat('applied');
+      try { res.nav(); } catch (e) { /* tiho */ }
+      renderFoot();
+    });
+    card.querySelector('[data-soma="edit"]')?.addEventListener('click', () => {
+      if (res.apply) { res.apply(); }
+      toast('Parametri naloženi v obrazec – uredite jih po potrebi');
+    });
+    card.querySelector('[data-soma="dismiss"]')?.addEventListener('click', () => {
+      bumpStat('dismissed');
+      history = history.filter(h => h !== res);
+      renderCards();
+      renderFoot();
+    });
+  });
+  if (host.lastElementChild && host.lastElementChild.scrollIntoView) {
+    host.lastElementChild.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function renderFoot() {
+  const foot = document.querySelector('.soma-foot');
+  if (!foot) return;
+  const s = copilotStats();
+  const total = (s.applied || 0) + (s.dismissed || 0);
+  const rate = total ? Math.round((s.applied || 0) / total * 100) : null;
+  foot.innerHTML = 'Geometrija in količine: program · nosilnost in varnost: pooblaščeni statik'
+    + `<br>Razlagalec: <b>${cloudEnabled() ? (selectedProvider() === 'auto' ? 'AI veriga (Kado, CrowLLM) + lokalno nadomestilo' : 'AI: ' + esc(selectedProvider()) + ' + lokalno nadomestilo') : 'lokalno (brez povezave)'}</b>`
+    + (rate != null ? ` · Sprejetost predlogov: <b>${rate} %</b> (${total} odločitev)` : '');
+}
+
+async function send(text) {
+  let res = null;
+  if (cloudEnabled() && typeof fetch === 'function') {
+    const pending = {
+      title: 'Razmišljam (AI) …',
+      q: text,
+      evidence: ['Pošiljam vprašanje izbranemu ponudniku; ob napaki veriga poskusi naslednjega, na koncu ostane lokalni razlagalnik.'],
+    };
+    history.push(pending);
+    renderCards();
+    try {
+      res = await cloudInterpret(text);
+    } catch (e) {
+      res = null; // padec na lokalni razlagalnik
+    }
+    history = history.filter(h => h !== pending);
+  }
+  if (!res) {
+    res = interpret(text);
+    res.source = 'lokalno';
+  }
+  if (!res.q) res.q = text;
+  if (!res.help && (res.apply || res.diff)) bumpStat('shown');
+  history.push(res);
+  renderCards();
+  renderFoot();
+}
+
+function toast(m) {
+  const t = el('toast');
+  if (!t) return;
+  t.textContent = m;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+function initModelSelect() {
+  const sel = el('soma-model');
+  if (!sel) return;
+  const fill = (crowModels) => {
+    const cur = selectedProvider();
+    sel.innerHTML = `
+      <option value="auto">Samodejno (veriga)</option>
+      <optgroup label="Kado">
+        <option value="kado:kado">kado</option>
+        <option value="kado:kado-overflow">kado-overflow</option>
+      </optgroup>
+      <optgroup label="CrowLLM">
+        ${(crowModels || []).slice(0, 30).map(m => `<option value="crow:${esc(m)}">${esc(m)}</option>`).join('')}
+      </optgroup>`;
+    sel.value = [...sel.options].some(o => o.value === cur) ? cur : 'auto';
+  };
+  fill(['nemotron-3.5-super-vl:free', 'nemotron-3.5-lightning-30b-a3b:free', 'deepseek-v4-flash-0731:free', 'minimax-m3.1-flash:free']);
+  // osveži sezname modelov prek posrednika (če je na voljo)
+  if (typeof fetch === 'function') {
+    fetch('/api/ai/models').then(r => r.ok ? r.json() : null).then(d => {
+      if (d && Array.isArray(d.crow) && d.crow.length) fill([...new Set([...d.crow])]);
+    }).catch(() => { /* ostanejo privzeti */ });
+  }
+  sel.addEventListener('change', () => {
+    setSelectedProvider(sel.value);
+    renderFoot();
+  });
+}
+
+export function openCopilot() {
+  const panel = el('soma-panel');
+  if (!panel) return;
+  const cloudBox = el('soma-cloud');
+  if (cloudBox) cloudBox.checked = cloudEnabled();
+  panel.classList.add('open');
+  el('soma-text')?.focus();
+  renderCards();
+  renderFoot();
+}
+export function closeCopilot() { el('soma-panel')?.classList.remove('open'); }
+
+export function initCopilot() {
+  if (typeof document === 'undefined') return;
+  // plavajoči sprožilec
+  const fab = document.createElement('button');
+  fab.id = 'soma-fab';
+  fab.className = 'soma-fab';
+  fab.title = 'SOMA pomočnik – ukazi v naravnem jeziku';
+  fab.setAttribute('aria-label', 'Odpri SOMA pomočnika');
+  fab.textContent = '✦ SOMA';
+  document.body.appendChild(fab);
+  // panel
+  const panel = document.createElement('aside');
+  panel.id = 'soma-panel';
+  panel.className = 'soma-panel';
+  panel.setAttribute('role', 'complementary');
+  panel.setAttribute('aria-label', 'SOMA pomočnik');
+  panel.innerHTML = panelHTML();
+  document.body.appendChild(panel);
+
+  fab.addEventListener('click', () => {
+    el('soma-panel').classList.contains('open') ? closeCopilot() : openCopilot();
+  });
+  el('soma-close')?.addEventListener('click', closeCopilot);
+  const cloudBox = el('soma-cloud');
+  if (cloudBox) {
+    cloudBox.checked = cloudEnabled();
+    cloudBox.addEventListener('change', () => {
+      setCloudEnabled(cloudBox.checked);
+      renderFoot();
+      toast(cloudBox.checked
+        ? 'AI vklopljen – vprašanja gredo v izbrani model, ob napaki veriga nadomestil'
+        : 'Lokalni razlagalnik – deluje tudi brez povezave');
+    });
+  }
+  initModelSelect();
+  el('soma-send')?.addEventListener('click', () => {
+    const inp = el('soma-text');
+    if (inp && inp.value.trim()) { send(inp.value); inp.value = ''; }
+  });
+  el('soma-text')?.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && ev.target.value.trim()) { send(ev.target.value); ev.target.value = ''; }
+    if (ev.key === 'Escape') closeCopilot();
+  });
+  el('soma-chips')?.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-say]');
+    if (b) send(b.dataset.say);
+  });
+  bus.on('change', () => {
+    const scope = document.querySelector('.soma-scope');
+    if (scope) {
+      const p = state.project || {}, o = state.order || {};
+      scope.textContent = `Na podlagi: ${p.name || 'projekt'} · ${p.number || ''} · naročilo ${o.number || '—'}`;
+    }
+  });
+}

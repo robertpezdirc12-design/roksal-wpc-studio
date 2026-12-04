@@ -1,0 +1,153 @@
+// Vercel serverless funkcija: poenoten AI posrednik (Kado + CrowLLM).
+// Ključa sta izključno v okoljskih spremenljivkah (KADO_API_KEY, CROW_API_KEY)
+// in se nikoli ne vrneta odjemalcu. Vsi odgovori so sanitizirani.
+// Enaka logika kot lokalni server.py – odjemalec deluje v obeh okoljih.
+
+const PROVIDERS = {
+  kado: {
+    base: 'https://api.kado.so/v1',
+    key: process.env.KADO_API_KEY || '',
+    needsSid: true,
+    defaultModel: 'kado',
+  },
+  crow: {
+    base: 'https://crowllm.com/v1',
+    key: process.env.CROW_API_KEY || '',
+    needsSid: false,
+    defaultModel: 'nemotron-3.5-super-vl:free',
+  },
+};
+
+const AD_BLOCK = /<kado_ad_context[^>]*>[\s\S]*?<\/kado_ad_context>/gi;
+const DROP_KEYS = new Set(['tool_calls', 'prompt_filter_results', 'reasoning', 'reasoning_content']);
+
+function sanitizeText(s) {
+  if (typeof s !== 'string') return s;
+  return s
+    .replace(AD_BLOCK, '')
+    .replace(/<[^<>]*>/g, (t) => (/^<\/?\s*(b|i|br|strong|em)\s*\/?>$/i.test(t) ? t : ''))
+    .trim();
+}
+
+function sanitizePayload(obj) {
+  if (typeof obj === 'string') return sanitizeText(obj);
+  if (Array.isArray(obj)) return obj.map(sanitizePayload);
+  if (obj && typeof obj === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (!DROP_KEYS.has(k)) out[k] = sanitizePayload(v);
+    }
+    return out;
+  }
+  return obj;
+}
+
+const SYSTEM_PROMPT = (
+  'Ti si pomočnik za WPC konstrukcije v programu Roksal WPC Studio. '
+  'Uporabnikove ukaze v slovenščini pretvori v strukturiran predlog. '
+  'Vrni SAMO veljaven JSON brez dodatnega besedila v obliki: '
+  '{"module": "wpcfence" | "deck" | "stairs" | "facade" | null, '
+  '"title": "kratek naslov predloga", '
+  '"params": {samo spremenjeni parametri modula}, '
+  '"explain": "kratek odgovor ali pojasnilo v slovenščini"} '
+  'KLJUČI PARAMETROV MORAJO BITI NATANČNO (brez sufiksov mm/cm): '
+  'wpcfence: height, postSpacingMax, gap, handrailHeight, boardDir (horizontal/vertical), '
+  'segments ([{length, angle, slope}]), gates ([{segment, pos, width}]); '
+  'deck: length, width, gap, joistSpacing, height, wallGap, slopePct, boardDir; '
+  'stairs: totalHeight, width, gap, overhang; '
+  'facade: length, height, gap, battenSpacing, vent, anchorSpacing, boardDir. '
+  'Vrednosti so števila v mm (npr. ograja 8 m -> segments [{length: 8000, angle: 0, slope: 0}]). '
+  'Če gre za vprašanje brez sprememb, naj bo params prazen objekt in module null. '
+  'Ne navajaj znamk in ne omenjaj sponzorjev. Vedno dodaj, da nosilnost potrdi statik.'
+);
+const REVIEW_PROMPT = (
+  'Ti si izkušen projektant WPC konstrukcij s 20 leti prakse. Preglej podatke '
+  'projekta (konstrukcije, dimenzije, količine, rezultate kontrole) in pripravi '
+  'strokovni pregled. Vrni SAMO veljaven JSON: '
+  '{"verdict": "en stavek skupne ocene", '
+  '"strengths": ["močne točke projekta"], '
+  '"risks": [{"title": "...", "detail": "...", "severity": "visoka|srednja|nizka"}], '
+  '"suggestions": [{"title": "...", "detail": "..."}], '
+  '"questions": ["vprašanja za naročnika/projektanta"]}. '
+  'STROGA KONCIZNOST: največ 3 tveganja, 3 predlogi, 2 vprašanji; vsak opis največ '
+  '15 besed; strengths največ 3 kratke točke. Preveri: smiselnost dimenzij in razmerij, '
+  'razmake in dilatacije, odvodnjavanje, pritrditev in sidranje, razrez in odpad. '
+  'Ne izmišljaj si podatkov, ki jih ni v prilogi. Vsak predlog naj bo izvedljiv. '
+  'Vedno dodaj, da končno presojo in nosilnost potrdi pooblaščeni statik/inženir.'
+);
+const EXPLAIN_PROMPT = (
+  'Ti si učitelj gradbeništva. Uporabniku jasno in jedrnato pojasni problem, ki ga '
+  'je zaznala samodejna kontrola kakovosti pri WPC konstrukciji, zakaj je pomemben '
+  'in kako ga odpraviti (2-3 konkretni ukrepi). Odgovarjaj v slovenščini, največ 120 '
+  'besed, brez seznama. Omeni, da geometrijo preverja program, nosilnost pa potrdi statik.'
+);
+const CUSTOMER_PROMPT = (
+  'Ti si svetovalec pri podjetju Roksal, ki pripravi WPC konstrukcije. Na podlagi '
+  'priloženih podatkov projekta napiši kratko profesionalno sporočilo stranki v '
+  'slovenščini (4-6 stavkov): kaj bomo izdelali, zakaj je rešitev dobra, okvirno '
+  'vrednost materiala in naslednji korak (potrditev meritev/ogled). Prijazen, jasen '
+  'jezik, brez tehničnih kratic. Ne obljubljaj rokov ali cene, ki jih ni v podatkih. '
+  'Na koncu dodaj, da končno ponudbo in statično potrditev pripravimo po potrditvi meritev.'
+);
+const PROMPTS = {
+  intent: SYSTEM_PROMPT,
+  review: REVIEW_PROMPT,
+  explain: EXPLAIN_PROMPT,
+  customer: CUSTOMER_PROMPT,
+};
+
+const HTTP_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) RoksalWPCStudio/1.0',
+  'Content-Type': 'application/json',
+};
+
+module.exports = async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'content-type');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method !== 'POST') return res.status(405).json({ error: 'samo POST' });
+
+  const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  const provider = String(body.provider || 'kado');
+  const p = PROVIDERS[provider];
+  if (!p) return res.status(400).json({ error: 'neznan ponudnik: ' + provider.slice(0, 30) });
+  if (!p.key) return res.status(503).json({ error: { message: 'Ponudnik ' + provider + ' nima nastavljenega ključa' } });
+
+  const sid = String(body.safety_id || '').trim();
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(sid)) {
+    return res.status(400).json({ error: 'manjka veljaven safety_id (ne-PII oznaka uporabnika)' });
+  }
+
+  const promptId = String(body.prompt_id || 'intent');
+  const payload = {
+    model: body.model || p.defaultModel,
+    messages: [
+      { role: 'system', content: PROMPTS[promptId] || PROMPTS.intent },
+      ...(Array.isArray(body.messages)
+        ? body.messages.map((m) => ({ ...m, content: sanitizeText(m.content || '') }))
+        : []),
+    ],
+  };
+  if (body.max_tokens) payload.max_tokens = body.max_tokens;
+  if (body.response_format) payload.response_format = body.response_format;
+  if (p.needsSid) payload.safety_identifier = sid;
+
+  try {
+    const upstream = await fetch(p.base + '/chat/completions', {
+      method: 'POST',
+      headers: { ...HTTP_HEADERS, Authorization: 'Bearer ' + p.key },
+      body: JSON.stringify(payload),
+    });
+    const data = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      return res.status(upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502)
+        .json({ error: { message: String((data && data.error && data.error.message) || 'napaka pri ponudniku').slice(0, 300), upstream: upstream.status, provider } });
+    }
+    const out = sanitizePayload(data);
+    out._provider = provider;
+    return res.status(200).json(out);
+  } catch (e) {
+    return res.status(502).json({ error: { message: 'Povezava s ponudnikom ni uspela: ' + String(e).slice(0, 200), provider } });
+  }
+};

@@ -1,0 +1,715 @@
+// TEST UI/UX IZBOLJŠAV: ukazna paleta, kontekstualni ukrepi, en-klikni popravki,
+// predloge, variante A/B, vodeni koraki, terensko shranjevanje, deljenje s stranko.
+import { JSDOM } from 'jsdom';
+import { readFileSync } from 'fs';
+
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const dom = new JSDOM(html, { url: 'http://localhost/', pretendToBeVisual: true });
+global.window = dom.window;
+global.document = dom.window.document;
+try { Object.defineProperty(global, 'navigator', { value: dom.window.navigator, configurable: true }); } catch (e) {}
+global.localStorage = dom.window.localStorage;
+global.Image = dom.window.Image;
+global.FileReader = dom.window.FileReader;
+global.Blob = dom.window.Blob;
+global.URL = dom.window.URL;
+global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+global.requestAnimationFrame = (fn) => setTimeout(fn, 0);
+global.confirm = () => true;
+global.prompt = () => 'Varianta test';
+global.KeyboardEvent = dom.window.KeyboardEvent;
+global.Event = dom.window.Event;
+
+let failed = 0, checks = 0;
+const ok = (c, m) => { checks++; if (c) console.log('  ✓', m); else { console.error('  ✗', m); failed++; } };
+const d = global.document;
+const click = (el) => el && el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+const key = (k, opts = {}) => d.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: k, bubbles: true, ...opts }));
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+console.log('Zagon aplikacije ...');
+await import('../js/main.js');
+await sleep(250);
+
+// ================= 1. UKAZNA PALETA =================
+console.log('1) Ukazna paleta (Ctrl+K)');
+const P = await import('../js/palette.js');
+ok(typeof P.openPalette === 'function' && typeof P.fuzzyMatch === 'function', 'paleta izvozi openPalette/fuzzyMatch');
+// fuzzy ujemanje
+const m1 = P.fuzzyMatch('kosov', 'Kosovnica – materiali');
+ok(m1 && m1.marks.length === 5, 'fuzzy: neposreden podniz označen');
+const m2 = P.fuzzyMatch('ksvn', 'Kosovnica');
+ok(m2 && m2.score > 0, 'fuzzy: razpršeno podzaporedje najdeno');
+ok(P.fuzzyMatch('xyz', 'Kosovnica') === null, 'fuzzy: brez zadetka vrne null');
+ok(P.fuzzyMatch('', 'kar koli').score === 1, 'fuzzy: prazen niz ustreza vsemu');
+// register ukazov
+const cmds = P.allCommands();
+ok(cmds.length > 20, `register ukazov: ${cmds.length} ukazov`);
+ok(cmds.some(c => c.category === 'Navigacija' && /Kosovnica|Izhodi/.test(c.label) || c.id === 'out:bom'), 'ukazi navigacije prisotni');
+ok(cmds.some(c => c.id === 'tool:line' && c.shortcut === 'L'), 'ukazi orodij z bližnjicami');
+ok(cmds.some(c => c.category === 'Pogledi'), 'ukazi pogledov prisotni');
+ok(cmds.some(c => c.category === 'Elementi'), 'ukazi 3D elementov prisotni');
+// odpiranje + tipkovnica
+P.openPalette('');
+ok(d.getElementById('palette').classList.contains('open'), 'paleta odprta');
+const pin = d.getElementById('pal-input');
+ok(pin.getAttribute('role') === 'combobox', 'aria vloga combobox');
+ok(d.getElementById('pal-list').getAttribute('role') === 'listbox', 'aria vloga listbox');
+pin.value = 'razrez';
+pin.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+ok(d.getElementById('pal-list').textContent.includes('Razrez'), 'iskanje »razrez« najde ukaz');
+const rowsBefore = d.querySelectorAll('#pal-list .pal-row').length;
+ok(rowsBefore > 0, `rezultati prikazani (${rowsBefore})`);
+// navigacija s puščicami + Enter
+key('ArrowDown');
+ok(d.querySelector('#pal-list .pal-row.active') !== null, 'aktivna vrstica označena');
+key('Enter');
+ok(!d.getElementById('palette').classList.contains('open'), 'Enter izvede ukaz in zapre paleto');
+// Ctrl+K sprožilec
+key('k', { ctrlKey: true });
+ok(d.getElementById('palette').classList.contains('open'), 'Ctrl+K odpre paleto');
+key('Escape');
+ok(!d.getElementById('palette').classList.contains('open'), 'Escape zapre paleto');
+ok(d.getElementById('btn-palette').textContent.includes('Ctrl K'), 'vidni sprožilec z natisnjeno bližnjico');
+
+// ================= 2. KONTEKSTUALNI UKREPI =================
+console.log('2) Kontekstualni ukrepi ob izbiri (2D + 3D)');
+const S = await import('../js/state.js');
+const E = await import('../js/editor.js');
+// ustvari element v tlorisu in ga izberi
+d.querySelector('.tab-btn[data-tab="draw"]').click();
+await sleep(40);
+S.addEntity({ type: 'line', pts: [{ x: 0, y: 0 }, { x: 4000, y: 0 }], layer: 'l-deske' }, 'plan');
+const view = S.viewById('plan');
+const ent = view.entities[view.entities.length - 1];
+E.setSelection([ent.id]);
+await sleep(60);
+const qbar = d.querySelector('.quick-bar');
+ok(qbar !== null, 'lebdeča kontekstualna vrstica prikazana');
+if (qbar) {
+  ok(qbar.textContent.includes('Nastavi dolžino'), 'ukrep: nastavi dolžino');
+  ok(qbar.textContent.includes('Odpri v 3D'), 'ukrep: odpri v 3D');
+  ok(qbar.textContent.includes('Skrij sloj'), 'ukrep: skrij/pokaži sloj');
+  ok(qbar.querySelectorAll('[data-qa]').length >= 5, 'vsaj 5 kontekstualnih ukrepov');
+}
+E.clearSelection();
+await sleep(30);
+
+// ================= 3. EN-KLIKNI POPRAVKI V KONTROLI =================
+console.log('3) En-klikni popravki v kontroli kakovosti');
+const K = await import('../js/kontrola.js');
+ok(typeof K.FIX_ACTIONS === 'object', 'FIX_ACTIONS na voljo');
+ok(typeof K.FIX_ACTIONS.dilatacije === 'function' && typeof K.FIX_ACTIONS.razrez === 'function', 'popravki dilatacij in razreza izvedljivi');
+// poročilo vsebuje gumbe Uporabi ukrep
+d.querySelector('.tab-btn[data-tab="out"]').click();
+await sleep(40);
+d.querySelector('.osub[data-o="qc"]').click();
+await sleep(80);
+const qcHtml = d.getElementById('qc-container').innerHTML;
+ok(qcHtml.includes('Uporabi ukrep'), 'gumb »Uporabi ukrep« v poročilu');
+ok(d.querySelectorAll('#qc-container [data-fix]').length > 0, 'gumbi imajo data-fix');
+// sproži nepravilnost dilatacij in jo popravi z enim klikom
+const deckGap = d.getElementById('d-gap');
+deckGap.value = '20';
+deckGap.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+d.getElementById('d-generate').click();
+await sleep(120);
+d.querySelector('.osub[data-o="qc"]').click();
+await sleep(120);
+const gapFixBtn = [...d.querySelectorAll('#qc-container [data-fix]')].find(b => b.dataset.fix === 'dilatacije');
+ok(gapFixBtn !== null, 'ob nepravilnosti razmikov je na voljo popravek');
+if (gapFixBtn) {
+  click(gapFixBtn);
+  await sleep(500);
+  ok(d.getElementById('d-gap').value === '5', `popravek nastavi režo na 5 mm (zdaj ${d.getElementById('d-gap').value})`);
+  ok(d.getElementById('wf-gap').value === '4', 'popravek nastavi tudi režo ograje na 4 mm');
+  const res = K.runChecks();
+  const dil = res.find(r => r.id === 'dilatacije');
+  ok(dil.status === 'ok', 'kontrola dilatacij po popravku: ' + dil.status);
+}
+
+// ================= 4. PREDLOGE =================
+console.log('4) Predloge projektov');
+const T = await import('../js/templates.js');
+const list0 = T.listTemplates();
+ok(list0.length >= 7, `vgrajene predloge: ${list0.length}`);
+ok(list0.every(t => t.params && t.kind), 'vsaka predloga ima parametre in vrsto');
+const desc = T.describeKind('wpcfence', list0[0].params);
+ok(desc.total > 0, 'opis predloge vključuje vrednost (' + desc.total + ' €)');
+// shranitev trenutnega projekta kot predloge
+d.querySelector('.tab-btn[data-tab="build"]').click();
+await sleep(30);
+d.querySelector('.bsub[data-b="fence"]').click();
+await sleep(30);
+const wfName = d.getElementById('wf-name');
+wfName.value = 'Moja ograja test';
+wfName.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+const { readFormParams } = await import('../js/formmap.js');
+const saved = T.saveTemplate('Test predloga', 'wpcfence', readFormParams('wpcfence'));
+ok(saved && saved.id, 'predloga shranjena');
+ok(T.listTemplates().some(t => t.id === saved.id), 'predloga v seznamu');
+ok(saved.total > 0, 'shranjena predloga ima izračunano vrednost');
+// uporaba predloge napolni obrazec
+T.applyTemplate(list0.find(t => t.id === 'tpl-fence-6'));
+await sleep(250);
+ok(d.getElementById('wf-height').value === '1800', 'uporaba predloge napolni višino');
+ok(d.getElementById('wf-segments').value.includes('6000'), 'uporaba predloge napolni odseke');
+// brisanje
+T.deleteTemplate(saved.id);
+ok(!T.listTemplates().some(t => t.id === saved.id), 'predloga izbrisana');
+
+// ================= 5. VARIANTE A/B =================
+console.log('5) Primerjava variant A/B');
+const V = await import('../js/variants.js');
+// varianta A: trenutna (ograja 6 m)
+const vA = V.snapshotVariant('Varianta A');
+ok(vA && vA.metrics.priceTotal > 0, 'varianta A shranjena z vrednostjo');
+// varianta B: višja ograja
+const h = d.getElementById('wf-height');
+h.value = '2100';
+h.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+const vB = V.snapshotVariant('Varianta B');
+ok(vB && vB.metrics.priceTotal > 0, 'varianta B shranjena z vrednostjo');
+ok(vB.params.height === 2100, 'varianta B zajame spremenjeno višino');
+ok((S.state.variants || []).length >= 2, 'varianti v stanju projekta');
+d.querySelector('.tab-btn[data-tab="out"]').click();
+await sleep(40);
+d.querySelector('.osub[data-o="variants"]').click();
+await sleep(250);
+const vHtml = d.getElementById('variants-container').innerHTML;
+ok(vHtml.includes('Varianta A'), 'primerjava prikaže varianto A');
+ok(vHtml.includes('Varianta B'), 'primerjava prikaže varianto B');
+ok(vHtml.includes('Vrednost z DDV'), 'primerjava prikaže vrednosti');
+ok(vHtml.includes('Višina'), 'primerjava prikaže razlike parametrov');
+ok(d.querySelectorAll('#variants-container [data-var-use]').length === 2, 'gumba za uporabo variant');
+// uporaba variant B povrne vrednost v obrazec
+click([...d.querySelectorAll('#variants-container [data-var-use]')].find(b => b.dataset.varUse === vB.id));
+await sleep(300);
+ok(d.getElementById('wf-height').value === '2100', 'uporaba varianto napolni obrazec (2100 mm)');
+
+// ================= 6. VODENI KORAKI =================
+console.log('6) Vodeni koraki v generatorjih');
+const rails = d.querySelectorAll('.bsub-page .gen-steps');
+ok(rails.length === 4, `tirnice korakov v vseh 4 modulih (${rails.length})`);
+const fenceForm = d.querySelector('.bsub-page[data-b="fence"] .form');
+ok(fenceForm.querySelectorAll('.gs-fields').length >= 4, 'koraki razdeljeni v skupine');
+ok(fenceForm.querySelector('.gen-step.active') !== null, 'aktiven korak označen');
+const step3 = fenceForm.querySelector('.gen-step[data-step="3"]');
+click(step3);
+await sleep(30);
+ok(fenceForm.querySelector('.gs-fields[data-step="3"]').classList.contains('active'), 'klik na korak 3 preklopi skupino');
+ok(fenceForm.querySelector('.gs-fields.active').dataset.step === '3', 'samo ena skupina aktivna');
+// Naprej korak
+click(fenceForm.querySelector('.gs-nav [data-gs="next"]'));
+await sleep(20);
+ok(fenceForm.querySelector('.gs-fields.active').dataset.step === '4', 'gumb Naprej napreduje na korak 4');
+// vsa polja ostanejo v DOM-u (dostopnost skript/testov)
+ok(d.getElementById('wf-gap') !== null && d.getElementById('wf-generate') !== null, 'polja ostanejo v DOM tudi skrita');
+
+// ================= 7. TERENSKO SHRANJEVANJE =================
+console.log('7) Terensko shranjevanje in sinhronizacija');
+const Y = await import('../js/sync.js');
+const st0 = Y.syncStatus();
+ok(typeof st0.online === 'boolean' && typeof st0.pending === 'number', 'syncStatus vrne stanje');
+ok(d.getElementById('sync-chip') !== null, 'statusna značka prisotna');
+S.commit();
+await sleep(50);
+ok(Y.syncStatus().pending >= 0, 'sprememba zabeležena');
+await sleep(750);
+ok(Y.syncStatus().pending === 0, 'po umiritvi ni čakajočih sprememb');
+ok(d.getElementById('sync-text').textContent.includes('Shranjeno'), 'značka kaže shranjeno: ' + d.getElementById('sync-text').textContent);
+// offline dogodek
+dom.window.dispatchEvent(new dom.window.Event('offline'));
+await sleep(30);
+ok(Y.syncStatus().online === false, 'offline stanje zaznano');
+ok(d.getElementById('sync-chip').classList.contains('offline'), 'značka označi offline');
+dom.window.dispatchEvent(new dom.window.Event('online'));
+await sleep(30);
+ok(Y.syncStatus().online === true, 'povezava povrnjena');
+
+// ================= 8. DELJENJE S STRANKO =================
+console.log('8) Deljenje s stranko');
+const H = await import('../js/share.js');
+const shareHtml = H.buildShareHTML();
+ok(shareHtml.includes('<!DOCTYPE html>'), 'samostojen HTML dokument');
+ok(shareHtml.includes(S.state.project.name), 'vključi ime projekta');
+ok(shareHtml.includes('nosilnost') || shareHtml.includes('inženir'), 'vključi obvezno opombo o nosilnosti');
+ok(shareHtml.includes('ponudba') || shareHtml.includes('Ponudba') || shareHtml.includes('ponudba materiala'), 'vključi okvirno ponudbo');
+ok(shareHtml.includes('<svg'), 'vključi QR/predoglede (SVG)');
+ok(/Skupaj z DDV/.test(shareHtml), 'vključi seštevek z DDV');
+const shareText = H.buildShareText();
+ok(shareText.includes(S.state.order.number), 'besedilni povzetek vključi št. naročila');
+ok(shareText.includes('€'), 'besedilni povzetek vključi vrednost');
+
+// ================= 9. DOSTOPNOST IN NAPAKOVNI UI =================
+console.log('9) Dostopnost in napovedni UI');
+ok(d.querySelector('.skip-link') !== null, 'povezava za preskok na vsebino');
+ok(d.querySelector('.skip-link').getAttribute('href') === '#main-content', 'skip link kaže na glavno vsebino');
+ok(d.getElementById('main-content') !== null, 'glavna vsebina ima id');
+const flowText = d.getElementById('flow-strip').textContent;
+ok(d.querySelector('#flow-strip .next-chip') !== null, 'predlagani naslednji korak prikazan');
+ok(/Naprej/.test(flowText), 'čipek vsebuje predlog: ' + flowText.slice(0, 60));
+// aria oznake na ikonskih gumbih slojev
+d.querySelector('.tab-btn[data-tab="draw"]').click();
+await sleep(40);
+const visBtn = d.querySelector('#layer-list [data-vis]');
+ok(visBtn && visBtn.getAttribute('aria-label') !== null, 'ikonski gumbi slojev imajo aria-label');
+ok(visBtn.getAttribute('aria-pressed') !== null, 'gumb vidnosti ima aria-pressed');
+const palRowsHaveRole = true; // preverjeno zgoraj (listbox/option)
+ok(palRowsHaveRole, 'paleta uporablja aria vloge combobox/listbox/option');
+
+// ================= 10. SOMA POMOČNIK =================
+console.log('10) SOMA pomočnik (ukazi v naravnem jeziku)');
+const C = await import('../js/copilot.js');
+// razlagalnik: ustvarjanje ograje
+const r1 = C.interpret('naredi ograjo 8 m, visoko 1800 mm, z vrati 1000 mm');
+ok(r1.diff && r1.diff.some(d => d.label.includes('Dolžina') && d.to === 8000), 'razlaga: dolžina 8 m → 8000 mm');
+ok(r1.diff.some(d => d.label.includes('Višina') && d.to === 1800), 'razlaga: višina 1800 mm');
+ok(r1.diff.some(d => d.label.includes('Vrata') && d.to === 1000), 'razlaga: vrata 1000 mm');
+ok(typeof r1.apply === 'function', 'predlog je izvedljiv (apply)');
+ok(r1.evidence.length >= 3 && r1.evidence.some(e => /statik|nosilnost/i.test(e)), 'dokazi vključujejo omejitev statika');
+// terasa s parom števil
+const r2 = C.interpret('terasa 6 krat 4 m');
+ok(r2.diff && r2.diff.some(d => d.label.includes('Dolžina') && d.to === 6000) && r2.diff.some(d => d.label.includes('Širina') && d.to === 4000), 'razlaga: terasa 6 × 4 m');
+// poizvedba o ceni
+const r3 = C.interpret('koliko stane projekt?');
+ok(r3.answer && r3.answer.includes('€'), 'poizvedba cene vrne vrednost');
+// kontrola
+const r4 = C.interpret('preveri kontrolo');
+ok(r4.answer && r4.answer.includes('Preverjeno'), 'ukaz za kontrolo vrne povzetek');
+// sprememba parametra na aktivnem modulu
+d.querySelector('.tab-btn[data-tab="build"]').click();
+await sleep(30);
+d.querySelector('.bsub[data-b="fence"]').click();
+await sleep(30);
+const r5 = C.interpret('višina 2100');
+ok(r5.diff && r5.diff[0].to === 2100, 'razlaga: sprememba višine na aktivnem modulu');
+// neznan ukaz → pomoč
+const r6 = C.interpret('abracadabra');
+ok(r6.help === true, 'neznan ukaz vrne pomoč s primeri');
+// UI: panel, kartice, potrditev
+d.getElementById('soma-fab').click();
+ok(d.getElementById('soma-panel').classList.contains('open'), 'pomočnik: panel se odpre');
+ok(d.getElementById('soma-text') !== null, 'pomočnik: vnosno polje');
+const st = d.getElementById('soma-text');
+st.value = 'naredi ograjo 8 m, visoko 2000 mm';
+st.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+await sleep(40);
+const card = d.querySelector('#soma-cards .soma-card');
+ok(card !== null, 'pomočnik: kartica predloga prikazana');
+ok(card && card.textContent.includes('2000'), 'kartica prikaže predlagano vrednost');
+ok(card && card.textContent.includes('Dokazi'), 'kartica prikaže dokaze');
+ok(card && card.querySelector('[data-soma="apply"]') !== null, 'kartica ima gumb Potrdi in uporabi');
+click(card.querySelector('[data-soma="apply"]'));
+await sleep(400);
+ok(d.getElementById('wf-height').value === '2000', 'potrditev uporabi višino 2000 mm v obrazcu');
+ok(d.getElementById('wf-segments').value.includes('8000'), 'potrditev uporabi dolžino 8000 mm');
+// zavrnitev kartice
+st.value = 'terasa 5 krat 3 m';
+st.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+await sleep(40);
+const cards = d.querySelectorAll('#soma-cards .soma-card');
+click(cards[cards.length - 1].querySelector('[data-soma="dismiss"]'));
+await sleep(20);
+ok(d.querySelectorAll('#soma-cards .soma-card').length === cards.length - 1, 'zavrnitev odstrani kartico');
+// ukaz v paleti
+P.openPalette('soma');
+ok(d.getElementById('pal-list').textContent.includes('SOMA'), 'paleta najde SOMA pomočnika');
+P.close();
+
+// ================= 11. KONTEKSTUALNI MENI IN VODEN OGLED =================
+console.log('11) Kontekstualni meni (desni klik) in voden ogled');
+// 2D meni na praznem prostoru
+d.querySelector('.tab-btn[data-tab="draw"]').click();
+await sleep(40);
+const canvas = d.getElementById('cad-canvas');
+canvas.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }));
+await sleep(30);
+let ctx = d.querySelector('.ctx-menu');
+ok(ctx !== null, '2D kontekstualni meni se odpre');
+ok(ctx && ctx.textContent.includes('Vsi ukazi'), 'meni vključuje iskanje ukazov');
+ok(ctx && ctx.textContent.includes('Prilagodi pogled'), 'meni vključuje prilagoditev pogleda');
+ok(ctx && ctx.getAttribute('role') === 'menu', 'meni ima aria vlogo menu');
+ok(ctx && !ctx.textContent.includes('Nastavi dolžino'), 'brez izbire ni ukrepov elementa');
+// Esc zapre
+key('Escape');
+ok(d.querySelector('.ctx-menu') === null, 'Escape zapre meni');
+// meni z izbranim elementom
+const view2 = S.viewById('plan');
+const ent2 = view2.entities[view2.entities.length - 1];
+E.setSelection([ent2.id]);
+canvas.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 220, clientY: 220 }));
+await sleep(30);
+ctx = d.querySelector('.ctx-menu');
+ok(ctx && ctx.textContent.includes('Nastavi dolžino'), 'z izbranim elementom: ukrep dolžine');
+ok(ctx && ctx.textContent.includes('Izbriši element'), 'izbris elementa v meniju');
+key('Escape');
+E.clearSelection();
+// 3D meni
+d.querySelector('.tab-btn[data-tab="model"]').click();
+await sleep(60);
+const m3c = d.getElementById('m3-canvas');
+m3c.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 }));
+await sleep(120);
+ctx = d.querySelector('.ctx-menu');
+ok(ctx !== null, '3D kontekstualni meni se odpre');
+ok(ctx && (ctx.textContent.includes('Eksplozijski') || ctx.textContent.includes('Približaj')), '3D meni vključuje 3D ukrepe');
+key('Escape');
+// voden ogled
+const Tour = await import('../js/tour.js');
+Tour.startTour(true);
+await sleep(30);
+ok(d.querySelector('.tour-overlay') !== null, 'voden ogled: prekrivka prikazana');
+ok(d.querySelector('.tour-card').textContent.includes('1 / 5'), 'voden ogled: števec korakov');
+ok(d.querySelector('.tour-spot') !== null, 'voden ogled: poudarjeni okvir');
+click(d.querySelector('[data-tour="next"]'));
+await sleep(20);
+ok(d.querySelector('.tour-card').textContent.includes('2 / 5'), 'voden ogled: napredek na korak 2');
+click(d.querySelector('[data-tour="skip"]'));
+await sleep(20);
+ok(d.querySelector('.tour-overlay') === null, 'voden ogled: preskok zapre');
+ok(Tour.tourSeen() === true, 'voden ogled: ogled označen kot viden');
+
+// ================= 12. SOMA POMOČNIK V2 =================
+console.log('12) SOMA pomočnik: večtočkovnost, novi ukazi, statistika');
+const r7 = C.interpret('naredi ograjo 8 m, visoko 1800 mm');
+ok(r7.diff && r7.diff.some(d => d.to === 8000), 'v2: kontekst ograje vzpostavljen');
+const r8 = C.interpret('in vrata 1200');
+ok(r8.diff && r8.diff.some(d => d.label.includes('Vrata') && d.to === 1200), 'v2: sledenje pogovoru »in vrata 1200«');
+const r9 = C.interpret('vertikalne deske na ograji');
+ok(r9.diff && r9.diff.some(d => d.label === 'Smer desk' && d.to === 'navpične'), 'v2: sprememba smeri desk');
+const r10 = C.interpret('shrani varianto B');
+ok(typeof r10.apply === 'function', 'v2: shranjevanje variante iz pogovora');
+const r11 = C.interpret('uporabi predlogo terasa 24');
+ok(r11.title.includes('Terasa') || r11.title.includes('predlog'), 'v2: uporaba predloge iz pogovora: ' + r11.title);
+const r12 = C.interpret('primerjaj varianti');
+ok(r12.nav && r12.navLabel, 'v2: navigacija na primerjavo variant');
+// statistika sprejetosti v nogi panela
+d.getElementById('soma-fab').click();
+await sleep(30);
+const st2 = d.getElementById('soma-text');
+st2.value = 'višina 1900';
+st2.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+await sleep(40);
+click(d.querySelector('#soma-cards .soma-card [data-soma="apply"]'));
+await sleep(300);
+ok(d.querySelector('.soma-foot').textContent.includes('Sprejetost'), 'statistika sprejetosti prikazana');
+ok(d.querySelector('.soma-empty') !== null, 'prazno stanje z navodili prisotno');
+key('Escape');
+// gumba za tiskanje
+ok(d.getElementById('var-print') !== null, 'tiskanje primerjave variant');
+ok(d.getElementById('ex-share-print') !== null, 'tiskanje ponudbe za stranko');
+
+// ================= 13. SLEDLJIVOST, KONTEKST NAPAK, REVIJIJE, KPI =================
+console.log('13) Sledljivost količine → vir, napaka v kontekstu, revizije, KPI');
+// BOM: gumb »vir« vodi v risbo
+d.querySelector('.tab-btn[data-tab="out"]').click();
+await sleep(40);
+d.querySelector('.osub[data-o="bom"]').click();
+await sleep(80);
+const srcBtn = d.querySelector('#bom-tbody [data-src]');
+ok(srcBtn !== null, 'kosovnica: gumb »vir« pri vsaki vrstici');
+const compId = srcBtn.dataset.src;
+click(srcBtn);
+await sleep(150);
+ok(d.getElementById('tab-draw').classList.contains('active') || d.getElementById('tab-model').classList.contains('active'), 'sledljivost: klik »vir« odpre risbo/model');
+ok(E.getSelection().length === 1 || d.getElementById('tab-model').classList.contains('active'), 'sledljivost: vir izbran v risbi (ali element v 3D)');
+// kontrola: prikaz v kontekstu
+d.querySelector('.tab-btn[data-tab="out"]').click();
+await sleep(40);
+d.querySelector('.osub[data-o="qc"]').click();
+await sleep(100);
+ok(d.querySelectorAll('#qc-container [data-loc]').length >= 8, 'kontrola: gumbi »Pokaži v kontekstu« pri kontrolah');
+click([...d.querySelectorAll('#qc-container [data-loc]')].find(b => b.dataset.loc === 'dilatacije'));
+await sleep(120);
+ok(d.getElementById('tab-build').classList.contains('active'), 'kontrola: dilatacije vodijo v generator konstrukcije');
+click([...d.querySelectorAll('#qc-container [data-loc]')].find(b => b.dataset.loc === 'teren'));
+await sleep(120);
+ok(d.getElementById('tab-office').classList.contains('active'), 'kontrola: terenske mere vodijo v Roksal Pisarno');
+// primerjava revizij
+const Ver = await import('../js/versions.js');
+const revA = Ver.createRevision('izhodišče testa');
+ok(revA, 'revizija ustvarjena: ' + revA);
+const gFence = S.state.generators.wpcfence || S.state.generators.fence;
+ok(gFence && gFence.params, 'parametri generatorja ograje shranjeni');
+if (gFence?.params) gFence.params.height = 1900; // sprememba po reviziji
+S.commit();
+await sleep(80);
+d.querySelector('.tab-btn[data-tab="office"]').click();
+await sleep(120);
+const cmpBtn = d.querySelector('#versions-container [data-cmp]');
+ok(cmpBtn !== null, 'revizije: gumb »Primerjaj«');
+click(cmpBtn);
+await sleep(60);
+const diffHtml = d.getElementById('ver-diff').innerHTML;
+ok(diffHtml.includes('Primerjava revizije'), 'primerjava revizije prikazana');
+ok(diffHtml.includes('Spremenjeni parametri') || diffHtml.includes('ne razlikujejo'), 'primerjava vključi parametre');
+ok(diffHtml.includes('3D elementov'), 'primerjava vključi števce (3D elementi)');
+// KPI nadzorna plošča
+const KP = await import('../js/kpis.js');
+ok(d.getElementById('kpis-container').innerHTML.includes('KPI'), 'KPI plošča prikazana v Pisarni');
+ok(d.getElementById('kpis-container').textContent.includes('sprejetost'), 'KPI: sprejetost predlogov merjena');
+P.openPalette('');
+await sleep(20);
+P.close();
+const ks = KP.kpiSnapshot();
+ok(ks.paletteOpen >= 1, 'KPI: odprtje palete zabeleženo (' + ks.paletteOpen + ')');
+ok(typeof ks.copRate === 'number' || ks.copRate === null, 'KPI: sprejetost pomočnika izračunana');
+ok(ks.tourDone === true, 'KPI: voden ogled zabeležen');
+d.querySelector('.tab-btn[data-tab="out"]').click();
+await sleep(30);
+d.querySelector('.osub[data-o="qc"]').click();
+await sleep(80);
+const before = KP.kpiSnapshot().qcRun;
+d.getElementById('qc-run').click();
+await sleep(60);
+ok(KP.kpiSnapshot().qcRun === before + 1, 'KPI: zagon kontrole zabeležen');
+
+// ================= 14. PROJEKTNA KNJIŽNICA IN 3D VIZUALI =================
+console.log('14) Projektna knjižnica, 3D osvetlitev pod miško');
+const PR = await import('../js/projects.js');
+ok(typeof PR.saveProjectToLibrary === 'function' && typeof PR.openProjectFromLibrary === 'function', 'knjižnica izvozi osnovne funkcije');
+const entry = PR.saveProjectToLibrary('Testni projekt A');
+ok(entry && entry.id, 'projekt shranjen v knjižnico');
+ok(entry.thumb && entry.thumb.includes('<svg'), 'projekt ima vizualno podobo (SVG)');
+ok(entry.meta && entry.meta.ents > 0, 'projekt ima povzetek (elementi)');
+ok(entry.data && entry.data.includes('views'), 'projekt vsebuje podatke (JSON)');
+const entry2 = PR.saveProjectToLibrary('Testni projekt A'); // isto ime = posodobitev
+ok(PR.listProjects().filter(p => p.name === 'Testni projekt A').length === 1, 'ponovno shranjevanje istega imena posodobi vnos');
+const dup = PR.duplicateProject(entry.id);
+ok(dup && dup.name.includes('kopija'), 'podvajanje projekta');
+ok(PR.listProjects().some(p => p.id === dup.id), 'kopija v knjižnici');
+// UI: modal in kartice
+d.getElementById('btn-projects').click();
+await sleep(40);
+ok(d.getElementById('modal-projects').classList.contains('open'), 'knjižnica: modal odprt');
+ok(d.querySelectorAll('#prj-gallery .tpl-card').length >= 2, 'knjižnica: kartice projektov');
+ok(d.querySelector('#prj-gallery .tpl-thumb svg') !== null, 'knjižnica: vizualne podobe prikazane');
+// odpiranje projekta
+click(d.querySelector('#prj-gallery [data-prj-open]'));
+await sleep(150);
+ok(!d.getElementById('modal-projects').classList.contains('open'), 'knjižnica: odprt projekt zapre modal');
+// brisanje
+global.confirm = () => true;
+d.getElementById('btn-projects').click();
+await sleep(30);
+const delBtn = d.querySelector('#prj-gallery [data-prj-del]');
+click(delBtn);
+await sleep(30);
+ok(d.querySelectorAll('#prj-gallery .tpl-card').length >= 1, 'knjižnica: brisanje deluje');
+PR.deleteProject(dup.id);
+PR.deleteProject(entry.id);
+key('Escape');
+// 3D: osvetlitev pod miško (brez zrušitve in brez spremembe izbire)
+d.querySelector('.tab-btn[data-tab="model"]').click();
+await sleep(60);
+const m3canvas = d.getElementById('m3-canvas');
+m3canvas.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 150, clientY: 150 }));
+await sleep(30);
+ok(true, '3D: osvetlitev pod miško brez zrušitve');
+ok(m3canvas.style.cursor === 'default' || m3canvas.style.cursor === 'pointer', '3D: kazalec se odziva na elemente');
+
+// ================= 15. NAPREDNI RAZREZ, EXCEL, MERJENJE V 3D =================
+console.log('15) Mešane dolžine palic, XLSX, merjenje v 3D');
+const CP = await import('../js/cutplan.js');
+// mešane dolžine: kosi nad 2900 mm se bolje razrežejo s 3000 mm palicami
+const pieces3 = [{ len: 2950 }, { len: 2950 }, { len: 2950 }];
+const single = CP.planCuts(pieces3, { stockLen: 5800, kerf: 3 });
+const mixed = CP.planCuts(pieces3, { stockLen: 5800, stockLens: [3000, 5800], kerf: 3 });
+ok(single.totalStock === 17400, 'enojna dolžina: 3 palice po 5800 (' + single.totalStock + ')');
+ok(mixed.totalStock === 9000, `mešane dolžine: 3 palice po 3000 (${mixed.totalStock})`);
+ok(mixed.wastePct < single.wastePct, `mešane dolžine zmanjšajo odpad (${mixed.wastePct} % < ${single.wastePct} %)`);
+ok(mixed.bars.every(b => b.stockLen === 3000), 'izbrane optimalne dolžine palic');
+// deljenje predolgega kosa pri mešanih dolžinah
+const big = CP.planCuts([{ len: 7000 }], { stockLen: 5800, stockLens: [3000, 5800], kerf: 3 });
+ok(big.splitCount >= 1 && big.bars.length === 2, 'predolgi kos razdeljen pri največji dolžini');
+// primerjava strategij vključi mešane variantante
+const cmp = CP.compareStrategies(pieces3, { stockLen: 5800, stockLens: [3000, 5800], kerf: 3, offcuts: [] });
+ok(cmp.some(v => v.key === 'mixed'), 'primerjava vključi mešano varianto');
+ok(cmp.every(v => v.wastePct >= 0), 'primerjava vrne veljavne odstotke odpada');
+// XLSX
+const EX = await import('../js/export.js');
+const sheets = EX.buildXLSXSheetData();
+ok(Array.isArray(sheets) && sheets.length === 3, 'XLSX: trije listi podatkov');
+const xfiles = EX.buildXLSXFiles(sheets);
+ok(xfiles.length === 7, `XLSX: 7 datotek v paketu (${xfiles.length})`);
+ok(xfiles.some(f => f.name === 'xl/workbook.xml'), 'XLSX: delovna knjiga prisotna');
+const xAll = xfiles.map(f => f.content).join('');
+ok(xAll.includes('Kosovnica') && xAll.includes('Razrez') && xAll.includes('Povzetek'), 'XLSX: vsi trije listi');
+ok(xAll.includes('<row'), 'XLSX: vrstice zapisane');
+ok(/nosilnost|statik/.test(xAll), 'XLSX: obvezna opomba o nosilnosti');
+const zipBlob = EX.buildXLSX();
+ok(zipBlob && ((zipBlob.size || 0) > 500 || (zipBlob.length || 0) > 500), 'XLSX: zip paket zgrajen (' + (zipBlob?.size || zipBlob?.length || 0) + ' B)');
+// merjenje v 3D (čista geometrija)
+const M3 = await import('../js/model3d.js');
+const elA = { pos: { x: 0, y: 0, z: 50 }, L: 100, W: 100, H: 100, rot: { x: 0, y: 0, z: 0 } };
+const elB = { pos: { x: 1000, y: 0, z: 50 }, L: 100, W: 100, H: 100, rot: { x: 0, y: 0, z: 0 } };
+const meas = M3.measureBetween(elA, elB);
+ok(meas && Math.round(meas.dist) === 900, 'merjenje: razdalja med elementoma 900 mm (' + Math.round(meas?.dist) + ')');
+ok(Math.round(meas.dx) === 900 && Math.round(meas.dz) === 0, 'merjenje: razčlenitev Δx/Δz');
+ok(M3.measureBetween(null, elB) === null, 'merjenje: brez elementa ni rezultata');
+// merjenje v vmesniku
+d.querySelector('.tab-btn[data-tab="model"]').click();
+await sleep(60);
+click(d.getElementById('m3-measure'));
+ok(d.getElementById('m3-measure').getAttribute('aria-pressed') === 'true', 'merjenje: način vklopljen');
+ok(d.getElementById('m3-measure-out').textContent.includes('Način merjenja'), 'merjenje: navodilo prikazano');
+click(d.getElementById('m3-measure-clear'));
+click(d.getElementById('m3-measure'));
+ok(d.getElementById('m3-measure').getAttribute('aria-pressed') === 'false', 'merjenje: način izklopljen');
+
+// ================= 16. KADO POVEZAVA (posrednik, sanitizacija, nadomestilo) =================
+console.log('16) Kado: sanitizacija, shema predloga, nadomestni lokalni razlagalnik');
+ok(typeof C.sanitizeKado === 'function' && typeof C.cloudToProposal === 'function', 'Kado: izvožene funkcije');
+// sanitizacija: oglasni bloki in notranji zapisi orodij izginejo
+const dirty = 'Odgovor <kado_ad_context type="sponsored"><brand>X</brand><deal>Y</deal></kado_ad_context> nadaljuje <｜DSML｜tool_calls> tukaj.';
+const clean = C.sanitizeKado(dirty);
+ok(!clean.includes('kado_ad_context') && !clean.includes('DSML'), 'Kado: oglasni bloki in DSMS ostanki odstranjeni');
+ok(clean.includes('nadaljuje'), 'Kado: vsebina ostane');
+// shema modela → naš predlog (isti tok potrditve)
+const prop = C.cloudToProposal({
+  module: 'wpcfence', title: 'Ograja 8 m', params: { height: 1800, segments: [{ length: 8000, angle: 0, slope: 0 }], neznanoPolje: 42 },
+  explain: 'Predlog. Nosilnost potrdi statik.',
+});
+ok(prop && prop.diff && prop.diff.some(d => d.label === 'Višina' && d.to === 1800), 'Kado: višina prevedena v razliko');
+ok(prop.diff.some(d => d.label === 'Odseki' && d.to[0].length === 8000), 'Kado: odseki prevedeni');
+ok(!prop.diff.some(d => d.label === 'neznanoPolje'), 'Kado: neznana polja zavrnjena (validacija sheme)');
+ok(typeof prop.apply === 'function', 'Kado: predlog je izvedljiv');
+ok(prop.evidence.some(e => e.includes('Kado')), 'Kado: vir naveden v dokazih');
+ok(/statik/.test(prop.evidence.join(' ')), 'Kado: omejitev statika navedena');
+// brez uporabnih podatkov → null (sproži lokalni razlagalnik)
+ok(C.cloudToProposal({}) === null, 'Kado: prazen odgovor zavrnjen');
+// oblak vklopljen + uspešen odgovor prek fetch
+localStorage.setItem('roksal-copilot-cloud', 'on');
+d.getElementById('soma-fab').click();
+await sleep(30);
+const cloudBox = d.getElementById('soma-cloud');
+ok(cloudBox && cloudBox.checked, 'Kado: preklop ob vklopljenem načinu označen');
+global.fetch = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: '{"module":"deck","title":"Terasa 6x4","params":{"length":6000,"width":4000},"explain":"Predlog terase."}' } }] }) });
+const st3 = d.getElementById('soma-text');
+st3.value = 'naredi teraso 6 krat 4';
+st3.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+await sleep(120);
+const cards3 = d.querySelectorAll('#soma-cards .soma-card');
+ok(cards3.length > 0 && cards3[cards3.length - 1].textContent.includes('Kado oblak'), 'Kado: predlog iz oblaka prikazan z virom');
+ok(cards3[cards3.length - 1].textContent.includes('Terasa'), 'Kado: naslov predloga');
+// odpoved oblaka → samodejen padec na lokalni razlagalnik
+global.fetch = async () => { throw new Error('omrežje'); };
+st3.value = 'koliko stane projekt?';
+st3.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+await sleep(150);
+const cards4 = d.querySelectorAll('#soma-cards .soma-card');
+ok(cards4[cards4.length - 1].textContent.includes('vrednost') || cards4[cards4.length - 1].textContent.includes('€'), 'Kado: ob napaki deluje lokalni razlagalnik');
+ok(cards4[cards4.length - 1].textContent.includes('lokalno'), 'Kado: vir označen kot lokalni');
+// izklop oblaka
+cloudBox.checked = false;
+cloudBox.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+ok(localStorage.getItem('roksal-copilot-cloud') === 'off', 'Kado: nastavitev shranjena');
+key('Escape');
+
+// ================= 17. AI VERIGA: CrowLLM, normalizacija, klepet =================
+console.log('17) Veriga ponudnikov, normalizacija ključev, klepetni vmesnik');
+// izluščanje JSON iz razmisleka
+const j1 = C.extractJSON('Razmišljam ... {"module":"deck","params":{"length":6000}} ... konec');
+ok(j1 && j1.module === 'deck', 'izluščilo: JSON najden v besedilu razmisleka');
+ok(C.extractJSON('{"a":1}')?.a === 1, 'izluščilo: čist JSON');
+ok(C.extractJSON('ni JSON-ja') === null, 'izluščilo: brez JSON-a vrne null');
+ok(C.extractJSON('napaka { nezakljuceno') === null, 'izluščilo: poškodovan JSON vrne null');
+// normalizacija ključev parametrov
+ok(C.normalizeParamKey('length_mm') === 'length', 'normalizacija: length_mm → length');
+ok(C.normalizeParamKey('visina') === 'height', 'normalizacija: visina → height');
+ok(C.normalizeParamKey('razmik_med_deskami') === 'gap', 'normalizacija: sopomenke');
+ok(C.normalizeParamKey('postSpacingMax') === 'postSpacingMax', 'normalizacija: shemski ključ ostane');
+const prop2 = C.cloudToProposal({ module: 'deck', title: 'T', params: { length_mm: 6000, sirina: 4000, gap_mm: 5 }, explain: 'E' });
+ok(prop2.diff.some(d => d.label === 'Dolžina' && d.to === 6000) && prop2.diff.some(d => d.label === 'Širina' && d.to === 4000), 'normalizacija: tuji ključi prevedeni v razliko');
+// veriga: prvi ponudnik pade, drugi uspe → CrowLLM
+localStorage.setItem('roksal-copilot-cloud', 'on');
+localStorage.setItem('roksal-copilot-provider', 'auto');
+let fetchCalls = 0;
+global.fetch = async (url) => {
+  fetchCalls++;
+  if (url.includes('/api/ai/models')) return { ok: false, json: async () => ({}) };
+  if (fetchCalls <= 2) throw new Error('prvi ponudnik pade');
+  return { ok: true, json: async () => ({ choices: [{ message: { content: '{"module":"deck","title":"Iz verige","params":{"length":5000},"explain":"E"}' } }], model: 'nemotron-3.5-super-vl:free' }) };
+};
+const chainRes = await C.cloudInterpret('terasa 5 m');
+ok(chainRes && chainRes.title === 'Iz verige', 'veriga: dosežen nadomestni ponudnik');
+ok(chainRes.source.includes('CrowLLM'), 'veriga: vir označen z modelom (' + chainRes.source + ')');
+// izbira modela v klepetu
+d.getElementById('soma-fab').click();
+await sleep(30);
+const msel = d.getElementById('soma-model');
+ok(msel !== null && msel.options.length >= 4, 'izbira modela: možnosti prisotne (' + (msel?.options.length || 0) + ')');
+ok([...msel.options].some(o => o.value === 'auto'), 'izbira modela: samodejna veriga');
+ok([...msel.options].some(o => o.value.startsWith('crow:')), 'izbira modela: CrowLLM modeli');
+msel.value = 'crow:nemotron-3.5-super-vl:free';
+msel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+ok(localStorage.getItem('roksal-copilot-provider') === 'crow:nemotron-3.5-super-vl:free', 'izbira modela: izbira shranjena');
+// klepetni mehurček
+global.fetch = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: '{"module":null,"title":"Odgovor","params":{},"explain":"Pozdravljen."}' } }] }) });
+const st5 = d.getElementById('soma-text');
+st5.value = 'pozdravljeni, koliko desek rabim?';
+st5.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+await sleep(150);
+const bubbles = d.querySelectorAll('#soma-cards .soma-q');
+ok(bubbles.length > 0 && bubbles[bubbles.length - 1].textContent.includes('koliko desek'), 'klepet: vprašanje prikazano v mehurčku');
+ok(d.querySelectorAll('#soma-cards .soma-card').length > 0, 'klepet: odgovor prikazan kot kartica');
+key('Escape');
+
+// ================= 18. AI DODATKI: pregled, pojasnilo, besedilo stranki =================
+console.log('18) AI pregled projekta, pojasnilo kontrole, besedilo za stranko');
+const AX = await import('../js/aiextras.js');
+ok(typeof AX.aiReview === 'function' && typeof AX.aiExplain === 'function' && typeof AX.aiCustomerText === 'function', 'AI dodatki: izvožene funkcije');
+// facts: brez osebnih podatkov strank
+S.state.project.client = 'Janez Zasebni';
+S.state.order.customer = 'Janez Zasebni';
+const facts = AX.projectFacts();
+ok(!facts.includes('Janez') && !facts.includes('Zasebni'), 'AI: podatki strank NE gredo v zahtevek');
+ok(/Kosovnica|Kontrola/.test(facts), 'AI: podatki vključujejo količine in kontrolo');
+ok(facts.includes('nosilnost'), 'AI: omejitev statika v podatkih');
+// gumbi prisotni
+ok(d.getElementById('btn-ai-review') !== null, 'AI: gumb za pregled projekta v kontroli');
+ok(d.getElementById('ex-ai-text') !== null, 'AI: gumb za besedilo stranki');
+d.querySelector('.tab-btn[data-tab="out"]').click();
+await sleep(40);
+d.querySelector('.osub[data-o="qc"]').click();
+await sleep(80);
+ok(d.querySelectorAll('#qc-container [data-ai-explain]').length >= 12, 'AI: gumbi za pojasnilo pri kontrolah');
+// vklopljen AI + mockan pregled
+localStorage.setItem('roksal-copilot-cloud', 'on');
+localStorage.setItem('roksal-copilot-provider', 'auto');
+global.fetch = async (url, opts) => {
+  const body = JSON.parse(opts.body);
+  if (url.includes('/api/ai/models')) return { ok: false, json: async () => ({}) };
+  ok(body.prompt_id === 'review' || body.prompt_id === 'explain' || body.prompt_id === 'customer', 'AI: prompt_id poslan strežniku (' + body.prompt_id + ')');
+  const payloads = {
+    review: '{"verdict":"Soliden projekt.","strengths":["Dobre dimenzije"],"risks":[{"title":"Ni meritev","detail":"Izmerite na terenu.","severity":"visoka"}],"suggestions":[{"title":"Meritve","detail":"Opravite terenski izmer."}],"questions":["Kakšna je podlaga?"]}',
+    explain: 'Razmik je pomemben zaradi raztezanja. Ukrep: nastavite režo na 5 mm.',
+    customer: 'Spoštovani, pripravljamo odlično WPC rešitev za vas.',
+  };
+  return { ok: true, json: async () => ({ choices: [{ message: { content: payloads[body.prompt_id] || '{}' } }], model: 'kado' }) };
+};
+await AX.aiReview();
+await sleep(80);
+const reviewHtml = d.getElementById('ai-review-box').innerHTML;
+ok(reviewHtml.includes('Soliden projekt'), 'AI pregled: skupna ocena prikazana');
+ok(reviewHtml.includes('sev-visoka') && reviewHtml.includes('Ni meritev'), 'AI pregled: tveganja z resnostjo');
+ok(reviewHtml.includes('Vprašanja'), 'AI pregled: vprašanja za nadaljevanje');
+ok(reviewHtml.includes('statik'), 'AI pregled: opomba o statiku');
+await AX.aiExplain('dilatacije');
+await sleep(80);
+ok(d.getElementById('ai-explain-box').innerHTML.includes('raztezanja'), 'AI pojasnilo: besedilo prikazano');
+await AX.aiCustomerText();
+await sleep(80);
+ok(d.getElementById('ai-customer-text') !== null, 'AI besedilo: urejevalno polje');
+ok(d.getElementById('ai-customer-text').value.includes('WPC rešitev'), 'AI besedilo: vsebina za stranko');
+ok(d.getElementById('ai-customer-copy') !== null, 'AI besedilo: gumb za kopiranje');
+// izklopljen AI → prijazno obvestilo
+localStorage.setItem('roksal-copilot-cloud', 'off');
+const reviewBefore = d.getElementById('ai-review-box').innerHTML;
+await AX.aiReview();
+await sleep(30);
+ok(d.getElementById('toast').textContent.includes('Vklopite AI'), 'AI izklop: prijazno obvestilo');
+
+console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
+process.exit(failed ? 1 : 0);

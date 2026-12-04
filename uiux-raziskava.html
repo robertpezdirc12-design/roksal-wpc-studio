@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roksal WPC Studio — UI/UX raziskava, primerjava in predlogi</title>
+<style>
+  :root{
+    --bg:#f6f7fb; --card:#ffffff; --ink:#17202e; --muted:#5b6676; --line:#e4e8f0;
+    --accent:#1d4ed8; --accent-soft:#e8eefc; --ok:#16a34a; --warn:#d97706; --bad:#dc2626;
+    --chip:#eef1f7; --hero:#101a2c; --hero-ink:#eaf0fb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+  header.hero{background:linear-gradient(135deg,#101a2c 0%,#1c2f52 55%,#25407a 100%);color:var(--hero-ink);padding:56px 0 48px}
+  header.hero .tag{display:inline-block;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 14px;font-size:12.5px;letter-spacing:.4px;text-transform:uppercase}
+  header.hero h1{font-size:34px;margin:14px 0 10px;line-height:1.2}
+  header.hero p{max-width:820px;opacity:.92;margin:0 0 22px;font-size:16.5px}
+  .stats{display:flex;gap:14px;flex-wrap:wrap}
+  .stat{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:12px 18px;min-width:150px}
+  .stat b{display:block;font-size:22px}
+  .stat span{font-size:12.5px;opacity:.85}
+  section{padding:44px 0 8px}
+  h2{font-size:24px;margin:0 0 6px}
+  h3{font-size:17.5px;margin:26px 0 10px}
+  .lead{color:var(--muted);max-width:880px;margin:0 0 22px}
+  .grid{display:grid;gap:16px}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+  .g3{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+  .card h4{margin:0 0 8px;font-size:15.5px}
+  .card p{margin:0;color:var(--muted);font-size:13.8px}
+  .chip{display:inline-block;background:var(--chip);border-radius:999px;padding:3px 11px;font-size:11.5px;color:#3c4657;margin:2px 4px 2px 0;font-weight:600}
+  .chip.blue{background:var(--accent-soft);color:var(--accent)}
+  .cite{font-size:11.5px;color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap}
+  .cite:hover{text-decoration:underline}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13.5px}
+  th{background:#eef2f9;text-align:left;padding:11px 14px;font-size:12.3px;text-transform:uppercase;letter-spacing:.4px;color:#44506a}
+  td{padding:11px 14px;border-top:1px solid var(--line);vertical-align:top}
+  tr:hover td{background:#f7f9fd}
+  .s{font-weight:700;font-size:12px;border-radius:6px;padding:2px 8px;white-space:nowrap}
+  .s.ok{background:#dcfce7;color:#15803d} .s.mid{background:#fef3c7;color:#b45309} .s.no{background:#fee2e2;color:#b91c1c}
+  .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+  .shot{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .shot img{width:100%;display:block;background:#0e1420}
+  .shot .body{padding:16px 18px}
+  .shot h4{margin:0 0 6px;font-size:15px}
+  .shot p{margin:0 0 8px;font-size:13px;color:var(--muted)}
+  .shot .src{font-size:11px;color:#8b95a7}
+  .shot .src a{color:var(--accent);text-decoration:none}
+  .mock{background:#0f172a;border-radius:12px;padding:18px;margin:14px 0 4px;font-family:'Segoe UI',sans-serif}
+  .mock .win{background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.35)}
+  .mock .bar{background:#eef2f9;padding:8px 12px;display:flex;gap:6px;align-items:center;font-size:11.5px;color:#5b6676;border-bottom:1px solid var(--line)}
+  .dot{width:9px;height:9px;border-radius:50%;background:#c9d2e2}
+  .mock .content{padding:14px;position:relative}
+  .pal{position:absolute;left:50%;top:8px;transform:translateX(-50%);width:82%;background:#fff;border:1px solid #cfd8e8;border-radius:10px;box-shadow:0 16px 36px rgba(15,23,42,.22);overflow:hidden;z-index:3}
+  .pal .search{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;color:#7a8699}
+  .kbd{margin-left:auto;background:#eef1f7;border:1px solid #d7dcea;border-radius:5px;padding:1px 7px;font-size:10.5px;color:#4a5568;font-weight:600}
+  .pal .grp{padding:7px 12px 3px;font-size:10px;font-weight:700;letter-spacing:.6px;color:#8b95a7;text-transform:uppercase}
+  .pal .row{display:flex;align-items:center;gap:9px;padding:7px 12px;font-size:12.7px;color:#273244}
+  .pal .row .ic{width:22px;height:22px;border-radius:6px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700}
+  .pal .row.active{background:var(--accent-soft)}
+  .pal .row .hint{margin-left:auto;font-size:10.5px;color:#8b95a7}
+  .fake-canvas{height:150px;border-radius:8px;background:
+     linear-gradient(90deg,rgba(148,163,184,.16) 1px,transparent 1px) 0 0/22px 22px,
+     linear-gradient(rgba(148,163,184,.16) 1px,transparent 1px) 0 0/22px 22px,#f8fafc;
+     border:1px solid var(--line);position:relative}
+  .sel-obj{position:absolute;left:14%;top:26%;width:62%;height:34%;background:#c7d2fe;border:2px solid var(--accent);border-radius:4px}
+  .float-bar{position:absolute;left:14%;top:calc(60% + 14px);display:flex;gap:2px;background:#1e293b;border-radius:8px;padding:4px;z-index:2}
+  .float-bar button{background:transparent;color:#e2e8f0;border:0;border-radius:6px;padding:5px 10px;font-size:11px;cursor:pointer}
+  .float-bar button:hover{background:#334155}
+  .float-bar button.pri{background:var(--accent);color:#fff}
+  .fix-card{position:absolute;right:10px;top:10px;width:225px;background:#fff;border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:10px 12px;font-size:11px;box-shadow:0 10px 22px rgba(15,23,42,.14);z-index:2}
+  .fix-card b{display:block;font-size:11.5px;margin-bottom:3px}
+  .fix-card .apply{margin-top:7px;display:inline-block;background:var(--accent);color:#fff;border-radius:6px;padding:4px 10px;font-size:10.5px;font-weight:700}
+  .ab{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .ab .pane{background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:10px}
+  .ab .pane h5{margin:0 0 6px;font-size:11.5px}
+  .ab .mini{height:64px;border-radius:6px;margin-bottom:8px}
+  .ab .a{background:linear-gradient(180deg,#dbeafe,#93c5fd)}
+  .ab .b{background:linear-gradient(180deg,#dcfce7,#86efac)}
+  .ab dl{margin:0;font-size:10.8px;color:#425066;display:grid;grid-template-columns:1fr auto;gap:2px 8px}
+  .ab dd{margin:0;font-weight:700}
+  .copilot{display:grid;grid-template-columns:1.5fr 1fr;gap:10px}
+  .copilot .panel{background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:11px;font-size:11px;color:#425066}
+  .copilot .panel h5{margin:0 0 7px;font-size:11.5px;color:#1e293b}
+  .copilot .chiprow{margin:6px 0}
+  .copilot .chip{font-size:10px;padding:3px 9px}
+  .copilot .draft{background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px;margin:6px 0}
+  .copilot .btns{display:flex;gap:6px;margin-top:7px}
+  .copilot .btns span{border-radius:6px;padding:4px 10px;font-size:10px;font-weight:700}
+  .copilot .go{background:var(--accent);color:#fff}
+  .copilot .ghost{background:#eef1f7;color:#425066}
+  .pri{border-left:4px solid var(--accent);background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:18px 20px}
+  .pri.p2{border-left-color:#7c3aed} .pri.p3{border-left-color:#0d9488}
+  .pri .ptag{font-size:11px;font-weight:800;letter-spacing:.7px;color:var(--accent);text-transform:uppercase}
+  .pri.p2 .ptag{color:#7c3aed} .pri.p3 .ptag{color:#0d9488}
+  .pri h4{margin:5px 0 8px;font-size:16px}
+  .pri ul{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:13.6px}
+  .pri li{margin:3px 0}
+  .kpi{display:flex;gap:12px;flex-wrap:wrap}
+  .kpi .k{flex:1 1 210px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px 17px}
+  .kpi .k b{display:block;font-size:19px;color:var(--accent)}
+  .kpi .k span{font-size:12.5px;color:var(--muted)}
+  .warnbox{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:12px;padding:15px 18px;font-size:13.6px}
+  footer{margin-top:48px;padding:28px 0 40px;color:var(--muted);font-size:12.5px;border-top:1px solid var(--line)}
+  footer ol{padding-left:20px} footer li{margin:4px 0} footer a{color:var(--accent);text-decoration:none}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:10px 0 16px}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <span class="tag">UI/UX raziskava · december 2026</span>
+    <h1>Roksal WPC Studio — primerjava z najboljšimi<br>in predlogi za naslednjo različico</h1>
+    <p>Raziskava najboljših praks vmesnikov v CAD orodjih (Onshape, Fusion, Shapr3D, FreeCAD), konfiguratorjih teras (Trex, TimberTech), orodjih za terensko delo (ArcSite) in modernih produkcijskih vzorcih (ukazna paleta, AI pomočniki). Pregledano je stanje našega sistema in pripravljen konkretiziran prednostni načrt.</p>
+    <div class="stats">
+      <div class="stat"><b>8</b><span>pregledanih orodij/vzorcev</span></div>
+      <div class="stat"><b>10</b><span>prepoznanih UX vzorcev</span></div>
+      <div class="stat"><b>9</b><span>predlogov v 3 prioritetah</span></div>
+      <div class="stat"><b>4</b><span>vizualni mockup-i</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ============ 1. METODA ============ -->
+<section>
+  <h2>1. Kako je bila raziskava izvedena</h2>
+  <p class="lead">Raziskava je potekala po šestih področjih: (1) evolucija in smernice CAD vmesnikov, (2) primerjava ključnih CAD orodij, (3) konfiguratorji teras in zunanjih površin, (4) produkcijski vzorci (ukazna paleta), (5) AI pomočniki v programski opremi, (6) terenske/mobilne aplikacije za gradbeništvo. Ugotovitve so prekrižane z dejanskim stanjem Roksal WPC Studio.</p>
+  <div class="grid g3">
+    <div class="card"><h4>① CAD vmesniki 2025+</h4><p>Smernice: kontekstualni ukrepi, napredno razkrivanje, neposredna manipulacija, predogledi v živo, iskanje ukazov in pojasnjevanje napak v geometrijskem jeziku <a class="cite" href="https://novedge.com/blogs/design-news/how-modern-ux-is-reducing-cad-learning-curves">[vir]</a>.</p></div>
+    <div class="card"><h4>② Benchmark CAD orodij</h4><p>Merila: najdljivost ukazov, povratna informacija, strukturna koherentnost, stabilnost posodobitev. Shapr3D visoko na vseh štirih; FreeCAD 1.0 je prenovil UI <a class="cite" href="https://interface-design.co.uk/blog/cad-software-ux-benchmarking-the-productivity-cost/">[vir]</a>.</p></div>
+    <div class="card"><h4>③ Konfiguratorji teras</h4><p>Trex/TimberTech: vodeni koraki, predloge iz fotografij, vzorci materialov, primerjava variant, samodejna kosovnica, živa cena, deljenje povezave <a class="cite" href="https://www.timbertech.com/design/deck-designer/">[vir]</a>.</p></div>
+    <div class="card"><h4>④ Ukazna paleta</h4><p>⌘K/Ctrl+K je standard (Linear, Notion, Figma, VS Code): fuzzy iskanje, združeni rezultati, bližnjice ob ukazih, zadnji ukazi, tipkovnična navigacija <a class="cite" href="https://www.setproduct.com/blog/command-palette-ui-design-guide">[vir]</a>.</p></div>
+    <div class="card"><h4>⑤ AI pomočniki</h4><p>Eksplicitni/implicitni sprožilci, predlog dejanja → predogled → potrditev → izvedba, dokazi (»receipts«) in jasna stanja napak; sprejetost predlogov &gt; 50 % = koristen <a class="cite" href="https://apptension.com/guides/building-ai-copilots-inside-b2b-saas-ux-patterns-permissions-and-workflow-automation-using-a-starter-kit">[vir]</a>.</p></div>
+    <div class="card"><h4>⑥ Terenske aplikacije</h4><p>Offline-first z avtomatsko sinhronizacijo, risba → kosovnica → ponudba v enem toku, knjižnice oblik po panogah, foto opombe na tlorisu, LiDAR vnos mer <a class="cite" href="https://www.arcsite.com/blog/essential-features-checklist-for-mobile-construction-apps">[vir]</a>.</p></div>
+  </div>
+</section>
+
+<!-- ============ 2. VIZUALNA PRIMERJAVA ============ -->
+<section>
+  <h2>2. Vizualna primerjava vmesnikov</h2>
+  <p class="lead">Trije reprezentativni posnetki — CAD okolje s kontekstualnim iskanjem, konfigurator teras z vodenim tokom in živo ceno, ter produkcijska ukazna paleta.</p>
+  <div class="shots">
+    <div class="shot">
+      <img src="image-search/onshape-cad-user-interface-screenshot-pa-1.png" alt="Onshape vmesnik: orodna vrstica, drevo lastnosti, navigacijska kocka, iskanje orodij">
+      <div class="body">
+        <h4>Onshape — enoten trak, drevo, kocka, iskanje (Alt+C)</h4>
+        <p><b>Vzorci:</b> »Search tools« neposredno v glavi; navigacijska kocka z oznakami stranic; filtrirno drevo elementov; kontekstualni zavihki dokumentov spodaj. Vse operacije so najdljive brez dokumentacije.</p>
+        <p><b>Slabost:</b> ikone enobarvne, kategorije se težko ločijo na prvi pogled <a class="cite" href="https://www.xometry.com/resources/3d-printing/fusion-360-vs-onshape/">[vir]</a>.</p>
+        <div class="src">Vir slike: <a href="https://cad.onshape.com/help/Content/ui-basics.htm">cad.onshape.com/help</a></div>
+      </div>
+    </div>
+    <div class="shot">
+      <img src="image-search/trex-deck-designer-3d-tool-interface-scr-1.jpg" alt="Trex Deck Designer: koraki čarovnika, galerija barv, 3D predogled, ocenjena cena">
+      <div class="body">
+        <h4>Trex Deck Designer — koraki, vzorci materialov, živa cena</h4>
+        <p><b>Vzorci:</b> jasni koraki (Design → Boards → Lighting → Railing → Fascia → Finish); galerija vzorcev materialov z vizualnimi karticami; <b>»Estimated Cost«</b> ves čas viden v kotu; izhod je kosovnica za nabavo.</p>
+        <p><b>Slabost:</b> vezano na eno znamko, ni inženirskih risb <a class="cite" href="https://cedreo.com/blog/best-deck-design-software/">[vir]</a>.</p>
+        <div class="src">Vir slike: <a href="https://www.trex.com/deck-ideas/how-to-draw-deck-plans/">trex.com</a></div>
+      </div>
+    </div>
+    <div class="shot">
+      <img src="image-search/command-palette-cmd-k-ui-screenshot-line-1.webp" alt="Ukazna paleta: iskalno polje z bližnjico, združeni rezultati">
+      <div class="body">
+        <h4>Ukazna paleta (⌘K) — standard produktivnih orodij</h4>
+        <p><b>Vzorci:</b> vidni sprožilec z natisnjeno bližnjico (⌘/); skupine »Recent« pred dolgim repom; fokus ostane v vhodu, navigacija s puščicami; fuzzy ujemanje z označenimi zadetki <a class="cite" href="https://uxpatterns.dev/patterns/advanced/command-palette">[vir]</a>.</p>
+        <p><b>Slabost:</b> brez praznega stanja in prikaza bližnjic uporabnik ne odkrije kulture tipkovnice.</p>
+        <div class="src">Vir slike: <a href="https://www.untitledui.com/components/command-menus">untitledui.com</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3. KLJUČNE UGOTOVITVE ============ -->
+<section>
+  <h2>3. Ključne ugotovitve raziskave</h2>
+  <div class="grid g2">
+    <div class="card"><h4>Najdljivost pred močjo</h4><p>Uporabnik mora najti pravi ukaz brez dokumentacije. Zmagovalci to dosegajo s kontekstualnimi ukrepi (izbira → predlagani ukrepi), iskanjem ukazov in natisnjenimi bližnjicami — ne z več orodnimi vrsticami <a class="cite" href="https://interface-design.co.uk/blog/cad-software-ux-benchmarking-the-productivity-cost/">[vir]</a>.</p></div>
+    <div class="card"><h4>Napredno razkrivanje</h4><p>Najprej bistveno, globlje ob potrebi. Začetnik naredi čist prvi izdelek brez preobremenitve; strokovnjak pride do globokih nastavitev brez boja s poenostavljenim vmesnikom <a class="cite" href="https://novedge.com/blogs/design-news/how-modern-ux-is-reducing-cad-learning-curves">[vir]</a>.</p></div>
+    <div class="card"><h4>Neposredna manipulacija in vnos na mestu</h4><p>Mere se urejajo neposredno na geometriji (klik na mero → vrednost), ročaji za vlečenje, živi predogled posledic pred potrditvijo <a class="cite" href="https://novedge.com/blogs/design-news/how-modern-ux-is-reducing-cad-learning-curves">[vir]</a>.</p></div>
+    <div class="card"><h4>Napake pojasnjene v domenskem jeziku</h4><p>Ne »napaka 42«, ampak »radij 12 mm ne gre v vogal 8 mm — predlagamo 6 mm«. Sistem naj predlaga ukrep, ne le opozori <a class="cite" href="https://novedge.com/blogs/design-news/how-modern-ux-is-reducing-cad-learning-curves">[vir]</a>.</p></div>
+    <div class="card"><h4>Živa vrednost in izhod v enem toku</h4><p>Konfiguratorji merijo uspešnost po tem, ali uporabnik pride do kosovnice/ponudbe. Cena, kosi in nabava morajo biti vidni ves čas — ne šele na koncu <a class="cite" href="https://www.timbertech.com/design/deck-designer/">[vir]</a> <a class="cite" href="https://www.arcsite.com/">[vir]</a>.</p></div>
+    <div class="card"><h4>AI = predlog, ne samovolja</h4><p>Delovni tok: predlagaj → pokaži predogled razlike → potrdi → izvedi → zabeleži. Kontekst naj bo viden (»na podlagi ograje 8 m…«), rezultat uredljiv, napaka pa jasno izražena <a class="cite" href="https://imdshakil.com/2026/09/03/ai-copilot-ux-patterns/">[vir]</a> <a class="cite" href="https://resources.rework.com/libraries/ai-transformation-saas/ai-copilots-embedded-in-saas-ui">[vir]</a>.</p></div>
+    <div class="card"><h4>Deljenje in sodelovanje</h4><p>Povezava do projekta za stranko/monterja, stranska primerjava variant, revizije z jasnim lastništvom — pričakovanje trga, ne več dodana vrednost <a class="cite" href="https://www.timbertech.com/design/deck-designer/">[vir]</a> <a class="cite" href="https://www.xometry.com/resources/3d-printing/fusion-360-vs-onshape/">[vir]</a>.</p></div>
+    <div class="card"><h4>Terensko delo je ločen način</h4><p>Večji cilji, manj polj, offline z naknadno sinhronizacijo, foto/lokacijski opombe. Pisarniški gostoti podatkov na gradbišču ne deluje <a class="cite" href="https://www.arcsite.com/blog/essential-features-checklist-for-mobile-construction-apps">[vir]</a>.</p></div>
+  </div>
+</section>
+
+<!-- ============ 4. VRZELNA ANALIZA ============ -->
+<section>
+  <h2>4. Vrzelna analiza: Roksal WPC Studio danes</h2>
+  <p class="lead">Primerjava sistematična: kaj od prepoznanih vzorcev že imamo, kaj delno in kaj manjka.</p>
+  <div class="legend">
+    <span><span class="s ok">✓ IMAMO</span> vzorec je v sistemu</span>
+    <span><span class="s mid">◐ DELNO</span> osnova obstaja, manjka brušenje</span>
+    <span><span class="s no">✗ MANJKA</span> ni še vzpostavljeno</span>
+  </div>
+  <table>
+    <thead><tr><th style="width:220px">UX vzorec</th><th style="width:90px">Stanje</th><th>Opomba in vrzel</th></tr></thead>
+    <tbody>
+      <tr><td>Parametričnost + enotni vir resnice</td><td><span class="s ok">✓</span></td><td>Generator poganja 2D, 3D, kosovnico in razrez — nadstandard glede na konkurenco (večina konfiguratorjev nima inženirskih risb).</td></tr>
+      <tr><td>Živa vrednost/cena</td><td><span class="s ok">✓</span></td><td>Žeton vrednosti + načrtovana vrednost v generatorjih (kot »Estimated Cost« pri Trex).</td></tr>
+      <tr><td>Navigacijska kocka v 3D</td><td><span class="s ok">✓</span></td><td>Klikljiva kocka, vrti se s kamero.</td></tr>
+      <tr><td>Kontrola kakovosti z ukrepi</td><td><span class="s ok">✓</span></td><td>12 kontrol s statusi in priporočenimi ukrepi.</td></tr>
+      <tr><td>Vzorci materialov, tema, terenski način</td><td><span class="s ok">✓</span></td><td>Vizualne kartice profilov, temna tema, field-mode.</td></tr>
+      <tr><td>Iskanje ukazov / ukazna paleta</td><td><span class="s no">✗</span></td><td>Imamo ukazno vrstico v risalniku in bližnjice, a ne globalnega iskanja ukazov/modulov/elementov (⌘K).</td></tr>
+      <tr><td>Kontekstualni ukrepi ob izbiri</td><td><span class="s mid">◐</span></td><td>Prečna izbira 3D ↔ kosovnica deluje; manjka lebdeča vrstica z ukrepi neposredno ob izbranem elementu.</td></tr>
+      <tr><td>En-klikni popravek iz kontrole</td><td><span class="s no">✗</span></td><td>Ukrep je zapisan (»nastavite režo na 5 mm«), a ga ni mogoče uporabiti z enim klikom.</td></tr>
+      <tr><td>Primerjava variant A/B</td><td><span class="s no">✗</span></td><td>Revizije shranjujejo stanje, a ni vzporednega prikaza dveh variant z razlikami parametrov in cene.</td></tr>
+      <tr><td>Predloge projektov</td><td><span class="s no">✗</span></td><td>Demo projekti obstajajo, ni galerije predlog (»ograja 6 m standard«, »terasa L 24 m²«).</td></tr>
+      <tr><td>AI pomočnik (naravni jezik)</td><td><span class="s no">✗</span></td><td>Ni vmesnika za ukaz v naravnem jeziku (»naredi ograjo 8 m, visoko 1,8 m, vrata 1 m«).</td></tr>
+      <tr><td>Deljenje s stranko</td><td><span class="s mid">◐</span></td><td>Izvozni paketi (PDF/DXF/ZIP) so; manjka lahka povezava/predogled za stranko.</td></tr>
+      <tr><td>Terenski offline tok</td><td><span class="s mid">◐</span></td><td>Local shranjevanje + samodejno shranjevanje delujeta; sinhronizacija in namenski terenski tok manjkata.</td></tr>
+      <tr><td>Vodnik po korakih (onboarding)</td><td><span class="s mid">◐</span></td><td>Kazalec toka 5 korakov je; manjkajo vodeni koraki znotraj posameznega generatorja.</td></tr>
+      <tr><td>Dosegljivost (WCAG), tipkovnica</td><td><span class="s mid">◐</span></td><td>Bližnjice in tipkovnični vnos so; kontrasti in aria-vloge potrebujejo sistematičen pregled.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============ 5. MOCKUP-I ============ -->
+<section>
+  <h2>5. Vizualni predlogi (mockup-i)</h2>
+  <p class="lead">Štirje osrednji predlogi, upodobljeni kot mini vmesniki: ukazna paleta, kontekstualni ukrepi z en-kliknim popravkom, primerjava variant in SOMA pomočnik.</p>
+
+  <h3>① Ukazna paleta (Ctrl+K) — vse na enem mestu</h3>
+  <div class="mock">
+    <div class="win">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>&nbsp; Roksal WPC Studio — Ograja 6 m · RS-2026-014</div>
+      <div class="content" style="padding-top:52px">
+        <div class="fake-canvas" style="opacity:.45"></div>
+        <div class="pal">
+          <div class="search">🔍 Vnesi ukaz, modul ali element… <span class="kbd">Ctrl K</span></div>
+          <div class="grp">Zadnji</div>
+          <div class="row active"><span class="ic">↔</span> Odpri kosovnico <span class="hint">Ctrl+3</span></div>
+          <div class="row"><span class="ic">€</span> Prikaži ceno po skupinah <span class="hint">⌥C</span></div>
+          <div class="grp">Orodja</div>
+          <div class="row"><span class="ic">▭</span> Nariši pravokotnik <span class="hint">R</span></div>
+          <div class="row"><span class="ic">Ø</span> Razdeli izbrano <span class="hint">D</span></div>
+          <div class="grp">Moduli</div>
+          <div class="row"><span class="ic">◫</span> Terasa → generiraj varianto L <span class="hint">Enter</span></div>
+          <div class="row"><span class="ic">?</span> Pomoč: dilatacijski razmiki</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="lead" style="margin-top:10px">Fuzzy iskanje po ukazih, modulih, elementih in pomoči; natisnjene bližnjice učijo tipkovnično kulturo; skupine »Zadnji« pospešijo ponavljajoča dela.</p>
+
+  <h3>② Kontekstualni ukrepi + en-klikni popravek iz kontrole</h3>
+  <div class="mock">
+    <div class="win">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>&nbsp; Risalnik — izbrana: WPC deska 21×140 (oznaka TE-023)</div>
+      <div class="content">
+        <div class="fake-canvas">
+          <div class="sel-obj"></div>
+          <div class="float-bar">
+            <button class="pri">Uredi mero</button>
+            <button>Barva</button>
+            <button>Skrij sloj</button>
+            <button>Odpri v 3D</button>
+            <button>⋯</button>
+          </div>
+          <div class="fix-card">
+            <b>⚠ Reža med deskami: 20 mm</b>
+            Priporočilo kontrole: nastavite 4–6 mm.
+            <span class="apply">Uporabi ukrep → 5 mm</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="lead" style="margin-top:10px">Izbira elementa sproži lebdečo vrstico z najpogostejšimi ukrepi; kontrola ne le napiše ukrep, ampak ga tudi izvede z enim klikom (s predogledom razlike in možnostjo razveljavitve).</p>
+
+  <h3>③ Primerjava variant A/B — odločanje na podlagi podatkov</h3>
+  <div class="mock">
+    <div class="win">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>&nbsp; Terasa 24 m² — primerjava variant</div>
+      <div class="content">
+        <div class="ab">
+          <div class="pane">
+            <h5>Varianta A · horizontalne deske</h5>
+            <div class="mini a"></div>
+            <dl>
+              <dt>Deske</dt><dd>38 kosov</dd>
+              <dt>Letve</dt><dd>12 kosov</dd>
+              <dt>Razrez</dt><dd>149 palic</dd>
+              <dt>Odpad</dt><dd>7,8 %</dd>
+              <dt>Vrednost</dt><dd>6.120,40 €</dd>
+            </dl>
+          </div>
+          <div class="pane">
+            <h5>Varianta B · vertikalne deske</h5>
+            <div class="mini b"></div>
+            <dl>
+              <dt>Deske</dt><dd>41 kosov</dd>
+              <dt>Letve</dt><dd>15 kosov</dd>
+              <dt>Razrez</dt><dd>152 palic</dd>
+              <dt>Odpad</dt><dd>5,1 %</dd>
+              <dt>Vrednost</dt><dd>5.980,90 €</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="lead" style="margin-top:10px">Vzorec Trex/Onshape »variant«: dve shranjeni varianti zraven, razlike poudarjene, odločitev z enim klikom (»Uporabi varianto B«). Izhodišče je obstoječi sistem revizij.</p>
+
+  <h3>④ SOMA pomočnik (AI) — ukaz v naravnem jeziku s predogledom</h3>
+  <div class="mock">
+    <div class="win">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>&nbsp; SOMA pomočnik</div>
+      <div class="content">
+        <div class="copilot">
+          <div class="panel">
+            <h5>Na podlagi: ograja 8 m · RS-2026-014</h5>
+            <div class="chiprow">
+              <span class="chip blue">Naredi varianto z vrati 1 m</span>
+              <span class="chip">Preveri razmike</span>
+              <span class="chip">Izračunaj ceno</span>
+            </div>
+            <div class="draft">
+              <b>Predlog:</b> ograja 8.000 mm, višina 1.800 mm, 5 stebrov, vrata 1.000 mm na sredini odseka 1.<br>
+              <span style="color:#16a34a">Predogled razlike: +1 par vrat, +2 stebra · vrednost +218,40 €</span>
+            </div>
+            <div class="btns"><span class="go">Potrdi in uporabi</span><span class="ghost">Uredi</span><span class="ghost">Zavrni</span></div>
+          </div>
+          <div class="panel">
+            <h5>Dokazi</h5>
+            • meritev: dolžina 8.000 mm (laser)<br>
+            • standard: razmik stebrov ≤ 2.000 mm<br>
+            • omejitev: nosilnost potrdi statik
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="lead" style="margin-top:10px">Eksplicitni sprožilec, vezan na trenutni projekt (»context pin«), predogled razlike pred potrditvijo in prikaz dokazov — po vzoru sodobnih copilot vzorcev.</p>
+</section>
+
+<!-- ============ 6. PREDLOGI ============ -->
+<section>
+  <h2>6. Prednostni predlogi</h2>
+  <p class="lead">Devet predlogov v treh prioritetah. P1 = visok učinek, sorazmerno malo dela; P2 = strateški dobitki; P3 = dolgoročna usmeritev.</p>
+
+  <div class="grid g2">
+    <div class="pri">
+      <div class="ptag">P1 · Priporočeno za naslednji sprint</div>
+      <h4>1. Ukazna paleta Ctrl+K</h4>
+      <ul>
+        <li><b>Kaj:</b> globalna paleta za ukaze orodij, module, poglede, elemente in pomoč.</li>
+        <li><b>Zakaj:</b> največji dvig najdljivosti; standard, ki ga uporabniki pričakujejo <a class="cite" href="https://www.setproduct.com/blog/command-palette-ui-design-guide">[vir]</a>.</li>
+        <li><b>Kako:</b> register ukazov (id, ime, bližnjica, kategorija), fuzzy ujemanje, skupine »Zadnji«.</li>
+        <li><b>Merilo:</b> ≥ 30 % ukazov izvedenih prek palete po 2 tednih.</li>
+      </ul>
+    </div>
+    <div class="pri">
+      <div class="ptag">P1</div>
+      <h4>2. Kontekstualni ukrepi + en-klikni popravek</h4>
+      <ul>
+        <li><b>Kaj:</b> lebdeča vrstica ob izbranem elementu; pri kontrolah gumb »Uporabi ukrep«.</li>
+        <li><b>Zakaj:</b> kontekstualni ukrepi in neposredno urejanje so jedro moderne CAD uporabnosti <a class="cite" href="https://novedge.com/blogs/design-news/how-modern-ux-is-reducing-cad-learning-curves">[vir]</a>.</li>
+        <li><b>Kako:</b> nadgradnja obstoječe prečne izbire 3D ↔ kosovnica; popravki s predogledom + undo.</li>
+        <li><b>Merilo:</b> čas od opozorila do popravka &lt; 10 s.</li>
+      </ul>
+    </div>
+    <div class="pri">
+      <div class="ptag">P1</div>
+      <h4>3. Predloge projektov</h4>
+      <ul>
+        <li><b>Kaj:</b> galerija predlog (»ograja 6 m«, »terasa L 24 m²«, »stopnice ravne 15 stopenj«) + »shrani trenutni projekt kot predlogo«.</li>
+        <li><b>Zakaj:</b> konfiguratorji merijo uspešnost po času do prve kosovnice; predloge ga prepolovijo <a class="cite" href="https://www.timbertech.com/design/deck-designer/">[vir]</a>.</li>
+        <li><b>Kako:</b> obstoječa shramba projektov + oznaka <code>template</code>; predogledi iz SVG.</li>
+        <li><b>Merilo:</b> nov projekt iz predloge &lt; 2 min.</li>
+      </ul>
+    </div>
+    <div class="pri p2">
+      <div class="ptag">P2 · Srednjeročno</div>
+      <h4>4. SOMA pomočnik (AI copilot)</h4>
+      <ul>
+        <li><b>Kaj:</b> ukazi v naravnem jeziku → sprememba parametrov generatorja s predogledom razlike.</li>
+        <li><b>Zakaj:</b> NLP in napovedni vmesniki so glavna CAD smernica 2025+ <a class="cite" href="https://whtvr.com.au/the-evolution-of-user-interface-design-in-cad-software/">[vir]</a>.</li>
+        <li><b>Kako:</b> eksplicitni sprožilec, strukturirani kartici namesto klepeta, dokazi, potrditev pred izvedbo <a class="cite" href="https://imdshakil.com/2026/09/03/ai-copilot-ux-patterns/">[vir]</a>.</li>
+        <li><b>Merilo:</b> sprejetost predlogov &gt; 50 % <a class="cite" href="https://kanopylabs.com/blog/how-to-build-an-ai-copilot-for-your-saas">[vir]</a>.</li>
+      </ul>
+    </div>
+    <div class="pri p2">
+      <div class="ptag">P2</div>
+      <h4>5. Primerjava variant A/B</h4>
+      <ul>
+        <li><b>Kaj:</b> vzporedni prikaz dveh variant z razlikami parametrov, kosa, odpada in cene.</li>
+        <li><b>Zakaj:</b> stranska primerjava je standard konfiguratorjev in CAD različic <a class="cite" href="https://www.timbertech.com/design/deck-designer/">[vir]</a>.</li>
+        <li><b>Kako:</b> gradnja na revizijah; prikaz mini SVG predogledov + tabela razlik.</li>
+        <li><b>Merilo:</b> stranka potrdi varianto brez dodatnega izračuna.</li>
+      </ul>
+    </div>
+    <div class="pri p2">
+      <div class="ptag">P2</div>
+      <h4>6. Vodeni koraki v generatorjih</h4>
+      <ul>
+        <li><b>Kaj:</b> koraki ① mere → ② oblika → ③ material → ④ pritrditev → ⑤ izhod znotraj vsakega modula.</li>
+        <li><b>Zakaj:</b> vodeni toki znižajo učno krivuljo bolj kot karkoli drugega <a class="cite" href="https://cedreo.com/blog/best-deck-design-software/">[vir]</a>.</li>
+        <li><b>Kako:</b> obstoječi flow-strip razširjen na raven modula; napredno razkrivanje za strokovnjake.</li>
+        <li><b>Merilo:</b> &lt; 5 % uporabnikov zapusti generator pred izhodom.</li>
+      </ul>
+    </div>
+    <div class="pri p3">
+      <div class="ptag">P3 · Dolgoročno</div>
+      <h4>7. Terenski offline tok</h4>
+      <ul>
+        <li><b>Kaj:</b> namenski terenski način z večjimi cilji, samodejno sinhronizacijo in statusom povezave.</li>
+        <li><b>Zakaj:</b> offline-first je pogoj za uporabo na gradbišču <a class="cite" href="https://www.arcsite.com/blog/essential-features-checklist-for-mobile-construction-apps">[vir]</a>.</li>
+        <li><b>Kako:</b> obstoječi field-mode + lokalna shramba → čakalna vrsta sprememb, sinhro ob povezavi.</li>
+      </ul>
+    </div>
+    <div class="pri p3">
+      <div class="ptag">P3</div>
+      <h4>8. Deljenje s stranko</h4>
+      <ul>
+        <li><b>Kaj:</b> lahka povezava/QR do predogleda projekta (3D + ponudba) za stranko ali monterja.</li>
+        <li><b>Zakaj:</b> deljenje povezav je pričakovanje trga <a class="cite" href="https://www.timbertech.com/design/deck-designer/">[vir]</a>.</li>
+        <li><b>Kako:</b> iz obstoječega izvoznega paketa + QR kode kosov.</li>
+      </ul>
+    </div>
+    <div class="pri p3">
+      <div class="ptag">P3</div>
+      <h4>9. Napovedni UI + dostopnost</h4>
+      <ul>
+        <li><b>Kaj:</b> pogostost uporabe orodij (frecency), predlogi naslednjih korakov, sistematičen WCAG pregled.</li>
+        <li><b>Zakaj:</b> prilagodljivi vmesniki in dostopnost so smernica 2025+ <a class="cite" href="https://whtvr.com.au/the-evolution-of-user-interface-design-in-cad-software/">[vir]</a>.</li>
+        <li><b>Kako:</b> statistika uporabe ukazov; kontrasti, aria-vloge, navigacija s tipkovnico.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 7. KPI ============ -->
+<section>
+  <h2>7. Merila uspešnosti</h2>
+  <p class="lead">Predlogi naj bodo merljivi — po vzoru produktivnih podatkov iz industrije AI pomočnikov in CAD uporabnosti.</p>
+  <div class="kpi">
+    <div class="k"><b>≥ 85 %</b><span>uspešno dokončanih nalog brez pomoči (v1), ≥ 93 % (v2) <a class="cite" href="https://apptension.com/guides/building-ai-copilots-inside-b2b-saas-ux-patterns-permissions-and-workflow-automation-using-a-starter-kit">[vir]</a></span></div>
+    <div class="k"><b>&gt; 50 %</b><span>sprejetost predlogov pomočnika (nad 70 % → avtomatiziraj) <a class="cite" href="https://kanopylabs.com/blog/how-to-build-an-ai-copilot-for-your-saas">[vir]</a></span></div>
+    <div class="k"><b>&lt; 10 min</b><span>od novega projekta do prve kosovnice</span></div>
+    <div class="k"><b>&lt; 10 s</b><span>od opozorila kontrole do izvedenega popravka</span></div>
+    <div class="k"><b>≥ 30 %</b><span>ukazov izvedenih prek palete/bližnjic</span></div>
+    <div class="k"><b>0</b><span>razhajanj med 3D modelom in tehničnimi risbami (trajno merilo)</span></div>
+  </div>
+  <div class="warnbox" style="margin-top:18px">
+    <b>Ne glede na naprednost vmesnika ostaja:</b> programska oprema preverja geometrijo in pripravi dokumentacijo; konstrukcijsko nosilnost in varnost potrdi izključno pooblaščeni statik/inženir. To sporočilo mora ostati v kontrolah, risbah in ponudbah — tudi v morebitnih AI odgovorih.
+  </div>
+</section>
+
+<footer>
+  <b>Viri raziskave</b>
+  <ol>
+    <li><a href="https://novedge.com/blogs/design-news/how-modern-ux-is-reducing-cad-learning-curves">How Modern UX Is Reducing CAD Learning Curves — Novedge</a></li>
+    <li><a href="https://interface-design.co.uk/blog/cad-software-ux-benchmarking-the-productivity-cost/">CAD Software UX Benchmarking: Productivity Cost — Creative Navy</a></li>
+    <li><a href="https://whtvr.com.au/the-evolution-of-user-interface-design-in-cad-software/">The Evolution of User Interface Design in CAD Software — Whtvr</a></li>
+    <li><a href="https://all3dp.com/2/fusion-360-vs-onshape-differences/">Onshape vs Fusion 360: The Differences — All3DP</a> · <a href="https://www.xometry.com/resources/3d-printing/fusion-360-vs-onshape/">Xometry primerjava</a></li>
+    <li><a href="https://www.timbertech.com/design/deck-designer/">TimberTech Deck Designer</a> · <a href="https://cedreo.com/blog/best-deck-design-software/">Cedreo: Best Deck Design Software</a> · <a href="https://plan7architect.com/best-deck-design-software-cla1/">Plan7Architect primerjava</a></li>
+    <li><a href="https://uxpatterns.dev/patterns/advanced/command-palette">Command Palette Pattern — UX Patterns</a> · <a href="https://www.setproduct.com/blog/command-palette-ui-design-guide">Command Palette UI Design — Setproduct</a> · <a href="https://blog.superhuman.com/how-to-build-a-remarkable-command-palette/">Superhuman</a></li>
+    <li><a href="https://resources.rework.com/libraries/ai-transformation-saas/ai-copilots-embedded-in-saas-ui">AI Copilots in SaaS UI — Rework</a> · <a href="https://apptension.com/guides/building-ai-copilots-inside-b2b-saas-ux-patterns-permissions-and-workflow-automation-using-a-starter-kit">Apptension</a> · <a href="https://imdshakil.com/2026/09/03/ai-copilot-ux-patterns/">AI Copilot UX Patterns</a> · <a href="https://kanopylabs.com/blog/how-to-build-an-ai-copilot-for-your-saas">Kanopy</a></li>
+    <li><a href="https://www.arcsite.com/blog/essential-features-checklist-for-mobile-construction-apps">Essential Features for Mobile Construction Apps — ArcSite</a> · <a href="https://miragemetrics.com/blog/ai-construction-estimating-software/">AI Construction Estimating — Mirage Metrics</a></li>
+  </ol>
+  <p style="margin-top:12px">Roksal WPC Studio · interna UI/UX raziskava · december 2026 · slike vmesnikov so last navedenih proizvajalcev in so uporabljene za interno primerjalno analizo.</p>
+</footer>
+
+</div>
+</body>
+</html>
