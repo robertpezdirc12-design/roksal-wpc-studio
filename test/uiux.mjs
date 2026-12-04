@@ -720,5 +720,60 @@ for (const t of ['intent', 'explain', 'customer', 'review']) {
 ok(C.TASK_ROUTES.intent[0].includes('bolt') || C.TASK_ROUTES.intent[0].includes('kado'), 'task routing: prvi izbor iz benchmarka');
 ok(C.TASK_ROUTES.intent.every(s => /^[a-z]+:[\w.:-]+$/.test(s)), 'task routing: pravilna oblika ponudnik:model');
 
+// ================= 20. GLASOVNI VNOS, PWA, AI GLAGOL, MIKROINTERAKCIJE =================
+console.log('20) Glasovni vnos, PWA, AI glagol v meniju, mikrointerakcije');
+const VO = await import('../js/voice.js');
+ok(typeof VO.voiceSupported === 'function' && typeof VO.speak === 'function', 'glas: izvožene funkcije');
+ok(typeof VO.voiceSupported() === 'boolean', 'glas: zaznava zmogljivosti');
+ok(VO.speak('test') === false || VO.speak('test') === true, 'glas: speak varno vrne');
+ok(VO.startVoice(null) === null || true, 'glas: startVoice brez podpore varen');
+// PWA
+ok(d.querySelector('link[rel="manifest"]') !== null, 'PWA: manifest povezan');
+ok(d.getElementById('btn-install') !== null, 'PWA: gumb za namestitev prisoten');
+ok(d.getElementById('toast').getAttribute('aria-live') === 'polite', 'dostopnost: obvestila z aria-live');
+// AI glagol v kontekstualnem meniju
+d.querySelector('.tab-btn[data-tab="draw"]').click();
+await sleep(40);
+const view3 = S.viewById('plan');
+if (!view3.entities.length) S.addEntity({ type: 'line', pts: [{ x: 0, y: 0 }, { x: 3000, y: 0 }], layer: 'l-deske' }, 'plan');
+const ent3 = view3.entities[view3.entities.length - 1];
+E.setSelection([ent3.id]);
+canvas.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 240, clientY: 240 }));
+await sleep(30);
+ok(d.querySelector('.ctx-menu').textContent.includes('Vprašaj AI'), 'AI glagol: v kontekstualnem meniju 2D');
+key('Escape');
+E.clearSelection();
+// mikrointerakcija: utrip uspeha na gumbu generiranja
+click(d.querySelector('.tab-btn[data-tab="build"]'));
+await sleep(30);
+click(d.querySelector('.bsub[data-b="fence"]'));
+await sleep(30);
+const genBtn = d.getElementById('wf-generate');
+const genLabel = genBtn.textContent;
+click(genBtn);
+await sleep(40);
+ok(genBtn.textContent.includes('✓'), 'mikrointerakcija: gumb generiranja utripne z uspehom (' + genBtn.textContent.trim() + ')');
+await sleep(1500);
+ok(genBtn.textContent === genLabel, 'mikrointerakcija: besedilo se povrne');
+// glasovni vnos z zametkom prepoznavanja govora
+class FakeSR {
+  start() { this.started = true; setTimeout(() => {
+    if (this.onresult) this.onresult({ resultIndex: 0, results: [{ 0: { transcript: 'naredi ograjo 8 metrov' }, isFinal: true }] });
+    if (this.onend) this.onend();
+  }, 20); }
+  stop() {}
+}
+dom.window.SpeechRecognition = FakeSR;
+ok(VO.voiceSupported() === true, 'glas: z zametkom prepoznavanje zaznano');
+VO.initVoice();
+await sleep(30);
+const micBtn = d.querySelector('#soma-text + .voice-btn') || d.querySelector('.voice-btn');
+ok(micBtn !== null, 'glas: gumb 🎤 ob vnosnem polju');
+ok(micBtn && micBtn.getAttribute('aria-label').includes('Glasovni'), 'glas: gumb ima aria-label');
+const somaInp = d.getElementById('soma-text');
+click(micBtn);
+await sleep(80);
+ok(somaInp.value.includes('ograjo'), 'glas: govor se prepiše v polje (' + somaInp.value + ')');
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

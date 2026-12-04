@@ -8,6 +8,10 @@ import { toast } from './measure.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 
+function askAI(text) {
+  import('./copilot.js').then((m) => m.askCopilot(text)).catch(() => { /* tiho */ });
+}
+
 let menuEl = null;
 const recent = []; // nedavno uporabljeni ukazi menija (max 4)
 
@@ -87,6 +91,7 @@ function editorMenu(ev) {
       { id: 'e-copy', label: 'Kopiraj', icon: '❐', shortcut: 'X', action: () => setTool('copy') },
       { id: 'e-to3d', label: 'Odpri v 3D', icon: '🧊', action: () => to3D(e) },
       { id: 'e-del', label: 'Izbriši element', icon: '🗑', danger: true, shortcut: 'Del', action: () => delEntity(e) },
+      { id: 'e-ai', label: '✦ Vprašaj AI o elementu', icon: '✦', pri: true, action: () => askAI(`Pojasni vlogo elementa »${e.name}« (${e.type}, ${Math.round(entityLength(e))} mm) v konstrukciji in morebitne povezave.`) },
       { sep: true, id: 'sep1' },
     );
   }
@@ -163,6 +168,7 @@ async function modelMenu(ev) {
       { sep: true, id: 'sep1' },
       { id: 'm-bom', label: 'Odpri v kosovnici', icon: '📋', action: () => { document.querySelector('.tab-btn[data-tab="out"]')?.click(); setTimeout(() => document.querySelector('.osub[data-o="bom"]')?.click(), 30); } },
       { id: 'm-params', label: 'Uredi parametre modula', icon: '⚙', action: () => el('m3-data')?.scrollIntoView?.({ block: 'nearest' }) },
+      { id: 'm-ai', label: '✦ Vprašaj AI o elementu', icon: '✦', pri: true, action: () => askAI(`Pojasni vlogo elementa »${e.name}« (${e.profile || e.role}, ${e.L}×${e.W}×${e.H} mm) v 3D modelu.`) },
     );
     items.push({ sep: true, id: 'sep2' });
   }

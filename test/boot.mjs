@@ -144,7 +144,9 @@ ok(d.getElementById('btn-projects') !== null && d.getElementById('modal-projects
 ok(d.getElementById('ex-xlsx') !== null, 'UI: izvoz v Excel (XLSX)');
 ok(d.getElementById('m3-measure') !== null && d.getElementById('m3-measure-out') !== null, 'UI: merjenje v 3D');
 ok(d.getElementById('cut-stocks') !== null, 'UI: dodatne standardne dolžine palic');
-ok(d.getElementById('soma-cloud') !== null, 'UI: preklop Kado oblaka v pomočniku');
+ok(d.getElementById('soma-cloud') !== null, 'UI: preklop AI v pomočniku');
+ok(d.querySelector('link[rel="manifest"]') !== null, 'UI: PWA manifest');
+ok(d.getElementById('btn-install') !== null, 'UI: gumb za namestitev aplikacije');
 
 console.log(failed ? `\nNAPAKE: ${failed}` : '\nBoot test uspešen.');
 process.exit(failed ? 1 : 0);

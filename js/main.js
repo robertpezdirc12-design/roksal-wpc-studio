@@ -34,6 +34,7 @@ import { initTour } from './tour.js';
 import { initKpis } from './kpis.js';
 import { initProjects } from './projects.js';
 import { initAiExtras } from './aiextras.js';
+import { initVoice } from './voice.js';
 import { initExport } from './export.js';
 import { phaseStatus } from './pisarna.js';
 import { runChecks } from './kontrola.js';
@@ -74,6 +75,8 @@ function boot() {
   initKpis();
   initProjects();
   initAiExtras();
+  initVoice();
+  wirePWA();
   wireDragDrop();
   wireTabs();
   wireTopbar();
@@ -90,6 +93,10 @@ function boot() {
   wireEditorPanels();
   wireModals();
   wireShortcuts();
+  document.addEventListener('click', (ev) => {
+    const gen = ev.target.closest && ev.target.closest('#wf-generate, #d-generate, #s-generate, #fa-generate');
+    if (gen) flashSuccess(gen);
+  });
   syncTopbarHeight();
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', syncTopbarHeight);
@@ -260,6 +267,40 @@ function wireTopbar() {
 function syncTopbarHeight() {
   const tb = document.querySelector('.topbar');
   if (tb) document.documentElement.style.setProperty('--topbar-h', tb.offsetHeight + 'px');
+}
+
+// ---------------- PWA: namestitev in delovanje brez povezave ----------------
+function wirePWA() {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  try { navigator.serviceWorker.register('sw.js').catch(() => { /* okolje brez SW */ }); } catch (e) { /* tiho */ }
+  let deferred = null;
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeinstallprompt', (ev) => {
+      ev.preventDefault();
+      deferred = ev;
+      const b = el('btn-install');
+      if (b) b.hidden = false;
+    });
+  }
+  el('btn-install')?.addEventListener('click', async () => {
+    if (!deferred) return;
+    deferred.prompt();
+    try { await deferred.userChoice; } catch (e) { /* tiho */ }
+    deferred = null;
+    const b = el('btn-install');
+    if (b) b.hidden = true;
+    toast('Aplikacija nameščena – deluje tudi brez povezave');
+  });
+}
+
+// mikrointerakcija: kratek utrip uspeha na gumbih generiranja
+function flashSuccess(btn, label = '✓ Generirano') {
+  if (!btn || btn.dataset.flash) return;
+  btn.dataset.flash = '1';
+  const old = btn.textContent;
+  btn.classList.add('btn-success');
+  btn.textContent = label;
+  setTimeout(() => { btn.classList.remove('btn-success'); btn.textContent = old; delete btn.dataset.flash; }, 1300);
 }
 
 // ---------------- globalne tipkovne bližnjice ----------------

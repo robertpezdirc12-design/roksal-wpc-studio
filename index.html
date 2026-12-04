@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Roksal WPC Studio – meritve, projektiranje, risbe</title>
 <link rel="stylesheet" href="css/app.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#101827">
 </head>
 <body>
 <a class="skip-link" href="#main-content">Preskoči na glavno vsebino</a>
@@ -46,6 +48,7 @@
     <button id="qc-badge" class="btn qc-badge">Kontrola: —</button>
     <button id="btn-field" class="btn">Terenski način</button>
     <button id="btn-theme" class="btn" title="Preklop temnega/svetlega načina">◐ Tema</button>
+    <button id="btn-install" class="btn" hidden title="Namesti aplikacijo na napravo (deluje tudi brez povezave)">⭳ Namesti</button>
     <button id="btn-templates" class="btn" title="Galerija predlog projektov">Predloge</button>
     <button id="btn-palette" class="btn primary" title="Ukazna paleta (Ctrl+K)"></button>
     <span id="sync-chip" class="sync-chip" title="Stanje shranjevanja in povezave"><span class="sync-dot"></span><span id="sync-text">Shranjeno</span></span>
@@ -1005,7 +1008,7 @@
 </section>
 </main>
 
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="print-root"></div>
 
 <!-- Modal: podatki projekta -->

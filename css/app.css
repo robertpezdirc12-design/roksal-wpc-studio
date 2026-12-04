@@ -834,3 +834,17 @@ body.field-mode [data-tip]::after{display:none}
 .ai-risk.sev-nizka{border-left:4px solid #16a34a}
 .ai-sev{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#6d28d9}
 .ai-review ul{margin:6px 0;padding-left:20px;font-size:12.8px;line-height:1.65}
+
+/* ================= glasovni vnos in mikrointerakcije (2026 vzorci) ================= */
+.voice-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;border:1.5px solid var(--line,#e4e8f0);background:#fff;cursor:pointer;font-size:14px;transition:all .15s var(--ease);vertical-align:middle}
+.voice-btn:hover{border-color:var(--accent);transform:scale(1.08)}
+.voice-btn.small{width:26px;height:26px;font-size:12px}
+.voice-btn.listening{background:#fee2e2;border-color:#dc2626;animation:micPulse 1.1s ease-in-out infinite}
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.35)}50%{box-shadow:0 0 0 9px rgba(220,38,38,0)}}
+.btn-success{background:#16a34a!important;border-color:#16a34a!important;color:#fff!important;transform:scale(1.03)}
+#toast{animation:toastIn .22s var(--ease)}
+@keyframes toastIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){
+  .voice-btn.listening{animation:none}
+  #toast{animation:none}
+}

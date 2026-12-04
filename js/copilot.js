@@ -756,6 +756,18 @@ export function openCopilot() {
 }
 export function closeCopilot() { el('soma-panel')?.classList.remove('open'); }
 
+// AI glagol na obstoječi površini (kontekstualni meni): vprašanje o elementu
+export function askCopilot(text) {
+  openCopilot();
+  const inp = el('soma-text');
+  if (inp) {
+    inp.value = text;
+    inp.focus();
+    send(text);
+    inp.value = '';
+  }
+}
+
 export function initCopilot() {
   if (typeof document === 'undefined') return;
   // plavajoči sprožilec
