@@ -905,7 +905,7 @@ body{
 /* ---------- glava aplikacije ---------- */
 .topbar{
   display:flex; align-items:center; gap:12px; height:56px; min-height:56px; padding:0 18px;
-  flex-wrap:nowrap; overflow-x:auto; overflow-y:visible; justify-content:flex-start; scrollbar-width:none;
+  flex-wrap:nowrap; overflow:visible; justify-content:flex-start;
   background:rgba(255,255,255,.92); backdrop-filter:blur(10px) saturate(1.4);
   border-bottom:1px solid var(--v2-line); color:var(--v2-ink);
 }

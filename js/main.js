@@ -327,8 +327,43 @@ function wireContextBar() {
       document.querySelectorAll('.tb-menu[open]').forEach(d => d.removeAttribute('open'));
     }
   });
+  // meni toka dela: koraki s stanji iz skritega toka
+  const flowMenu = el('flow-menu');
+  const flowList = el('flow-menu-list');
+  const flowLabel = el('flow-menu-label');
+  const buildFlow = () => {
+    if (!flowList) return;
+    const steps = [...document.querySelectorAll('#flow-strip .flow-step')];
+    const next = document.querySelector('#flow-strip .next-chip');
+    flowList.innerHTML =
+      (next ? `<button class="tb-item tb-go" id="flow-menu-next" role="menuitem">➤ ${next.textContent.trim().replace(/\s+/g, ' ')}</button><div class="tb-sep"></div>` : '') +
+      steps.map((s, i) => {
+        const done = s.classList.contains('done');
+        const cur = s.classList.contains('current');
+        return `<button class="tb-item ${cur ? 'on' : ''}" data-flow-idx="${i}" role="menuitem">${done ? '✓' : cur ? '●' : '○'} ${s.textContent.trim().replace(/\s+/g, ' ')}</button>`;
+      }).join('');
+    flowList.querySelectorAll('[data-flow-idx]').forEach(x => x.addEventListener('click', () => {
+      document.querySelectorAll('#flow-strip .flow-step')[+x.dataset.flowIdx]?.click();
+      flowMenu?.removeAttribute('open');
+    }));
+    el('flow-menu-next')?.addEventListener('click', () => {
+      document.querySelector('#flow-strip .next-chip')?.click();
+      flowMenu?.removeAttribute('open');
+    });
+    const doneCount = steps.filter(s => s.classList.contains('done')).length;
+    if (flowLabel && steps.length) flowLabel.textContent = `Tok ${Math.min(doneCount + 1, steps.length)}/${steps.length}`;
+  };
+  flowMenu?.addEventListener('toggle', () => { if (flowMenu.open) buildFlow(); });
+
   buildNav();
   buildSub();
+  buildFlow();
+  // strukturni pasovi so za vedno skriti (inline slog premaga tudi star predpomnjen CSS)
+  document.querySelectorAll('.nav-host, .flow-host, .subtabs').forEach(n => {
+    n.style.display = 'none';
+    n.setAttribute('aria-hidden', 'true');
+    n.setAttribute('hidden', '');
+  });
 }
 
 // ---------------- lepljiva navigacija: sinhronizacija višine ----------------
