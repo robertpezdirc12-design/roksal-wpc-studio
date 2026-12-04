@@ -51,6 +51,8 @@ def collect_files():
     for name in sorted(os.listdir(os.path.join(ROOT, 'js'))):
         if name.endswith('.js'):
             add('js/' + name)
+    for icon in ('docs/icons/icon-192.png', 'docs/icons/icon-512.png'):
+        add(icon)
     for root, _, names in os.walk(os.path.join(ROOT, 'api')):
         for n in sorted(names):
             if n.endswith('.js'):
