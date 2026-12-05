@@ -22,7 +22,7 @@
 | **2D risalnik** | črte, polilinije, pravokotniki, krogi, loki, izrezi, kopiranje, zrcaljenje, snap, sloji, asociativne kote (sprememba kote premakne geometrijo) |
 | **Generatorji** | lomljene ograje (vogali brez dvojnega štetja, vrata), terase (L/U/nepravilne, ovire, nagib), stopnice (enokrake/L, normativna opozorila), fasade (4 sloji: podlaga → sidranje → podkonstrukcija → obloga) |
 | **3D model** | parametrični model iz istih podatkov kot risbe, eksplozijski pogled, navigacijska kocka, merjenje, izolacija, povezave elementov |
-| **Izhodi** | tehnične risbe z naslovno tabelo (PDF/SVG/DXF), kosovnica (CSV/Excel), razrez, montaža, specifikacije, dokumentacija s QR |
+| **Izhodi** | tehnične risbe z naslovno tabelo (PDF/SVG/DXF), kosovnica (CSV/Excel), razrez, montaža, specifikacije, dokumentacija s QR, 3D/AR (GLB + USDZ), BIM (IFC4) |
 | **Kontrola** | 12 kontrol z ukrepi, prikaz napak v kontekstu, sledljivost količine → vir v risbi |
 | **Poslovni del** | naročilo, ponudba, nabava, skladišče, revizije, primerjava variant, KPI nadzorna plošča |
 | **AI (izbirno)** | SOMA pomočnik (klepet z izbiro modela), AI pregled projekta, pojasnila, besedila za stranko — veriga nadomestil Kado → CrowLLM → lokalni razlagalnik |
@@ -72,7 +72,7 @@ npm install        # le testne odvisnosti (jsdom, sharp, ...)
 npm run check      # 17 testnih sklopov · 2.600+ kontrol
 ```
 
-Sklopi pokrivajo: geometrijo, merilni sistem, normative (SIST/EN), kosovnico, razrez (vključno z mešanimi dolžinami palic in skladiščem ostankov), 3D, izvoz/uvoz (DXF/STEP/STL/3MF/XLSX/ZIP), revizije, pravice, dokumentacijo, kontrolo kakovosti, UI/UX (ukazna paleta, kontekstualni meni, predloge, variante, AI verigo).
+Sklopi pokrivajo: geometrijo, merilni sistem, normative (SIST/EN), kosovnico, razrez (vključno z mešanimi dolžinami palic in skladiščem ostankov), 3D, izvoz/uvoz (DXF/STEP/STL/3MF/GLB/USDZ/IFC4/XLSX/ZIP), revizije, pravice, dokumentacijo, kontrolo kakovosti, UI/UX (ukazna paleta, kontekstualni meni, predloge, variante, AI verigo). IFC4 izvoz je validiran z IfcOpenShell (0 napak), USDZ s Pixar usd-core, GLB pa z pygltflib (metri po specu glTF).
 
 ## Arhitektura
 

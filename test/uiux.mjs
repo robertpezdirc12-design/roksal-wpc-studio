@@ -1130,6 +1130,15 @@ ok(g.gltf.accessors[0].min && g.gltf.accessors[0].max, 'GLB: POSITION accessor z
 ok(g.bin && ((g.bin.size || g.bin.length) > 100), 'GLB: binarni del z geometrijo');
 const n0 = g.gltf.nodes[0];
 ok(n0.translation && n0.rotation && n0.scale, 'GLB: vozel s TRS transformacijo');
+// glTF spec: 1 enota = 1 m (AR) in Y-up (korenska rotacija)
+{
+  const rootN = g.gltf.nodes[g.gltf.scenes[0].nodes[0]];
+  ok(Array.isArray(rootN.children) && rootN.children.length === g.gltf.nodes.length - 1, 'GLB: korenski vozel Z-up → Y-up');
+  const kids = rootN.children.map(i => g.gltf.nodes[i]);
+  const maxT = Math.max(...kids.flatMap(n => (n.translation || []).map(Math.abs)));
+  ok(maxT < 200, `GLB: mere v metrih po specu (največja translacija ${maxT.toFixed(1)} m)`);
+  ok(kids.every(n => n.scale.every(s => s < 50)), 'GLB: skale v metrih (AR prava velikost)');
+}
 // SOV
 d.querySelector('.tab-btn[data-tab="office"]').click();
 await sleep(250);

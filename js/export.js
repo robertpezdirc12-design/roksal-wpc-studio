@@ -432,6 +432,27 @@ function hexRGB(hex) {
   return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255).concat([1]);
 }
 
+// rotacijska matrika iz kvaterniona (isti zapis kot za glTF – stolpci R so lokalne osi)
+function quatMat3(q) {
+  const [x, y, z, w] = q;
+  return [
+    [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+    [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+    [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+  ];
+}
+// zapis števila brez odvečnih ničel (za STEP/USDA)
+function num(n) {
+  if (!isFinite(n)) return '0';
+  const r = Math.round(n * 1e4) / 1e4;
+  return String(Object.is(r, -0) ? 0 : r);
+}
+// EXPRESS real mora imeti decimalno piko
+function real(n) {
+  const s = num(n);
+  return /[.Ee]/.test(s) ? s : s + '.';
+}
+
 export function buildGLTF() {
   const els = [];
   for (const m of Object.values(state.models || {})) els.push(...(m.elements || []));
@@ -467,11 +488,16 @@ export function buildGLTF() {
     return {
       name: e.name || ('element-' + i),
       mesh: matOf(e.material),
-      translation: [e.pos.x, e.pos.y, e.pos.z],
+      // glTF spec: 1 enota = 1 meter → naš model je v mm (× 0.001);
+      // model je Z-up, spec pa Y-up → korenski vozel zasuka −90° okoli X
+      translation: [e.pos.x * 0.001, e.pos.y * 0.001, e.pos.z * 0.001],
       rotation: q,
-      scale: [e.L, e.W, e.H],
+      scale: [e.L * 0.001, e.W * 0.001, e.H * 0.001],
     };
   });
+  const childIdx = nodes.map((_, i) => i);
+  nodes.push({ name: 'root-z-up-to-y-up', rotation: [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], children: childIdx });
+  const rootIdx = nodes.length - 1;
   const binParts = [];
   const push = (arr, Type) => { const b = new Uint8Array(new Type(arr).buffer); binParts.push(b); return b; };
   const posB = push(V, Float32Array);
@@ -481,7 +507,7 @@ export function buildGLTF() {
   const gltf = {
     asset: { version: '2.0', generator: 'Roksal WPC Studio' },
     scene: 0,
-    scenes: [{ nodes: nodes.map((_, i) => i) }],
+    scenes: [{ nodes: [rootIdx] }],
     nodes,
     meshes: mats.map((col, mi) => ({
       name: 'material-' + mi,
@@ -503,31 +529,276 @@ export function buildGLTF() {
     ],
     buffers: [{ byteLength: posB.length + nrmB.length + idxB.length }],
   };
-  return { gltf, bin: new Blob(binParts) };
+  return { gltf, bin: (() => { const t = new Uint8Array(binParts.reduce((s, b) => s + b.length, 0)); let o = 0; for (const b of binParts) { t.set(b, o); o += b.length; } return t; })() };
 }
 
 export function exportGLB() {
+  const { bytes, count } = buildGLBBytes();
+  dl(`model-${state.project.number || 'projekt'}.glb`, bytes, 'model/gltf-binary');
+  return count;
+}
+// bajtna sestava GLB (potrebna tudi za vgradnjo v skupne strani)
+export function buildGLBBytes() {
   const { gltf, bin } = buildGLTF();
   const enc = new TextEncoder();
   let json = enc.encode(JSON.stringify(gltf));
   const jsonPad = (4 - (json.length % 4)) % 4;
   if (jsonPad) json = new Uint8Array([...json, ...new Array(jsonPad).fill(32)]);
-  return bin.arrayBuffer().then((buf) => {
-    const binPad = (4 - (buf.byteLength % 4)) % 4;
-    const binChunk = new Uint8Array(buf.byteLength + binPad);
-    binChunk.set(new Uint8Array(buf), 0);
-    const total = 12 + 8 + json.length + 8 + binChunk.length;
-    const out = new Uint8Array(total);
-    const dv = new DataView(out.buffer);
-    dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
-    dv.setUint32(16, json.length, true); dv.setUint32(20, 0x4E4F534A, true);
-    out.set(json, 24);
-    const bOff = 24 + json.length;
-    dv.setUint32(bOff, binChunk.length, true); dv.setUint32(bOff + 4, 0x004E4942, true);
-    out.set(binChunk, bOff + 8);
-    dl(`model-${state.project.number || 'projekt'}.glb`, out, 'model/gltf-binary');
-    return gltf.nodes.length;
+  const binPad = (4 - (bin.length % 4)) % 4;
+  const binChunk = new Uint8Array(bin.length + binPad);
+  binChunk.set(bin, 0);
+  const total = 12 + 8 + json.length + 8 + binChunk.length;
+  const out = new Uint8Array(total);
+  const dv = new DataView(out.buffer);
+  // GLB spec: 0-11 glava, 12-15 dolžina JSON kosa, 16-19 tip, 20+ podatki
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
+  dv.setUint32(12, json.length, true); dv.setUint32(16, 0x4E4F534A, true);
+  out.set(json, 20);
+  const bOff = 20 + json.length;
+  dv.setUint32(bOff, binChunk.length, true); dv.setUint32(bOff + 4, 0x004E4942, true);
+  out.set(binChunk, bOff + 8);
+  return { bytes: out, count: gltf.nodes.length - 1 };
+}
+
+// ================= USDZ (iOS AR Quick Look) =================
+// USDA besedilo (mm + metersPerUnit 0.001, Z-up) v ZIP arhivu brez stiskanja,
+// poravnanem na 64 bajtov (zahteva formata USDZ).
+export function buildUSDA() {
+  const els = [];
+  for (const m of Object.values(state.models || {})) els.push(...(m.elements || []));
+  const usdEsc = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const box = `            def Mesh "g" {
+                int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+                int[] faceVertexIndices = [0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7]
+                point3f[] points = [(-0.5, -0.5, -0.5), (0.5, -0.5, -0.5), (0.5, 0.5, -0.5), (-0.5, 0.5, -0.5), (-0.5, -0.5, 0.5), (0.5, -0.5, 0.5), (0.5, 0.5, 0.5), (-0.5, 0.5, 0.5)]
+                uniform token subdivisionScheme = "none"
+            }`;
+  const blocks = els.map((e, i) => {
+    const R = quatMat3(eulerQuatZYX(e.rot));
+    const s = [e.L, e.W, e.H];
+    const row = (j) => `(${num(R[0][j] * s[j])}, ${num(R[1][j] * s[j])}, ${num(R[2][j] * s[j])}, 0)`;
+    const mat = `(${row(0)}, ${row(1)}, ${row(2)}, (${num(e.pos.x)}, ${num(e.pos.y)}, ${num(e.pos.z)}, 1))`;
+    return `        def Xform "e${i}" (
+            customData = {
+                string name = "${usdEsc(e.name || 'element')}"
+                string role = "${usdEsc(e.role || '')}"
+            }
+        )
+        {
+            matrix4d xformOp:transform = ${mat}
+            uniform token[] xformOpOrder = ["xformOp:transform"]
+${box}
+        }`;
+  }).join('\n');
+  return `#usda 1.0
+(
+    defaultPrim = "Model"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Model" (
+    doc = "Roksal WPC Studio – koordinate v mm (metersPerUnit 0.001)"
+)
+{
+${blocks}
+}
+`;
+}
+
+// ZIP brez stiskanja, podatki poravnani na 64 bajtov (USDZ spec)
+export function zipStoreAlignedBytes(files) {
+  const enc = new TextEncoder();
+  const chunks = [];
+  const central = [];
+  let offset = 0;
+  const padTo64 = (dataStart) => (64 - (dataStart % 64)) % 64;
+  for (const f of files) {
+    const nameBuf = enc.encode(f.name);
+    const data = typeof f.content === 'string' ? enc.encode(f.content) : f.content;
+    const crc = crc32(data);
+    // dodatno polje poravna začetek podatkov na 64 bajtov (glava polja je vključena v pad)
+    let pad = padTo64(offset + 30 + nameBuf.length);
+    if (pad > 0 && pad < 4) pad += 64; // glava dodatnega polja potrebuje vsaj 4 bajte
+    const extra = new Uint8Array(pad);
+    const local = new Uint8Array(30 + nameBuf.length + pad);
+    const dv = new DataView(local.buffer);
+    dv.setUint32(0, 0x04034b50, true);
+    dv.setUint16(4, 20, true);
+    dv.setUint32(14, crc, true);
+    dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true);
+    dv.setUint16(26, nameBuf.length, true);
+    dv.setUint16(28, pad, true);
+    local.set(nameBuf, 30);
+    if (pad >= 4) { dv.setUint16(30 + nameBuf.length, 0x7A7A, true); dv.setUint16(32 + nameBuf.length, pad - 4, true); }
+    local.set(extra, 30 + nameBuf.length);
+    chunks.push(local, data);
+    const cen = new Uint8Array(46 + nameBuf.length);
+    const cv = new DataView(cen.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBuf.length, true);
+    cv.setUint32(42, offset, true);
+    cen.set(nameBuf, 46);
+    central.push(cen);
+    offset += local.length + data.length;
+  }
+  const cenSize = central.reduce((s, c) => s + c.length, 0);
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+  ev.setUint32(12, cenSize, true); ev.setUint32(16, offset, true);
+  const all = [...chunks, ...central, end];
+  const out = new Uint8Array(all.reduce((s, c) => s + c.length, 0));
+  let o = 0;
+  for (const c of all) { out.set(c, o); o += c.length; }
+  return out;
+}
+export function zipStoreAligned(files) {
+  return new Blob([zipStoreAlignedBytes(files)], { type: 'model/vnd.usdz+zip' });
+}
+
+export function exportUSDZ() {
+  const els = [];
+  for (const m of Object.values(state.models || {})) els.push(...(m.elements || []));
+  const blob = zipStoreAligned([{ name: 'model.usda', content: buildUSDA() }]);
+  dl(`model-${state.project.number || 'projekt'}.usdz`, blob, 'model/vnd.usdz+zip');
+  return els.length;
+}
+
+// ================= IFC4 (BIM) =================
+// ročno zapisan STEP (ISO 10303-21) z IFC4 shemo – brez zunanjih knjižnic.
+// Enote: milimetri (IFCSIUNIT .MILLI. .METRE.), Z-up kot v modelu.
+const IFC_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
+const _guidUsed = new Set();
+function ifcGuid(seed) {
+  // determinističen 22-mestni GlobalId iz semena (isti projekt → isti GUID-i); tip je STRING → v navednicah
+  for (let salt = 0; ; salt++) {
+    let h1 = 0x811c9dc5, h2 = 0x1000193;
+    const s = String(seed) + '#' + salt;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+      h2 = (Math.imul(h2 ^ (c + i * 131), 2654435761) + (h1 >>> 3)) >>> 0;
+    }
+    let out = '', h = h1;
+    for (let i = 0; i < 22; i++) {
+      h = (Math.imul(h ^ (h2 >>> (i % 28)), 1664525) + h2 + 1013904223) >>> 0;
+      out += IFC_ALPHABET[(h >>> 8) & (i === 0 ? 3 : 63)]; // prvi znak: le 0–3 (IFC compressed GUID)
+    }
+    if (!_guidUsed.has(out)) { _guidUsed.add(out); return "'" + out + "'"; }
+  }
+}
+function ifcStr(s) {
+  // ISO 10303-21: ne-ASCII znaki v \X2\...\X0\ (UTF-16 hex) zapisu
+  let out = '';
+  for (const ch of String(s ?? '')) {
+    const c = ch.codePointAt(0);
+    if (c === 0x27) out += "''";
+    else if (c === 0x5C) out += '\\\\';
+    else if (c >= 0x20 && c <= 0x7E) out += ch;
+    else out += '\\X2\\' + c.toString(16).toUpperCase().padStart(4, '0') + '\\X0\\';
+  }
+  return "'" + out + "'";
+}
+const IFC_TYPE_BY_ROLE = {
+  post: 'IfcColumn', steber: 'IfcColumn',
+  handrail: 'IfcRailing', rocaj: 'IfcRailing', gate: 'IfcRailing',
+  carrier: 'IfcBeam', nosilec: 'IfcBeam', stringer: 'IfcBeam',
+  slab: 'IfcSlab',
+  anchor: 'IfcFastener', screw: 'IfcFastener', clip: 'IfcFastener', pedestal: 'IfcFastener',
+};
+
+export function buildIFC() {
+  const els = [];
+  for (const m of Object.values(state.models || {})) els.push(...(m.elements || []));
+  _guidUsed.clear(); // isti projekt → isti GUID-i v vsakem izvozu
+  const p = state.project || {};
+  const n = [];
+  const add = (line) => { n.push('#' + (n.length + 1) + '=' + line + ';'); return '#' + n.length; };
+
+  const person = add(`IFCPERSON($,$,${ifcStr(p.author || 'Roksal')},$,$,$,$,$)`);
+  const org = add(`IFCORGANIZATION($,${ifcStr('Roksal WPC Studio')},${ifcStr('WPC konstrukcije')},$,$)`);
+  const pao = add(`IFCPERSONANDORGANIZATION(${person},${org},$)`);
+  const app = add(`IFCAPPLICATION(${org},'1.0','Roksal WPC Studio','ROKSAL-WPC')`);
+  const oh = add(`IFCOWNERHISTORY(${pao},${app},$,.ADDED.,$,$,$,${Math.floor(Date.now() / 1000)})`);
+  const uLen = add(`IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)`);
+  const uAng = add(`IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)`);
+  const units = add(`IFCUNITASSIGNMENT((${uLen},${uAng}))`);
+  const origin = add(`IFCCARTESIANPOINT((0.,0.,0.))`);
+  const dirZ = add(`IFCDIRECTION((0.,0.,1.))`);
+  const dirX = add(`IFCDIRECTION((1.,0.,0.))`);
+  const wcs = add(`IFCAXIS2PLACEMENT3D(${origin},${dirZ},${dirX})`);
+  const place0 = add(`IFCLOCALPLACEMENT($,${wcs})`);
+  const ctx = add(`IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,${wcs},$)`);
+  const proj = add(`IFCPROJECT(${ifcGuid('project|' + (p.number || 'RS'))},${oh},${ifcStr(p.name || 'WPC projekt')},$,$,$,$,(${ctx}),${units})`);
+  const site = add(`IFCSITE(${ifcGuid('site|' + (p.number || 'RS'))},${oh},${ifcStr('Lokacija')},$,$,${place0},$,$,.ELEMENT.,$,$,$,$,$)`);
+  const bld = add(`IFCBUILDING(${ifcGuid('building|' + (p.number || 'RS'))},${oh},${ifcStr('Objekt')},$,$,${place0},$,$,.ELEMENT.,$,$,$)`);
+  const storey = add(`IFCBUILDINGSTOREY(${ifcGuid('storey|' + (p.number || 'RS'))},${oh},${ifcStr('Etaža 0')},$,$,${place0},$,$,.ELEMENT.,0.)`);
+  add(`IFCRELAGGREGATES(${ifcGuid('agg-p')},${oh},$,$,${proj},(${site}))`);
+  add(`IFCRELAGGREGATES(${ifcGuid('agg-s')},${oh},$,$,${site},(${bld}))`);
+  add(`IFCRELAGGREGATES(${ifcGuid('agg-b')},${oh},$,$,${bld},(${storey}))`);
+
+  const elemRefs = [];
+  const propSets = [];
+  els.forEach((e, i) => {
+    const q = eulerQuatZYX(e.rot);
+    const R = quatMat3(q);
+    const L = e.L, W = e.W, H = e.H;
+    // postavitev: sredina ohišja (0,0,H/2) se odšteje v lokalnem okvirju
+    const ox = e.pos.x - R[0][2] * H / 2, oy = e.pos.y - R[1][2] * H / 2, oz = e.pos.z - R[2][2] * H / 2;
+    const pt = add(`IFCCARTESIANPOINT((${real(ox)},${real(oy)},${real(oz)}))`);
+    const ax = add(`IFCDIRECTION((${real(R[0][2])},${real(R[1][2])},${real(R[2][2])}))`);
+    const rf = add(`IFCDIRECTION((${real(R[0][0])},${real(R[1][0])},${real(R[2][0])}))`);
+    const a2p3 = add(`IFCAXIS2PLACEMENT3D(${pt},${ax},${rf})`);
+    const place = add(`IFCLOCALPLACEMENT(${place0},${a2p3})`);
+    const pt2 = add(`IFCCARTESIANPOINT((0.,0.))`);
+    const a2p2 = add(`IFCAXIS2PLACEMENT2D(${pt2},$)`);
+    const prof = add(`IFCRECTANGLEPROFILEDEF(.AREA.,'R',${a2p2},${real(L)},${real(W)}))`);
+    const dirE = add(`IFCDIRECTION((0.,0.,1.))`);
+    const solid = add(`IFCEXTRUDEDAREASOLID(${prof},${wcs},${dirE},${real(H)})`);
+    const rep = add(`IFCSHAPEREPRESENTATION(${ctx},'Body','SweptSolid',(${solid}))`);
+    const shape = add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${rep}))`);
+    const type = IFC_TYPE_BY_ROLE[e.role] || 'IfcBuildingElementProxy';
+    const name = (e.name || 'element') + ' ' + (e.profile || '');
+    const eref = add(`${type.toUpperCase()}(${ifcGuid('el|' + (e.id || i))},${oh},${ifcStr(name.trim())},$,$,${place},${shape},$,$)`);
+    elemRefs.push(eref);
+    const pv = [];
+    if (e.role) pv.push(add(`IFCPROPERTYSINGLEVALUE('Rola',$,IFCLABEL(${ifcStr(e.role)}),$)`));
+    if (e.profile) pv.push(add(`IFCPROPERTYSINGLEVALUE('Profil',$,IFCLABEL(${ifcStr(e.profile)}),$)`));
+    if (e.genKey) pv.push(add(`IFCPROPERTYSINGLEVALUE('Modul',$,IFCLABEL(${ifcStr(e.genKey)}),$)`));
+    pv.push(add(`IFCPROPERTYSINGLEVALUE('Dolzina_mm',$,IFCREAL(${real(L)}),$)`));
+    pv.push(add(`IFCPROPERTYSINGLEVALUE('Sirina_mm',$,IFCREAL(${real(W)}),$)`));
+    pv.push(add(`IFCPROPERTYSINGLEVALUE('Visina_mm',$,IFCREAL(${real(H)}),$)`));
+    const pset = add(`IFCPROPERTYSET(${ifcGuid('ps|' + (e.id || i))},${oh},'Roksal:Podatki',$,(${pv.join(',')}))`);
+    propSets.push([eref, pset]);
   });
+  if (elemRefs.length) add(`IFCRELCONTAINEDINSPATIALSTRUCTURE(${ifcGuid('rel-c')},${oh},$,$,(${elemRefs.join(',')}),${storey})`);
+  for (const [eref, pset] of propSets) {
+    add(`IFCRELDEFINESBYPROPERTIES(${ifcGuid('rel-p|' + eref)},${oh},$,$,(${eref}),${pset})`);
+  }
+
+  return `ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');
+FILE_NAME('${(p.number || 'RS')}.ifc','${new Date().toISOString().slice(0, 19)}',(${ifcStr(p.author || 'Roksal')}),(${ifcStr('Roksal WPC Studio')}),'Roksal WPC Studio 1.0','Roksal WPC Studio','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+${n.join('\n')}
+ENDSEC;
+END-ISO-10303-21;
+`;
+}
+
+export function exportIFC() {
+  const els = [];
+  for (const m of Object.values(state.models || {})) els.push(...(m.elements || []));
+  dl(`model-${state.project.number || 'projekt'}.ifc`, buildIFC(), 'application/x-step');
+  return els.length;
 }
 
 // ================= EXCEL (XLSX) =================
@@ -627,6 +898,8 @@ export function initExport() {
     'ex-stl': () => { exportSTL(); toast('STL izvožen (3D tisk)'); },
     'ex-3mf': () => { export3MF(); toast('3MF izvožen'); },
     'ex-step': () => { exportSTEP(); toast('STEP izvožen (površinski model)'); },
+    'ex-usdz': () => { const n = exportUSDZ(); toast(`USDZ izvožen: ${n} elementov (AR Quick Look na iPhone/iPad)`); },
+    'ex-ifc': () => { const n = exportIFC(); toast(`IFC4 izvožen: ${n} elementov (BIM – Revit, Archicad, Blender)`); },
     'ex-pdf': () => { window.print(); },
   };
   for (const [id, fn] of Object.entries(acts)) el(id)?.addEventListener('click', fn);

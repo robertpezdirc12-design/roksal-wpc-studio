@@ -7,6 +7,13 @@ import { estimateGenPrice } from './output.js';
 import { genPreviewSVG } from './draw.js';
 import { DISCLAIMER, DISCL_SHORT } from './norms.js';
 import { qrSVG } from './qr.js';
+import { buildGLBBytes, zipStoreAlignedBytes, buildUSDA } from './export.js';
+
+function b64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return (typeof btoa !== 'undefined' ? btoa(s) : Buffer.from(bytes).toString('base64'));
+}
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -84,6 +91,34 @@ export function viewSVG(view) {
   } catch (e) { return ''; }
 }
 
+// AR/3D kartica: GLB (model-viewer) + USDZ (AR Quick Look) vgrajena v stran
+function arCard() {
+  try {
+    const has = Object.values(state.models || {}).some(m => (m.elements || []).length);
+    if (!has) return '';
+    const { bytes: glb } = buildGLBBytes();
+    const usdz = zipStoreAlignedBytes([{ name: 'model.usda', content: buildUSDA() }]);
+    const glbURL = 'data:model/gltf-binary;base64,' + b64(glb);
+    const usdzURL = 'data:model/vnd.usdz+zip;base64,' + b64(usdz);
+    return `<div class="card">
+    <h2>3D ogled in obogatena resničnost (AR)</h2>
+    <model-viewer src="${glbURL}" ar ar-modes="webxr scene-viewer quick-look" ar-scale="fixed"
+      camera-controls auto-rotate shadow-intensity="1"
+      alt="3D model WPC konstrukcije" style="width:100%;height:380px;background:#eef2f9;border-radius:10px"></model-viewer>
+    <p style="font-size:12px;color:#5b6676;margin:10px 0">Na telefonu se dotaknite gumba <b>AR</b> – konstrukcija se postavi pred objekt v pravi velikosti
+    (Android: Scene Viewer / WebXR · iPhone/iPad: AR Quick Look).</p>
+    <p style="font-size:12.5px">
+      <a rel="ar" href="${usdzURL}" style="color:#2563eb;font-weight:600">Poglej v AR (iPhone/iPad)</a>
+      &nbsp;·&nbsp; <a download="model.usdz" href="${usdzURL}" style="color:#2563eb">Prenesi USDZ</a>
+      &nbsp;·&nbsp; <a download="model.glb" href="${glbURL}" style="color:#2563eb">Prenesi GLB</a>
+    </p>
+  </div>
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>`;
+  } catch (e) {
+    return '';
+  }
+}
+
 export function buildShareHTML() {
   const p = state.project || {};
   const o = state.order || {};
@@ -139,6 +174,8 @@ export function buildShareHTML() {
     </div>`).join('')}
     ${cards.length === 0 ? '<div class="card">Projekt še nima generiranih konstrukcij.</div>' : ''}
   </div>
+
+  ${arCard()}
 
   <div class="card">
     <h2>Okvirna ponudba materiala</h2>
