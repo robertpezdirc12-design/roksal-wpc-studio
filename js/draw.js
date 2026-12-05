@@ -15,10 +15,14 @@ export function entityPrimitives(e, ctx = {}) {
     case 'line':
       line(e.pts[0], e.pts[1]);
       break;
-    case 'poly':
-      for (let i = 0; i < e.pts.length - 1; i++) line(e.pts[i], e.pts[i + 1]);
-      if (e.closed && e.pts.length > 2) line(e.pts[e.pts.length - 1], e.pts[0]);
+    case 'poly': {
+      const polyPrim = { kind: 'poly', pts: e.pts, closed: !!e.closed, stroke: color, w, dash, fill: e.fill || null };
+      if (e.closed || e.fill) out.push(polyPrim);
+      else {
+        for (let i = 0; i < e.pts.length - 1; i++) line(e.pts[i], e.pts[i + 1]);
+      }
       break;
+    }
     case 'rect': {
       const a = e.pts[0], b = e.pts[1];
       const r = e.cornerR || 0;

@@ -1084,5 +1084,33 @@ ok(!OP.listWorkflows().some(w => w.id === wf.id), 'tok: izbrisan');
 OP.clearOpLog();
 ok(OP.listOpLog().length === 0, 'dnevnik: počiščen');
 
+// ================= 29. KNJIŽNICA SIMBOLOV (ISO) =================
+console.log('29) Standardni simboli: varjenje, hrapavost, sidranje');
+const SY = await import('../js/symbols.js');
+ok(SY.SYMBOLS.length === 7, `knjižnica: ${SY.SYMBOLS.length} simbolov`);
+const weld = SY.symbolEntities('weld-fillet', 0, 0);
+ok(weld.length >= 5, 'varjenje: sestavljen iz primitivov');
+ok(weld.some(e => e.type === 'poly' && e.fill), 'varjenje: poln trikotnik (stran puščice)');
+ok(weld.some(e => e.type === 'text'), 'varjenje: velikost varu zapisana');
+const surf = SY.symbolEntities('surface', 0, 0);
+ok(surf.some(e => e.type === 'text' && /Ra/.test(e.text)), 'hrapavost: Ra vrednost');
+const anch = SY.symbolEntities('anchor', 0, 0);
+ok(anch.length >= 4, 'sidranje: simbol sestavljen');
+ok(SY.symbolEntities('note', 0, 0).some(e => e.type === 'circle'), 'opomba: kazalka s piko');
+// samodejni varilni simbol na detajlu spoja
+const joint = S.viewById('wf-joint');
+ok(joint && joint.entities.some(e => e.meta && e.meta.role === 'symbol'), 'detajl spoja: varilni simbol vstavljen');
+// postavitev prek izbirnika v risalniku
+d.querySelector('.tab-btn[data-tab="draw"]').click();
+await sleep(60);
+ok(d.querySelectorAll('#sym-list [data-sym]').length === 7, 'izbirnik: 7 simbolov v risalniku');
+const before2 = S.viewById(S.state.activeView).entities.length;
+click(d.querySelector('#sym-list [data-sym="surface"]'));
+const cv2 = d.getElementById('cad-canvas');
+cv2.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: 300, clientY: 300 }));
+await sleep(120);
+ok(S.viewById(S.state.activeView).entities.length > before2, 'izbirnik: simbol postavljen v pogled');
+ok(S.viewById(S.state.activeView).entities.some(e => e.meta && e.meta.sym === 'surface'), 'izbirnik: meta oznaka simbola ohranjena');
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

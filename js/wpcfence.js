@@ -6,6 +6,7 @@ import { round, clamp, DEG, dist, uid, bbox } from './geometry.js';
 import { state, profileById, undo, applyGenerated, commit } from './state.js';
 import { genPreviewSVG } from './draw.js';
 import { DISCLAIMER, proofHTML } from './norms.js';
+import { symbolEntities } from './symbols.js';
 import { elBox, finalizeModel } from './model3d.js';
 import { estimateGenPrice } from './output.js';
 
@@ -456,6 +457,11 @@ export function wpcFenceGeometry(o) {
   dJoint.entities.push(R(gap / 2, -21, 420, 21, 'l-deske', null, 'board', genKey, { fill: 'rgba(22,163,74,0.12)' }));
   for (const x of [-80, -150, 80, 150]) dJoint.entities.push({ id: nid('e'), type: 'circle', layer: 'l-pritrditev', pts: [{ x, y: 0 }], r: 8, componentId: screwComp.id, meta: { genKey, role: 'screw' } });
   dJoint.dims.push(dim('h', [P(-gap / 2, 220), P(gap / 2, 220)], { off: 0, side: 1, genKey, text: String(gap) }));
+  // standardni simbol varjenja na stiku deske z nosilcem (ISO 2553)
+  {
+    const sym = symbolEntities('weld-fillet', -250, -140, { genKey, size: '4' });
+    dJoint.entities.push(...sym.map(({ meta, ...rest }) => ({ ...rest, meta: { ...meta, role: 'symbol' } })));
+  }
   dJoint.dims.push(dim('h', [P(-120, -320), P(120, -320)], { off: 0, side: -1, genKey, text: '240' }));
   dJoint.entities.push(T({ x: -420, y: 380 }, `DETAJL SPOJA DVEH DESK – spoj nad nosilcem, reža ${gap} mm, vijaki 5×60`, 110));
 
