@@ -5,6 +5,7 @@
 // fotomontaža – na izvozu je to napisano.
 import { state, commit } from './state.js';
 import { entityPrimitives, drawPrims } from './draw.js';
+import { similarityFrom2, homographyFrom4, applyH, dist } from './geometry.js';
 import { toast } from './measure.js';
 
 const VIEW_BY_KIND = { wpcfence: 'wf-elev', deck: 'deck-sect', stairs: 'stair-side', facade: 'fac-elev' };
@@ -13,6 +14,40 @@ const KIND_LABEL = { wpcfence: 'Ograja', deck: 'Terasa', stairs: 'Stopnice', fac
 let img = null;
 let canvas = null, g = null;
 let dragging = null;
+
+function rotPt(p, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return { x: p.x * c - p.y * s, y: p.x * s + p.y * c };
+}
+function invertH(H) {
+  const a = H[0][0], b = H[0][1], c = H[0][2];
+  const d = H[1][0], e = H[1][1], f = H[1][2];
+  const g2 = H[2][0], h = H[2][1], i = H[2][2];
+  const A = e * i - f * h, B = -(d * i - f * g2), C = d * h - e * g2;
+  const det = a * A + b * B + c * C;
+  if (!det) return null;
+  const D = -(b * i - c * h), E = a * i - c * g2, F = -(a * h - b * g2);
+  const G = b * f - c * e, Hh = -(a * f - c * d), I = a * e - b * d;
+  return [[A / det, D / det, G / det], [B / det, E / det, Hh / det], [C / det, F / det, I / det]];
+}
+
+// inverzna kalibracija: svet (mm) -> točka na sliki (px) – iz shranjene kalibracije foto modula
+export function calibInverse() {
+  const c = state.photoCalib;
+  if (!c || !c.pts || !c.pts.length) return null;
+  if (c.type === 'sim' && c.known && +c.known.d > 0) {
+    const sim = similarityFrom2(c.pts, [{ x: 0, y: 0 }, { x: +c.known.d, y: 0 }]);
+    return (w) => rotPt({ x: (w.x - sim.t.x) / sim.s, y: (w.y - sim.t.y) / sim.s }, -sim.ang);
+  }
+  if (c.type === 'hom' && c.known && +c.known.w > 0) {
+    const m = homographyFrom4(c.pts, [
+      { x: 0, y: 0 }, { x: +c.known.w, y: 0 }, { x: +c.known.w, y: +c.known.h }, { x: 0, y: +c.known.h },
+    ]);
+    const inv = m && invertH(m);
+    return inv ? (w) => applyH(inv, w) : null;
+  }
+  return null;
+}
 
 function pv() {
   state.photoview = state.photoview || { kind: 'wpcfence', x: 0.5, y: 0.8, scale: 1, tilt: 1, opacity: 0.94 };
@@ -99,11 +134,66 @@ export function photoviewSnapshot() {
     og.fillText(`${state.project?.name || 'WPC projekt'} · ${KIND_LABEL[pv().kind] || ''}`, 18, canvas.height + 28);
     og.font = '13px system-ui';
     og.fillStyle = '#cbd5e1';
-    og.fillText('Informativni prikaz projekta na lokaciji – ni fotomontaža v merilu. Merodajne so tehnične risbe.', 18, canvas.height + 50);
+    og.fillText(pv().fromCalib
+      ? 'Postavitev v merilu (kalibracija iz fotografije). Merodajne so tehnične risbe.'
+      : 'Informativni prikaz projekta na lokaciji – ni fotomontaža v merilu. Merodajne so tehnične risbe.',
+      18, canvas.height + 50);
     return out.toDataURL('image/png');
   } catch (e) {
     return null;
   }
+}
+
+// postavitev konstrukcije v PRAVEM merilu (iz kalibracije foto modula) – vključno z
+// nagibom (perspektiva) in položajem središča kalibriranega območja
+export function placeTrueScale() {
+  const inv = calibInverse();
+  const c = state.photoCalib;
+  if (!inv || !c || !img || !canvas) {
+    toast('Najprej kalibrirajte fotografijo v zavihku Meritve (2 točki ali 4 vogali)');
+    return false;
+  }
+  const w = canvas.width, h = canvas.height;
+  const sc = Math.max(w / img.width, h / img.height);
+  const dx = (w - img.width * sc) / 2, dy = (h - img.height * sc) / 2;
+  const Wc = c.type === 'sim'
+    ? { x: +c.known.d / 2, y: 0 }
+    : { x: +c.known.w / 2, y: +c.known.h / 2 };
+  const p0 = inv(Wc), pX = inv({ x: Wc.x + 1000, y: Wc.y }), pY = inv({ x: Wc.x, y: Wc.y + 1000 });
+  const pxPerMMx = dist(p0, pX) / 1000;
+  const pxPerMMy = dist(p0, pY) / 1000;
+  if (!isFinite(pxPerMMx) || pxPerMMx <= 0) return false;
+  const canvasPxPerMM = pxPerMMx * sc;
+  const prims = primsFor(pv().kind);
+  const bb = primsBBoxLocal(prims);
+  const base0 = bb && bb.w ? Math.min(w * 0.8 / bb.w, h * 0.7 / bb.h) : 1;
+  const s = pv();
+  s.scale = canvasPxPerMM / (base0 || 1);
+  s.tilt = Math.min(1.3, Math.max(0.3, pxPerMMy / (pxPerMMx || 1)));
+  s.x = (p0.x * sc + dx) / w;
+  s.y = (p0.y * sc + dy) / h;
+  s.fromCalib = true;
+  commit();
+  for (const [id, key] of [['pv-scale', 'scale'], ['pv-tilt', 'tilt']]) {
+    const el = document.getElementById(id);
+    if (el) el.value = s[key];
+  }
+  drawPhotoView();
+  toast('Konstrukcija postavljena v pravem merilu (kalibracija iz fotografije)');
+  return true;
+}
+
+// naloži fotografijo iz shranjene kalibracije (isti posnetek kot pri meritvah)
+export function loadCalibPhoto(cb) {
+  const c = state.photoCalib;
+  if (!c || !c.img) {
+    toast('Ni shranjene kalibrirane fotografije – najprej jo kalibrirajte v zavihku Meritve');
+    return false;
+  }
+  const im = new Image();
+  im.onload = () => { img = im; drawPhotoView(); if (cb) cb(); };
+  im.src = c.img;
+  return true;
 }
 
 export function initPhotoView() {
@@ -150,13 +240,18 @@ export function initPhotoView() {
   for (const [id, key] of [['pv-scale', 'scale'], ['pv-tilt', 'tilt'], ['pv-opacity', 'opacity']]) {
     document.getElementById(id)?.addEventListener('input', (ev) => {
       pv()[key] = parseFloat(ev.target.value) || 1;
+      if (key !== 'opacity') pv().fromCalib = false; // ročna sprememba razveljavi oznako "v merilu"
       drawPhotoView();
     });
     document.getElementById(id)?.addEventListener('change', () => commit());
   }
+  document.getElementById('pv-calib')?.addEventListener('click', () => loadCalibPhoto(() => {
+    toast('Kalibrirana fotografija naložena – uporabite »Postavi v merilu«');
+  }));
+  document.getElementById('pv-truescale')?.addEventListener('click', () => placeTrueScale());
   document.getElementById('pv-reset')?.addEventListener('click', () => {
     const s = pv();
-    s.x = 0.5; s.y = 0.8; s.scale = 1; s.tilt = 1; s.opacity = 0.94;
+    s.x = 0.5; s.y = 0.8; s.scale = 1; s.tilt = 1; s.opacity = 0.94; s.fromCalib = false;
     for (const [id, key] of [['pv-scale', 'scale'], ['pv-tilt', 'tilt'], ['pv-opacity', 'opacity']]) {
       const el = document.getElementById(id);
       if (el) el.value = s[key];
@@ -180,6 +275,7 @@ export function initPhotoView() {
     const px = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left) / r.width;
     const py = ((ev.touches ? ev.touches[0].clientY : ev.clientY) - r.top) / r.height;
     dragging = { dx: pv().x - px, dy: pv().y - py };
+    pv().fromCalib = false;
     ev.preventDefault();
   };
   const moveDrag = (ev) => {

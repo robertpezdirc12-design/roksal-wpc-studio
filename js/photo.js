@@ -143,6 +143,7 @@ function buildTransform() {
     const d = parseFloat((document.getElementById('cal-dist')?.value || '').replace(',', '.'));
     if (!isFinite(d) || d <= 0) { toast('Vnesite znano razdaljo (mm)'); return; }
     H = { kind: 'sim', sim: similarityFrom2(calibPts, [{ x: 0, y: 0 }, { x: d, y: 0 }]) };
+    saveCalibration({ d });
   } else {
     const w = parseFloat((document.getElementById('cal-w')?.value || '').replace(',', '.'));
     const h = parseFloat((document.getElementById('cal-h')?.value || '').replace(',', '.'));
@@ -150,7 +151,23 @@ function buildTransform() {
     const m = homographyFrom4(calibPts, [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]);
     if (!m) { toast('Kalibracija ni mogoča – točke so kolinearne'); return; }
     H = { kind: 'hom', m };
+    saveCalibration({ w, h });
   }
+}
+
+// kalibracija se shrani tudi za fotovizualizacijo (postavitev konstrukcije v merilu)
+function saveCalibration(known) {
+  try {
+    state.photoCalib = {
+      img: img ? img.src : null,
+      type: mode,
+      pts: calibPts.map(p => ({ x: p.x, y: p.y })),
+      known,
+      date: new Date().toISOString(),
+    };
+    commit();
+    toast('Kalibracija shranjena – v Pogledu na fotografiji lahko postavite konstrukcijo v pravem merilu');
+  } catch (e) { /* tiho */ }
 }
 
 function toWorld(p) {

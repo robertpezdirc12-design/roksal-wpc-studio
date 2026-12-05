@@ -1210,6 +1210,20 @@ console.log('32) Fotovizualizacija: modal, upravljanje, izvoz, iskren prikaz');
   ok(typeof PV.photoviewSnapshot === 'function', 'foto: funkcija izvoza PNG');
   d.getElementById('pv-close')?.click();
   ok(!modal.classList.contains('open'), 'foto: zapiranje');
+  // inverzna kalibracija: svet (mm) -> slika (px), krožni test
+  state.photoCalib = { type: 'sim', pts: [{ x: 100, y: 200 }, { x: 500, y: 200 }], known: { d: 2000 }, img: null };
+  const inv = PV.calibInverse();
+  ok(typeof inv === 'function', 'foto: inverzna kalibracija na voljo (sim)');
+  const a = inv({ x: 0, y: 0 }), b = inv({ x: 2000, y: 0 }), mid = inv({ x: 1000, y: 0 });
+  ok(Math.abs(a.x - 100) < 0.01 && Math.abs(a.y - 200) < 0.01, 'foto: svet (0,0) → točka 1 kalibracije');
+  ok(Math.abs(b.x - 500) < 0.01 && Math.abs(b.y - 200) < 0.01, 'foto: svet (2000,0) → točka 2 kalibracije');
+  ok(Math.abs(mid.x - 300) < 0.01 && Math.abs(mid.y - 200) < 0.01, 'foto: sredina v pravem merilu (2 mm/px)');
+  state.photoCalib = { type: 'hom', pts: [{ x: 100, y: 100 }, { x: 200, y: 100 }, { x: 200, y: 200 }, { x: 100, y: 200 }], known: { w: 1000, h: 1000 }, img: null };
+  const invH2 = PV.calibInverse();
+  const c1 = invH2({ x: 0, y: 0 }), c2 = invH2({ x: 500, y: 500 });
+  ok(Math.abs(c1.x - 100) < 0.01 && Math.abs(c1.y - 100) < 0.01, 'foto: homografija – vogal kalibracije');
+  ok(Math.abs(c2.x - 150) < 0.01 && Math.abs(c2.y - 150) < 0.01, 'foto: homografija – središče v merilu');
+  ok(PV.loadCalibPhoto() === false, 'foto: brez slike kalibracije milo odkloni');
 }
 
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);

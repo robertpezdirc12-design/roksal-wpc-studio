@@ -1127,9 +1127,12 @@
   <div class="modal-box wide">
     <h3>Pogled na fotografiji</h3>
     <p class="hint">Naložite fotografijo objekta in povlecite konstrukcijo na pravo mesto. Prikaz je informativen –
-    merodajne so tehnične risbe.</p>
+    merodajne so tehnične risbe. Za <b>postavitev v merilu</b> najprej kalibrirajte fotografijo v zavihku Meritve
+    (najbolje z znano mero na ravnini, kjer bo stala konstrukcija – npr. širina vhoda ali vrat).</p>
     <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
       <label class="btn file-btn">Naloži fotografijo<input type="file" id="pv-file" accept="image/*" hidden></label>
+      <button id="pv-calib" class="btn" title="Uporabi fotografijo, kalibrirano v zavihku Meritve">Kalibrirana fotografija</button>
+      <button id="pv-truescale" class="btn" title="Postavi konstrukcijo v pravem merilu (iz kalibracije)">Postavi v merilu</button>
       <label>Modul <select id="pv-kind">
         <option value="wpcfence">Ograja</option>
         <option value="deck">Terasa</option>
