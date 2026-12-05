@@ -21,4 +21,7 @@ jobs:
       - name: Testna baterija (23 paketov)
         run: npm run check
       - name: E2E (Chromium)
+        env:
+          KADO_API_KEY: ${{ secrets.KADO_API_KEY }}
+          CROW_API_KEY: ${{ secrets.CROW_API_KEY }}
         run: node test/e2e.mjs
