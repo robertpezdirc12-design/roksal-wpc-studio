@@ -275,9 +275,19 @@ export function qrSVG(text, sizeMm = 24, level = 'M') {
   const n = m.length;
   const quiet = 4;
   const total = n + 2 * quiet;
-  let rects = '';
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    if (m[y][x]) rects += `<rect x="${x + quiet}" y="${y + quiet}" width="1" height="1"/>`;
+  // ENA pot namesto na tisoče pravokotnikov (zlitje zveznih modulov v vrstici) –
+  // pri 250 nalepkah prihrani >100.000 vozlišč DOM
+  let d = '';
+  for (let y = 0; y < n; y++) {
+    let x = 0;
+    while (x < n) {
+      if (m[y][x]) {
+        let run = 1;
+        while (x + run < n && m[y][x + run]) run++;
+        d += `M${x + quiet} ${y + quiet}h${run}v1h-${run}z`;
+        x += run;
+      } else x++;
+    }
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${sizeMm}mm" height="${sizeMm}mm" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#fff"/><g fill="#000">${rects}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${sizeMm}mm" height="${sizeMm}mm" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }

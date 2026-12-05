@@ -52,6 +52,9 @@ ok(d.getElementById('ws-labels').innerHTML.includes('label-card'), 'delavnica: n
 ok(d.getElementById('ws-labels').innerHTML.includes('<svg'), 'delavnica: QR kode izrisane');
 ok(d.getElementById('ws-offcuts').innerHTML.includes('Skladišče'), 'delavnica: skladišče ostankov prikazano');
 ok(d.getElementById('doc-list').innerHTML.includes('Št. risbe'), 'dokumentacija: seznam dokumentov');
+// strani so leno naložene: odprtje zavihka dokumentacije jih izriše (kot pri uporabniku)
+d.querySelector('[data-o="doc"]')?.click();
+await new Promise(r => setTimeout(r, 80));
 ok(d.getElementById('doc-pages').innerHTML.includes('doc-tb'), 'dokumentacija: strani z glavo risbe');
 ok(d.getElementById('doc-pages').innerHTML.includes('Situacijski'), 'dokumentacija: situacijski načrt prisoten');
 ok(d.getElementById('doc-pages').innerHTML.includes('Kontrolni list'), 'dokumentacija: kontrolni list prisoten');

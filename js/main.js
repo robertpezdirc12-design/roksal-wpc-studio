@@ -134,6 +134,10 @@ function boot() {
   import('./pdfexport.js').then(({ initPdfExport }) => initPdfExport()).catch(() => { /* tiho */ });
   // varnostne kopije (IndexedDB + rezerva) – zaščita pred izgubo projekta
   import('./backup.js').then((B) => { B.initBackup(); if (typeof B.initBackupUI === 'function') B.initBackupUI(); }).catch(() => { /* tiho */ });
+  // prilagoditev vrstice: presežek kontrol se zloži v meni „⋯“ (nič odrezanega)
+  initTopbarFit();
+  // dostopnost + stalni kazalec poti (modul › korak) v naslovu zavihka
+  initA11yPolish();
   // zajem napak (lokalni dnevnik + prenos poročila za podporo)
   import('./errors.js').then((E) => {
     E.initErrorLog();
@@ -1007,6 +1011,62 @@ function enhanceTables() {
   document.querySelectorAll('table.data').forEach(makeSortable);
 }
 
+
+// ---- dostopnost: id-ji polj + kazalec poti v naslovu zavihka ----
+function initA11yPolish() {
+  const polish = () => {
+    let n = 0;
+    for (const inp of document.querySelectorAll('input,select,textarea')) {
+      if (!inp.id) inp.id = 'fld-auto-' + (++n);
+    }
+    const mod = el('nav-menu-label')?.textContent?.trim() || '';
+    const flow = el('flow-menu-label')?.textContent?.trim() || '';
+    const bits = [mod, flow].filter(Boolean).join(' › ');
+    document.title = (bits ? bits + ' – ' : '') + 'Roksal WPC Studio';
+  };
+  polish();
+  bus.on('change', () => { clearTimeout(polish._t); polish._t = setTimeout(polish, 350); });
+  // dinamično generirana polja (čarovnik, poročila) dobijo id takoj po izrisu
+  if (typeof MutationObserver !== 'undefined' && document.body) {
+    new MutationObserver(() => { clearTimeout(polish._m); polish._m = setTimeout(polish, 250); })
+      .observe(document.body, { childList: true, subtree: true });
+  }
+}
+
+// ---- prilagoditev vrstice: presežek kontrol se zloži v „⋯“ (nič odrezanega) ----
+function initTopbarFit() {
+  const OVERFLOW = ['#sync-chip', '#save-indicator', '#btn-install', '#btn-help', '#btn-settings', '#btn-theme', '.tb-role', '#btn-field'];
+  const moreList = document.getElementById('tb-more-list');
+  const moreBtn = document.getElementById('tb-more');
+  const topbar = document.querySelector('.topbar');
+  if (!moreList || !topbar) return;
+  const homes = new Map();
+  const pick = (sel) => moreList.parentElement.querySelector(sel) || document.querySelector(sel);
+  const overflowed = () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+  const fit = () => {
+    // 1) vrni vse elemente domov
+    for (const [node, info] of homes) {
+      if (node.parentElement === moreList && info.parent) info.parent.insertBefore(node, info.next || null);
+    }
+    topbar.classList.remove('tb-compact');
+    // 2) zlagaj v „⋯“ dokler se vrstica ne izide (varnostni krog)
+    for (let pass = 0; pass < 2 && overflowed(); pass++) {
+      for (const sel of OVERFLOW) {
+        if (!overflowed()) break;
+        const node = pick(sel);
+        if (!node || node.parentElement === moreList) continue;
+        if (!homes.has(node)) homes.set(node, { parent: node.parentElement, next: node.nextSibling });
+        moreList.appendChild(node);
+      }
+      // 3) kompaktni način: krajše oznake, nato ponovno zlaganje
+      if (overflowed() && !topbar.classList.contains('tb-compact')) topbar.classList.add('tb-compact');
+    }
+    if (moreBtn) moreBtn.hidden = moreList.children.length === 0;
+  };
+  fit();
+  window.addEventListener('resize', () => { clearTimeout(fit._t); fit._t = setTimeout(fit, 150); });
+  bus.on('change', () => { clearTimeout(fit._c); fit._c = setTimeout(fit, 400); });
+}
 
 // ---- žeton vrednosti (po vzoru Trex: trajna cena v glavi) ----
 function updateValueBadge() {

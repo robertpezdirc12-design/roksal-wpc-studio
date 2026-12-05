@@ -313,13 +313,20 @@ export function refreshDocs() { renderDocSet(); }
 
 export function initDokumentacija() {
   el('doc-generate')?.addEventListener('click', () => {
-    renderDocSet();
+    ensureDocPages();
     toast('Komplet dokumentacije generiran');
   });
   el('doc-print-all')?.addEventListener('click', () => {
+    ensureDocPages();
     const pages = el('doc-pages');
     if (pages) printAll(pages);
   });
+  // ob odprtju zavihka dokumentacije (ali tiskanja) se strani izrišejo
+  document.addEventListener('click', (ev) => {
+    try {
+      if (ev.target && ev.target.closest && ev.target.closest('[data-o="doc"]')) setTimeout(ensureDocPages, 40);
+    } catch (e) { /* tiho */ }
+  }, true);
   el('doc-export-list')?.addEventListener('click', () => {
     const docs = buildDocSet();
     downloadCSV('dokumentacija-seznam.csv', [
@@ -564,6 +571,20 @@ export function renderSpanReport() {
   });
 }
 
+// LENO: strani dokumentacije se izrišejo šele, ko so vidne/potrebne – sicer je
+// v DOM več kot 150.000 vozlišč že ob zagonu (merjeno: 3,6 s nalaganja).
+function docPagesWanted() {
+  const panel = el('doc-panel');
+  const pages = el('doc-pages');
+  const visible = !!(panel && panel.getClientRects && panel.getClientRects().length);
+  return visible || (pages && pages.dataset.force === '1');
+}
+function ensureDocPages() {
+  const pages = el('doc-pages');
+  if (pages) pages.dataset.force = '1';
+  renderDocSet();
+}
+
 export function renderDocSet() {
   renderWindReport();
   renderSnowReport();
@@ -578,7 +599,11 @@ export function renderDocSet() {
     <table class="data"><thead><tr><th>Zap.</th><th>Št. risbe</th><th>Dokument</th><th>Namen</th><th>Modul</th><th>Merilo</th></tr></thead>
     <tbody>${docs.map(d => `<tr><td>${d.seq}</td><td><code>${esc(d.docNo)}</code></td><td>${esc(d.title)}</td>
       <td class="muted">${esc(d.purpose)}</td><td>${esc(d.module || '—')}</td><td>${d.scale ? '1:' + d.scale : '—'}</td></tr>`).join('')}</tbody></table>`;
-  pages.innerHTML = docs.map(docPageHTML).join('');
+  if (docPagesWanted()) {
+    pages.innerHTML = docs.map(docPageHTML).join('');
+  } else {
+    pages.innerHTML = '<p class="muted">Strani risb se izrišejo ob odprtju zavihka ali tiskanju (zmanjšanje obremenitve brskalnika).</p>';
+  }
   // kontrolni list: shranjevanje kljukic
   pages.querySelectorAll('[data-check]').forEach(cb => cb.addEventListener('change', () => {
     state.project.checks = state.project.checks || {};

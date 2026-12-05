@@ -1,11 +1,32 @@
 // E2E preizkus v pravem brskalniku: postavitev, workflowi, izračuni, orodja, AI.
 // Uporaba: node test/e2e.mjs [naslov]   (privzeto http://localhost:8000)
 import puppeteer from 'puppeteer';
+import { spawn } from 'child_process';
 
 const BASE = process.argv[2] || 'http://localhost:8000';
 let passed = 0, failed = 0;
 const ok = (c, m) => { if (c) { passed++; console.log('  ✓', m); } else { failed++; console.log('  ✗', m); } };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+// samozagon strežnika, če še ni tekoč (CI, sveža okolja) – e2e mora delovati sam
+let serverProc = null;
+const waitReady = async (tries) => {
+  for (let i = 0; i < tries; i++) {
+    try { const r = await fetch(BASE + '/api/ai/health'); if (r.ok) return true; } catch (e) { /* čaka */ }
+    await sleep(250);
+  }
+  return false;
+};
+if (!(await waitReady(6))) {
+  console.log('Strežnik ni tekoč – zaganjam server.py …');
+  serverProc = spawn('python3', ['server.py'], { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore' });
+  if (!(await waitReady(40))) {
+    console.error('Strežnik se ni zagnal – e2e prekinjen.');
+    try { serverProc && serverProc.kill(); } catch (e) { /* tiho */ }
+    process.exit(1);
+  }
+}
+process.on('exit', () => { try { serverProc && serverProc.kill(); } catch (e) { /* tiho */ } });
 
 const browser = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox', '--disable-setuid-sandbox'] });
 const page = await browser.newPage();
@@ -40,7 +61,35 @@ const visible = (sel) => page.evaluate((s) => {
 await page.goto(BASE + '/', { waitUntil: 'networkidle2', timeout: 60000 });
 await sleep(1400);
 
-// prva izkušnja: pozdravni zaslon se mora prikazati in zapreti
+// ================= H. UI ZDRAVJE (merljivo – neodvisna analiza) =================
+console.log('\nH) UI zdravje: nič odrezanega, DOM pod nadzorom, dostopnost');
+{
+  await page.setViewport({ width: 1280, height: 800 });
+  await sleep(400);
+  const fit = await page.evaluate(() => ({
+    sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+    more: document.getElementById('tb-more-list')?.children.length || 0,
+  }));
+  ok(fit.sw <= fit.cw + 1, `vrstica se izide pri 1280 px (${fit.sw} ≤ ${fit.cw}, v „⋯“: ${fit.more})`);
+  const dom = await page.evaluate(() => {
+    let nodes = 0;
+    for (const t of document.querySelectorAll('[id^=tab-]')) nodes += t.getElementsByTagName('*').length;
+    return {
+      nodes, h1: document.querySelectorAll('h1').length,
+      panels: document.querySelectorAll('[role=tabpanel]').length,
+      canvasLabeled: [...document.querySelectorAll('canvas')].filter(c => c.getAttribute('aria-label')).length,
+      canvases: document.querySelectorAll('canvas').length,
+      noId: [...document.querySelectorAll('input,select,textarea')].filter(i => !i.id).length,
+    };
+  });
+  ok(dom.nodes < 30000, `DOM pod nadzorom (${dom.nodes} vozlišč, prej 155k)`);
+  ok(dom.h1 >= 1, `glavni naslov h1 prisoten (${dom.h1})`);
+  ok(dom.panels >= 10, `tabpanel vloge dodeljene (${dom.panels})`);
+  ok(dom.canvasLabeled === dom.canvases, `canvasi z oznakami (${dom.canvasLabeled}/${dom.canvases})`);
+  ok(dom.noId === 0, `polja brez id: ${dom.noId}`);
+  const title = await page.title();
+  ok(/– Roksal WPC Studio$/.test(title), `kazalec poti v naslovu („${title.slice(0, 30)}…“)`);
+}
 {
   const welcome = await page.evaluate(() => {
     const ov = document.getElementById('welcome-overlay');

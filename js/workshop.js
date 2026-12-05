@@ -8,6 +8,7 @@ import { downloadCSV, toast } from './measure.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 let wsRendered = false;
+let labelShowAll = false; // razširitev nalepk (privzeto prvih 60 – DOM zmogljivost)
 
 export function refreshWorkshop() { renderWorkshop(); }
 
@@ -28,7 +29,11 @@ export function initWorkshop() {
     commit();
     renderWorkshop();
   });
-  el('ws-print-labels')?.addEventListener('click', () => printElement(el('ws-labels'), 'Nalepke kosov'));
+  el('ws-print-labels')?.addEventListener('click', () => {
+    labelShowAll = true; // za tisk morajo biti vse nalepke izrisane
+    renderWorkshop();
+    printElement(el('ws-labels'), 'Nalepke kosov');
+  });
   el('ws-print-plan')?.addEventListener('click', () => printElement(el('ws-plan'), 'Razrezni načrt'));
   el('ws-export-pieces')?.addEventListener('click', () => {
     const res = computeCut();
@@ -111,8 +116,9 @@ function renderWorkshop() {
       allCuts.push({ ...c, code: g.code, profile: g.profile, spec: g.spec, bar: (b.source === 'skladišče' ? 'O' : 'P') + (bi + 1), idx: ci + 1 });
     }));
   }
-  const shown = allCuts.slice(0, 250);
-  let labHtml = `<h4>Nalepke kosov s QR-kodo (${allCuts.length} kosov${allCuts.length > 250 ? ', prikazanih prvih 250' : ''})</h4><div class="label-grid">`;
+  const CAP = labelShowAll ? 250 : 60;
+  const shown = allCuts.slice(0, CAP);
+  let labHtml = `<h4>Nalepke kosov s QR-kodo (${allCuts.length} kosov${allCuts.length > shown.length ? `, prikazanih prvih ${shown.length}` : ''})</h4><div class="label-grid">`;
   for (const c of shown) {
     let qr = '';
     try {
@@ -130,7 +136,13 @@ function renderWorkshop() {
       </div>
     </div>`;
   }
-  hostLabels.innerHTML = labHtml + '</div>';
+  hostLabels.innerHTML = labHtml + '</div>'
+    + (allCuts.length > shown.length ? `<button class="btn small" id="ws-labels-more" style="margin-top:10px">Prikaži vseh ${Math.min(250, allCuts.length)} nalepk</button>` : '');
+  el('ws-labels-more')?.addEventListener('click', () => {
+    labelShowAll = true;
+    renderWorkshop();
+    toast(`Prikazane vse nalepke (${Math.min(250, allCuts.length)})`);
+  });
   wsRendered = allCuts.length > 0;
 
   // skladišče ostankov

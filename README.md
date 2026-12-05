@@ -70,7 +70,7 @@ Sistem **usmerja naloge na najboljše modele** (`TASK_ROUTES` v `js/copilot.js`)
 
 ```bash
 npm install        # le testne odvisnosti (jsdom, sharp, ...)
-npm run check      # 17 testnih sklopov · 2.600+ kontrol
+npm run check      # 21 testnih paketov · 2.850+ kontrol
 ```
 
 Sklopi pokrivajo: geometrijo, merilni sistem, normative (SIST/EN), kosovnico, razrez (vključno z mešanimi dolžinami palic in skladiščem ostankov), 3D, izvoz/uvoz (DXF/STEP/STL/3MF/GLB/USDZ/IFC4/XLSX/ZIP), revizije, pravice, dokumentacijo, kontrolo kakovosti, UI/UX (ukazna paleta, kontekstualni meni, predloge, variante, AI verigo). IFC4 izvoz je validiran z IfcOpenShell (0 napak), USDZ s Pixar usd-core, GLB pa z pygltflib (metri po specu glTF). Ugotovitve kontrole kakovosti se izvozijo kot **BCF 2.1** (buildingSMART) s komponentami na ENAKIH IfcGuid kot IFC4 – tema se v BIM orodjih (BIMcollab, Solibri, Revit) odpre z kamero in izpostavljenimi elementi. **Ocena vetrne obremenitve** (SIST EN 1991-1-4 + SI NA A101: cone 1/2/3 po nadmorski višini) izračuna qp, cp,net po Tabeli 7.9 (interpolacije po l/h in φ) ter sile in momente na stebre – vsak korak z navedbo člena, informativno (potrjuje pooblaščeni statik). **Ocena sneg obtežbe** (SIST EN 1991-1-3 + A101: 5 klimatskih regij s formulo sk = c·[1+(A/d)²]) izračuna strešno obtežbo s = μi·Ce·Ct·sk, sile na teraso in obtežbo letev – prav tako z navedbo členov in obveznim potrjevanjem statika.
@@ -90,7 +90,7 @@ js/
   palette|quickactions|contextmenu|wizard|variants|templates ...  UX plast
 server.py                    lokalni strežnik + AI posrednik (ključi na strežniški strani)
 api/ai/*.js                  enaka funkcija za Vercel (serverless)
-test/                        17 testnih sklopov + vizualni izpisi
+test/                        21 testnih paketov + vizualni izpisi
 ```
 
 Načelo: **en izračun = en vir resnice**. Generator izračuna geometrijo in jo zapiše v poglede (2D), model (3D), komponente (kosovnica) in razrez — zato so izhodi vedno usklajeni.

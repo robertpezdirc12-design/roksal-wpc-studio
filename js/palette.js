@@ -343,7 +343,7 @@ export function initPalette() {
   const btn = el('btn-palette');
   if (btn) {
     btn.addEventListener('click', () => openPalette(''));
-    btn.innerHTML = `Išči / ukazi <kbd class="pal-kbd">Ctrl K</kbd>`;
+    btn.innerHTML = `<span class="pal-text">Išči / ukazi</span> <kbd class="pal-kbd">Ctrl K</kbd>`;
   }
   registerCommands([...navCommands(), ...toolCommands()]);
   registerCommandProvider(viewCommands);

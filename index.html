@@ -77,7 +77,7 @@
   <div class="tb-spacer"></div>
 
   <div class="tb-cluster">
-    <button id="btn-palette" class="tb-search" title="Ukazna paleta (Ctrl+K)" aria-label="Ukazna paleta (Ctrl+K)"></button>
+    <button id="btn-palette" class="tb-search" title="Ukazna paleta (Ctrl+K)" aria-label="Ukazna paleta (Ctrl+K)"><span class="pal-text">Išči / ukazi</span><span class="pal-kbd">Ctrl K</span></button>
     <button id="value-badge" class="chip-badge val" title="Vrednost projekta z DDV – klik za ponudbo">—</button>
     <button id="qc-badge" class="chip-badge qc" title="Stanje kontrole kakovosti">Kontrola: —</button>
     <span class="tb-div" aria-hidden="true"></span>
@@ -96,6 +96,10 @@
     <button id="btn-help" class="btn tb-ghost" title="Pomoč in voden ogled">?</button>
     <span id="sync-chip" class="sync-chip slim" title="Stanje shranjevanja in povezave"><span class="sync-dot"></span><span id="sync-text">Shranjeno</span></span>
     <span id="save-indicator" class="save-ind">Samodejno shranjeno</span>
+    <details class="tb-menu" id="tb-more" title="Več nastavitev">
+      <summary class="btn tb-menu-btn" aria-label="Več nastavitev">⋯</summary>
+      <div class="tb-drop" id="tb-more-list" role="menu"></div>
+    </details>
   </div>
 </header>
 
@@ -116,8 +120,9 @@
   <button class="tab-btn" data-tab="office"><b>9</b> Roksal Pisarna</button>
 </nav>
 <main id="main-content">
+<h1 class="sr-only">Roksal WPC Studio – projektiranje WPC konstrukcij</h1>
 <!-- ============================ 1. MERITVE ============================ -->
-<section id="tab-measure" class="tab-page">
+<section id="tab-measure" class="tab-page" role="tabpanel">
   <div class="subtabs">
     <button class="msub active" data-m="list">Seznam meritev</button>
     <button class="msub" data-m="chain">Verižno merjenje</button>
@@ -303,7 +308,7 @@
     </div>
     <div class="photo-wrap">
       <div class="photo-main">
-        <canvas id="photo-canvas"></canvas>
+        <canvas id="photo-canvas" role="img" aria-label="Fotografija za merjenje in kalibracijo"></canvas>
         <div id="photo-warn" class="photo-badge" style="display:none">Način: ocenjene mere iz fotografije</div>
       </div>
       <div class="panel photo-side">
@@ -338,7 +343,7 @@
 </section>
 
 <!-- ============================ 2. RISANJE ============================ -->
-<section id="tab-draw" class="tab-page">
+<section id="tab-draw" class="tab-page" role="tabpanel">
   <div class="ed-wrap">
     <aside class="ed-tools">
       <div class="tool-group"><div class="tg-title">Izbira</div>
@@ -389,7 +394,7 @@
         <button id="btn-undo" class="btn">Razveljavi</button>
         <button id="btn-redo" class="btn">Uveljavi</button>
       </div>
-      <div class="canvas-holder"><canvas id="cad-canvas"></canvas><div id="ed-hud" class="ed-hud"></div></div>
+      <div class="canvas-holder"><canvas id="cad-canvas" role="img" aria-label="Risalnica: tehnična risba v milimetrih"></canvas><div id="ed-hud" class="ed-hud"></div></div>
       <div class="ed-status">
         <span id="st-coord">X: 0 &nbsp; Y: 0</span>
         <input id="cmd-input" placeholder="Ukaz ali vnos: 4500 · @1000,0 · 3000&lt;45 · line · dim …">
@@ -738,7 +743,7 @@
 </section>
 
 <!-- ============================ 4. IZHODI ============================ -->
-<section id="tab-out" class="tab-page">
+<section id="tab-out" class="tab-page" role="tabpanel">
   <div class="subtabs">
     <button class="osub active" data-o="sheets">Tehnične risbe</button>
     <button class="osub" data-o="bom">Kosovnica</button>
@@ -779,7 +784,7 @@
   </div>
 
   <div class="osub-page" data-o="bom">
-    <div class="panel" id="bom-panel">
+    <div class="panel" id="bom-panel" role="tabpanel">
       <div class="row bar">
         <h3 class="grow">Kosovnica</h3>
         <input id="bom-search" placeholder="išči po kosovnici …">
@@ -796,7 +801,7 @@
   </div>
 
   <div class="osub-page" data-o="cut">
-    <div class="panel" id="cut-panel">
+    <div class="panel" id="cut-panel" role="tabpanel">
       <div class="row bar">
         <h3 class="grow">Razrez (optimizacija)</h3>
         <label>Izguba žage (mm) <input id="cut-kerf" value="3" size="4"></label>
@@ -825,7 +830,7 @@
   </div>
 
   <div class="osub-page" data-o="assembly">
-    <div class="panel" id="assembly-panel">
+    <div class="panel" id="assembly-panel" role="tabpanel">
       <div class="row bar">
         <h3 class="grow">Podatki za montažo</h3>
         <button id="assembly-print" class="btn primary">Natisni</button>
@@ -835,7 +840,7 @@
   </div>
 
   <div class="osub-page" data-o="ws">
-    <div class="panel" id="ws-panel">
+    <div class="panel" id="ws-panel" role="tabpanel">
       <div class="row bar">
         <h3 class="grow">Delavnica: razrez materiala, nalepke in skladišče ostankov</h3>
         <button id="ws-compare" class="btn">Primerjaj različne rešitve</button>
@@ -867,7 +872,7 @@
   </div>
 
   <div class="osub-page" data-o="ex">
-    <div class="panel" id="ex-panel">
+    <div class="panel" id="ex-panel" role="tabpanel">
       <div class="row bar">
         <h3 class="grow">Izvoz in uvoz – PDF, SVG, DXF, STEP, STL, 3MF</h3>
       </div>
@@ -918,7 +923,7 @@
   </div>
 
   <div class="osub-page" data-o="variants">
-    <div class="panel" id="variants-panel">
+    <div class="panel" id="variants-panel" role="tabpanel">
       <div class="row bar">
         <h3 class="grow">Primerjava variant A/B – odločanje na podlagi parametrov, kosa in cene</h3>
         <button id="var-snap" class="btn primary">Shrani trenutno kot varianto</button>
@@ -934,7 +939,7 @@
   </div>
 
   <div class="osub-page" data-o="qc">
-    <div class="panel" id="qc-panel">
+    <div class="panel" id="qc-panel" role="tabpanel">
       <div class="row bar">
         <h3 class="grow">Kontrola pravilnosti in napak – samodejna kontrola pred izdajo risbe</h3>
         <button id="qc-run" class="btn primary">Zaženi kontrolo</button>
@@ -949,7 +954,7 @@
   </div>
 
   <div class="osub-page" data-o="doc">
-    <div class="panel" id="doc-panel">
+    <div class="panel" id="doc-panel" role="tabpanel">
       <div class="row bar">
         <h3 class="grow">Celoten komplet dokumentacije (tehnične risbe + dokumenti)</h3>
         <button id="doc-generate" class="btn primary">Generiraj komplet dokumentacije</button>
@@ -979,7 +984,7 @@
   </div>
 
   <div class="osub-page" data-o="spec">
-    <div class="panel" id="spec-panel">
+    <div class="panel" id="spec-panel" role="tabpanel">
       <div class="row bar">
         <h3 class="grow">Specifikacija: spoji desk, pritrditev in opombe</h3>
         <button id="spec-print" class="btn primary">Natisni</button>
@@ -990,7 +995,7 @@
 </section>
 
 <!-- ============================ 5. 3D MODEL ============================ -->
-<section id="tab-model" class="tab-page">
+<section id="tab-model" class="tab-page" role="tabpanel">
   <div class="m3-wrap">
     <aside class="m3-side">
       <div class="row bar">
@@ -1024,7 +1029,7 @@
       <div id="m3-tree" class="m3-tree"></div>
     </aside>
     <div class="m3-main">
-      <div class="m3-canvas-wrap"><canvas id="m3-canvas"></canvas>
+      <div class="m3-canvas-wrap"><canvas id="m3-canvas" role="img" aria-label="3D prikaz konstrukcije (shematski)"></canvas>
         <div id="view-cube" class="view-cube" title="Klikni na stranico za pogled">
           <div class="vc-inner" id="vc-inner">
             <div class="vc-face vc-front" data-vc="0,4">SPREDAJ</div>
@@ -1049,8 +1054,8 @@
 </section>
 
 <!-- ============================ 6. ROKSAL PISARNA ============================ -->
-<section id="tab-office" class="tab-page">
-  <div class="panel" id="office-panel">
+<section id="tab-office" class="tab-page" role="tabpanel">
+  <div class="panel" id="office-panel" role="tabpanel">
     <div class="row bar">
       <h3 class="grow">Roksal Pisarna – naročilo, meritve, projektiranje, risbe in poslovni del (enoten sistem)</h3>
     </div>
@@ -1162,7 +1167,7 @@
       <button id="pv-snap" class="btn primary">Izvozi PNG</button>
       <button id="pv-close" class="btn">Zapri</button>
     </div>
-    <div style="margin-top:12px"><canvas id="pv-canvas" style="width:100%;border-radius:12px;cursor:grab;background:#0f172a"></canvas></div>
+    <div style="margin-top:12px"><canvas id="pv-canvas" style="width:100%;border-radius:12px;cursor:grab;background:#0f172a" role="img" aria-label="Predogled konstrukcije na fotografiji"></canvas></div>
   </div>
 </div>
 
