@@ -6,6 +6,8 @@ import { state, viewById, entityLength, profileById } from './state.js';
 import { computeBOM, computeCut } from './output.js';
 import { DISCLAIMER } from './norms.js';
 import { toast } from './measure.js';
+import { computeSpan } from './span.js';
+import { computeSnow } from './snow.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 
@@ -410,6 +412,45 @@ function goDraw() {
   setTimeout(() => { const vs = document.getElementById('view-select'); if (vs) { vs.value = vs.options[0]?.value; vs.dispatchEvent(new window.Event('change', { bubbles: true })); } }, 40);
 }
 
+function checkSpanLimit() {
+  // 13) razmik letev znotraj dopustnega razpona (račun po analogiji z EN 1995-1-1)
+  const g = state.generators && state.generators.deck;
+  if (!g || !g.params) return { status: 'ok', detail: 'ni terase – preverjanje razpona letev ne velja' };
+  const p = g.params;
+  const prof = profileById(p.boardProfile);
+  const nums = String(prof?.spec || '21×140').match(/\d+/g) || [21, 140];
+  const thickness = +nums[0] || 21;
+  const boardW = +nums[nums.length - 1] || 140;
+  // obtežba: terasa (Q = 1,5) + sneg iz nastavitev projekta (če je nastavljen)
+  let S = 0;
+  try {
+    if (state.snow) S = computeSnow({ ...state.snow, pitch: 0, area: 1 }).s;
+  } catch (e) { S = 0; }
+  const r = computeSpan({
+    boardWidth: boardW, thickness, tributary: boardW + (p.gap ?? 5),
+    currentSpacing: p.joistSpacing || 350,
+    g: 0.3, Q: 1.5, S,
+  });
+  const refs = [];
+  for (const m of Object.values(state.models || {})) {
+    for (const e of m.elements) {
+      if (e.role === 'joist' && e.id && refs.length < 30) refs.push(e.id);
+    }
+  }
+  const ratio = r.sMax ? (r.inputs.current / r.sMax) : 0;
+  if (ratio <= 1) {
+    return {
+      status: 'ok',
+      detail: `razmik letev ${round(r.inputs.current)} mm ≤ dopustni ${round(r.sMax)} mm (deformacija ${round(r.utilDef * 100)} %, trdnost ${round(r.utilStr * 100)} %)`,
+    };
+  }
+  return {
+    status: ratio <= 1.15 ? 'ocenjeno' : 'pregled',
+    detail: `razmik letev ${round(r.inputs.current)} mm presega dopustni ${round(r.sMax)} mm (izračun po analogiji z EN 1995-1-1) – zmanjšajte razmik ali preverite z ETA vrednostmi`,
+    refs,
+  };
+}
+
 export const CHECKS = [
   { id: 'stranice', name: 'Vse stranice se pravilno stikajo', fn: checkConnections },
   { id: 'diagonale', name: 'Izmerjene diagonale se ujemajo s pričakovano geometrijo', fn: checkDiagonals },
@@ -423,6 +464,7 @@ export const CHECKS = [
   { id: 'bom3d', name: 'Kosovnica se ujema s 3D modelom', fn: checkBomVs3D },
   { id: 'razrez', name: 'Razrez se ujema s kosovnico', fn: checkCutVsBom },
   { id: 'teren', name: 'Vse kritične mere potrjene na terenu', fn: checkFieldConfirmed },
+  { id: 'razponi', name: 'Razmik letev znotraj dopustnega razpona (EN 1995-1-1 analogija)', fn: checkSpanLimit },
 ];
 
 export function runChecks() {

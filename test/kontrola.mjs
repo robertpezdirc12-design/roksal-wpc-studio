@@ -24,7 +24,7 @@ function freshProject() {
 console.log('1) Zdrav projekt: kontrole poročajo pravilne statuse');
 freshProject();
 let res = runChecks();
-ok(res.length === 12, `12 kontrol izvedenih (dobimo ${res.length})`);
+ok(res.length === 13, `13 kontrol izvedenih (dobimo ${res.length})`);
 ok(res.every(r => ['ok', 'ocenjeno', 'pregled'].includes(r.status)), 'vsaka kontrola ima status');
 ok(res.every(r => typeof r.detail === 'string' && r.detail.length > 5), 'vsaka kontrola ima obrazložitev');
 ok(byId(res, 'stranice').status === 'ok', 'stranice: ' + byId(res, 'stranice').detail);

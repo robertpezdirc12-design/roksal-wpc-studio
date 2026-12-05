@@ -156,7 +156,7 @@ ok(/MM/.test(await txt('#sheet-container')), 'risbe: mere v MM v naslovni tabeli
 await click('.osub[data-o="qc"]');
 await sleep(350);
 const qcRows = await count('#qc-container tbody tr');
-ok(qcRows === 12, `kontrola: ${qcRows} kontrol (pričakovano 12)`);
+ok(qcRows === 13, `kontrola: ${qcRows} kontrol (pričakovano 13)`);
 ok(/PREVERJENO/.test(await txt('#qc-container')), 'kontrola: statusi prikazani');
 ok(await count('#qc-container [data-fix]') + await count('#qc-container [data-loc]') > 10, 'kontrola: ukrepi in prikaz v kontekstu');
 

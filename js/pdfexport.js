@@ -2,7 +2,7 @@
 // izrisani v pravi večstranski PDF (ne window.print()). Glava/noga z revizijo,
 // avtorjem, merilom in obveznim omejitvenim zapisom (DISCLAIMER).
 // Projektni paket: naslovnica s kazalom + risbe + kosovnica + razrez + kontrole + obtežbe.
-import { state, viewById } from './state.js';
+import { state, viewById, profileById } from './state.js';
 import { entityPrimitives } from './draw.js';
 import { dimPrimitives } from './dims.js';
 import { PDFDoc, PDF_FORMATS, textWidth } from './pdf.js';
@@ -236,6 +236,8 @@ export async function buildDokumentPDF({ format = 'A3' } = {}) {
     toc.push(['4', 'Kontrola kakovosti', `${checks.length} preverjanj`, `${pageNo}–${pageNo + chkPages - 1}`]);
     pageNo += chkPages;
     toc.push(['5', 'Obtežbe (veter, sneg)', 'informativno', `${pageNo}`]);
+    pageNo += 1;
+    toc.push(['6', 'Razponske tabele (EN 1995-1-1)', 'informativno', `${pageNo}`]);
     y = drawTable(page, margin + 6, y, [14, 130, 80, 60], ['Št', 'Vsebina', 'Obseg', 'Strani'], toc, { size: 3.6, rowH: 8 });
     y += 12;
     page.text(margin + 6, y, 'OBVEZNA OMEJITEV ODGOVORNOSTI', { size: 5, bold: true });
@@ -313,6 +315,33 @@ export async function buildDokumentPDF({ format = 'A3' } = {}) {
     y = drawTable(page, margin + 6, y, [70, 80, 70, 80, 96], ['obremenitev', 'tlak/obtežba', 'koeficient', 'vrednost', 'učinek'], loadRows, { size: 3.4, rowH: 8 });
     y += 10;
     page.text(margin + 6, y, 'Opomba: vrednosti so informativne (končno statično preverjanje izvede pooblaščeni projektant).', { size: 3.4 });
+  }
+
+  // ---- 7) razponske tabele (EN 1995-1-1 po analogiji) ----
+  {
+    const { computeSpan, spanTable, WPC_DEFAULTS: WD, SPAN_DISCLAIMER: SD } = await import('./span.js');
+    const page = doc.addPage(fmt.w, fmt.h);
+    headerFooter(page, fmt, 'Razponske tabele – nosilnost in deformacija desk', 'EN 1995-1-1 po analogiji (WPC ni les – lastnosti iz ETA)');
+    let y = fmt.h - margin - 32;
+    const dgen2 = state.generators && state.generators.deck;
+    if (dgen2 && dgen2.params) {
+      const prof2 = profileById(dgen2.params.boardProfile) || { spec: '21×140' };
+      const nums = String(prof2.spec || '21×140').match(/\d+/g) || [21, 140];
+      const bw = +nums[nums.length - 1] || 140;
+      const base = { thickness: +nums[0] || 21, boardW: bw, tributary: bw + (dgen2.params.gap ?? 5), currentSpacing: dgen2.params.joistSpacing || 350 };
+      const props = state.spanProps || { E: WD.E, fmk: WD.fmk, kdef: WD.kdef };
+      const rows = spanTable({ ...base, ...props });
+      y = drawTable(page, margin + 6, y, [110, 60, 60, 70, 80], ['scenarij', 'g / Q / S', 's – trdnost', 's – deformacija', 'dopustni razmik'],
+        rows.map(row => [row.name, `${row.g} / ${row.Q} / ${row.S}`, num(row.sStr, 0) + ' mm', num(row.sDef, 0) + ' mm', num(row.sMax, 0) + ' mm']),
+        { size: 3.2, rowH: 7 });
+      y += 8;
+      const r2 = computeSpan({ ...base, ...props, g: 0.3, Q: 1.5, S: 0 });
+      page.text(margin + 6, y, `Trenutni razmik letev ${num(base.currentSpacing, 0)} mm · izkoriščenost: trdnost ${num(r2.utilStr * 100, 0)} % · deformacija ${num(r2.utilDef * 100, 0)} %`, { size: 3.4, bold: true });
+    } else {
+      page.text(margin + 6, y, 'Ni generirane terase – razponske tabele niso na voljo.', { size: 3.4 });
+    }
+    page.text(margin + 6, fmt.h - margin - 60, 'Opomba: E, fm,k in kdef so vhodi projektanta iz ETA/poročila proizvajalca; privzete vrednosti so primerjalne.', { size: 3 });
+    page.text(margin + 6, fmt.h - margin - 54, String(SD).slice(0, 160), { size: 2.6 });
   }
 
   return { bytes: doc.toBytes(), pages: doc.pages.length };

@@ -47,7 +47,7 @@ export const OPERATIONS = {
       click('.tab-btn[data-tab="out"]');
       setTimeout(() => click('.osub[data-o="qc"]'), 40);
       setTimeout(() => click('#qc-run'), 90);
-      return { ok: true, msg: 'Kontrola kakovosti zagnana (12 preverjanj)' };
+      return { ok: true, msg: 'Kontrola kakovosti zagnana (13 preverjanj)' };
     },
   },
   export_pdf: {

@@ -304,7 +304,7 @@ click(d.querySelector('.tab-btn[data-tab="out"]'));
 click(d.querySelector('.osub[data-o="qc"]'));
 click(d.getElementById('qc-run'));
 ok(d.getElementById('qc-container').innerHTML.includes('Kontrola pred izdajo risbe'), 'kontrola: povzetek po zagonu');
-ok(d.querySelectorAll('#qc-container .badge').length === 12, 'kontrola: 12 kontrol z značkami');
+ok(d.querySelectorAll('#qc-container .badge').length === 13, 'kontrola: 13 kontrol z značkami');
 
 console.log('J) Pravice, revizije, izvoz');
 input(d.getElementById('role-select'), 'monter');

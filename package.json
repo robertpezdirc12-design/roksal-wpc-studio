@@ -4,7 +4,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "check": "node test/tocnost.mjs && node test/smoke.mjs && node test/montazer.mjs && node test/robno.mjs && node test/robno3d.mjs && node test/model3d.mjs && node test/razrez.mjs && node test/robno-razrez.mjs && node test/dokumentacija.mjs && node test/meritve.mjs && node test/kontrola.mjs && node test/pisarna.mjs && node test/robno-pisarna.mjs && node test/izvoz.mjs && node test/vztrajnost.mjs && node test/varnost.mjs && node test/interoperabilnost.mjs && node test/strojnjica.mjs && node test/veter.mjs && node test/sneg.mjs && node test/razlicice.mjs && node test/boot.mjs && node test/interact.mjs && node test/uiux.mjs",
+    "check": "node test/tocnost.mjs && node test/smoke.mjs && node test/montazer.mjs && node test/robno.mjs && node test/robno3d.mjs && node test/model3d.mjs && node test/razrez.mjs && node test/robno-razrez.mjs && node test/dokumentacija.mjs && node test/meritve.mjs && node test/kontrola.mjs && node test/pisarna.mjs && node test/robno-pisarna.mjs && node test/izvoz.mjs && node test/vztrajnost.mjs && node test/varnost.mjs && node test/interoperabilnost.mjs && node test/strojnjica.mjs && node test/veter.mjs && node test/sneg.mjs && node test/razponi.mjs && node test/razlicice.mjs && node test/boot.mjs && node test/interact.mjs && node test/uiux.mjs",
     "start": "python3 -m http.server 8000 --bind 0.0.0.0",
     "test": "npm run check",
     "check:js": "for f in js/*.js; do node --check \"$f\"; done"

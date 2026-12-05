@@ -10,6 +10,7 @@ import { downloadCSV, toast } from './measure.js';
 import { DISCLAIMER } from './norms.js';
 import { computeWind, solidityRatio, WIND_ZONES, TERRAIN, WIND_DISCLAIMER } from './wind.js';
 import { computeSnow, pitchFromSlope, SNOW_REGIONS, SNOW_DISCLAIMER } from './snow.js';
+import { computeSpan, spanTable, WPC_DEFAULTS, SPAN_DISCLAIMER } from './span.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 
@@ -394,7 +395,7 @@ export function renderWindReport() {
       razmerje polnosti φ = <b>${f(base.phi, 3)}</b> (deska ${base.boardW} mm + reža) · razpon stebrov <b>${round(base.bay)} mm</b> · l/h = ${f(base.length / base.h)}</p>
     <table class="data">
       <thead><tr><th>Korak (člen)</th><th>Vrednost</th><th>Podlaga</th></tr></thead>
-      <tbody>${r.steps.map(s => `<tr><td>${esc(s.label)}</td><td><b>${esc(String(s.value))}</b></td><td class="muted">${esc(s.ref)}</td></tr>`).join('')}</tbody>
+      <tbody>${r.steps.map(s => `<tr><td>${esc(s.label)}</td><td><b>${esc(String(s.value).replace(/\./g, ','))}</b></td><td class="muted">${esc(s.ref)}</td></tr>`).join('')}</tbody>
     </table>
     <table class="data" style="margin-top:8px">
       <thead><tr><th>Cona (Fig. 7.19)</th><th>cp,net</th><th>w = qp·cp,net</th></tr></thead>
@@ -463,7 +464,7 @@ export function renderSnowReport() {
       razmik letev <b>${round(base.joistSpacing)} mm</b> · regija: ${esc(r.regionInfo.name)}</p>
     <table class="data">
       <thead><tr><th>Korak (člen)</th><th>Vrednost</th><th>Podlaga</th></tr></thead>
-      <tbody>${r.steps.map(s => `<tr><td>${esc(s.label)}</td><td><b>${esc(String(s.value))}</b></td><td class="muted">${esc(s.ref)}</td></tr>`).join('')}</tbody>
+      <tbody>${r.steps.map(s => `<tr><td>${esc(s.label)}</td><td><b>${esc(String(s.value).replace(/\./g, ','))}</b></td><td class="muted">${esc(s.ref)}</td></tr>`).join('')}</tbody>
     </table>
     <p style="margin:10px 0"><b>Strešna obtežba s = ${f(r.s, 3)} kN/m²</b> · skupna sila na teraso: <b>${f(r.F, 2)} kN</b> ·
       linearna obtežba na letev: <b>${f(r.qJoist, 3)} kN/m</b> · kombinacija: ψ0 = ${f(r.psi0, 1)}</p>
@@ -487,9 +488,86 @@ export function renderSnowReport() {
   });
 }
 
+// ---- Razponske tabele: nosilnost in deformacija desk (EN 1995-1-1 po analogiji) ----
+function deckSpanBase() {
+  const g = state.generators && state.generators.deck;
+  if (!g || !g.params) return null;
+  const p = g.params;
+  const prof = profileById(p.boardProfile);
+  const nums = String(prof?.spec || '21×140').match(/\d+/g) || [21, 140];
+  const thickness = +nums[0] || 21;
+  const boardW = +nums[nums.length - 1] || 140;
+  return { thickness, boardW, tributary: boardW + (p.gap ?? 5), currentSpacing: p.joistSpacing || 350 };
+}
+
+export function renderSpanReport() {
+  const host = el('span-report');
+  if (!host) return;
+  const base = deckSpanBase();
+  if (!base) {
+    host.innerHTML = `<h4>Razponske tabele (EN 1995-1-1 po analogiji)</h4>
+      <p class="muted">Tabele nosilnosti in deformacije so na voljo za terase – najprej generirajte teraso.</p>`;
+    return;
+  }
+  state.spanProps = state.spanProps || { E: WPC_DEFAULTS.E, fmk: WPC_DEFAULTS.fmk, kdef: WPC_DEFAULTS.kdef };
+  const props = state.spanProps;
+  let S = 0;
+  try { if (state.snow) S = computeSnow({ ...state.snow, pitch: 0, area: 1 }).s; } catch (e) { S = 0; }
+  const r = computeSpan({ ...base, ...props, g: 0.3, Q: 1.5, S });
+  const rows = spanTable({ ...base, ...props });
+  const f = (v, d = 1) => (isFinite(v) ? v : 0).toFixed(d).replace('.', ',');
+  const util = (v) => Math.min(100, Math.max(0, Math.round(v * 100)));
+  host.innerHTML = `
+    <h4>Razponske tabele – nosilnost in deformacija desk (EN 1995-1-1 po analogiji)</h4>
+    <div class="form-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:8px 0">
+      <label>E (MPa) <input id="span-E" type="number" min="100" max="50000" step="100" value="${props.E}" style="width:90px"></label>
+      <label>fm,k (MPa) <input id="span-fmk" type="number" min="1" max="200" step="0.5" value="${props.fmk}" style="width:80px"></label>
+      <label>kdef <input id="span-kdef" type="number" min="0" max="5" step="0.1" value="${props.kdef}" style="width:70px"></label>
+      <button class="btn small" id="span-print">Natisni</button>
+      <button class="btn small" id="span-csv">CSV</button>
+    </div>
+    <p class="muted" style="font-size:12px">Izhodišča: deska <b>${round(base.thickness)}×${round(base.boardW)} mm</b> · nosilni pas <b>${round(base.tributary)} mm</b> ·
+      trenutni razmik letev <b>${round(base.currentSpacing)} mm</b> · sneg iz nastavitev: <b>${f(S, 2)} kN/m²</b>
+      ${r.defaultProps ? ' · <b style="color:#b45309">PRIMERJALNE vrednosti materiala – obvezno zamenjajte z ETA vrednostmi proizvajalca!</b>' : ''}</p>
+    <table class="data">
+      <thead><tr><th>Scenarij</th><th>g / Q / S (kN/m²)</th><th>s – trdnost</th><th>s – deformacija L/300</th><th>Dopustni razmik letev</th></tr></thead>
+      <tbody>${rows.map(row => `<tr><td>${esc(row.name)}</td><td>${f(row.g, 1)} / ${f(row.Q, 1)} / ${f(row.S, 1)}</td>
+        <td>${f(row.sStr, 0)} mm</td><td>${f(row.sDef, 0)} mm</td><td><b>${f(row.sMax, 0)} mm</b></td></tr>`).join('')}</tbody>
+    </table>
+    <p style="margin:10px 0">Preverjanje trenutnega razmika <b>${round(base.currentSpacing)} mm</b>:
+      trdnost <b>${f(r.sigma, 2)} / ${f(r.fmd, 2)} MPa</b> (${util(r.utilStr)} %) ·
+      deformacija <b>${f(r.wfin, 2)} / ${f(r.wLim, 2)} mm</b> (${util(r.utilDef)} %)
+      ${r.inputs.current <= r.sMax ? ' – <b style="color:#15803d">znotraj dopustnega razpona</b>' : ' – <b style="color:#b91c1c">PRESEŽENO – zmanjšajte razmik letev</b>'}</p>
+    <table class="data" style="margin-top:8px">
+      <thead><tr><th>Korak (formula)</th><th>Vrednost</th><th>Podlaga</th></tr></thead>
+      <tbody>${r.steps.map(s => `<tr><td>${esc(s.label)}</td><td><b>${esc(String(s.value).replace(/\./g, ','))}</b></td><td class="muted">${esc(s.ref)}</td></tr>`).join('')}</tbody>
+    </table>
+    <div class="warn-box" style="border-color:#d97706;background:#fffbeb;color:#92400e">${esc(SPAN_DISCLAIMER)}</div>`;
+
+  const onCfg = () => {
+    state.spanProps = {
+      E: +el('span-E')?.value || WPC_DEFAULTS.E,
+      fmk: +el('span-fmk')?.value || WPC_DEFAULTS.fmk,
+      kdef: el('span-kdef')?.value === '' ? 0 : +el('span-kdef')?.value,
+    };
+    commit();
+    renderDocSet();
+  };
+  for (const id of ['span-E', 'span-fmk', 'span-kdef']) el(id)?.addEventListener('change', onCfg);
+  el('span-print')?.addEventListener('click', () => {
+    import('./output.js').then(({ printElement }) => printElement(host, 'Razponske tabele – ' + (state.project?.name || '')));
+  });
+  el('span-csv')?.addEventListener('click', () => {
+    const csv = [['scenarij', 'g_kN_m2', 'Q_kN_m2', 'S_kN_m2', 's_trdnost_mm', 's_deformacija_mm', 's_dopustni_mm'],
+      ...rows.map(row => [row.name, row.g, row.Q, row.S, round(row.sStr), round(row.sDef), round(row.sMax)])];
+    downloadCSV('razponske-tabele-' + (state.project?.number || 'projekt') + '.csv', csv);
+  });
+}
+
 export function renderDocSet() {
   renderWindReport();
   renderSnowReport();
+  renderSpanReport();
   const docs = buildDocSet();
   const list = el('doc-list');
   const pages = el('doc-pages');
