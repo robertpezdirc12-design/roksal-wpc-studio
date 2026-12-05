@@ -146,6 +146,10 @@ function boot() {
   import('./backup.js').then((B) => { B.initBackup(); if (typeof B.initBackupUI === 'function') B.initBackupUI(); }).catch(() => { /* tiho */ });
   // prilagoditev vrstice: presežek kontrol se zloži v meni „⋯“ (nič odrezanega)
   initTopbarFit();
+  // platno se po generiranju prilega risbi (fit-to-extents)
+  window.addEventListener('roksal-fit', () => {
+    import('./editor.js').then((m) => { if (m.fitView) m.fitView(); }).catch(() => { /* tiho */ });
+  });
   // dostopnost + stalni kazalec poti (modul › korak) v naslovu zavihka
   initA11yPolish();
   // zajem napak (lokalni dnevnik + prenos poročila za podporo)
@@ -1089,7 +1093,7 @@ function updateValueBadge() {
   try {
     const off = computeOffer();
     const bars = computeCut().groups.reduce((s, g) => s + g.barsCount, 0);
-    b.textContent = `${String(off.total).replace('.', ',')} € · ${bars} palic`;
+    b.textContent = `Projekt: ${String(off.total).replace('.', ',')} € · ${bars} palic`;
   } catch (e) { b.textContent = '—'; }
 }
 

@@ -1333,3 +1333,32 @@ body.theme-dark .chip-badge.val{background:#22304d;color:#b8c9f2;border-color:#3
 .topbar.tb-compact #value-badge{max-width:118px}
 .topbar.tb-compact .tb-project{max-width:112px;overflow:hidden}
 .topbar.tb-compact .qc-badge{max-width:120px;overflow:hidden}
+
+/* ---------- napake obrazca (nič lažnega uspeha) ---------- */
+.field-err{display:none;color:#b91c1c;font-size:11px;font-weight:600;margin:3px 0 0}
+.invalid{border-color:#dc2626;box-shadow:0 0 0 2px rgba(220,38,38,.16)}
+
+/* ---------- QC značka: berljiva (✓ 9 · ⚠ 2 · ✕ 1) ---------- */
+.qc-ok{color:#16a34a;font-weight:700}
+.qc-warn{color:#d97706;font-weight:700}
+.qc-err{color:#dc2626;font-weight:700}
+
+/* ---------- toast: kot ne prekriva vsebine, gumbi urejeni ---------- */
+#toast{position:fixed;right:18px;bottom:18px;left:auto;top:auto;flex-direction:column;align-items:flex-end;z-index:300}
+#toast button{flex:none;padding:6px 12px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#fff;cursor:pointer;font-weight:600}
+#toast button:hover{background:#334155}
+
+/* ---------- materialni swatch ob selectih: poravnan, ne lebdeč ---------- */
+.mat-swatch{display:inline-block;vertical-align:middle;margin-left:8px}
+
+/* ---------- čarovnik: en sam gumb za generiranje (v koraku ga nadomesti „Naprej/Generiraj“) ---------- */
+.gs-fields [id$="-generate"]{display:none}
+
+/* ---------- enotna mreža obrazca (raztrgane lege korakov) ---------- */
+.row{flex-wrap:wrap;align-items:flex-end}
+.grow{min-width:150px;flex:1 1 190px}
+.grow > input, .grow > select{max-width:100%;min-width:0}
+label.grow{position:relative}
+label.grow > .mat-swatch{position:absolute;right:8px;top:50%;transform:translateY(-50%);margin:0}
+.field-err{flex-basis:100%}
+label.grow:has(.mat-swatch){padding-right:36px}

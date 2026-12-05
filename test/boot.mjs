@@ -119,8 +119,8 @@ ok(d.getElementById('vc-inner') !== null, 'UI: notranjost kocke prisotna');
 ok(d.getElementById('qc-container').innerHTML.includes('Priporočeni ukrep'), 'kontrola: stolpec priporočenih ukrepov');
 ok(d.getElementById('qc-container').innerHTML.includes('fix-cell'), 'kontrola: ukrepi izpisani v celicah');
 const genNotes = ['wf-notes', 'd-notes', 's-notes', 'fa-notes'].map(id => d.getElementById(id)?.innerHTML || '');
-ok(genNotes.every(h => h.includes('načrtovana vrednost')), 'live cena: vsi generatorji prikazujejo načrtovano vrednost');
-ok(genNotes.every(h => /načrtovana vrednost: <b>[\d.,]+ €/.test(h)), 'live cena: znesek prikazan v generatorjih');
+ok(genNotes.every(h => h.includes('material tega modula')), 'live cena: vsi generatorji poimenujejo obseg (material tega modula)');
+ok(genNotes.every(h => /material tega modula: <b>[\d.,]+ €/.test(h)), 'live cena: znesek prikazan v generatorjih');
 
 // UI/UX komponente
 ok(d.getElementById('btn-palette') !== null, 'UI: ukazna paleta – sprožilec v glavi');

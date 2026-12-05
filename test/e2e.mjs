@@ -145,7 +145,7 @@ const posts6 = Number((wfNotes.match(/stebri:\s*(\d+)/) || [])[1]);
 ok(posts6 === 4, `Izračun: ograja 6000 mm, korak 2000 mm → ${posts6} stebrov (pričakovano 4)`);
 const boards6 = Number((wfNotes.match(/deske:\s*(\d+)/) || [])[1]);
 ok(boards6 > 10 && boards6 < 60, `Izračun: število desk ${boards6} smiselno za 1,8 m višine`);
-ok(/načrtovana vrednost/.test(wfNotes) && /\d/.test(wfNotes), 'ograja: živa vrednost prikazana');
+ok(/material tega modula/.test(wfNotes) && /\d/.test(wfNotes), 'ograja: živa vrednost prikazana (z označenim obsegom)');
 
 // terasa 6×4
 await click('.bsub[data-b="deck"]');

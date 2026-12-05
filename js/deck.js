@@ -486,7 +486,7 @@ function showGen(gen, previewId, warnId, notesId) {
   const n = document.getElementById(notesId);
   if (n) {
     const s = gen.summary;
-    n.innerHTML = `Oblika: <b>${s.poly} vogalov</b> · površina: <b>${dn(s.area, 2)} m²</b> · deske: <b>${s.boardPieces} kosov</b> (${s.boardCount} vrst) · letev: <b>${s.joistPieces}</b> · podnožij: <b>${s.pedestalQty}</b> · <b>${s.joints} stikov desk</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>načrtovana vrednost: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('deck', s);
+    n.innerHTML = `Oblika: <b>${s.poly} vogalov</b> · površina: <b>${dn(s.area, 2)} m²</b> · deske: <b>${s.boardPieces} kosov</b> (${s.boardCount} vrst) · letev: <b>${s.joistPieces}</b> · podnožij: <b>${s.pedestalQty}</b> · <b>${s.joints} stikov desk</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>material tega modula: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('deck', s);
   }
 }
 
@@ -503,6 +503,7 @@ export function initDeck() {
     setTimeout(() => window.setCalcStatus && window.setCalcStatus((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0, (gen.model || []).length), 0);
     gen.params = p;
     applyGenerated(gen);
+    try { window.dispatchEvent(new Event('roksal-fit')); } catch (e) { /* tiho */ }
     const undoToast = () => { undo(); };
     const t = document.getElementById('toast');
     if (t) {

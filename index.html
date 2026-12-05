@@ -449,10 +449,13 @@
           <label>Ime ograje <input id="wf-name" value="WPC ograja"></label>
           <label>Odseki ograje – en na vrstico: <code>dolžina,kot naslednjega odseka (°),naklon (%)</code>
             <textarea id="wf-segments" rows="4" placeholder="5000,90,0&#10;4000,0,2"></textarea>
+            <div class="field-err" id="wf-segments-err"></div>
           </label>
           <div class="row">
             <label class="grow">Višina ograje (mm) <input id="wf-height" value="1800"></label>
+            <div class="field-err" id="wf-height-err"></div>
             <label class="grow">Največji razmik stebrov (mm) <input id="wf-post-spacing" value="2000"></label>
+            <div class="field-err" id="wf-post-spacing-err"></div>
           </div>
           <div class="row">
             <label class="grow">Profil stebra
@@ -485,6 +488,7 @@
               <select id="wf-board"><option value="wpc-deska-21x140">WPC deska 21×140</option><option value="wpc-deska-21x146">WPC deska 21×146</option></select>
             </label>
             <label class="grow">Razmik med deskami (mm) <input id="wf-gap" data-min="3" data-max="5" value="5"></label>
+            <div class="field-err" id="wf-gap-err"></div>
           </div>
           <div class="row">
             <label class="grow chk-inline"><input type="checkbox" id="wf-carriers" checked> Aluminijasti nosilci</label>
@@ -495,6 +499,7 @@
           <div class="row">
             <label class="grow chk-inline"><input type="checkbox" id="wf-handrail" checked> Ročaj</label>
             <label class="grow">Višina ročaja (mm) <input id="wf-handrail-height" value="900"></label>
+            <div class="field-err" id="wf-handrail-height-err"></div>
             <label class="grow">Položaj ročaja
               <select id="wf-handrail-pos"><option value="zgoraj">Zgoraj (na vrhu stebra)</option><option value="spredaj">Spredaj (na višini ročaja)</option></select>
             </label>
@@ -504,6 +509,7 @@
           </div>
           <label>Vrata / prehodi – en na vrstico: <code>odsek,pozicija od začetka (mm),širina (mm)</code>
             <textarea id="wf-gates" rows="2" placeholder="1,2000,1000"></textarea>
+            <div class="field-err" id="wf-gates-err"></div>
           </label>
           <div class="row">
             <label class="grow chk-inline"><input type="checkbox" id="wf-finish" checked> Zaključni profili</label>

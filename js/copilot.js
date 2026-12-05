@@ -188,6 +188,8 @@ export function cloudToProposal(out, text) {
       else if (typeof v === 'string' && isFinite(parseFloat(v.replace(',', '.')))) val = parseFloat(v.replace(',', '.'));
       else val = v;
       params[k] = val;
+      // ne predlagaj praznih sprememb – „1800 →“ brez nove vrednosti je zavajajoče
+      if (val === undefined || val === null || val === '') continue;
       diff.push({ label: LABELS[k] || k, from: current[k], to: val, same: JSON.stringify(current[k]) === JSON.stringify(val),
                   key: k, editable: typeof val === 'number' });
     }
@@ -848,7 +850,7 @@ function cardHTML(res) {
         <tr><td>${esc(d.label)}</td><td>${esc(fmtVal(d.from))}</td><td>→</td><td>${
           d.editable && typeof d.to === 'number'
             ? `<input class="soma-edit" data-edit-key="${esc(d.key)}" value="${String(d.to).replace('.', ',')}" aria-label="${esc(d.label)} – uredljiva vrednost">`
-            : `<b>${esc(fmtVal(d.to))}</b>`
+            : `<b>${d.to === undefined || d.to === null || d.to === '' ? '—' : esc(fmtVal(d.to))}</b>`
         }</td></tr>`).join('')}</table>` : ''}
       ${res.source ? `<div class="soma-src-tag">Vir razlage: <b>${esc(res.source)}</b></div>` : ''}
       ${res.evidence?.length ? `<div class="soma-evidence"><b>Dokazi:</b><br>${res.evidence.map(e => '• ' + esc(e)).join('<br>')}</div>` : ''}

@@ -590,6 +590,59 @@ function parseSegmentsText(text) {
     };
   }).filter(s => s && isFinite(s.length) && s.length > 200);
 }
+
+// STROGA validacija obrazca – NIČ lažnega uspeha: neveljaven vnos pomeni
+// rdeče polje + razlog in ZAVRNJEN generiranje (prej je program tiho uporabil
+// privzete vrednosti in čestital za uspeh).
+export function validateFenceForm() {
+  const errs = [];
+  const num = (s) => parseFloat(String(s ?? '').replace(',', '.'));
+  const segText = document.getElementById('wf-segments')?.value || '';
+  const lines = segText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (!lines.length) errs.push({ id: 'wf-segments', msg: 'Vnesite vsaj en odsek v obliki dolžina,kot,naklon (npr. 5000,90,0).' });
+  lines.forEach((l, i) => {
+    const m = l.split(/[,;\t]+/);
+    const len = num(m[0]);
+    if (!isFinite(len)) errs.push({ id: 'wf-segments', msg: `Vrstica ${i + 1} ni veljavna: pričakujem dolžina,kot,naklon (npr. 5000,90,0).` });
+    else if (len <= 200) errs.push({ id: 'wf-segments', msg: `Vrstica ${i + 1}: dolžina mora biti večja od 200 mm.` });
+    else if (len > 200000) errs.push({ id: 'wf-segments', msg: `Vrstica ${i + 1}: dolžina ${round(len)} mm presega 200 m.` });
+    for (const j of [1, 2]) {
+      if (m[j] != null && String(m[j]).trim() !== '' && !isFinite(num(m[j]))) {
+        errs.push({ id: 'wf-segments', msg: `Vrstica ${i + 1}: ${j === 1 ? 'kot' : 'naklon'} ni število.` });
+      }
+    }
+  });
+  for (const [id, label] of [['wf-height', 'višina'], ['wf-post-spacing', 'razmik stebrov'], ['wf-gap', 'reža'], ['wf-handrail-height', 'višina ročaja']]) {
+    const raw = document.getElementById(id)?.value ?? '';
+    if (String(raw).trim() !== '' && !isFinite(num(raw))) errs.push({ id, msg: `${label}: pričakovano število (mm).` });
+    else if (String(raw).trim() !== '' && num(raw) < 0) errs.push({ id, msg: `${label}: vrednost ne sme biti negativna.` });
+  }
+  const gt = document.getElementById('wf-gates')?.value || '';
+  gt.split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach((l, i) => {
+    const m = l.split(/[,;\t]+/);
+    if (m.length < 3 || m.slice(0, 3).some(x => !isFinite(num(x)))) {
+      errs.push({ id: 'wf-gates', msg: `Vrsta ${i + 1}: pričakujem odsek,pozicija,širina (npr. 0,5600,1000).` });
+    }
+  });
+  return errs;
+}
+function showFenceErrors(errs) {
+  if (typeof document === 'undefined') return;
+  for (const id of ['wf-segments', 'wf-gates', 'wf-height', 'wf-post-spacing', 'wf-gap', 'wf-handrail-height']) {
+    const inp = document.getElementById(id);
+    const box = document.getElementById(id + '-err');
+    const mine = errs.filter(e => e.id === id);
+    if (inp) {
+      inp.classList.toggle('invalid', mine.length > 0);
+      inp.setAttribute('aria-invalid', mine.length ? 'true' : 'false');
+      if (mine.length) inp.setAttribute('title', mine[0].msg); else inp.removeAttribute('title');
+    }
+    if (box) {
+      box.style.display = mine.length ? 'block' : 'none';
+      box.textContent = mine.map(e => e.msg).join(' ');
+    }
+  }
+}
 function parseGatesText(text) {
   return (text || '').split(/\r?\n/).map(l => {
     const m = l.trim().split(/[,;\t]+/);
@@ -633,23 +686,40 @@ function showGen(gen, previewId, warnId, notesId) {
   const n = document.getElementById(notesId);
   if (n) {
     const s = gen.summary;
-    n.innerHTML = `Odsekov: <b>${s.segments}</b> (lomljena ograja) · dolžina: <b>${dn(s.length)} mm</b> · stebri: <b>${s.posts}</b> (vogali šteti enkrat) · vogali: <b>${s.corners}</b> · razponi: <b>${s.bays}</b> · deske: <b>${s.boardPieces} kosov</b> · vrata: <b>${s.gates}</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>načrtovana vrednost: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('wpcfence', s);
+    n.innerHTML = `Odsekov: <b>${s.segments}</b> (lomljena ograja) · dolžina: <b>${dn(s.length)} mm</b> · stebri: <b>${s.posts}</b> (vogali šteti enkrat) · vogali: <b>${s.corners}</b> · razponi: <b>${s.bays}</b> · deske: <b>${s.boardPieces} kosov</b> · vrata: <b>${s.gates}</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>material tega modula: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('wpcfence', s);
   }
 }
 
 export function initFence() {
-  const refresh = () => showGen(wpcFenceGeometry(paramsFromForm()), 'wf-preview', 'wf-warnings', 'wf-notes');
+  const refresh = () => {
+    showFenceErrors(validateFenceForm()); // žive napake med vnosom
+    showGen(wpcFenceGeometry(paramsFromForm()), 'wf-preview', 'wf-warnings', 'wf-notes');
+  };
   for (const id of ['wf-name', 'wf-segments', 'wf-height', 'wf-post-profile', 'wf-post-spacing', 'wf-board', 'wf-gap', 'wf-dir', 'wf-handrail', 'wf-handrail-height', 'wf-handrail-pos', 'wf-handrail-profile', 'wf-carriers', 'wf-carrier-count', 'wf-mount', 'wf-substrate', 'wf-gates', 'wf-finish', 'wf-corner-el']) {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }
   document.getElementById('wf-generate')?.addEventListener('click', () => {
+    // NIČ lažnega uspeha: neveljaven vnos ustavi generiranje z razlogom
+    const errs = validateFenceForm();
+    showFenceErrors(errs);
+    if (errs.length) {
+      const t = document.getElementById('toast');
+      if (t) {
+        t.textContent = `Generiranje ustavljeno – ${errs[0].msg}`;
+        t.classList.add('show');
+        setTimeout(() => t.classList.remove('show'), 5200);
+      }
+      document.getElementById(errs[0].id)?.focus?.();
+      return;
+    }
     const p = paramsFromForm();
     const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const gen = wpcFenceGeometry(p);
     setTimeout(() => window.setCalcStatus && window.setCalcStatus((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0, (gen.model || []).length), 0);
     gen.params = p;
     applyGenerated(gen);
+    try { window.dispatchEvent(new Event('roksal-fit')); } catch (e) { /* tiho */ }
     const undoToast = () => { undo(); };
     const t = document.getElementById('toast');
     if (t) {

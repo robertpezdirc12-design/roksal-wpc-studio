@@ -615,7 +615,7 @@ function showGen(gen, previewId, warnId, notesId) {
   const n = document.getElementById(notesId);
   if (n) {
     const s = gen.summary;
-    n.innerHTML = `Površina: <b>${dn(s.areaM2, 2)} m²</b> · delovnih površin: <b>${s.zones}</b> · desk: <b>${s.boardPieces} kosov</b> · letev: <b>${s.battenPieces}</b> · prečnih letev: <b>${s.counterPieces}</b> · sider: <b>${s.anchorQty}</b> · odprtin: <b>${s.openings}</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>načrtovana vrednost: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('facade', s);
+    n.innerHTML = `Površina: <b>${dn(s.areaM2, 2)} m²</b> · delovnih površin: <b>${s.zones}</b> · desk: <b>${s.boardPieces} kosov</b> · letev: <b>${s.battenPieces}</b> · prečnih letev: <b>${s.counterPieces}</b> · sider: <b>${s.anchorQty}</b> · odprtin: <b>${s.openings}</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>material tega modula: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('facade', s);
   }
 }
 
@@ -632,6 +632,7 @@ export function initFacade() {
     setTimeout(() => window.setCalcStatus && window.setCalcStatus((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0, (gen.model || []).length), 0);
     gen.params = p;
     applyGenerated(gen);
+    try { window.dispatchEvent(new Event('roksal-fit')); } catch (e) { /* tiho */ }
     const undoToast = () => { undo(); };
     const t = document.getElementById('toast');
     if (t) {

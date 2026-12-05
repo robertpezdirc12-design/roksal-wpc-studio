@@ -422,7 +422,7 @@ function showGen(gen, previewId, warnId, notesId) {
   const n = document.getElementById(notesId);
   if (n) {
     const s = gen.summary;
-    n.innerHTML = `Stopnic: <b>${s.steps}</b> · višina stopnice: <b>${dn(s.riser, 1)} mm</b> · pohod: <b>${dn(s.tread)} mm</b> · naklon: <b>${dn(s.slopeDeg, 1)}°</b> · skupna dolžina: <b>${dn(s.runTotal)} mm</b> · udobje 2h+g: <b>${dn(s.comfort)} mm</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>načrtovana vrednost: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('stairs', s);
+    n.innerHTML = `Stopnic: <b>${s.steps}</b> · višina stopnice: <b>${dn(s.riser, 1)} mm</b> · pohod: <b>${dn(s.tread)} mm</b> · naklon: <b>${dn(s.slopeDeg, 1)}°</b> · skupna dolžina: <b>${dn(s.runTotal)} mm</b> · udobje 2h+g: <b>${dn(s.comfort)} mm</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>material tega modula: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('stairs', s);
   }
 }
 
@@ -439,6 +439,7 @@ export function initStairs() {
     setTimeout(() => window.setCalcStatus && window.setCalcStatus((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0, (gen.model || []).length), 0);
     gen.params = p;
     applyGenerated(gen);
+    try { window.dispatchEvent(new Event('roksal-fit')); } catch (e) { /* tiho */ }
     const undoToast = () => { undo(); };
     const t = document.getElementById('toast');
     if (t) {
