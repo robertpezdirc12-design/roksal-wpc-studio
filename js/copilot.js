@@ -5,7 +5,7 @@
 // Geometrija in količine ostajajo v pristojnosti programa, nosilnost statika.
 import { toast } from './measure.js';
 import { playSound } from './settings.js';
-import { OPERATIONS, runOperations } from './operations.js';
+import { OPERATIONS, runOperations, listWorkflows, saveWorkflow, renderOpLog } from './operations.js';
 import { state, commit, pushUndo, bus } from './state.js';
 import { parseLen } from './geometry.js';
 import { GEN_FORMS, applyParamsToForm, readFormParams, generateFromForm } from './formmap.js';
@@ -589,6 +589,20 @@ export function interpret(text) {
     };
   }
 
+  // 2d-2) zagon shranjenega toka: »zaženi tok Priprava za izdajo«
+  if (/(zaženi|poženi|zaženite)\s+tok/i.test(lower)) {
+    const name = t.replace(/^\s*(zaženi|poženi|zaženite)\s+tok\s*/i, '').trim();
+    const wf = listWorkflows().find(w => w.name.toLowerCase() === name.toLowerCase())
+      || listWorkflows().find(w => name && w.name.toLowerCase().includes(name.toLowerCase()))
+      || listWorkflows()[0];
+    return {
+      title: 'Tok: ' + wf.name,
+      answer: wf.desc,
+      actions: wf.ops,
+      evidence: ['Tok izvedem po vrsti po vaši potrditvi', `Korakov: ${wf.ops.length}`],
+    };
+  }
+
   // 2e) dejanja v vmesniku: izvozi, kontrola, shrani, revizija (AI deluje)
   const act = [];
   if (/(izvoz|izvozi|natisni)/.test(lower)) {
@@ -790,6 +804,7 @@ function panelHTML() {
     <div class="soma-body" id="soma-body">
       <div class="soma-empty">Povejte mi, kaj želite narediti, npr. <i>»naredi ograjo 8 m, visoko 1800 mm«</i> ali <i>»koliko stane projekt?«</i> Predlog vedno potrdite z ogledom razlike.</div>
       <div class="soma-chips" id="soma-chips">
+        ${listWorkflows().map(w => `<button class="chip" data-run-wf="${w.id}">▶ ${esc(w.name)}</button>`).join('')}
         <button class="chip" data-say="naredi ograjo 8 m, visoko 1800 mm, z vrati 1000 mm">Naredi ograjo 8 m z vrati</button>
         <button class="chip" data-say="terasa 6 krat 4 m">Terasa 6 × 4 m</button>
         <button class="chip" data-say="koliko stane projekt?">Koliko stane projekt?</button>
@@ -836,6 +851,7 @@ function cardHTML(res) {
         ${res.apply || (res.actions && res.actions.length) ? `<button class="btn primary small" data-soma="apply">${res.actions && res.actions.length && !res.apply ? 'Izvedi operacije' : 'Potrdi in uporabi'}</button>` : ''}
         ${res.nav ? `<button class="btn primary small" data-soma="nav">${esc(res.navLabel || 'Odpri')}</button>` : ''}
         ${res.diff ? `<button class="btn small" data-soma="edit">Uredi parametre</button>` : ''}
+        ${res.actions && res.actions.length ? `<button class="btn small" data-soma="save-wf">Shrani kot tok</button>` : ''}
         <button class="btn small" data-soma="dismiss">Zavrni</button>
       </div>
     </div>`;
@@ -888,6 +904,13 @@ function renderCards() {
     card.querySelector('[data-soma="edit"]')?.addEventListener('click', () => {
       if (res.apply) { res.apply(); }
       toast('Parametri naloženi v obrazec – uredite jih po potrebi');
+    });
+    card.querySelector('[data-soma="save-wf"]')?.addEventListener('click', () => {
+      const name = prompt('Ime toka (npr. Moja priprava izdaje):', 'Moj tok');
+      if (name == null) return;
+      const wf = saveWorkflow(name, res.actions || []);
+      toast('Tok shranjen: ' + wf.name + ' (' + wf.ops.length + ' korakov)');
+      renderCards();
     });
     card.querySelectorAll('[data-follow]').forEach(b => b.addEventListener('click', () => send(b.dataset.follow)));
     card.querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => {
@@ -1156,6 +1179,11 @@ export function initCopilot() {
   el('soma-chips')?.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-say]');
     if (b) send(b.dataset.say);
+    const wfBtn = ev.target.closest('[data-run-wf]');
+    if (wfBtn) {
+      const wf = listWorkflows().find(w => w.id === wfBtn.dataset.runWf);
+      if (wf) send('zaženi tok ' + wf.name);
+    }
   });
   bus.on('change', () => {
     const scope = document.querySelector('.soma-scope');

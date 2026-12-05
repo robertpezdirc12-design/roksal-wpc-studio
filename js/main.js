@@ -32,6 +32,7 @@ import { initCopilot } from './copilot.js';
 import { initContextMenu } from './contextmenu.js';
 import { initTour } from './tour.js';
 import { initKpis } from './kpis.js';
+import { initOperations } from './operations.js';
 import { viewSVG } from './share.js';
 import { genPreviewSVG } from './draw.js';
 import { initProjects } from './projects.js';
@@ -76,6 +77,7 @@ function boot() {
   initContextMenu();
   initTour();
   initKpis();
+  initOperations();
   initProjects();
   initAiExtras();
   initVoice();

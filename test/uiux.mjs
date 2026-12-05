@@ -1054,5 +1054,35 @@ ok(ticks >= 3, `tok: ${ticks} korakov izvedenih (✓)`);
 ok(/revizij/i.test(log2.textContent), 'tok: korak revizije v zapisniku');
 key('Escape');
 
+// ================= 28. LASTNI TOKOVI IN DNEVNIK OPERACIJ =================
+console.log('28) Uporabniški tokovi (makroji) in sledljivost izvedb');
+// vgrajeni tokovi
+ok(OP.listWorkflows().length >= 3, `tokovi: ${OP.listWorkflows().length} vgrajenih (izdaja, paket, ponudba)`);
+// shranitev lastnega toka
+const wf = OP.saveWorkflow('Moj preizkusni tok', [{ op: 'save_project' }, { op: 'run_check' }]);
+ok(wf && wf.id && wf.name === 'Moj preizkusni tok', 'tok: shranjen');
+ok(OP.listWorkflows().some(w => w.id === wf.id), 'tok: v seznamu');
+ok(/Shranjenje|Shrani/.test(wf.desc), 'tok: opis korakov sestavljen');
+// interpret: zagon toka po imenu
+const t4 = C.interpret('zaženi tok Moj preizkusni tok');
+ok(t4.actions && t4.actions.map(a => a.op).join(',') === 'save_project,run_check', 'tok: ukaz zažene pravi tok');
+// izvedba zapisuje v dnevnik
+OP.clearOpLog();
+OP.runOperations(wf.ops);
+const log = OP.listOpLog();
+ok(log.length === 2, `dnevnik: ${log.length} zapisov (pričakovano 2)`);
+ok(log.every(e => /Shranjen|kontrol/i.test(e.msg)), 'dnevnik: zapisi z opisi');
+ok(typeof log[0].t === 'string' && log[0].t.length >= 10, 'dnevnik: časovni žig');
+// prikaz dnevnik v pisarni
+d.querySelector('.tab-btn[data-tab="office"]').click();
+await sleep(200);
+ok(/Dnevnik operacij/.test(d.getElementById('oplog-container').innerHTML), 'dnevnik: prikazan v pisarni');
+ok(d.querySelectorAll('#oplog-container tbody tr').length >= 2, 'dnevnik: vrstice izpisane');
+// brisanje
+OP.deleteWorkflow(wf.id);
+ok(!OP.listWorkflows().some(w => w.id === wf.id), 'tok: izbrisan');
+OP.clearOpLog();
+ok(OP.listOpLog().length === 0, 'dnevnik: počiščen');
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

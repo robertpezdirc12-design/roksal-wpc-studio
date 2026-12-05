@@ -2,7 +2,7 @@
 // potrditvi uporabnika) ali uporabnik sam. Vzorec iz raziskave: agent izvaja
 // dovoljene operacije prek enotnega registra – vsaka operacija je označena,
 // ima jasen rezultat in je povrnljiva (undo), kjer je to smiselno.
-import { state, commit, pushUndo, saveLocal } from './state.js';
+import { state, commit, pushUndo, saveLocal, bus } from './state.js';
 import { createRevision } from './versions.js';
 import { applyTemplate, listTemplates } from './templates.js';
 
@@ -102,7 +102,92 @@ export const OPERATIONS = {
   },
 };
 
+// ---- lastni tokovi (uporabniški makroji): shranjene verige operacij ----
+const WF_KEY = 'roksal-workflows-v1';
+const OPLOG_KEY = 'roksal-oplog-v1';
+
+export const BUILTIN_WORKFLOWS = [
+  { id: 'wf-izdaja', builtin: true, name: 'Priprava za izdajo', desc: 'kontrola → revizija → PDF',
+    ops: [{ op: 'run_check' }, { op: 'create_revision', args: { note: 'Priprava za izdajo' } }, { op: 'export_pdf' }] },
+  { id: 'wf-paket', builtin: true, name: 'Paket za naročilo', desc: 'kontrola → revizija → ZIP',
+    ops: [{ op: 'run_check' }, { op: 'create_revision', args: { note: 'Paket za naročilo' } }, { op: 'export_zip' }] },
+  { id: 'wf-ponudba', builtin: true, name: 'Priprava ponudbe', desc: 'shranjevanje → pisarna → Excel',
+    ops: [{ op: 'save_project' }, { op: 'navigate', args: { tab: 'office' } }, { op: 'export_xlsx' }] },
+];
+
+function loadWorkflows() {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    return JSON.parse(localStorage.getItem(WF_KEY) || '[]');
+  } catch (e) { return []; }
+}
+export function listWorkflows() { return [...BUILTIN_WORKFLOWS, ...loadWorkflows()]; }
+export function saveWorkflow(name, ops) {
+  const wf = {
+    id: 'wf-' + Math.random().toString(36).slice(2, 8),
+    name: name || 'Moj tok',
+    desc: (ops || []).map(o => OPERATIONS[o.op]?.label || o.op).join(' → '),
+    ops: ops || [],
+    created: new Date().toISOString().slice(0, 10),
+  };
+  const list = loadWorkflows();
+  list.push(wf);
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(WF_KEY, JSON.stringify(list)); } catch (e) { /* tiho */ }
+  return wf;
+}
+export function deleteWorkflow(id) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(WF_KEY, JSON.stringify(loadWorkflows().filter(w => w.id !== id)));
+  } catch (e) { /* tiho */ }
+}
+
+// ---- dnevnik operacij (sledljivost: kdo je kaj izvedel in kdaj) ----
+function loadLog() {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    return JSON.parse(localStorage.getItem(OPLOG_KEY) || '[]');
+  } catch (e) { return []; }
+}
+export function listOpLog() { return loadLog(); }
+export function clearOpLog() {
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(OPLOG_KEY, '[]'); } catch (e) { /* tiho */ }
+}
+function pushLog(msg, ok) {
+  const log = loadLog();
+  log.push({ t: new Date().toISOString().slice(0, 16).replace('T', ' '), msg, ok: !!ok });
+  while (log.length > 60) log.shift();
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(OPLOG_KEY, JSON.stringify(log)); } catch (e) { /* tiho */ }
+}
+
+export function initOperations() {
+  renderOpLog();
+  bus.on('change', () => {
+    if (typeof document !== 'undefined' && document.getElementById('tab-office')?.classList.contains('active')) {
+      clearTimeout(initOperations._t);
+      initOperations._t = setTimeout(renderOpLog, 250);
+    }
+  });
+}
+
 // izvede seznam operacij po vrsti in vrne poročilo (korak za korakom)
+export function renderOpLog() {
+  const host = typeof document !== 'undefined' ? document.getElementById('oplog-container') : null;
+  if (!host) return;
+  const log = loadLog().slice(-12).reverse();
+  host.innerHTML = `
+    <h4>Dnevnik operacij (sledljivost izvedb)</h4>
+    ${log.length ? `<table class="data"><thead><tr><th>Čas</th><th>Operacija</th><th></th></tr></thead><tbody>
+      ${log.map(e => `<tr><td class="muted">${e.t}</td><td>${String(e.msg).replace(/</g, '&lt;')}</td>
+        <td>${e.ok ? '<span class="badge ok">✓</span>' : '<span class="badge err">✗</span>'}</td></tr>`).join('')}
+    </tbody></table>` : '<div class="empty-box">Dnevnik je prazen – izvedene operacije bodo zabeležene tukaj.</div>'}
+    ${log.length ? '<button class="btn small" id="oplog-clear">Počisti dnevnik</button>' : ''}`;
+  document.getElementById('oplog-clear')?.addEventListener('click', () => {
+    clearOpLog();
+    renderOpLog();
+  });
+}
+
 export function runOperations(ops) {
   const results = [];
   for (const op of ops || []) {
@@ -113,11 +198,16 @@ export function runOperations(ops) {
     }
     try {
       const r = def.run(op.args || op) || { ok: false, msg: 'brez rezultata' };
-      results.push({ ok: !!r.ok, msg: `${def.label}: ${r.msg}` });
+      const entry = { ok: !!r.ok, msg: `${def.label}: ${r.msg}` };
+      results.push(entry);
+      pushLog(entry.msg, entry.ok);
     } catch (e) {
-      results.push({ ok: false, msg: `${def.label}: napaka (${String(e.message || e).slice(0, 60)})` });
+      const entry = { ok: false, msg: `${def.label}: napaka (${String(e.message || e).slice(0, 60)})` };
+      results.push(entry);
+      pushLog(entry.msg, false);
     }
   }
   commit();
+  renderOpLog();
   return results;
 }
