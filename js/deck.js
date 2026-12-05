@@ -6,8 +6,10 @@ import { genPreviewSVG } from './draw.js';
 import { checkDeck, DECK_NORMS, DISCLAIMER, proofHTML } from './norms.js';
 import { wpcFenceGeometry } from './wpcfence.js';
 import { facadeGeometry } from './facade.js';
+import { stairsGeometry } from './stairs.js';
 import { elBox, finalizeModel } from './model3d.js';
 import { estimateGenPrice } from './output.js';
+import { symbolEntities } from './symbols.js';
 
 let idc = 0;
 const nid = (p) => `${p}-${Date.now().toString(36)}-${(idc++).toString(36)}`;
@@ -330,6 +332,7 @@ export function deckGeometry(o) {
   dFacade.dims.push(dim('h', [P(0, 260), P(wallGap, 260)], { off: 0, side: 1, genKey, text: String(wallGap) }));
   dFacade.dims.push(dim('h', [P(wallGap + 320, 260), P(wallGap + 320 + gap, 260)], { off: 0, side: 1, genKey, text: String(gap) }));
   dFacade.dims.push(dim('v', [P(wallGap + 520, -85), P(wallGap + 520, 21)], { off: 0, side: 1, genKey }));
+  dFacade.entities.push(...symbolEntities('note', wallGap / 2 + 75, wallGap / 2 - 55, { genKey, size: `dilatacija ${wallGap} mm` }).map(({ meta, ...rest }) => ({ ...rest, meta: { ...meta, role: 'symbol' } })));
 
   // vogalni detajl
   dCorner.entities.push(R(0, 0, 420, 21, 'l-deske', null, 'board', genKey, { fill: 'rgba(22,163,74,0.12)' }));
@@ -348,6 +351,7 @@ export function deckGeometry(o) {
   }
   dEdge.entities.push(T({ x: 40, y: 340 }, 'Zaključna letev 10×60, vijaki 4,2×50 skozi desko v letev', 110));
   dEdge.dims.push(dim('h', [P(380, 260), P(440, 260)], { off: 0, side: 1, genKey, text: '60' }));
+  dEdge.entities.push(...symbolEntities('bolt', 560, 30, { genKey, size: 'vijak 4,2×50' }).map(({ meta, ...rest }) => ({ ...rest, meta: { ...meta, role: 'symbol' } })));
 
   // stopnice (prehod)
   for (let i = 0; i < 3; i++) {
@@ -366,6 +370,7 @@ export function deckGeometry(o) {
   dDrain.entities.push(L({ x: -60, y: 21 }, { x: 380, y: 21 + 380 * ((slopePct || 1.5) / 100) }, 'l-oznake', null, 'slope', genKey, { width: 2 }));
   dDrain.entities.push(T({ x: 20, y: 340 }, `Nagib ${slopePct != null ? dn(slopePct, 1) : '1–2'} % proti odvodnjavanju · reža ${gap} mm odvaja vodo`, 110));
   dDrain.dims.push(dim('h', [P(380, 260), P(380 + gap, 260)], { off: 0, side: 1, genKey, text: String(gap) }));
+  dDrain.entities.push(...symbolEntities('slope', 620, 40, { genKey, size: `i = ${slopePct != null ? dn(slopePct, 1) : '1,5'} %` }).map(({ meta, ...rest }) => ({ ...rest, meta: { ...meta, role: 'symbol' } })));
 
   // ---- količine ----
   const clipQty = boardPieces * 2;
@@ -503,26 +508,35 @@ export function initDeck() {
 }
 
 // ---- Demo projekt (ograja + terasa + stopnice + fasada) ----
+// En objekt parametrov služi generatorju IN gen.params (brez dvojnikov → brez izgubljenih ključev).
 export function buildDemo() {
-  const fence = wpcFenceGeometry({
+  const fp = {
     name: 'WPC ograja – dvorišče', segments: [{ length: 8400, angle: 90, slope: 0 }, { length: 5200, angle: 0, slope: 1.5 }],
     height: 1800, postProfile: 'jeklo-60x60', postSpacingMax: 2100,
     boardProfile: 'wpc-deska-21x140', gap: 5, boardDir: 'horizontal',
     handrail: true, handrailHeight: 900, handrailPos: 'zgoraj', carriers: true, carrierCount: 2,
     mount: 'ground', substrate: 'beton', gates: [{ segment: 0, pos: 5600, width: 1000 }],
     finishProfiles: true, cornerElements: true,
-  });
-  fence.params = { name: 'WPC ograja – dvorišče', segments: [{ length: 8400, angle: 90, slope: 0 }, { length: 5200, angle: 0, slope: 1.5 }], height: 1800, postProfile: 'jeklo-60x60', postSpacingMax: 2100, boardProfile: 'wpc-deska-21x140', gap: 5, boardDir: 'horizontal', handrail: true, handrailHeight: 900, handrailPos: 'zgoraj', carriers: true, carrierCount: 2, mount: 'ground', substrate: 'beton', gates: [{ segment: 0, pos: 5600, width: 1000 }], finishProfiles: true, cornerElements: true };
-  applyGenerated(fence);
-  const deck = deckGeometry({
+  };
+  const fence = wpcFenceGeometry(fp); fence.params = fp; applyGenerated(fence);
+
+  const dp = {
     name: 'Terasa – južna stran', mode: 'rect', length: 6000, width: 4000, boardDir: 'length',
     boardProfile: 'wpc-deska-21x140', gap: 5, stock: 5800, joistProfile: 'wpc-letev-40x60',
     joistSpacing: 350, supportSpacing: 500, height: 150, fascia: true, slopePct: 1.5, slopeDir: 'x+',
     wallGap: 10, obstacles: [{ x: 4200, y: 2600, w: 1200, h: 1000, label: 'drevo' }],
-  });
-  deck.params = { name: 'Terasa – južna stran', mode: 'rect', length: 6000, width: 4000, boardDir: 'length', boardProfile: 'wpc-deska-21x140', gap: 5, stock: 5800, joistProfile: 'wpc-letev-40x60', joistSpacing: 350, supportSpacing: 500, height: 150, fascia: true, slopePct: 1.5, slopeDir: 'x+', wallGap: 10, obstacles: [{ x: 4200, y: 2600, w: 1200, h: 1000, label: 'drevo' }] };
-  applyGenerated(deck);
-  const facade = facadeGeometry({
+  };
+  const deck = deckGeometry(dp); deck.params = dp; applyGenerated(deck);
+
+  const sp = {
+    name: 'Stopnice – terasa', totalHeight: 450, availableLength: 0, width: 1200,
+    turn: 'straight', landing: false, slope: 0, openingL: 0, floorThickness: 200,
+    wallOffset: 0, startX: 0, startY: 0, handrail: true, handrailSides: 1,
+    treadMode: 'boards', boardProfile: 'wpc-deska-21x140', gap: 5, overhang: 30,
+  };
+  const stairs = stairsGeometry(sp); stairs.params = sp; applyGenerated(stairs);
+
+  const fap = {
     name: 'Fasada – južna stran', length: 8000, height: 6000, boardDir: 'horizontal',
     boardProfile: 'wpc-deska-21x140', gap: 5, battenSpacing: 500, counter: true,
     counterSpacing: 600, vent: 30, substrate: 'beton', anchorSpacing: 500, zoneWidth: 4500,
@@ -533,8 +547,8 @@ export function buildDemo() {
     ],
     obstacles: [{ x: 200, y: 0, w: 150, h: 6000, label: 'žleb' }],
     corner: true, cornerReturn: 300, starter: true, finish: true, mesh: true,
-  });
-  facade.params = { name: 'Fasada – južna stran', length: 8000, height: 6000, boardDir: 'horizontal', boardProfile: 'wpc-deska-21x140', gap: 5, battenSpacing: 500, counter: true, counterSpacing: 600, vent: 30, substrate: 'beton', anchorSpacing: 500, zoneWidth: 4500, corner: true, cornerReturn: 300, starter: true, finish: true, mesh: true };
-  applyGenerated(facade);
-  return { fence, deck, facade };
+  };
+  const facade = facadeGeometry(fap); facade.params = fap; applyGenerated(facade);
+
+  return { fence, deck, stairs, facade };
 }

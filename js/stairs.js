@@ -6,6 +6,7 @@ import { genPreviewSVG } from './draw.js';
 import { checkStairs, STAIR_NORMS, DISCLAIMER, proofHTML } from './norms.js';
 import { elBox, finalizeModel } from './model3d.js';
 import { estimateGenPrice } from './output.js';
+import { symbolEntities } from './symbols.js';
 
 let idc = 0;
 const nid = (p) => `${p}-${Date.now().toString(36)}-${(idc++).toString(36)}`;
@@ -303,6 +304,7 @@ export function stairsGeometry(o) {
   dFix.entities.push({ id: nid('e'), type: 'text', layer: 'l-oznake', pts: [{ x: 120, y: 380 }], text: 'Vijak 5×60 (nerjavni) skozi desko v nosilec', height: 60, meta: { genKey, role: 'label' } });
   dFix.entities.push({ id: nid('e'), type: 'text', layer: 'l-oznake', pts: [{ x: -160, y: -320 }], text: 'Kotnik 60×60×5, pritrditev M8', height: 60, meta: { genKey, role: 'label' } });
   dFix.dims.push(dim('h', [P(-160, 260), P(-160 + twF, 260)], { off: 0, side: 1, genKey, text: `${round(g + overhang)}` }));
+  dFix.entities.push(...symbolEntities('bolt', 650, 60, { genKey, size: 'M8' }).map(({ meta, ...rest }) => ({ ...rest, meta: { ...meta, role: 'symbol' } })));
 
   // ---- detajl nosilne konstrukcije ----
   dStr.entities.push(R(0, 0, 50, 200, 'l-stebri', null, 'stringer', genKey, { fill: 'rgba(37,99,235,0.12)' }));
@@ -329,6 +331,7 @@ export function stairsGeometry(o) {
   dTerm.entities.push(L({ x: 800, y: -160 }, { x: 1600, y: -160 }, 'l-objekt', null, 'ground', genKey, { dash: true }));
   dTerm.entities.push({ id: nid('e'), type: 'text', layer: 'l-oznake', pts: [{ x: 700, y: -560 }], text: 'SPODNJI ZAKLJUČEK: podnožna plošča + sidra 8×80', height: 60, meta: { genKey, role: 'label' } });
   dTerm.dims.push(dim('v', [P(1650, -160), P(1650, 60)], { off: 0, side: 1, genKey, text: '220' }));
+  dTerm.entities.push(...symbolEntities('anchor', 1900, -160, { genKey, size: 'sidro 8×80' }).map(({ meta, ...rest }) => ({ ...rest, meta: { ...meta, role: 'symbol' } })));
 
   // --- količine ---
   const treadPieces = plan.entities.filter(e => e.meta.role === 'tread').length + (useLanding && n2 ? 0 : 0);

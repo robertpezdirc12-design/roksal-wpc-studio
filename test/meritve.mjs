@@ -159,5 +159,33 @@ ok(FA.summary.boardPieces > 0, 'fasada: kosi desk izračunani');
 // terasa: deske 44 kosov = 28 vrst × razpolovljeni (6000 − 20)
 ok(near(D.summary.boardPieces, 28 * 2 + 0, 2) || D.summary.boardPieces >= 50, `terasa: ${D.summary.boardPieces} kosov desk`);
 
+// ================= 8. SLOG DIMENZIJ (ISO 129-1): puščice in zareze =================
+console.log('8) Slog dimenzij: notranje/zunanje puščice, zareze pri ozkih');
+{
+  const Pv = (x, y) => ({ p: { x, y } });
+  const mk = (x1, x2) => ({ type: 'h', refs: [Pv(x1, 0), Pv(x2, 0)], off: 0, side: 1, text: String(Math.abs(x2 - x1)) });
+  const primsOf = (x1, x2) => dimPrimitives(mk(x1, x2), { view: { id: 'v-audit' }, color: '#c41230', textH: 40, width: 2 });
+  // zelo ozka kota (5 mm): poševne zareze, brez puščic (da se ne zlijejo v kepo)
+  const p5 = primsOf(-2.5, 2.5);
+  ok(p5.filter(p => p.kind === 'poly').length === 0, 'slog: 5 mm kota brez puščic (poševne zareze)');
+  ok(p5.filter(p => p.kind === 'line').length >= 5, 'slog: 5 mm kota ima zareze + podaljške');
+  // ozka kota (30 mm): puščici zunaj, konici na podaljških
+  const p30 = primsOf(0, 30);
+  ok(p30.filter(p => p.kind === 'poly').length === 2, 'slog: 30 mm kota ima 2 puščici (zunaj)');
+  // široka kota (240 mm): puščici znotraj (konici na robovih, telesa proti sredini)
+  const p240 = primsOf(-120, 120);
+  const arrows = p240.filter(p => p.kind === 'poly');
+  ok(arrows.length === 2, 'slog: 240 mm kota ima 2 puščici (znotraj)');
+  const bodyXs = arrows.flatMap(a => a.pts.slice(1).map(p => p.x));
+  ok(bodyXs.every(x => x > -120 && x < 120), 'slog: telesa puščic znotraj razpona (ISO notranje puščice)');
+  // puščice so vitke (širina ≤ 0,4 × dolžine) in ne večje od 1,3 × višina zapisa
+  for (const a of arrows) {
+    const len = Math.hypot(a.pts[1].x - a.pts[0].x, a.pts[1].y - a.pts[0].y);
+    const wid = Math.hypot(a.pts[1].x - a.pts[2].x, a.pts[1].y - a.pts[2].y);
+    ok(wid <= len * 0.4 + 0.01, `slog: vitka puščica (${wid.toFixed(1)} × ${len.toFixed(1)})`);
+    ok(len <= 40 * 1.3 * 1.02 + 0.01, `slog: puščica ≤ 1,3 × višina zapisa (${len.toFixed(1)} ≤ 53)`);
+  }
+}
+
 console.log(checks === 0 ? 'ni kontrol!' : failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nDIMENZIJSKI AUDIT: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

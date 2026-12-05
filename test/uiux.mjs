@@ -579,6 +579,11 @@ ok(prop.evidence.some(e => e.includes('Kado')), 'Kado: vir naveden v dokazih');
 ok(/statik/.test(prop.evidence.join(' ')), 'Kado: omejitev statika navedena');
 // brez uporabnih podatkov → null (sproži lokalni razlagalnik)
 ok(C.cloudToProposal({}) === null, 'Kado: prazen odgovor zavrnjen');
+// normalizacija imen modulov (modeli vračajo ograja/fence/terasa … – odgovor mora biti sprejet)
+for (const [raw, tag] of [['ograja', 'ograja'], ['fence', 'fence'], ['WPC ograja', 'WPC ograja'], ['terasa', 'terasa'], ['stopnice', 'stopnice'], ['fasada', 'fasada']]) {
+  const r = C.cloudToProposal({ module: raw, params: { height: 1800, length: 6000, width: 4000, totalHeight: 2800, zoneWidth: 4500 }, explain: 'E' });
+  ok(r && r.diff && r.diff.length > 0, `Kado: ime modula »${tag}« normalizirano in sprejeto`);
+}
 // oblak vklopljen + uspešen odgovor prek fetch
 localStorage.setItem('roksal-copilot-cloud', 'on');
 d.getElementById('soma-fab').click();

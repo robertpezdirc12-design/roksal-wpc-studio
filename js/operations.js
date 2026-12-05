@@ -29,10 +29,16 @@ export const OPERATIONS = {
   generate: {
     label: 'Generiraj konstrukcijo',
     run: ({ module }) => {
-      const btn = { wpcfence: 'wf-generate', fence: 'wf-generate', deck: 'd-generate', stairs: 's-generate', facade: 'fa-generate' }[module];
+      const key = String(module || '').trim().toLowerCase();
+      const btn = {
+        wpcfence: 'wf-generate', fence: 'wf-generate', ograja: 'wf-generate', ograda: 'wf-generate', 'wpc ograja': 'wf-generate',
+        deck: 'd-generate', terasa: 'd-generate', terrase: 'd-generate', balkon: 'd-generate',
+        stairs: 's-generate', stopnice: 's-generate', stopnisce: 's-generate', 'stopnišče': 's-generate',
+        facade: 'fa-generate', fasada: 'fa-generate', obloga: 'fa-generate',
+      }[key];
       if (!btn) return { ok: false, msg: 'Neznan modul: ' + module };
       const ok = click('#' + btn);
-      return { ok, msg: ok ? `Modul ${module} generiran (2D + 3D + kosovnica)` : 'Gumb generiranja ni najden' };
+      return { ok, msg: ok ? `Modul ${key} generiran (2D + 3D + kosovnica)` : 'Gumb generiranja ni najden' };
     },
   },
   run_check: {

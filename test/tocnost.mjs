@@ -9,7 +9,7 @@ import { dist } from '../js/geometry.js';
 import { state, setState, newState, applyGenerated, resolveAnchor } from '../js/state.js';
 import { dimPrimitives, roundChain, dimValue } from '../js/dims.js';
 import { wpcFenceGeometry } from '../js/wpcfence.js';
-import { deckGeometry } from '../js/deck.js';
+import { deckGeometry, buildDemo } from '../js/deck.js';
 import { stairsGeometry } from '../js/stairs.js';
 import { facadeGeometry } from '../js/facade.js';
 import { computeBOM } from '../js/output.js';
@@ -127,6 +127,27 @@ for (const r of computeBOM()) {
     const s = r.pieces.reduce((a, b) => a + b, 0);
     ok(Math.abs(s - r.totalLen) <= 1.5, `kosovnica: ${r.name} – kosi (${Math.round(s)}) ≈ skupaj (${r.totalLen})`);
   }
+}
+
+// ---- 7) demo projekt: vsi 4 moduli, parametri ohranjeni, standardni simboli v detajlih ----
+const demo = buildDemo();
+ok(!!(demo.fence && demo.deck && demo.stairs && demo.facade), 'demo: 4 moduli (ograja, terasa, stopnice, fasada)');
+for (const [k, g] of Object.entries({ ograja: demo.fence, terasa: demo.deck, stopnice: demo.stairs, fasada: demo.facade })) {
+  ok(g.params && Object.keys(g.params).length > 0, `demo ${k}: parametri ohranjeni (gen.params napolnjen)`);
+}
+ok(Array.isArray(demo.facade.params.openings) && demo.facade.params.openings.length === 3, 'demo fasada: 3 odprtine ostanejo v parametrih (brez izgub)');
+ok(Array.isArray(demo.facade.params.obstacles) && demo.facade.params.obstacles.length === 1, 'demo fasada: ovira ostane v parametrih (brez izgub)');
+// SOV naredi vrstico za vsak modul → vsak modul mora imeti params (sicer vrstica manjka)
+ok(['wpcfence', 'deck', 'stairs', 'facade'].every(k => state.generators[k] && state.generators[k].params), 'demo: vsi 4 generatorji imajo params (SOV dobi 4 vrstice modulov)');
+// standardni simboli (ISO 2553/1302) samodejno v detajlih vseh modulov
+for (const vn of ['Detajl zaključnega roba', 'Detajl odvodnjavanja', 'Detajl stika s fasado', 'Detajl pritrditve stopnice', 'Detajl zaključka (zgoraj/spodaj)', 'Detajl pritrdilnega sistema', 'Detajl okna']) {
+  const v = state.views.find(x => (x.name || '').includes(vn));
+  ok(v && v.entities.some(e => e.meta && e.meta.role === 'symbol'), `${vn}: standardni simbol vključen v detajl`);
+}
+// simboli nosijo genKey (odstranijo se ob regeneraciji, brez kopičenja)
+{
+  const v = state.views.find(x => (x.name || '').includes('Detajl zaključnega roba'));
+  ok(v.entities.filter(e => e.meta && e.meta.role === 'symbol').every(e => e.meta.genKey === 'deck'), 'simboli: nosijo genKey svojega modula');
 }
 
 console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `AVDICIJA TOČNOSTI: vseh ${checks} kontrol uspešnih (verige se zapirajo, brez izmišljenih številk)`);

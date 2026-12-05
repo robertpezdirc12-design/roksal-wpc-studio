@@ -99,6 +99,7 @@ function boot() {
   enhanceTables();
   bus.on('change', () => { clearTimeout(wireFlowStrip._t); wireFlowStrip._t = setTimeout(renderFlow, 300); });
   bus.on('change', () => { clearTimeout(enhanceTables._t); enhanceTables._t = setTimeout(() => { enhanceTables(); enhanceTips(); }, 250); });
+  bus.on('storage-full', () => toast('Pomnilnik brskalnika je poln – delo ostane v tekoči seji. Projekt izvozite (ZIP/JSON) ali odstranite stare projekte.'));
   wireEditorPanels();
   wireModals();
   wireShortcuts();

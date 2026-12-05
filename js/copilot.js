@@ -154,9 +154,22 @@ export function normalizeParamKey(k) {
 }
 
 // preverjanje in prevod modelnega izhoda v naš predlog (isti tok potrditve)
+// normalizacija imen modulov: modeli vračajo različne oznake (ograja/fence/wpc ograja …)
+const MODULE_ALIASES = {
+  ograja: 'wpcfence', 'wpc ograja': 'wpcfence', 'wpc-ograja': 'wpcfence', wpc_ograja: 'wpcfence',
+  fence: 'wpcfence', 'wpc fence': 'wpcfence', wpc_fence: 'wpcfence', ograda: 'wpcfence',
+  terasa: 'deck', terrase: 'deck', balkon: 'deck', deck: 'deck',
+  stopnice: 'stairs', stopnisce: 'stairs', 'stopnišče': 'stairs', stairs: 'stairs',
+  fasada: 'facade', facade: 'facade', obloga: 'facade',
+};
+function normModule(m) {
+  const k = String(m || '').trim().toLowerCase();
+  if (GEN_FORMS[k]) return k;
+  return MODULE_ALIASES[k] || null;
+}
 export function cloudToProposal(out, text) {
   if (!out || typeof out !== 'object') return null;
-  const moduleKey = out.module && GEN_FORMS[out.module] ? out.module : null;
+  const moduleKey = out.module ? normModule(out.module) : null;
   const diff = [];
   const params = {};
   if (moduleKey) {

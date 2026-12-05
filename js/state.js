@@ -171,11 +171,39 @@ export function redo() {
 // ---- Shranjevanje ----
 const LS_KEY = 'roksal-wpc-studio-v1';
 let saveTimer = null;
+let diskFullNotified = false;
+// models so regenerabilni iz generators[kind].params (en vir resnice) –
+// pri shranjevanju jih izpustimo (~57 % manjši zapis), ob nalaganju obnovimo.
+function slimState(s) {
+  const out = { ...s, models: { ...(s.models || {}) } };
+  for (const [kind, g] of Object.entries(s.generators || {})) {
+    if (g && g.params && out.models[kind]) delete out.models[kind];
+  }
+  return out;
+}
+// obnova 3D modelov iz parametrov (po nalaganju/uvozu vitkega zapisa)
+export function restoreModels() {
+  const missing = Object.entries(state.generators || {})
+    .filter(([kind, g]) => g && g.params && !(state.models || {})[kind]);
+  if (!missing.length) return Promise.resolve();
+  return import('./model3d.js').then(({ regenerate }) =>
+    Promise.all(missing.map(([kind, g]) => regenerate(kind, g.params, { quiet: true })))
+  ).catch(e => console.warn('Obnova modelov ni uspela', e));
+}
 export function saveLocal() {
   if (typeof localStorage === 'undefined') return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) { console.warn('Shranjevanje ni uspelo', e); }
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(slimState(state)));
+    } catch (e) {
+      // kvota brskalnika je polna: delo ostane v tekoči seji, uporabnika jasno obvestimo
+      if (!diskFullNotified) {
+        diskFullNotified = true;
+        console.warn('Shranjevanje na disk ni uspelo (poln pomnilnik brskalnika) – delo ostane v tekoči seji.');
+        bus.emit('storage-full');
+      }
+    }
   }, 400);
 }
 export function loadLocal() {
@@ -187,6 +215,7 @@ export function loadLocal() {
     if (!s || !s.views) return false;
     state = s;
     bus.emit('change');
+    restoreModels();
     return true;
   } catch (e) { return false; }
 }
@@ -197,6 +226,7 @@ export function importJSON(text) {
   pushUndo();
   state = s;
   bus.emit('change');
+  restoreModels();
 }
 
 // ---- Mutacije modela ----

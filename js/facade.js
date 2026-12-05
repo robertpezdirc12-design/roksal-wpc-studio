@@ -7,6 +7,7 @@ import { genPreviewSVG } from './draw.js';
 import { checkFacade, FACADE_NORMS, DISCLAIMER, proofHTML } from './norms.js';
 import { elBox, finalizeModel } from './model3d.js';
 import { estimateGenPrice } from './output.js';
+import { symbolEntities } from './symbols.js';
 
 let idc = 0;
 const nid = (p) => `${p}-${Date.now().toString(36)}-${(idc++).toString(36)}`;
@@ -457,6 +458,7 @@ export function facadeGeometry(o) {
   dWindow.dims.push(dim('h', [P(WX + 200, WY - 350), P(WX + 200 + wo.w, WY - 350)], { off: 0, side: -1, genKey, text: String(Math.round(wo.w)) }));
   dWindow.dims.push(dim('v', [P(WX + WW + 350, WY + 200), P(WX + WW + 350, WY + 200 + wo.h)], { off: 0, side: 1, genKey, text: String(Math.round(wo.h)) }));
   dWindow.entities.push(T({ x: WX, y: WY + WH + 400 }, 'DETAJL OKNA – obroba, kaplja, dilatacija okoli odprtine', 80));
+  dWindow.entities.push(...symbolEntities('note', WX + WW - 135, WY + WH - 260, { genKey, size: `odmik ${FACADE_NORMS.openingGap} mm` }).map(({ meta, ...rest }) => ({ ...rest, meta: { ...meta, role: 'symbol' } })));
 
   // ---- 8) detajl vrat ----
   const doo = openings.find(b => (b.type === 'vrata' || (b.label || '').toLowerCase().startsWith('vr'))) || { x: 300, y: 0, w: 1000, h: 2100, label: 'vrata' };
@@ -506,6 +508,7 @@ export function facadeGeometry(o) {
   dFix.dims.push(dim('h', [P(vent + 60, 320), P(vent + 81, 320)], { off: 0, side: 1, genKey, text: '21' }));
   dFix.entities.push(T({ x: -260, y: 420 }, `DETAJL PRITRDILNEGA SISTEMA – podlaga ${substrate}, sidranje ${anchorProf}`, 80));
   dFix.entities.push(T({ x: -260, y: -420 }, '1 nosilna podlaga · 2 sidranje · 3 podkonstrukcija (prečna + nosilna letev) · 4 WPC obloga', 60));
+  dFix.entities.push(...symbolEntities('anchor', 600, 0, { genKey, size: anchorProf }).map(({ meta, ...rest }) => ({ ...rest, meta: { ...meta, role: 'symbol' } })));
 
   // ---- količine ----
   const flashLen = openings.reduce((s, b) => s + 2 * (+b.w) + 350, 0);

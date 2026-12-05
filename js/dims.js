@@ -96,8 +96,8 @@ export function dimPrimitives(dim, ctx) {
     const d = norm(dir);
     const n = perp(d);
     const tip = p;
-    const b1 = add(add(p, mul(d, size)), mul(n, size * 0.32));
-    const b2 = add(add(p, mul(d, size)), mul(n, -size * 0.32));
+    const b1 = add(add(p, mul(d, size)), mul(n, size * 0.16));
+    const b2 = add(add(p, mul(d, size)), mul(n, -size * 0.16));
     out.push({ kind: 'poly', pts: [tip, b1, b2], fill: col });
   };
 
@@ -122,16 +122,26 @@ export function dimPrimitives(dim, ctx) {
       const off = (dim.off ?? 400) * (dim.side ?? 1);
       const a2 = add(a, mul(n, off));
       const b2 = add(meas, mul(n, off));
-      // velikost puščice sorazmerna dolžini kote (detajli imajo kratke kote)
+      // velikost puščice: sorazmerna višini zapisa (ISO ~1,3×), zmanjšana le, ko se ne izide
       const span = dist(a, meas);
-      const A = Math.min(ARROW, Math.max(18, span * 0.22));
+      const A = Math.min(ARROW, th * 1.3, Math.max(span * 0.9, th * 0.5));
       // podaljški
       out.push({ kind: 'line', a: add(a, mul(n, off * 0.25)), b: add(a2, mul(n, th * 0.9)), color: col, w: w * 0.8 });
       out.push({ kind: 'line', a: add(meas, mul(n, off * 0.25)), b: add(b2, mul(n, th * 0.9)), color: col, w: w * 0.8 });
       // dimenzionska črta
       out.push({ kind: 'line', a: a2, b: b2, color: col, w });
-      arrowAt(a2, mul(dir, -1), A);
-      arrowAt(b2, dir, A);
+      // ISO 129-1: puščice znotraj, ko je prostor; pri ozkih kotah zunaj; pri zelo ozkih poševne zareze
+      if (span >= A * 2.2) {
+        arrowAt(a2, dir, A);
+        arrowAt(b2, mul(dir, -1), A);
+      } else if (span >= A * 0.9) {
+        arrowAt(a2, mul(dir, -1), A);
+        arrowAt(b2, dir, A);
+      } else {
+        const t = mul(add(dir, n), th * 0.3);
+        out.push({ kind: 'line', a: sub(a2, t), b: add(a2, t), color: col, w: w * 1.6 });
+        out.push({ kind: 'line', a: sub(b2, t), b: add(b2, t), color: col, w: w * 1.6 });
+      }
       const m = mid(a2, b2);
       const rotA = dim.type === 'aligned' ? Math.atan2(dir.y, dir.x) : 0;
       const txt = chainTexts ? chainTexts[pairIdx] : dimText(dim, view);

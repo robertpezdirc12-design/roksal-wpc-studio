@@ -824,7 +824,7 @@ function applyParams(genKey) {
 }
 
 // regeneracija modula iz parametrov (2D + 3D + kosovnica + razrez se posodobijo skupaj)
-export async function regenerate(genKey, params) {
+export async function regenerate(genKey, params, opts = {}) {
   const mod = genKey === 'deck' ? await import('./deck.js')
     : genKey === 'stairs' ? await import('./stairs.js')
     : genKey === 'facade' ? await import('./facade.js')
@@ -833,8 +833,8 @@ export async function regenerate(genKey, params) {
   const gen = fn(params);
   gen.params = params;
   applyGenerated(gen);
-  const t = document.getElementById('toast');
-  if (t) {
+  const t = typeof document !== 'undefined' ? document.getElementById('toast') : null;
+  if (t && !opts.quiet) {
     t.textContent = `Model posodobljen: 2D risbe, 3D model in kosovnica so usklajeni (${gen.summary.posts ?? gen.summary.boardPieces ?? ''} elementov spremenjenih)`;
     t.classList.add('show');
     setTimeout(() => t.classList.remove('show'), 3600);
