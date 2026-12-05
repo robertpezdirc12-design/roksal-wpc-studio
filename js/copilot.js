@@ -551,6 +551,44 @@ export function interpret(text) {
     };
   }
 
+  // 2d) pametni tokovi: en ukaz izvede celoten delovni tok (več operacij)
+  if (/(pripravi|pripravite).*(izdaj)|za izdajo|izdaj projekt/.test(lower)) {
+    return {
+      title: 'Priprava projekta za izdajo',
+      answer: 'Izvedel bom celoten tok: kontrola kakovosti → revizija risb → tehnične risbe v PDF.',
+      actions: [
+        { op: 'run_check' },
+        { op: 'create_revision', args: { note: 'Priprava za izdajo' } },
+        { op: 'export_pdf' },
+      ],
+      evidence: ['Tok izvedem po vrsti po vaši potrditvi', 'Vsak korak je zabeležen; revizija omogoča povrnitev'],
+    };
+  }
+  if (/(pripravi|pripravite).*paket|paket za naročilo/.test(lower)) {
+    return {
+      title: 'Priprava paketa za naročilo',
+      answer: 'Izvedel bom: kontrola → revizija → ZIP paket (projekt, risbe, kosovnica).',
+      actions: [
+        { op: 'run_check' },
+        { op: 'create_revision', args: { note: 'Paket za naročilo' } },
+        { op: 'export_zip' },
+      ],
+      evidence: ['Paket vsebuje projekt, risbe in kosovnico', 'Izvedba po potrditvi'],
+    };
+  }
+  if (/(pripravi|pripravite).*ponudb|pripravi ponudbo/.test(lower)) {
+    return {
+      title: 'Priprava ponudbe',
+      answer: 'Izvedel bom: shranjevanje projekta → Roksal Pisarna → Excel s kosovnico za ponudbo.',
+      actions: [
+        { op: 'save_project' },
+        { op: 'navigate', args: { tab: 'office' } },
+        { op: 'export_xlsx' },
+      ],
+      evidence: ['Excel vsebuje povzetek, kosovnico in razrez', 'Izvedba po potrditvi'],
+    };
+  }
+
   // 2e) dejanja v vmesniku: izvozi, kontrola, shrani, revizija (AI deluje)
   const act = [];
   if (/(izvoz|izvozi|natisni)/.test(lower)) {

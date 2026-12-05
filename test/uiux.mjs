@@ -1027,5 +1027,32 @@ ok(opsLog && /✓/.test(opsLog.textContent), 'UI: zapisnik izvedbe (✓ koraki)'
 ok(/Kontrola/.test(opsLog.textContent), 'UI: operacija opisana v zapisniku');
 key('Escape');
 
+// ================= 27. PAMETNI TOKOVI (več operacij v enem ukazu) =================
+console.log('27) Pametni tokovi: en ukaz → celoten delovni tok');
+const t1 = C.interpret('pripravi projekt za izdajo');
+ok(t1.actions && t1.actions.map(a => a.op).join(',') === 'run_check,create_revision,export_pdf', 'tok izdaje: kontrola → revizija → PDF');
+ok(/izdajo/i.test(t1.title), 'tok izdaje: naslov');
+const t2 = C.interpret('pripravi paket za naročilo');
+ok(t2.actions && t2.actions.map(a => a.op).join(',') === 'run_check,create_revision,export_zip', 'tok paketa: kontrola → revizija → ZIP');
+const t3 = C.interpret('pripravi ponudbo');
+ok(t3.actions && t3.actions.map(a => a.op).join(',') === 'save_project,navigate,export_xlsx', 'tok ponudbe: shranjevanje → pisarna → Excel');
+// UI: izvedba toka z zapisnikom vseh korakov
+localStorage.setItem('roksal-copilot-cloud', 'off');
+d.getElementById('soma-fab').click();
+await sleep(30);
+const st10 = d.getElementById('soma-text');
+st10.value = 'pripravi za izdajo';
+st10.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+await sleep(150);
+const goBtn = [...d.querySelectorAll('#soma-cards [data-soma="apply"]')].pop();
+ok(goBtn && /Izvedi operacije/.test(goBtn.textContent), 'tok: gumb za izvedbo');
+click(goBtn);
+await sleep(400);
+const log2 = [...d.querySelectorAll('#soma-cards .soma-ops-log')].pop();
+const ticks = log2 ? (log2.textContent.match(/✓/g) || []).length : 0;
+ok(ticks >= 3, `tok: ${ticks} korakov izvedenih (✓)`);
+ok(/revizij/i.test(log2.textContent), 'tok: korak revizije v zapisniku');
+key('Escape');
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);
