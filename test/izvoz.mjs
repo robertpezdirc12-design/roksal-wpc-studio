@@ -108,5 +108,21 @@ console.log('8) PDF: zapis, strani, iskalno besedilo, struktura');
   ok(txt.includes('Helvetica'), 'PDF: standardna pisava (brez zunanjih virov)');
 }
 
+// ================= 9. PDF projektni paket (kazalo + tabele) =================
+console.log('9) PDF paket: kazalo, kosovnica, razrez, kontrole, obtežbe');
+{
+  const { buildDokumentPDF } = await import('../js/pdfexport.js');
+  const { bytes, pages } = await buildDokumentPDF({ format: 'A3' });
+  const txt = Buffer.from(bytes).toString('latin1');
+  ok(pages > 8, `paket: ${pages} strani (naslovnica + risbe + tabele)`);
+  ok((txt.match(/\/Type \/Page /g) || []).length === pages, 'paket: število strani skladno');
+  ok(txt.includes('KAZALO'), 'paket: kazalo vsebine');
+  ok(txt.includes('postavka') && txt.includes('kosov'), 'paket: kosovnica s stolpci');
+  ok(txt.includes('palic') && txt.includes('odpad'), 'paket: povzetek razreza');
+  ok(txt.includes('ugotovitev') && txt.includes('kontrola'), 'paket: kontrola kakovosti');
+  ok(txt.includes('1991-1-4') && txt.includes('1991-1-3'), 'paket: obtežbe (veter + sneg) s standardi');
+  ok(txt.includes('OMEJITEV'), 'paket: obvezna omejitev odgovornosti');
+}
+
 console.log(checks === 0 ? 'ni kontrol!' : failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST IZVOZA/UVOZA: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);
