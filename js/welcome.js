@@ -84,7 +84,8 @@ export function showWelcome(force = false) {
       <button class="w-cta" data-w="tour">${ICONS.play}<span>Voden ogled<span class="w-cta-sub">minuta po vmesniku</span></span></button>
     </div>
     <div class="w-foot">
-      <span>Deluje v brskalniku · podatki ostanejo na vaši napravi · izvoz PDF/Excel/DXF/IFC/BCF/GLB</span>
+      <span>Deluje v brskalniku · podatki ostanejo na vaši napravi · izvoz PDF/Excel/DXF/IFC/BCF/GLB ·
+        <button class="w-skip" data-w="pravno" style="font-size:11.5px">Pogoji in zasebnost</button></span>
       <button class="w-skip" data-w="skip">Preskoči in razišči sam</button>
     </div>
   </div>`;
@@ -99,6 +100,12 @@ export function showWelcome(force = false) {
     }
     const act = btn.dataset.w;
     if (act === 'skip' || act === 'continue') { close(); return; }
+    if (act === 'pravno') {
+      markSeen();
+      wrap.remove();
+      document.getElementById('modal-pravno')?.classList.add('open');
+      return;
+    }
     close();
     if (act === 'wizard') {
       // čarovnik je privzeti prikaz – fokusiramo prvo polje koraka 1

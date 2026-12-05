@@ -132,6 +132,11 @@ function boot() {
   import('./photoview.js').then(({ initPhotoView }) => initPhotoView()).catch(() => { /* tiho */ });
   // arhivski PDF tehničnih risb (prava datoteka, ne tisk prek brskalnika)
   import('./pdfexport.js').then(({ initPdfExport }) => initPdfExport()).catch(() => { /* tiho */ });
+  // varnostne kopije (IndexedDB + rezerva) – zaščita pred izgubo projekta
+  import('./backup.js').then((B) => { B.initBackup(); if (typeof B.initBackupUI === 'function') B.initBackupUI(); }).catch(() => { /* tiho */ });
+  // pravno obvestilo (pogoji uporabe, politika zasebnosti)
+  document.getElementById('btn-pravno')?.addEventListener('click', () => document.getElementById('modal-pravno')?.classList.add('open'));
+  document.getElementById('pravno-close')?.addEventListener('click', () => document.getElementById('modal-pravno')?.classList.remove('open'));
   // aktivni pogled: prvi zapolnjeni (generatorji ustvarijo svoje poglede)
   const curView = state.views.find(v => v.id === state.activeView);
   if (!curView || (!curView.entities.length && !curView.dims.length)) {

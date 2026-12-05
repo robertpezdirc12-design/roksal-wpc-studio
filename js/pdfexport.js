@@ -43,11 +43,14 @@ function headerFooter(page, fmt, title, sub) {
   const p = state.project || {};
   page.setStroke('#111827'); page.setLineWidth(0.6);
   page.rect(margin, margin, fmt.w - 2 * margin, fmt.h - 2 * margin, { stroke: '#111827', lineWidth: 0.6 });
-  page.rect(margin, fmt.h - margin - 18, fmt.w - 2 * margin, 18, { stroke: '#111827', lineWidth: 0.6 });
-  page.text(margin + 3, fmt.h - margin - 12, `${p.name || 'WPC projekt'} – ${title}`, { size: 5, bold: true });
-  page.text(fmt.w - margin - 3, fmt.h - margin - 12, `Št. ${p.number || '—'} · rev. ${p.rev || 'A'} · ${new Date().toLocaleDateString('sl-SI')}`, { size: 3.4, align: 'right' });
-  page.text(margin + 3, margin + 6, sub || '', { size: 3 });
-  page.text(fmt.w - margin - 3, margin + 6, 'Roksal WPC Studio · INFORMATIVNO – nosilnost potrdi pooblaščeni statik', { size: 2.8, align: 'right' });
+  // glava zgoraj
+  page.rect(margin, margin, fmt.w - 2 * margin, 16, { stroke: '#111827', lineWidth: 0.5 });
+  page.text(margin + 3, margin + 11, `${p.name || 'WPC projekt'} – ${title}`, { size: 4.6, bold: true });
+  page.text(fmt.w - margin - 3, margin + 11, `Št. ${p.number || '—'} · rev. ${p.rev || 'A'} · ${new Date().toLocaleDateString('sl-SI')}`, { size: 3.2, align: 'right' });
+  // noga spodaj
+  page.rect(margin, fmt.h - margin - 12, fmt.w - 2 * margin, 12, { stroke: '#111827', lineWidth: 0.5 });
+  page.text(margin + 3, fmt.h - margin - 4, sub || '', { size: 2.8 });
+  page.text(fmt.w - margin - 3, fmt.h - margin - 4, 'Roksal WPC Studio · INFORMATIVNO – nosilnost potrdi pooblaščeni statik', { size: 2.6, align: 'right' });
 }
 
 function primsBBoxLocal(prims) {
@@ -132,43 +135,41 @@ function paintPrims(page, prims, toPage, k) {
 function drawSheetPage(page, view, opts) {
   const fmt = PDF_FORMATS[opts.format] || PDF_FORMATS.A3;
   const margin = 8;
-  const titleH = 26;
   const prims = viewPrims(view, opts.scale);
   const bb = primsBBoxLocal(prims);
-  // glava
+  const p = state.project || {};
+  // okvir + glava (zgoraj)
   page.setStroke('#111827');
   page.setLineWidth(0.6);
   page.rect(margin, margin, fmt.w - 2 * margin, fmt.h - 2 * margin, { stroke: '#111827', lineWidth: 0.6 });
-  page.rect(margin, fmt.h - margin - 18, fmt.w - 2 * margin, 18, { stroke: '#111827', lineWidth: 0.6 });
-  const p = state.project || {};
-  page.text(margin + 3, fmt.h - margin - 12, `${p.name || 'WPC projekt'} – ${view.name}`, { size: 5, bold: true });
-  page.text(fmt.w - margin - 3, fmt.h - margin - 12, `Št. ${p.number || '—'} · rev. ${p.rev || 'A'} · ${new Date().toLocaleDateString('sl-SI')}`, { size: 3.4, align: 'right' });
+  page.rect(margin, margin, fmt.w - 2 * margin, 16, { stroke: '#111827', lineWidth: 0.5 });
+  page.text(margin + 3, margin + 11, `${p.name || 'WPC projekt'} – ${view.name}`, { size: 4.6, bold: true });
+  page.text(fmt.w - margin - 3, margin + 11, `Št. ${p.number || '—'} · rev. ${p.rev || 'A'} · ${new Date().toLocaleDateString('sl-SI')}`, { size: 3.2, align: 'right' });
+  // noga (spodaj): merilo, avtor, tolerance
+  page.rect(margin, fmt.h - margin - 22, fmt.w - 2 * margin, 22, { stroke: '#111827', lineWidth: 0.4 });
   if (!bb || !bb.w) {
     page.text(fmt.w / 2, fmt.h / 2, 'Pogled je prazen.', { size: 5, align: 'center' });
     return;
   }
-  // prileganje risbe v telo strani
-  const availW = fmt.w - 2 * margin - 8;
-  const availH = fmt.h - 2 * margin - titleH - 8;
-  const k = Math.min(availW / bb.w, availH / bb.h);
-  const drawW = bb.w * k, drawH = bb.h * k;
-  const x0 = margin + (fmt.w - 2 * margin - drawW) / 2;
-  const y0 = margin + titleH + (availH - drawH) / 2;
-  const toPage = (q) => ({ x: x0 + (q.x - bb.minx) * k, y: y0 + (bb.maxy - q.y) * k });
-  paintPrims(page, prims, toPage, k);
-  // noga: merilo + avtor + omejitev
+  // prileganje risbe v telo strani (med glavo in nogo)
   const scaleLabel = (() => {
-    const inv = 1 / k;
+    const invRaw = Math.min((fmt.w - 2 * margin - 10) / bb.w, (fmt.h - 2 * margin - 46) / bb.h);
+    const inv = 1 / invRaw;
     const near = stdScales.reduce((m, s) => (Math.abs(s - inv) < Math.abs(m - inv) ? s : m), stdScales[0]);
     return Math.abs(near - inv) / inv < 0.08 ? `M 1:${near}` : `M 1:${Math.round(inv)}`;
   })();
-  page.rect(margin, margin, fmt.w - 2 * margin, titleH, { stroke: '#111827', lineWidth: 0.4 });
-  page.text(margin + 3, margin + 6, `${view.name} · ${scaleLabel} · mere v mm`, { size: 3.6, bold: true });
-  page.text(margin + 3, margin + 12, `Avtor: ${p.author || 'Roksal'} · material: ${String(p.material || 'WPC').slice(0, 60)}`, { size: 3 });
-  page.text(margin + 3, margin + 18, `Tolerance: ${String(p.tolerance || 'linearne ±1 mm').slice(0, 70)}`, { size: 2.8 });
-  page.text(fmt.w - margin - 3, margin + 6, 'Roksal WPC Studio', { size: 3, align: 'right' });
-  page.text(fmt.w - margin - 3, margin + 12, 'INFORMATIVNO – nosilnost potrdi pooblaščeni statik', { size: 2.8, align: 'right' });
-  page.text(fmt.w - margin - 3, margin + 18, String(DISCLAIMER || '').slice(0, 90), { size: 2.4, align: 'right' });
+  const availW = fmt.w - 2 * margin - 10;
+  const availH = fmt.h - 2 * margin - 46;
+  const k = Math.min(availW / bb.w, availH / bb.h);
+  const drawW = bb.w * k, drawH = bb.h * k;
+  const x0 = margin + (fmt.w - 2 * margin - drawW) / 2;
+  const y0 = margin + 18 + (availH - drawH) / 2;
+  const toPage = (q) => ({ x: x0 + (q.x - bb.minx) * k, y: y0 + (bb.maxy - q.y) * k });
+  paintPrims(page, prims, toPage, k);
+  page.text(margin + 3, fmt.h - margin - 13, `${view.name} · ${scaleLabel} · mere v mm`, { size: 3.4, bold: true });
+  page.text(margin + 3, fmt.h - margin - 6, `Avtor: ${p.author || 'Roksal'} · material: ${String(p.material || 'WPC').slice(0, 60)}`, { size: 2.8 });
+  page.text(fmt.w - margin - 3, fmt.h - margin - 13, `Tolerance: ${String(p.tolerance || 'linearne ±1 mm').slice(0, 70)}`, { size: 2.8, align: 'right' });
+  page.text(fmt.w - margin - 3, fmt.h - margin - 6, 'Roksal WPC Studio · INFORMATIVNO – nosilnost potrdi pooblaščeni statik', { size: 2.6, align: 'right' });
 }
 
 export function buildRisbePDF({ format = 'A3', only = 'all' } = {}) {
@@ -210,21 +211,16 @@ export async function buildDokumentPDF({ format = 'A3' } = {}) {
   {
     const page = doc.addPage(fmt.w, fmt.h);
     headerFooter(page, fmt, 'Projektna dokumentacija', 'Kazalo vsebine');
-    let y = fmt.h - margin - 34;
-    page.text(margin + 6, y, p.name || 'WPC projekt', { size: 12, bold: true });
-    y += 10;
-    page.text(margin + 6, y, `Projektna dokumentacija · revizija ${p.rev || 'A'} · ${new Date().toLocaleDateString('sl-SI')}`, { size: 5 });
-    y += 14;
+    page.text(margin + 6, 38, p.name || 'WPC projekt', { size: 11, bold: true });
+    page.text(margin + 6, 48, `Projektna dokumentacija · revizija ${p.rev || 'A'} · ${new Date().toLocaleDateString('sl-SI')}`, { size: 4.2 });
     const rows = [
       ['Št. projekta', p.number || '—', 'Naročnik', p.client || '—'],
       ['Objekt', p.objekt || '—', 'Avtor', p.author || 'Roksal'],
-      ['Material', String(p.material || '—').slice(0, 46), 'Površinska obdelava', String(p.finish || '—').slice(0, 40)],
+      ['Material', String(p.material || '—').slice(0, 46), 'Obdelava', String(p.finish || '—').slice(0, 40)],
       ['Tolerance', String(p.tolerance || '—').slice(0, 46), 'Enote', 'mm'],
     ];
-    y = drawTable(page, margin + 6, y, [26, 78, 32, 150], ['Polje', 'Vrednost', 'Polje', 'Vrednost'], rows, { size: 3.4, rowH: 7 });
-    y += 10;
-    page.text(margin + 6, y, 'KAZALO VSEBINE', { size: 6, bold: true });
-    y += 9;
+    drawTable(page, margin + 6, 56, [26, 78, 30, 152], ['Polje', 'Vrednost', 'Polje', 'Vrednost'], rows, { size: 3, rowH: 6 });
+    page.text(margin + 6, 98, 'KAZALO VSEBINE', { size: 5.5, bold: true });
     let pageNo = 2;
     const toc = [];
     toc.push(['1', 'Tehnične risbe', `${views.length} listov`, `${pageNo}–${pageNo + views.length - 1}`]);
@@ -238,17 +234,31 @@ export async function buildDokumentPDF({ format = 'A3' } = {}) {
     toc.push(['5', 'Obtežbe (veter, sneg)', 'informativno', `${pageNo}`]);
     pageNo += 1;
     toc.push(['6', 'Razponske tabele (EN 1995-1-1)', 'informativno', `${pageNo}`]);
-    y = drawTable(page, margin + 6, y, [14, 130, 80, 60], ['Št', 'Vsebina', 'Obseg', 'Strani'], toc, { size: 3.6, rowH: 8 });
-    y += 12;
-    page.text(margin + 6, y, 'OBVEZNA OMEJITEV ODGOVORNOSTI', { size: 5, bold: true });
-    y += 7;
-    const words = String(DISCLAIMER || '').split(' ');
-    let line = '';
-    for (const w of words) {
-      if (textWidth(line + w + ' ', 3) > fmt.w - 2 * margin - 14) { page.text(margin + 6, y, line, { size: 3 }); y += 5; line = ''; }
-      line += w + ' ';
+    drawTable(page, margin + 6, 104, [14, 130, 80, 60], ['št', 'vsebina', 'obseg', 'strani'], toc, { size: 3.2, rowH: 7 });
+    page.text(margin + 6, 150, 'OBVEZNA OMEJITEV ODGOVORNOSTI', { size: 4.5, bold: true });
+    {
+      const words = String(DISCLAIMER || '').split(' ');
+      let line = '', ly = 158;
+      for (const w of words) {
+        if (textWidth(line + w + ' ', 3) > fmt.w - 2 * margin - 14) { page.text(margin + 6, ly, line, { size: 3 }); ly += 4.5; line = ''; }
+        line += w + ' ';
+      }
+      if (line) page.text(margin + 6, ly, line, { size: 3 });
     }
-    if (line) page.text(margin + 6, y, line, { size: 3 });
+    // revizije + podpisni blok (ZAPS: podpis in žig odgovornega projektanta)
+    page.text(margin + 6, 196, 'REVISIONE', { size: 4.5, bold: true });
+    const versions = (state.versions || []).slice(-4).map(v => [
+      v.rev || '—', v.date ? String(v.date).slice(0, 10) : '—', String(v.note || v.desc || v.name || 'sprememba').slice(0, 70), v.author || p.author || '—',
+    ]);
+    const revRows = versions.length ? versions : [[p.rev || 'A', new Date().toLocaleDateString('sl-SI'), 'Izdana projektna dokumentacija', p.author || 'Roksal']];
+    drawTable(page, margin + 6, 202, [22, 46, 200, 80], ['rev', 'datum', 'opis spremembe', 'pripravil'], revRows, { size: 3, rowH: 6 });
+    const sigY = 232;
+    page.rect(margin + 6, sigY, 180, 38, { stroke: '#111827', lineWidth: 0.5 });
+    page.text(margin + 12, sigY + 11, 'Odgovorni projektant', { size: 3.2, bold: true });
+    page.text(margin + 12, sigY + 32, 'podpis in žig', { size: 2.8 });
+    page.rect(margin + 200, sigY, 140, 38, { stroke: '#111827', lineWidth: 0.5 });
+    page.text(margin + 206, sigY + 11, 'Datum izdaje', { size: 3.2, bold: true });
+    page.text(margin + 206, sigY + 32, new Date().toLocaleDateString('sl-SI'), { size: 2.8 });
   }
 
   // ---- 2) risbe ----
@@ -266,7 +276,7 @@ export async function buildDokumentPDF({ format = 'A3' } = {}) {
       num(r.mode === 'fixed' ? r.qty : (r.pieces ? r.pieces.length : r.qty), 0), r.unit || 'kos',
       r.mode === 'm' ? num(r.totalLen / 1000, 2) + ' m' : (r.mode === 'fixed' ? num(r.qty, 0) + ' × ' + num(r.pieceLen, 0) + ' mm' : num((r.pieces || []).reduce((s, x) => s + x, 0), 0) + ' mm'),
     ]);
-    drawTable(page, margin + 6, fmt.h - margin - 30, [12, 34, 132, 56, 22, 22, 78],
+    drawTable(page, margin + 6, margin + 22, [12, 34, 132, 56, 22, 22, 78],
       ['št', 'koda', 'postavka', 'profil', 'kosov', 'enota', 'skupaj'], rows, { size: 3.1, rowH: rowH });
   }
 
@@ -278,7 +288,7 @@ export async function buildDokumentPDF({ format = 'A3' } = {}) {
       String(g.profile || '').slice(0, 26), String(g.code || '').slice(0, 12), g.barsCount, num(g.stockLen, 0),
       g.cuts.length, num(g.totalCut / 1000, 2) + ' m', num(g.wastePct, 1) + ' %',
     ]);
-    drawTable(page, margin + 6, fmt.h - margin - 30, [80, 40, 30, 40, 26, 50, 40],
+    drawTable(page, margin + 6, margin + 22, [80, 40, 30, 40, 26, 50, 40],
       ['profil', 'koda', 'palic', 'std. dolžina (mm)', 'rezov', 'skupaj', 'odpad'], rows, { size: 3.1, rowH: rowH });
   }
 
@@ -289,14 +299,14 @@ export async function buildDokumentPDF({ format = 'A3' } = {}) {
     const rows = checks.slice(pi * rowsPerPage, (pi + 1) * rowsPerPage).map(r => [
       r.name, r.status === 'ok' ? 'PREVERJENO' : r.status === 'ocenjeno' ? 'OCENJENO' : 'PREGLED', String(r.detail || '').slice(0, 110),
     ]);
-    drawTable(page, margin + 6, fmt.h - margin - 30, [110, 40, 246], ['kontrola', 'status', 'ugotovitev'], rows, { size: 3.1, rowH: rowH });
+    drawTable(page, margin + 6, margin + 22, [110, 40, 246], ['kontrola', 'status', 'ugotovitev'], rows, { size: 3.1, rowH: rowH });
   }
 
   // ---- 6) obtežbe (informativno) ----
   {
     const page = doc.addPage(fmt.w, fmt.h);
     headerFooter(page, fmt, 'Obtežbe – informativna ocena', 'SIST EN 1991-1-4 (veter) · SIST EN 1991-1-3 (sneg) · SI NA A101');
-    let y = fmt.h - margin - 32;
+    let y = margin + 24;
     const fgen = state.generators && state.generators.wpcfence;
     const dgen = state.generators && state.generators.deck;
     const loadRows = [];
@@ -322,7 +332,7 @@ export async function buildDokumentPDF({ format = 'A3' } = {}) {
     const { computeSpan, spanTable, WPC_DEFAULTS: WD, SPAN_DISCLAIMER: SD } = await import('./span.js');
     const page = doc.addPage(fmt.w, fmt.h);
     headerFooter(page, fmt, 'Razponske tabele – nosilnost in deformacija desk', 'EN 1995-1-1 po analogiji (WPC ni les – lastnosti iz ETA)');
-    let y = fmt.h - margin - 32;
+    let y = margin + 24;
     const dgen2 = state.generators && state.generators.deck;
     if (dgen2 && dgen2.params) {
       const prof2 = profileById(dgen2.params.boardProfile) || { spec: '21×140' };

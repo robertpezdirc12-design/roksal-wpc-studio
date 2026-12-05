@@ -1117,6 +1117,7 @@
       <button class="btn" id="btn-keys">Bližnjice (Shift+?)</button>
       <button class="btn" id="btn-tour">Voden ogled</button>
       <button class="btn" id="btn-welcome">Pozdravni zaslon</button>
+      <button class="btn" id="btn-pravno">Pravno / zasebnost</button>
       <button class="btn primary" id="help-close">Razumem</button>
     </div>
   </div>
@@ -1164,6 +1165,37 @@
   </div>
 </div>
 
+<!-- Modal: pravno (pogoji uporabe, politika zasebnosti) -->
+<div class="modal" role="dialog" aria-modal="true" id="modal-pravno">
+  <div class="modal-box wide">
+    <h3>Pravno obvestilo</h3>
+    <div style="max-height:60vh;overflow:auto;font-size:13px;line-height:1.7">
+      <h4>Pogoji uporabe</h4>
+      <p>Roksal WPC Studio je lastniško orodje za projektiranje WPC konstrukcij. Uporaba je dovoljena v skladu
+      z licenčnimi pogoji. Program je informativnega značaja: tehnične rešitve, izračuni (vključno z ocenami
+      vetra, snega in razponov) so <b>informativni</b> in ne nadomeščajo presoje pooblaščenega projektanta.</p>
+      <h4>Politika zasebnosti</h4>
+      <p>Vsi podatki projektov, meritev in fotografij se obdelujejo <b>lokalno v vašem brskalniku</b> (localStorage /
+      IndexedDB) in se ne pošiljajo na strežnike Roksal. Edina izjema so <b>zahtevki za AI pomoč</b> (SOMA): besedilo
+      ukazov se za namen odgovora pošlje izbranemu zunanjemu ponudniku AI (Kado / CrowLLM). Ne vnašajte osebnih
+      podatkov, gesel ali zaupnih podatkov v sporočila AI. Povezava z AI je zaščitena z omejitvami izvora in
+      hitrostnimi omejitvami.</p>
+      <h4>Piškotki in lokalna shramba</h4>
+      <p>Program uporablja izključno lokalno shrambo brskalnika (nastavitve, projekti, varnostne kopije) in
+      service worker za delo brez povezave. Sledilnih piškotkov ni.</p>
+      <h4>Omejitev odgovornosti</h4>
+      <p>Program se dobavi „tako, kot je“. Roksal ne odgovarja za posredno ali posredno škodo, nastalo z uporabo
+      programa. Nosilnost, statična ustreznost in skladnost z lokalnimi predpisi so v odgovornosti projektanta
+      in izvajalca del.</p>
+      <h4>Kontakt</h4>
+      <p>Za vprašanja zasebnosti, izbris podatkov ali licenčne pogoje se obrnite na Roksal.</p>
+    </div>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn primary" id="pravno-close">Razumem</button>
+    </div>
+  </div>
+</div>
+
 <!-- Modal: projektna knjižnica -->
 <div class="modal" role="dialog" aria-modal="true" id="modal-projects">
   <div class="modal-box wide">
@@ -1175,6 +1207,7 @@
       <button class="btn" id="prj-close">Zapri</button>
     </div>
     <div id="prj-gallery"></div>
+    <div id="backup-list"></div>
   </div>
 </div>
 

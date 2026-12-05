@@ -78,5 +78,30 @@ await sleep(550);
 ok(fullEvents === 1, `poln pomnilnik: en obvestilni dogodek (dobil ${fullEvents})`);
 ok((state.views || []).length > 0, 'poln pomnilnik: delo ostane v tekoči seji (state nedotaknjen)');
 
-console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VZTRAJNOSTI: vseh ${checks} kontrol uspešnih (vitko shranjevanje + obnova + obvestilo)`);
+// ================= 6. Varnostne kopije (IndexedDB + localStorage rezerva) =================
+console.log('6) Varnostne kopije: ustvari, naštej, obnovi, rotacija');
+{
+  quotaFull = false; // prejšnji test kvote ne sme onemogočiti shranjevanja rezerv
+  const B = await import('../js/backup.js');
+  setState(newState());
+  state.project.name = 'IZVIRNI PROJEKT';
+  const rec = await B.saveBackup('ročno');
+  ok(rec && rec.ts && rec.data.includes('IZVIRNI PROJEKT'), 'kopija: ustvarjena z vsebino projekta');
+  const all = await B.listBackups();
+  ok(all.length >= 1 && all[0].ts >= rec.ts, 'kopija: naštetih vsaj ena (najnovejša prva)');
+  // obnova povrne prejšnje stanje
+  state.project.name = 'SPREMENJENO';
+  const okR = await B.restoreBackup(rec.ts);
+  ok(okR === true && state.project.name === 'IZVIRNI PROJEKT', 'obnova: ime projekta povrnjeno');
+  // pred obnovjo je shranjena kopija trenutnega stanja
+  const all2 = await B.listBackups();
+  ok(all2.length >= 2, 'obnova: stanje pred obnovjo shranjeno kot kopija');
+  // rotacija: največ 5 kopij
+  for (let i = 0; i < 7; i++) await B.saveBackup('test ' + i);
+  const all3 = await B.listBackups();
+  ok(all3.length <= 5, `rotacija: največ 5 kopij (imamo ${all3.length})`);
+  ok(typeof B.backupOnQuotaFailure === 'function' && typeof B.initBackup === 'function', 'kopiji: zanka ob kvoti + periodično shranjevanje');
+}
+
+console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VZTRAJNOSTI: vseh ${checks} kontrol uspešnih (vitko shranjevanje + obnova + varnostne kopije)`);
 process.exit(failed ? 1 : 0);

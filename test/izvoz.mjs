@@ -104,7 +104,7 @@ console.log('8) PDF: zapis, strani, iskalno besedilo, struktura');
   ok(pages >= 5, `PDF: večstranski zapis (${pages} strani)`);
   ok(txt.includes('/ToUnicode'), 'PDF: ToUnicode CMap (iskalno besedilo s č/š/ž)');
   ok(txt.includes('/Root') && txt.includes('startxref') && txt.includes('/Producer (Roksal WPC Studio)'), 'PDF: katalog, xref, producer');
-  ok(txt.includes('/MediaBox [0 0 420 297]'), 'PDF: format A3 (420×297 mm)');
+  ok(/\/MediaBox \[0 0 1190\.5[0-9] 841\./.test(txt), 'PDF: format A3 v točkah (1190,55×841,89 pt = 420×297 mm)');
   ok(txt.includes('Helvetica'), 'PDF: standardna pisava (brez zunanjih virov)');
 }
 

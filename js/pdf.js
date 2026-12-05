@@ -39,29 +39,34 @@ export function textWidth(str, size) {
   return (w / 1000) * size;
 }
 const fmt = (n) => (Math.round(n * 100) / 100).toString();
+// PDF uporablja TOČKE (1 pt = 1/72"); mi delamo v milimetrih → pretvorba
+const MM = 72 / 25.4;
 
 export class PDFPage {
   constructor(doc, w, h) {
     this.doc = doc;
-    this.w = w; this.h = h;
+    this.w = w; this.h = h; // mm
     this.ops = [];
   }
-  _y(y) { return this.h - y; }
+  _y(y) { return (this.h - y) * MM; }
+  _x(x) { return x * MM; }
   setFill(hex) { this.ops.push(`${hexToRgb(hex)} rg`); }
   setStroke(hex) { this.ops.push(`${hexToRgb(hex)} RG`); }
-  setLineWidth(w) { this.ops.push(`${fmt(w)} w`); }
+  setLineWidth(w) { this.ops.push(`${fmt(w * MM)} w`); }
   line(x1, y1, x2, y2) {
-    this.ops.push(`${fmt(x1)} ${fmt(this._y(y1))} m ${fmt(x2)} ${fmt(this._y(y2))} l S`);
+    this.ops.push(`${fmt(this._x(x1))} ${fmt(this._y(y1))} m ${fmt(this._x(x2))} ${fmt(this._y(y2))} l S`);
   }
   rect(x, y, w, h, { fill = null, stroke = null, lineWidth = 0.5 } = {}) {
-    if (fill) { this.setFill(fill); this.ops.push(`${fmt(x)} ${fmt(this._y(y + h))} ${fmt(w)} ${fmt(h)} re f`); }
-    if (stroke) { this.setStroke(stroke); this.ops.push(`${fmt(lineWidth)} w ${fmt(x)} ${fmt(this._y(y + h))} ${fmt(w)} ${fmt(h)} re S`); }
+    const px = this._x(x), py = this._y(y + h), pw = w * MM, ph = h * MM;
+    if (fill) { this.setFill(fill); this.ops.push(`${fmt(px)} ${fmt(py)} ${fmt(pw)} ${fmt(ph)} re f`); }
+    if (stroke) { this.setStroke(stroke); this.ops.push(`${fmt(lineWidth * MM)} w ${fmt(px)} ${fmt(py)} ${fmt(pw)} ${fmt(ph)} re S`); }
   }
   polyline(pts, { stroke = '#000000', lineWidth = 0.5, fill = null, close = false } = {}) {
     if (pts.length < 2) return;
-    const d = pts.map((p, i) => `${i ? 'l' : 'm'} ${fmt(p.x)} ${fmt(this._y(p.y))}`).join(' ') + (close ? ' h' : '');
-    if (fill) { this.setFill(fill); this.ops.push(`${d} ${close ? 'f' : 'f'}`); }
-    if (stroke) { this.setStroke(stroke); this.ops.push(`${fmt(lineWidth)} w ${d} S`); }
+    // PDF sintaksa poti: koordinate PRED operatorjem (x y m / x y l / h)
+    const d = pts.map((p, i) => `${fmt(this._x(p.x))} ${fmt(this._y(p.y))} ${i ? 'l' : 'm'}`).join(' ') + (close ? ' h' : '');
+    if (fill) { this.setFill(fill); this.ops.push(`${d} f`); }
+    if (stroke) { this.setStroke(stroke); this.ops.push(`${fmt(lineWidth * MM)} w ${d} S`); }
   }
   text(x, y, str, { size = 10, color = '#000000', align = 'left', bold = false } = {}) {
     const w = textWidth(str, size);
@@ -69,15 +74,19 @@ export class PDFPage {
     if (align === 'center') tx = x - w / 2;
     else if (align === 'right') tx = x - w;
     this.setFill(color);
-    this.ops.push(`BT /${bold ? 'F2' : 'F1'} ${fmt(size)} Tf ${fmt(tx)} ${fmt(this._y(y))} Td (${textBytes(str)}) Tj ET`);
+    this.ops.push(`BT /${bold ? 'F2' : 'F1'} ${fmt(size * MM)} Tf ${fmt(this._x(tx))} ${fmt(this._y(y))} Td (${textBytes(str)}) Tj ET`);
   }
   content() { return this.ops.join('\n'); }
 }
 
-function hexToRgb(hex) {
-  const h = String(hex || '#000000').replace('#', '');
-  const v = [0, 2, 4].map((i) => Math.round(parseInt(h.slice(i, i + 2) || '00', 16) / 255 * 1000) / 1000);
-  return v.join(' ');
+function hexToRgb(col) {
+  const s = String(col || '#000000').trim();
+  // rgb()/rgba() – prosojnost v PDF polnilu zanemarimo (približek: svetlo polnilo)
+  const m = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (m) return [1, 2, 3].map((i) => Math.round(Math.min(255, Math.max(0, +m[i])) / 255 * 1000) / 1000).join(' ');
+  const h = s.replace('#', '');
+  if (!/^[0-9a-f]{6}$/i.test(h)) return '1 1 1';
+  return [0, 2, 4].map((i) => Math.round(parseInt(h.slice(i, i + 2) || '00', 16) / 255 * 1000) / 1000).join(' ');
 }
 
 export class PDFDoc {
@@ -141,7 +150,7 @@ end`;
     for (const p of this.pages) {
       const content = p.content();
       const cid = addObj(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
-      const pid = addObj(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${fmt(p.w)} ${fmt(p.h)}] /Resources << /Font << /F1 ${f1Id} 0 R /F2 ${f2Id} 0 R >> >> /Contents ${cid} 0 R >>`);
+      const pid = addObj(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${fmt(p.w * MM)} ${fmt(p.h * MM)}] /Resources << /Font << /F1 ${f1Id} 0 R /F2 ${f2Id} 0 R >> >> /Contents ${cid} 0 R >>`);
       pageIds.push(pid);
     }
     objects[catId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;

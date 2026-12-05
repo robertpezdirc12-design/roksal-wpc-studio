@@ -198,11 +198,12 @@ export function saveLocal() {
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(slimState(state)));
     } catch (e) {
-      // kvota brskalnika je polna: delo ostane v tekoči seji, uporabnika jasno obvestimo
+      // kvota brskalnika je polna: samodejna varnostna kopija + jasno obvestilo
       if (!diskFullNotified) {
         diskFullNotified = true;
-        console.warn('Shranjevanje na disk ni uspelo (poln pomnilnik brskalnika) – delo ostane v tekoči seji.');
+        console.warn('Shranjevanje na disk ni uspelo (poln pomnilnik brskalnika) – pripravljena je varnostna kopija.');
         bus.emit('storage-full');
+        import('./backup.js').then(({ backupOnQuotaFailure }) => backupOnQuotaFailure()).catch(() => { /* tiho */ });
       }
     }
   }, 400);
