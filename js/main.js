@@ -134,6 +134,11 @@ function boot() {
   import('./pdfexport.js').then(({ initPdfExport }) => initPdfExport()).catch(() => { /* tiho */ });
   // varnostne kopije (IndexedDB + rezerva) – zaščita pred izgubo projekta
   import('./backup.js').then((B) => { B.initBackup(); if (typeof B.initBackupUI === 'function') B.initBackupUI(); }).catch(() => { /* tiho */ });
+  // zajem napak (lokalni dnevnik + prenos poročila za podporo)
+  import('./errors.js').then((E) => {
+    E.initErrorLog();
+    document.getElementById('btn-errlog')?.addEventListener('click', () => E.downloadErrorReport());
+  }).catch(() => { /* tiho */ });
   // pravno obvestilo (pogoji uporabe, politika zasebnosti)
   document.getElementById('btn-pravno')?.addEventListener('click', () => document.getElementById('modal-pravno')?.classList.add('open'));
   document.getElementById('pravno-close')?.addEventListener('click', () => document.getElementById('modal-pravno')?.classList.remove('open'));

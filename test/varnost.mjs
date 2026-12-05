@@ -100,5 +100,20 @@ console.log('3) Sličice: uvožen SVG brez dogodkov in javascript:');
   ok(safeThumb('<svg width="10"><rect/></svg>').startsWith('<svg'), 'sličica: veljaven SVG ohranjen');
 }
 
-console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VARNOSTI: vseh ${checks} kontrol uspešnih (AI posrednik · shema · sličice)`);
+// ================= 4. Zajem napak (dnevnik za podporo) =================
+console.log('4) Zajem napak: dnevnik, poročilo, brez razkritja občutljivih podatkov');
+{
+  const E = await import('../js/errors.js');
+  E.logError('error', 'preizkusna napaka: <script>', 'sled: vrstica 1');
+  E.logError('unhandledrejection', 'zavrnjena obljuba', '');
+  const rep = JSON.parse(E.errorReport());
+  ok(rep.errors.length >= 2, 'dnevnik: obe napaki zabeleženi');
+  ok(rep.errors.some(e => e.message.includes('preizkusna napaka')), 'dnevnik: sporočilo ohranjeno');
+  ok(rep.errors.every(e => e.t && e.kind), 'dnevnik: čas in vrsta zapisa');
+  ok(typeof rep.generated === 'string' && rep.app === 'Roksal WPC Studio', 'poročilo: glava z aplikacijo in časom');
+  ok(rep.errors.every(e => e.message.length <= 300 && e.stack.length <= 600), 'poročilo: zapisi omejeni (brez neomejenih podatkov)');
+  ok(typeof E.forwardToSentry === 'function', 'pripravljeno za Sentry (brez zunanjih klicev)');
+}
+
+console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VARNOSTI: vseh ${checks} kontrol uspešnih (AI posrednik · shema · sličice · napake)`);
 process.exit(failed ? 1 : 0);

@@ -192,21 +192,63 @@ export function restoreModels() {
   ).catch(e => console.warn('Obnova modelov ni uspela', e));
 }
 export function saveLocal() {
-  if (typeof localStorage === 'undefined') return;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
+  saveTimer = setTimeout(persistNow, 400);
+}
+// primarna shramba: IndexedDB (velika kvota), zrcalo v localStorage (združljivost)
+function openMainDB() {
+  return new Promise((resolve) => {
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify(slimState(state)));
-    } catch (e) {
-      // kvota brskalnika je polna: samodejna varnostna kopija + jasno obvestilo
-      if (!diskFullNotified) {
-        diskFullNotified = true;
-        console.warn('Shranjevanje na disk ni uspelo (poln pomnilnik brskalnika) – pripravljena je varnostna kopija.');
-        bus.emit('storage-full');
-        import('./backup.js').then(({ backupOnQuotaFailure }) => backupOnQuotaFailure()).catch(() => { /* tiho */ });
-      }
+      if (typeof indexedDB === 'undefined') return resolve(null);
+      const req = indexedDB.open('roksal-wpc', 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv', { keyPath: 'k' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch (e) { resolve(null); }
+  });
+}
+async function idbSet(key, val) {
+  const db = await openMainDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put({ k: key, v: val });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch (e) { resolve(false); }
+  });
+}
+async function idbGet(key) {
+  const db = await openMainDB();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction('kv', 'readonly');
+      const req = tx.objectStore('kv').get(key);
+      req.onsuccess = () => resolve(req.result ? req.result.v : null);
+      req.onerror = () => resolve(null);
+    } catch (e) { resolve(null); }
+  });
+}
+function persistNow() {
+  const data = JSON.stringify(slimState(state));
+  let lsOk = true;
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(LS_KEY, data);
+  } catch (e) { lsOk = false; }
+  idbSet(LS_KEY, data).then((idbOk) => {
+    if (!lsOk && !idbOk && !diskFullNotified) {
+      diskFullNotified = true;
+      console.warn('Shranjevanje ni uspelo (localStorage in IndexedDB) – pripravljena je varnostna kopija.');
+      bus.emit('storage-full');
+      import('./backup.js').then(({ backupOnQuotaFailure }) => backupOnQuotaFailure()).catch(() => { /* tiho */ });
     }
-  }, 400);
+    if (lsOk || idbOk) diskFullNotified = false;
+  }).catch(() => { /* tiho */ });
 }
 // migracije sheme: starejša stanja nadgradimo, novejših ne poskušamo odpreti z zastarelo kodo
 export function migrateState(s) {
@@ -222,11 +264,8 @@ export function migrateState(s) {
   }
   return s;
 }
-export function loadLocal() {
-  if (typeof localStorage === 'undefined') return false;
+function applyRaw(raw) {
   try {
-    const raw = localStorage.getItem(LS_KEY);
-    if (!raw) return false;
     const s = migrateState(JSON.parse(raw));
     if (!s || !Array.isArray(s.views)) return false;
     state = s;
@@ -234,6 +273,22 @@ export function loadLocal() {
     restoreModels();
     return true;
   } catch (e) { return false; }
+}
+export function loadLocal() {
+  let applied = false;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(LS_KEY);
+      if (raw) applied = applyRaw(raw);
+    }
+  } catch (e) { /* tiho */ }
+  if (!applied) {
+    // osvežitev iz IndexedDB (npr. ko je bila kvota polna) – asinhrono
+    idbGet(LS_KEY).then((raw) => {
+      if (raw && (state.views || []).every(v => !(v.entities || []).length)) applyRaw(raw);
+    }).catch(() => { /* tiho */ });
+  }
+  return applied;
 }
 export function exportJSON() { return JSON.stringify(state, null, 2); }
 export function importJSON(text) {

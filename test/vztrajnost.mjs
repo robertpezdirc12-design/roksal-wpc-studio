@@ -103,5 +103,61 @@ console.log('6) Varnostne kopije: ustvari, naštej, obnovi, rotacija');
   ok(typeof B.backupOnQuotaFailure === 'function' && typeof B.initBackup === 'function', 'kopiji: zanka ob kvoti + periodično shranjevanje');
 }
 
-console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VZTRAJNOSTI: vseh ${checks} kontrol uspešnih (vitko shranjevanje + obnova + varnostne kopije)`);
+// ================= 7. IndexedDB primarna shramba (odpornost na kvoto) =================
+console.log('7) IndexedDB primarno: shranjevanje preživi polno kvoto localStorage');
+{
+  // minimalni IndexedDB stub (node ga nima)
+  const idbData = new Map();
+  globalThis.indexedDB = {
+    open() {
+      const req = {};
+      queueMicrotask(() => {
+        req.result = {
+          objectStoreNames: { contains: () => true },
+          createObjectStore: () => ({}),
+          transaction() {
+            const tx = {
+              objectStore: () => ({
+                put: (rec) => { idbData.set(rec.k, rec.v); },
+                get: (k) => {
+                  const r = {};
+                  queueMicrotask(() => { r.result = idbData.has(k) ? { k, v: idbData.get(k) } : null; r.onsuccess && r.onsuccess(); });
+                  return r;
+                },
+                delete: (k) => { idbData.delete(k); },
+                getAll: () => {
+                  const r = {};
+                  queueMicrotask(() => { r.result = [...idbData.entries()].map(([k, v]) => ({ k, v })); r.onsuccess && r.onsuccess(); });
+                  return r;
+                },
+              }),
+            };
+            queueMicrotask(() => tx.oncomplete && tx.oncomplete());
+            return tx;
+          },
+        };
+        req.onupgradeneeded && req.onupgradeneeded();
+        req.onsuccess && req.onsuccess();
+      });
+      return req;
+    },
+  };
+  quotaFull = true; // localStorage zapis ZAVRNJEN (kvota polna)
+  setState(newState());
+  state.project.name = 'IDB PROJEKT';
+  saveLocal();
+  await sleep(550);
+  const key = 'roksal-wpc-studio-v1';
+  ok(idbData.has(key) && String(idbData.get(key)).includes('IDB PROJEKT'), 'IDB primarno: stanje shranjeno tudi ob polni kvoti localStorage');
+  // obnova: localStorage prazen (star zapis izbrisan) → asinhrona vrnitev iz IndexedDB
+  store.delete(key);
+  setState(newState());
+  const applied = loadLocal();
+  ok(applied === false, 'obnova: brez localStorage vrne false (asinhrono nato obnovi)');
+  await sleep(150);
+  ok(state.project.name === 'IDB PROJEKT', 'obnova: stanje povrnjeno iz IndexedDB');
+  quotaFull = false;
+}
+
+console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VZTRAJNOSTI: vseh ${checks} kontrol uspešnih (shranjevanje + kopije + IndexedDB)`);
 process.exit(failed ? 1 : 0);
