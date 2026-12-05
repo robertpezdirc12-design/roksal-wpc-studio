@@ -11,6 +11,7 @@
 - **Eno geometrijsko jedro** — sprememba mere samodejno posodobi risbe, 3D model, kosovnico, razrez in ceno. Nikoli ročnega usklajevanja.
 - **Štirje moduli z lastnimi pravili** (ograje, terase, stopnice, fasade) na skupnem sistemu meritev.
 - **Delavnica pripravljena** — razrez z optimizacijo (FFD/BFD, mešane dolžine palic, skladišče ostankov), QR nalepke kosov, Excel izvoz, **strojni seznam za žage** (CSV s pozicijami reza in kerfom) in izvoz za zunanje optimizatorje.
+- **Pogled na fotografiji** — silhueto ograje/terase/stopenj/fasade postavite na fotografijo objekta (vleci, velikost, nagib) in izvozite PNG za stranko.
 - **Kontrola pred izdajo** — 12 samodejnih kontrol s statusi *preverjeno / ocenjeno / pregled projektanta* in izvedljivimi ukrepi z enim klikom.
 - **AI svetovalec** (Kado / CrowLLM) — razumevanje naravnega jezika, strokovni pregled projekta, pojasnila kontrol, besedila za stranko; vedno s človeško potrditvijo.
 

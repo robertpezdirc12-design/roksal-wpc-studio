@@ -1182,5 +1182,35 @@ console.log('31) Pozdravni zaslon: CTA, preskok, vračajoči uporabnik');
   ok(typeof W.initWelcome === 'function', 'welcome: init funkcija za zagon');
 }
 
+// ================= 32. FOTOVIZUALIZACIJA (postavitev na fotografijo) =================
+console.log('32) Fotovizualizacija: modal, upravljanje, izvoz, iskren prikaz');
+{
+  const PV = await import('../js/photoview.js');
+  const { state } = await import('../js/state.js');
+  const modal = d.getElementById('modal-photoview');
+  ok(modal !== null, 'foto: modal prisoten');
+  ok(d.getElementById('pv-canvas') !== null, 'foto: platno prisotno');
+  const kindSel = d.getElementById('pv-kind');
+  ok(kindSel && kindSel.options.length === 4, 'foto: izbira vseh 4 modulov');
+  ok(d.getElementById('pv-scale') && d.getElementById('pv-tilt') && d.getElementById('pv-opacity'), 'foto: drsniki (velikost/nagib/prosojnost)');
+  ok(d.getElementById('pv-snap') && d.getElementById('pv-reset') && d.getElementById('pv-file'), 'foto: izvoz PNG, ponastavitev, nalaganje slike');
+  PV.initPhotoView();
+  d.getElementById('btn-photoview')?.click();
+  ok(modal.classList.contains('open'), 'foto: odpiranje iz menija');
+  ok(/informativ/i.test(modal.textContent), 'foto: iskreno opozorilo (informativni prikaz)');
+  // nastavitve se shranijo v stanje (preživi osvežitev)
+  kindSel.value = 'deck';
+  kindSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  ok(state.photoview && state.photoview.kind === 'deck', 'foto: izbira modula shranjena v stanje');
+  const scaleInp = d.getElementById('pv-scale');
+  scaleInp.value = '1.6';
+  scaleInp.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  ok(state.photoview.scale === 1.6, 'foto: velikost shranjena');
+  // izvoz v jsdom brez platna je milo odklonjen (brez sesutja)
+  ok(typeof PV.photoviewSnapshot === 'function', 'foto: funkcija izvoza PNG');
+  d.getElementById('pv-close')?.click();
+  ok(!modal.classList.contains('open'), 'foto: zapiranje');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);
