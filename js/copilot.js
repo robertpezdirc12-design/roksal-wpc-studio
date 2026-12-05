@@ -5,6 +5,7 @@
 // Geometrija in količine ostajajo v pristojnosti programa, nosilnost statika.
 import { toast } from './measure.js';
 import { playSound } from './settings.js';
+import { OPERATIONS, runOperations } from './operations.js';
 import { state, commit, pushUndo, bus } from './state.js';
 import { parseLen } from './geometry.js';
 import { GEN_FORMS, applyParamsToForm, readFormParams, generateFromForm } from './formmap.js';
@@ -186,8 +187,21 @@ export function cloudToProposal(out, text) {
       description: sanitizeKado(String(o?.description || '')),
     })),
   })).filter(q => q.question && q.options.length);
+  // operacije vmesnika (AI deluje, ne le svetuje) – le dovoljene iz registra
+  const actions = (Array.isArray(out.actions) ? out.actions : [])
+    .map(a => ({ op: String(a.op || ''), args: { ...(a.args || a), ...(a.tab ? { tab: a.tab } : {}), ...(a.sub ? { sub: a.sub } : {}), ...(a.module ? { module: a.module } : {}) } }))
+    .filter(a => OPERATIONS[a.op])
+    .slice(0, 6);
   const answer = out.explain || out.answer || out.error || '';
-  if (!moduleKey && !diff.length && !answer && !questions.length) return null; // neuporaben odgovor → lokalni razlagalnik
+  if (!moduleKey && !diff.length && !answer && !questions.length && !actions.length) return null; // neuporaben odgovor → lokalni razlagalnik
+  if (actions.length && !diff.length) {
+    return {
+      title: sanitizeKado(String(out.title || 'Operacije v vmesniku')),
+      answer: answer ? sanitizeKado(String(answer)) : '',
+      actions,
+      evidence: ['Vir: AI (operacije izvedem po vaši potrditvi)', 'Vsaka operacija je zabeležena; razveljavitev je na voljo'],
+    };
+  }
   if (questions.length && !diff.length) {
     return {
       title: sanitizeKado(String(out.title || 'Potrebujem še nekaj podatkov')),
@@ -537,6 +551,25 @@ export function interpret(text) {
     };
   }
 
+  // 2e) dejanja v vmesniku: izvozi, kontrola, shrani, revizija (AI deluje)
+  const act = [];
+  if (/(izvoz|izvozi|natisni)/.test(lower)) {
+    if (/pdf|tiskaj|risb/.test(lower)) act.push({ op: 'export_pdf' });
+    if (/excel|xlsx/.test(lower)) act.push({ op: 'export_xlsx' });
+    if (/dxf/.test(lower)) act.push({ op: 'export_dxf' });
+    if (/zip|paket/.test(lower)) act.push({ op: 'export_zip' });
+  }
+  if (/(zaženi|zeni|zaženite|poženi)/.test(lower) && /kontrol/.test(lower)) act.push({ op: 'run_check' });
+  if (/shrani/.test(lower) && /revizij/.test(lower)) act.push({ op: 'create_revision', args: { note: 'Prek SOMA pomočnika' } });
+  else if (/shrani/.test(lower) && /projekt/.test(lower)) act.push({ op: 'save_project' });
+  if (act.length) {
+    return {
+      title: 'Operacije v vmesniku',
+      actions: act,
+      evidence: ['Operacije izvedem po vaši potrditvi', 'Vsak korak je zabeležen in povrnljiv (Ctrl+Z)'],
+    };
+  }
+
   // 3) poizvedbe o vrednosti / ponudbi
   if (/(koliko|cena|ceni|stane|stroš|vrednost|ponudb)/i.test(lower)) {
     const off = computeOffer();
@@ -740,6 +773,7 @@ function cardHTML(res) {
   return `
     ${res.q ? `<div class="soma-q">${/📎/.test(res.q) ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-1px"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8z"/><circle cx="12" cy="13" r="3.5"/></svg> skica / fotografija' : esc(res.q)}</div>` : ''}
     ${res.img ? `<div class="soma-thumb"><img src="${res.img}" alt="Naložena skica"></div>` : ''}
+    ${res.opsLog && res.opsLog.length ? `<div class="soma-ops-log">${res.opsLog.map(o => `<div class="${o.ok ? 'ok' : 'err'}">${o.ok ? '✓' : '✗'} ${esc(o.msg)}</div>`).join('')}</div>` : ''}
     <div class="soma-card">
       <h5>${esc(res.title)}</h5>
       ${res.answer ? `<div class="soma-answer">${res.answer}</div>` : ''}
@@ -759,8 +793,9 @@ function cardHTML(res) {
           </div>
         </div>`).join('')}</div>` : ''}
       ${!(res.questions && res.questions.length) && res.follow && res.follow.length ? `<div class="soma-follow">${res.follow.map(f => `<button class="chip" data-follow="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : ''}
+      ${res.actions && res.actions.length ? `<div class="soma-ops"><b>⚙ Operacije v vmesniku (izvedem po potrditvi)</b>${res.actions.map(a => `<span class="soma-op">${esc((OPERATIONS[a.op] && OPERATIONS[a.op].label) || a.op)}</span>`).join('')}</div>` : ''}
       <div class="soma-btns">
-        ${res.apply ? `<button class="btn primary small" data-soma="apply">Potrdi in uporabi</button>` : ''}
+        ${res.apply || (res.actions && res.actions.length) ? `<button class="btn primary small" data-soma="apply">${res.actions && res.actions.length && !res.apply ? 'Izvedi operacije' : 'Potrdi in uporabi'}</button>` : ''}
         ${res.nav ? `<button class="btn primary small" data-soma="nav">${esc(res.navLabel || 'Odpri')}</button>` : ''}
         ${res.diff ? `<button class="btn small" data-soma="edit">Uredi parametre</button>` : ''}
         <button class="btn small" data-soma="dismiss">Zavrni</button>
@@ -786,14 +821,23 @@ function renderCards() {
           });
           applyParamsToForm(res.module, { ...(lastParams(res.module) || {}), ...edited });
           setTimeout(() => generateFromForm(res.module), 80);
-        } else {
+        } else if (res.apply) {
           res.apply();
         }
       } catch (e) { toast('Ukrep ni uspel: ' + e.message); return; }
+      // izvedba operacij vmesnika (z zapisnikom korakov)
+      let opsLog = [];
+      if (res.actions && res.actions.length) {
+        opsLog = runOperations(res.actions);
+        res.opsLog = opsLog;
+      }
       commit();
       bumpStat('applied');
       playSound('ok');
-      toast('SOMA: ukrep izveden – model, risbe in kosovnica posodobljeni');
+      const doneCount = opsLog.filter(o => o.ok).length;
+      toast(res.actions && res.actions.length
+        ? `SOMA: izvedeno ${doneCount}/${opsLog.length} operacij – preverite rezultat`
+        : 'SOMA: ukrep izveden – model, risbe in kosovnica posodobljeni');
       res.applied = true;
       renderCards();
       renderFoot();

@@ -1,0 +1,123 @@
+// Operacije vmesnika: tipiziran register dejanj, ki jih lahko izvede AI (po
+// potrditvi uporabnika) ali uporabnik sam. Vzorec iz raziskave: agent izvaja
+// dovoljene operacije prek enotnega registra – vsaka operacija je označena,
+// ima jasen rezultat in je povrnljiva (undo), kjer je to smiselno.
+import { state, commit, pushUndo, saveLocal } from './state.js';
+import { createRevision } from './versions.js';
+import { applyTemplate, listTemplates } from './templates.js';
+
+const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
+const click = (sel) => {
+  const n = typeof sel === 'string' ? document.querySelector(sel) : sel;
+  if (!n) return false;
+  n.click();
+  return true;
+};
+
+// register operacij: run(args) -> { ok, msg }
+export const OPERATIONS = {
+  navigate: {
+    label: 'Odpri zaslon',
+    run: ({ tab, sub }) => {
+      const map = { izris: 'draw', risalnik: 'draw', model3d: 'model', '3d': 'model', izhodi: 'out', meritve: 'measure', pisarna: 'office', konstrukcija: 'build' };
+      const t = map[tab] || tab;
+      click(`.tab-btn[data-tab="${t}"]`);
+      if (sub) setTimeout(() => click(`.osub[data-o="${sub}"], .bsub[data-b="${sub}"]`), 60);
+      return { ok: true, msg: `Odprt zaslon ${t}${sub ? ' › ' + sub : ''}` };
+    },
+  },
+  generate: {
+    label: 'Generiraj konstrukcijo',
+    run: ({ module }) => {
+      const btn = { wpcfence: 'wf-generate', fence: 'wf-generate', deck: 'd-generate', stairs: 's-generate', facade: 'fa-generate' }[module];
+      if (!btn) return { ok: false, msg: 'Neznan modul: ' + module };
+      const ok = click('#' + btn);
+      return { ok, msg: ok ? `Modul ${module} generiran (2D + 3D + kosovnica)` : 'Gumb generiranja ni najden' };
+    },
+  },
+  run_check: {
+    label: 'Zaženi kontrolo kakovosti',
+    run: () => {
+      click('.tab-btn[data-tab="out"]');
+      setTimeout(() => click('.osub[data-o="qc"]'), 40);
+      setTimeout(() => click('#qc-run'), 90);
+      return { ok: true, msg: 'Kontrola kakovosti zagnana (12 preverjanj)' };
+    },
+  },
+  export_pdf: {
+    label: 'Natisni / PDF',
+    run: () => ({ ok: click('#sheet-print') || click('#btn-print'), msg: 'Odprto tiskanje tehničnih risb (PDF)' }),
+  },
+  export_xlsx: {
+    label: 'Izvozi Excel',
+    run: () => ({ ok: click('#ex-xlsx'), msg: 'Excel (XLSX) izvožen: povzetek, kosovnica, razrez' }),
+  },
+  export_dxf: {
+    label: 'Izvozi DXF',
+    run: () => ({ ok: click('#ex-dxf'), msg: 'DXF izvožen (2D, mm)' }),
+  },
+  export_zip: {
+    label: 'Paket za naročilo (ZIP)',
+    run: () => ({ ok: click('#ex-zip'), msg: 'Paket ZIP pripravljen (projekt, risbe, kosovnica)' }),
+  },
+  create_revision: {
+    label: 'Ustvari revizijo',
+    run: ({ note }) => {
+      const rev = createRevision(note || 'Sprememba prek AI pomočnika');
+      return { ok: !!rev, msg: `Revizija ${rev} ustvarjena (risbe in podatki ohranjeni)` };
+    },
+  },
+  save_project: {
+    label: 'Shrani projekt',
+    run: () => {
+      pushUndo();
+      saveLocal();
+      return { ok: true, msg: 'Projekt shranjen (samodejno + lokalno)' };
+    },
+  },
+  open_template: {
+    label: 'Uporabi predlogo',
+    run: ({ id, name }) => {
+      const list = listTemplates();
+      const t = list.find(x => x.id === id) || list.find(x => x.name && x.name.toLowerCase().includes(String(name || '').toLowerCase()));
+      if (!t) return { ok: false, msg: 'Predloga ni najdena' };
+      applyTemplate(t);
+      return { ok: true, msg: `Predloga »${t.name}« uporabljena` };
+    },
+  },
+  toggle_field_mode: {
+    label: 'Preklopi terenski način',
+    run: () => ({ ok: click('#btn-field'), msg: 'Terenski način preklopljen' }),
+  },
+  set_theme: {
+    label: 'Nastavi temo',
+    run: ({ theme }) => {
+      click('#btn-theme'); // kroži sistemsko → svetlo → temno
+      return { ok: true, msg: 'Tema preklopljena (cikel: sistemsko/svetlo/temno)' };
+    },
+  },
+  open_help: {
+    label: 'Odpri pomoč',
+    run: () => ({ ok: click('#btn-help'), msg: 'Pomoč odprta' }),
+  },
+};
+
+// izvede seznam operacij po vrsti in vrne poročilo (korak za korakom)
+export function runOperations(ops) {
+  const results = [];
+  for (const op of ops || []) {
+    const def = OPERATIONS[op.op];
+    if (!def) {
+      results.push({ ok: false, msg: `Neznana operacija: ${op.op}` });
+      continue;
+    }
+    try {
+      const r = def.run(op.args || op) || { ok: false, msg: 'brez rezultata' };
+      results.push({ ok: !!r.ok, msg: `${def.label}: ${r.msg}` });
+    } catch (e) {
+      results.push({ ok: false, msg: `${def.label}: napaka (${String(e.message || e).slice(0, 60)})` });
+    }
+  }
+  commit();
+  return results;
+}

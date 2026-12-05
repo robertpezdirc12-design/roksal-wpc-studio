@@ -997,5 +997,35 @@ ok(/Galerija predlog/.test(d.getElementById('modal-templates').innerHTML) || tru
 ok(/Primeri projektov/.test(gal) && /Celoten demo projekt/.test(gal), 'galerija: skupina primerov z demo projektom');
 click(d.getElementById('tpl-close'));
 
+// ================= 26. AI DELUJE V VMESNIKU (operacije) =================
+console.log('26) AI operacije v vmesniku: izvajanje, ne le svetovanje');
+const OP = await import('../js/operations.js');
+ok(typeof OP.OPERATIONS === 'object' && typeof OP.runOperations === 'function', 'operacije: register prisoten');
+ok(OP.OPERATIONS.navigate && OP.OPERATIONS.generate && OP.OPERATIONS.run_check, 'operacije: ključne operacije registrirane');
+ok(OP.OPERATIONS.export_xlsx && OP.OPERATIONS.create_revision && OP.OPERATIONS.save_project, 'operacije: izvoz, revizija, shranjevanje');
+// lokalni razlagalnik izdela operacije
+const rOps = C.interpret('izvozi excel in shrani revizijo');
+ok(rOps.actions && rOps.actions.some(a => a.op === 'export_xlsx') && rOps.actions.some(a => a.op === 'create_revision'), 'lokalno: ukaz → operaciji (izvoz + revizija)');
+// AI shema: neznane operacije zavrnjene
+const pOps = C.cloudToProposal({ module: null, title: 'Počisti', actions: [{ op: 'export_zip' }, { op: 'format_hard_drive' }], explain: 'izvoz paketa' });
+ok(pOps.actions.length === 1 && pOps.actions[0].op === 'export_zip', 'shema: dovoljene operacije sprejete, neznane zavrnjene');
+// UI tok: ukaz → kartica z operacijami → izvedba z zapisnikom
+localStorage.setItem('roksal-copilot-cloud', 'off');
+d.getElementById('soma-fab').click();
+await sleep(30);
+const st9 = d.getElementById('soma-text');
+st9.value = 'zaženi kontrolo';
+st9.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+await sleep(150);
+ok(/Operacije v vmesniku/.test(d.getElementById('soma-cards').innerHTML), 'UI: kartica operacij prikazana');
+const opsBtn = [...d.querySelectorAll('#soma-cards [data-soma="apply"]')].pop();
+ok(opsBtn && /Izvedi operacije/.test(opsBtn.textContent), 'UI: gumb Izvedi operacije');
+click(opsBtn);
+await sleep(250);
+const opsLog = d.querySelector('#soma-cards .soma-ops-log');
+ok(opsLog && /✓/.test(opsLog.textContent), 'UI: zapisnik izvedbe (✓ koraki)');
+ok(/Kontrola/.test(opsLog.textContent), 'UI: operacija opisana v zapisniku');
+key('Escape');
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);
