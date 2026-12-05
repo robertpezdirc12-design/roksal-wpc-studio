@@ -7,6 +7,8 @@ import { state, profileById, commit, bus } from './state.js';
 import { computeBOM, computeCut, estimateGenPrice } from './output.js';
 export { estimateGenPrice };
 import { downloadCSV, toast } from './measure.js';
+import { DISCLAIMER } from './norms.js';
+import { GEN_FN } from './templates.js';
 import { kontrolaHTML, runChecks } from './kontrola.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
@@ -84,7 +86,122 @@ export function computeProcurement() {
 }
 
 // ---- prikaz ----
+// ---- Schedule of Values (AIA G703 slog): obračunska lista pogodbene vrednosti ----
+export function renderSOV() {
+  const host = el('sov-container');
+  if (!host) return;
+  let offer = null;
+  try { offer = computeOffer(); } catch (e) { /* tiho */ }
+  if (!offer || !offer.items.length) {
+    host.innerHTML = '<div class="empty-box">Za pripravo obračunske liste (SOV) najprej generirajte konstrukcijo.</div>';
+    return;
+  }
+  const titles = { wpcfence: 'WPC ograja – priprava in material', deck: 'Terasa – priprava in material', stairs: 'Stopnice – priprava in material', facade: 'Fasada – priprava in material' };
+  const rows = [];
+  for (const [kind, title] of Object.entries(titles)) {
+    const key = kind === 'wpcfence' ? 'wpcfence' : kind;
+    const g = state.generators?.[key] || state.generators?.[kind];
+    if (!g || !g.params) continue;
+    let net = 0;
+    try { net = (estimateGenPrice(GEN_FN[kind].fn(g.params)) || {}).net || 0; } catch (e) { net = 0; }
+    if (net > 0) rows.push({ title, net });
+  }
+  if (!rows.length) { host.innerHTML = '<div class="empty-box">Ni podatkov za SOV.</div>'; return; }
+  // vrstica za ves preostali material (temeljenje, pritrditev, priprava) –
+  // pravilo AIA: vrstice se morajo natančno sešteti v pogodbeno vsoto
+  {
+    const offerNet = Math.round(((offer && offer.net) || 0) * 100) / 100;
+    const modSum = Math.round(rows.reduce((s, r) => s + r.net, 0) * 100) / 100;
+    const rest = Math.round((offerNet - modSum) * 100) / 100;
+    if (rest > 0.009) rows.push({ title: 'Priprava, temeljenje in pritrditev – material', net: rest });
+    else if (rest < -0.009) rows.push({ title: 'Uskladitev vrednosti (popust/okrožitev)', net: rest });
+  }
+  // pravilo AIA: vsota vrstic se mora natančno ujemati s pogodbeno vsoto
+  const total = Math.round(offer.net * 100) / 100;
+  const raw = rows.map(r => r.net);
+  const floors = raw.map(v => Math.floor(v * 100) / 100);
+  let rest = Math.round((total - floors.reduce((s, v) => s + v, 0)) * 100);
+  const order = raw.map((v, i) => ({ i, f: v * 100 - Math.floor(v * 100) })).sort((a, b) => (b.f - a.f) || (b.i - a.i));
+  const vals = floors.slice();
+  for (const { i } of order) { if (rest <= 0) break; vals[i] = Math.round((vals[i] + 0.01) * 100) / 100; rest--; }
+  const ret = parseFloat(state.order?.sov?.retention ?? 10);
+  const money = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+  host.innerHTML = `
+    <h4>Obračunska lista – Schedule of Values (AIA G703 slog)</h4>
+    <div class="row" style="margin-bottom:8px">
+      <label class="grow">Obračunsko obdobje <input id="sov-period" value="${esc(state.order?.sov?.period || '')}" placeholder="npr. 12/2026"></label>
+      <label>Zadržana garancija (%) <input id="sov-ret" value="${ret}" size="5"></label>
+      <button class="btn small" id="sov-print">Natisni SOV</button>
+      <button class="btn small" id="sov-csv">Izvozi CSV</button>
+    </div>
+    <table class="data"><thead><tr>
+      <th>Zap.</th><th>Opis del</th><th>Pogodbena vrednost</th><th>Opravljeno prej</th><th>To obdobje</th><th>Skupaj</th><th>%</th><th>Stanje</th><th>Zadržana garancija</th>
+    </tr></thead><tbody>
+      ${rows.map((r, i) => `<tr>
+        <td>${i + 1}</td><td>${esc(r.title)}</td>
+        <td class="num" data-sov-val="${i}">${money(vals[i])}</td>
+        <td class="num">0,00</td>
+        <td class="num"><input data-sov-cur="${i}" value="0,00" size="8"></td>
+        <td class="num" data-sov-sum="${i}">0,00</td>
+        <td class="num" data-sov-pct="${i}">0 %</td>
+        <td class="num" data-sov-bal="${i}">${money(vals[i])}</td>
+        <td class="num" data-sov-ret="${i}">0,00</td>
+      </tr>`).join('')}
+    </tbody><tfoot><tr>
+      <th colspan="2">SKUPAJ (mora biti enako pogodbeni vsoti)</th>
+      <th class="num" id="sov-total">${money(total)}</th>
+      <th class="num">—</th><th class="num" id="sov-cur-total">0,00</th>
+      <th class="num" id="sov-sum-total">0,00</th><th class="num" id="sov-pct-total">0 %</th>
+      <th class="num" id="sov-bal-total">${money(total)}</th><th class="num" id="sov-ret-total">0,00</th>
+    </tr></tfoot></table>
+    <p class="hint">Pogodbena vrednost = neto vrednost materiala (DDV se obračuna ločeno). Vrstice se seštejejo <b>natančno</b> v pogodbeno vsoto (pravilo AIA: total should equal the original Contract Sum). Zadržana garancija velja za opravljeno delo. <b>${DISCLAIMER}</b></p>`;
+  const recalc = () => {
+    let tc = 0, ts = 0, tr = 0;
+    rows.forEach((r, i) => {
+      const val = vals[i];
+      const cur = parseFloat(String(host.querySelector(`[data-sov-cur="${i}"]`)?.value ?? '0').replace(',', '.')) || 0;
+      const sum = cur;
+      const pct = val ? sum / val * 100 : 0;
+      const retA = Math.round(sum * ret) / 100;
+      host.querySelector(`[data-sov-sum="${i}"]`).textContent = money(sum);
+      host.querySelector(`[data-sov-pct="${i}"]`).textContent = String(Math.round(pct)) + ' %';
+      host.querySelector(`[data-sov-bal="${i}"]`).textContent = money(val - sum);
+      host.querySelector(`[data-sov-ret="${i}"]`).textContent = money(retA);
+      tc += cur; ts += sum; tr += retA;
+    });
+    el('sov-cur-total').textContent = money(tc);
+    el('sov-sum-total').textContent = money(ts);
+    el('sov-pct-total').textContent = total ? String(Math.round(ts / total * 100)) + ' %' : '0 %';
+    el('sov-bal-total').textContent = money(total - ts);
+    el('sov-ret-total').textContent = money(tr);
+    state.order.sov = state.order.sov || {};
+    state.order.sov.retention = ret;
+    state.order.sov.period = el('sov-period')?.value || '';
+    state.order.sov.current = rows.map((r, i) => host.querySelector(`[data-sov-cur="${i}"]`)?.value || '0');
+  };
+  host.addEventListener('input', recalc);
+  el('sov-ret')?.addEventListener('change', () => {
+    state.order.sov = state.order.sov || {};
+    state.order.sov.retention = parseFloat(el('sov-ret').value) || 10;
+    renderSOV();
+  });
+  el('sov-print')?.addEventListener('click', () => {
+    import('./output.js').then(({ printElement }) => printElement(host, 'Obračunska lista (SOV) – ' + (state.project?.name || '')));
+  });
+  el('sov-csv')?.addEventListener('click', () => {
+    const lines = [['Zap.', 'Opis del', 'Pogodbena vrednost', 'To obdobje', 'Skupaj', 'Odstotek', 'Stanje', 'Zadrzana garancija']];
+    rows.forEach((r, i) => {
+      const val = vals[i];
+      const cur = parseFloat(String(host.querySelector(`[data-sov-cur="${i}"]`)?.value ?? '0').replace(',', '.')) || 0;
+      lines.push([i + 1, r.title, money(val), money(cur), money(cur), Math.round(cur / val * 100) + ' %', money(val - cur), money(Math.round(cur * ret) / 100)]);
+    });
+    downloadCSV(lines.map(r => r.join(';')).join('\\n'), 'schedule-of-values.csv');
+  });
+  recalc();
+}
+
 function renderPisarna() {
+  renderSOV();
   const host = el('office-container');
   if (!host) return;
   const o = state.order || {};

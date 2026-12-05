@@ -3,6 +3,7 @@
 // Geometrija je v MM (glavna proizvodna enota).
 import { uid, round } from './geometry.js';
 import { state, activeView, addEntities, commit } from './state.js';
+import { MATERIALS } from './model3d.js';
 import { computeBOM, computeCut } from './output.js';
 import { computeOffer } from './pisarna.js';
 
@@ -408,6 +409,127 @@ function exportJSONSafe() {
   } catch (e) { return '{}'; }
 }
 
+// ================= GLB (glTF 2.0 binarno) =================
+// Spletni standard za 3D (»JPEG 3D«, ISO/IEC 12113): ena datoteka za
+// ogled v brskalniku (model-viewer), Blender, Unity itd. Vsak element modela
+// postane vozel z lastno mrežo in barvo materiala (PBR).
+function eulerQuatZYX(rot) {
+  const rx = ((rot && rot.x) || 0) * Math.PI / 180;
+  const ry = ((rot && rot.y) || 0) * Math.PI / 180;
+  const rz = ((rot && rot.z) || 0) * Math.PI / 180;
+  const cx = Math.cos(rx / 2), sx = Math.sin(rx / 2);
+  const cy = Math.cos(ry / 2), sy = Math.sin(ry / 2);
+  const cz = Math.cos(rz / 2), sz = Math.sin(rz / 2);
+  return [
+    sx * cy * cz - cx * sy * sz,
+    cx * sy * cz + sx * cy * sz,
+    cx * cy * sz - sx * sy * cz,
+    cx * cy * cz + sx * sy * sz,
+  ];
+}
+function hexRGB(hex) {
+  const h = String(hex || '#94a3b8').replace('#', '');
+  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255).concat([1]);
+}
+
+export function buildGLTF() {
+  const els = [];
+  for (const m of Object.values(state.models || {})) els.push(...(m.elements || []));
+  // enotna kocka (24 oglišč z normalami), vsak element = vozel s skalo/rotacijo
+  const V = [];
+  const N = [];
+  const I = [];
+  const faces = [
+    [[-0.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0.5, 0.5, 0.5], [-0.5, 0.5, 0.5], [0, 0, 1]],
+    [[-0.5, -0.5, -0.5], [-0.5, 0.5, -0.5], [0.5, 0.5, -0.5], [0.5, -0.5, -0.5], [0, 0, -1]],
+    [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [0.5, -0.5, 0.5], [-0.5, -0.5, 0.5], [0, -1, 0]],
+    [[-0.5, 0.5, -0.5], [-0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [0.5, 0.5, -0.5], [0, 1, 0]],
+    [[0.5, -0.5, -0.5], [0.5, 0.5, -0.5], [0.5, 0.5, 0.5], [0.5, -0.5, 0.5], [1, 0, 0]],
+    [[-0.5, -0.5, -0.5], [-0.5, -0.5, 0.5], [-0.5, 0.5, 0.5], [-0.5, 0.5, -0.5], [-1, 0, 0]],
+  ];
+  for (const f of faces) {
+    const n = f[4];
+    const base = V.length / 3;
+    for (let i = 0; i < 4; i++) { V.push(...f[i]); N.push(...n); }
+    I.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  // materiali po barvi
+  const mats = [];
+  const matIdx = new Map();
+  const matOf = (mat) => {
+    const col = hexRGB((MATERIALS[mat] || MATERIALS.drugo || {}).color);
+    const key = col.join(',');
+    if (!matIdx.has(key)) { matIdx.set(key, mats.length); mats.push(col); }
+    return matIdx.get(key);
+  };
+  const nodes = els.map((e, i) => {
+    const q = eulerQuatZYX(e.rot);
+    return {
+      name: e.name || ('element-' + i),
+      mesh: matOf(e.material),
+      translation: [e.pos.x, e.pos.y, e.pos.z],
+      rotation: q,
+      scale: [e.L, e.W, e.H],
+    };
+  });
+  const binParts = [];
+  const push = (arr, Type) => { const b = new Uint8Array(new Type(arr).buffer); binParts.push(b); return b; };
+  const posB = push(V, Float32Array);
+  const nrmB = push(N, Float32Array);
+  const idxB = push(I, Uint16Array);
+  const acc = (buf, type, count, extra) => ({ bufferView: buf, componentType: type, count, ...extra });
+  const gltf = {
+    asset: { version: '2.0', generator: 'Roksal WPC Studio' },
+    scene: 0,
+    scenes: [{ nodes: nodes.map((_, i) => i) }],
+    nodes,
+    meshes: mats.map((col, mi) => ({
+      name: 'material-' + mi,
+      primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, material: mi }],
+    })),
+    materials: mats.map((col, mi) => ({
+      name: 'mat-' + mi,
+      pbrMetallicRoughness: { baseColorFactor: col, metallicFactor: 0.1, roughnessFactor: 0.8 },
+    })),
+    accessors: [
+      { ...acc(0, 5126, 24), type: 'VEC3', min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] },
+      { bufferView: 1, componentType: 5126, count: 24, type: 'VEC3' },
+      { bufferView: 2, componentType: 5123, count: I.length, type: 'SCALAR' },
+    ],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: posB.length, target: 34962 },
+      { buffer: 0, byteOffset: posB.length, byteLength: nrmB.length, target: 34962 },
+      { buffer: 0, byteOffset: posB.length + nrmB.length, byteLength: idxB.length, target: 34963 },
+    ],
+    buffers: [{ byteLength: posB.length + nrmB.length + idxB.length }],
+  };
+  return { gltf, bin: new Blob(binParts) };
+}
+
+export function exportGLB() {
+  const { gltf, bin } = buildGLTF();
+  const enc = new TextEncoder();
+  let json = enc.encode(JSON.stringify(gltf));
+  const jsonPad = (4 - (json.length % 4)) % 4;
+  if (jsonPad) json = new Uint8Array([...json, ...new Array(jsonPad).fill(32)]);
+  return bin.arrayBuffer().then((buf) => {
+    const binPad = (4 - (buf.byteLength % 4)) % 4;
+    const binChunk = new Uint8Array(buf.byteLength + binPad);
+    binChunk.set(new Uint8Array(buf), 0);
+    const total = 12 + 8 + json.length + 8 + binChunk.length;
+    const out = new Uint8Array(total);
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
+    dv.setUint32(16, json.length, true); dv.setUint32(20, 0x4E4F534A, true);
+    out.set(json, 24);
+    const bOff = 24 + json.length;
+    dv.setUint32(bOff, binChunk.length, true); dv.setUint32(bOff + 4, 0x004E4942, true);
+    out.set(binChunk, bOff + 8);
+    dl(`model-${state.project.number || 'projekt'}.glb`, out, 'model/gltf-binary');
+    return gltf.nodes.length;
+  });
+}
+
 // ================= EXCEL (XLSX) =================
 const xmlEsc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const colLetter = (n) => {
@@ -508,6 +630,15 @@ export function initExport() {
     'ex-pdf': () => { window.print(); },
   };
   for (const [id, fn] of Object.entries(acts)) el(id)?.addEventListener('click', fn);
+  el('ex-glb')?.addEventListener('click', () => {
+    exportGLB().then((n) => {
+      const t = el('toast');
+      if (t) { t.textContent = `GLB izvožen: ${n} elementov (odpri v brskalniku, Blender, model-viewer)`; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3400); }
+    }).catch(() => {
+      const t = el('toast');
+      if (t) { t.textContent = 'Izvoz GLB ni uspel'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3000); }
+    });
+  });
   el('ex-xlsx')?.addEventListener('click', () => {
     exportXLSX();
     const t = el('toast');

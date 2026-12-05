@@ -1112,5 +1112,38 @@ await sleep(120);
 ok(S.viewById(S.state.activeView).entities.length > before2, 'izbirnik: simbol postavljen v pogled');
 ok(S.viewById(S.state.activeView).entities.some(e => e.meta && e.meta.sym === 'surface'), 'izbirnik: meta oznaka simbola ohranjena');
 
+// ================= 30. GLB IZVOZ IN SCHEDULE OF VALUES =================
+console.log('30) GLB (glTF 2.0) izvoz in obračunska lista (AIA G703 slog)');
+const EXX = await import('../js/export.js');
+ok(typeof EXX.buildGLTF === 'function' && typeof EXX.exportGLB === 'function', 'GLB: izvozni funkciji');
+const g = EXX.buildGLTF();
+ok(g.gltf.asset.version === '2.0', 'GLB: različica glTF 2.0');
+ok(g.gltf.nodes.length > 10, `GLB: ${g.gltf.nodes.length} vozl (elementov modela)`);
+ok(g.gltf.materials.length >= 2, `GLB: ${g.gltf.materials.length} materialov (PBR barve)`);
+ok(g.gltf.meshes.length === g.gltf.materials.length, 'GLB: mreža na material');
+ok(g.gltf.accessors[0].min && g.gltf.accessors[0].max, 'GLB: POSITION accessor z min/max (zahteva spec)');
+ok(g.bin && ((g.bin.size || g.bin.length) > 100), 'GLB: binarni del z geometrijo');
+const n0 = g.gltf.nodes[0];
+ok(n0.translation && n0.rotation && n0.scale, 'GLB: vozel s TRS transformacijo');
+// SOV
+d.querySelector('.tab-btn[data-tab="office"]').click();
+await sleep(250);
+const sov = d.getElementById('sov-container').innerHTML;
+ok(/Schedule of Values/.test(sov), 'SOV: naslov obračunske liste');
+ok(d.querySelectorAll('#sov-container tbody tr').length >= 1, 'SOV: vrstice po modulih');
+const totalTxt = d.getElementById('sov-total').textContent.replace('.', '').replace(',', '.');
+const valTds = [...d.querySelectorAll('#sov-container [data-sov-val]')].map(t => parseFloat(t.textContent.replace('.', '').replace(',', '.')));
+const sumVals = Math.round(valTds.reduce((a, b) => a + b, 0) * 100) / 100;
+ok(Math.abs(sumVals - parseFloat(totalTxt)) < 0.011, `SOV: vrstice se natančno seštejejo v pogodbeno vsoto (${sumVals} ≈ ${totalTxt})`);
+// obračun obdobja + zadržana garancija
+const curInp = d.querySelector('#sov-container [data-sov-cur]');
+if (curInp) {
+  curInp.value = '100';
+  curInp.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+}
+ok(/100/.test(d.getElementById('sov-sum-total').textContent), 'SOV: obračun obdobja živ');
+ok(/^10\b/.test(d.getElementById('sov-ret-total').textContent), 'SOV: zadržana garancija izračunana (10 %)');
+ok(d.getElementById('sov-csv') !== null && d.getElementById('sov-print') !== null, 'SOV: izvoz CSV in tisk');
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);
