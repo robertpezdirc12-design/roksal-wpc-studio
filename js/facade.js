@@ -196,6 +196,7 @@ export function facadeGeometry(o) {
     wi++;
     elev.entities.push(R(b.x, b.y, b.x + b.w, b.y + b.h, 'l-izrezi', null, 'opening', genKey, { fill: 'rgba(147,51,234,0.08)' }));
     elev.entities.push(T({ x: b.x + 60, y: b.y + b.h + 120 }, `${(b.type === 'vrata' || (b.label || '').toLowerCase().startsWith('vr')) ? 'VRATA' : 'OKNO'} ${wi}${b.label ? ' – ' + b.label : ''}`, 130));
+    elev.entities.push(L({ x: b.x + 55, y: b.y + b.h + 95 }, { x: b.x + b.w / 2, y: b.y + b.h }, 'l-oznake', null, 'leader', genKey));
     elev.dims.push(dim('h', [P(b.x, b.y - 350), P(b.x + b.w, b.y - 350)], { off: 0, side: -1, genKey, text: String(Math.round(b.w)) }));
   }
   for (const b of obstacles) {
@@ -209,8 +210,8 @@ export function facadeGeometry(o) {
   }
   if (starter) elev.entities.push(L({ x: 0, y: 0 }, { x: Ltot, y: 0 }, 'l-letve', null, 'starter', genKey, { width: 3 }));
   if (finish) elev.entities.push(L({ x: 0, y: H }, { x: Ltot, y: H }, 'l-letve', null, 'finish', genKey, { width: 3 }));
-  elev.dims.push(dim('h', [P(0, -800), P(Ltot, -800)], { off: 0, side: -1, genKey }));
-  elev.dims.push(dim('v', [P(Ltot + (corner ? cornerReturn : 0) + 800, 0), P(Ltot + (corner ? cornerReturn : 0) + 800, H)], { off: 0, side: 1, genKey }));
+  elev.dims.push(dim('h', [P(0, -800), P(Ltot, -800)], { off: 0, side: -1, genKey, tol: true }));
+  elev.dims.push(dim('v', [P(Ltot + (corner ? cornerReturn : 0) + 800, 0), P(Ltot + (corner ? cornerReturn : 0) + 800, H)], { off: 0, side: 1, genKey, tol: true }));
   elev.dims.push(dim('chain', zones.map((z) => P(z[0], H + 1400)).concat([P(Ltot, H + 1400)]), { off: 0, side: 1, genKey, showTotal: true, text: null }));
   elev.entities.push(T({ x: 0, y: -1500 }, `Delovnih površin: ${zones.length} · odprtin: ${openings.length} · ovir: ${obstacles.length} · podlaga: ${substrate}`, 150));
 

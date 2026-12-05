@@ -283,8 +283,8 @@ export function deckGeometry(o) {
   }
 
   // kote tlorisa
-  plan.dims.push(dim('h', [P(bb.minx, bb.miny - 600), P(bb.maxx, bb.miny - 600)], { off: 0, side: -1, genKey }));
-  plan.dims.push(dim('v', [P(bb.maxx + 600, bb.miny), P(bb.maxx + 600, bb.maxy)], { off: 0, side: 1, genKey }));
+  plan.dims.push(dim('h', [P(bb.minx, bb.miny - 600), P(bb.maxx, bb.miny - 600)], { off: 0, side: -1, genKey, tol: true }));
+  plan.dims.push(dim('v', [P(bb.maxx + 600, bb.miny), P(bb.maxx + 600, bb.maxy)], { off: 0, side: 1, genKey, tol: true }));
   plan.entities.push(T({ x: bb.minx, y: bb.maxy + 900 }, `Površina: ${dn(area / 1e6, 2)} m² · Obseg: ${dn(perim)} mm`, 160));
   // smer odvodnjavanja
   if (slopePct != null) {

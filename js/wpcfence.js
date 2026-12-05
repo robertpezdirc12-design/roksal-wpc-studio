@@ -320,6 +320,7 @@ export function wpcFenceGeometry(o) {
       const gx = x0 + clamp(+g.pos || 0, 0, segLen);
       elev.entities.push(R(gx, 20, gx + (+g.width), HH - 40, 'l-stebri', gateComps[0] ? gateComps[0].id : null, 'gate', genKey));
       elev.entities.push(T({ x: gx + 60, y: HH + 150 }, `VRATA ${Math.round(+g.width)} mm`, 120));
+      elev.entities.push(L({ x: gx + 55, y: HH + 120 }, { x: gx + (+g.width) / 2, y: HH - 40 }, 'l-oznake', null, 'leader', genKey));
       elev.dims.push(dim('h', [P(gx, -500), P(gx + (+g.width), -500)], { off: 0, side: -1, genKey, text: String(Math.round(+g.width)) }));
       const gt = g.pos + g.width / 2;
       model.push(elBox({
@@ -340,10 +341,10 @@ export function wpcFenceGeometry(o) {
     // kote odseka
     elev.entities.push(T({ x: x0 + 60, y: HH + 500 }, `ODSEK ${i + 1} · ${Math.round(segLen)} mm${s.slope ? ` · naklon ${dn(s.slope, 1)} %` : ''}`, 160));
     elev.dims.push(dim('chain', tvals.map(t => P(x0 + t, HH + 1600)), { off: 0, side: 1, genKey, showTotal: true }));
-    elev.dims.push(dim('h', [P(x0, -1100), P(x0 + segLen, -1100)], { off: 0, side: -1, genKey }));
+    elev.dims.push(dim('h', [P(x0, -1100), P(x0 + segLen, -1100)], { off: 0, side: -1, genKey, tol: true }));
     x0 += segLen + 800;
   });
-  elev.dims.push(dim('v', [P(-700, 0), P(-700, HH)], { off: 0, side: -1, genKey, text: String(HH) }));
+  elev.dims.push(dim('v', [P(-700, 0), P(-700, HH)], { off: 0, side: -1, genKey, text: String(HH), tol: true }));
   if (handrail) elev.dims.push(dim('v', [P(-1300, 0), P(-1300, handrailH)], { off: 0, side: -1, genKey, text: String(handrailH) }));
   elev.entities.push(T({ x: 0, y: -1800 }, `Stebrov: ${posts.length} (vogali šteti enkrat) · razponov: ${bays.length + effGates.length} · vrst desk: ${rows || 'navpične'} · pritrditev: ${mount === 'ground' ? 'v tla' : mount === 'slab' ? 'ob rob' : 'v steno'}`, 150));
 
@@ -365,6 +366,7 @@ export function wpcFenceGeometry(o) {
     const gx = pts[g.segment].x + Math.cos(dirs[g.segment]) * t;
     const gy = pts[g.segment].y + Math.sin(dirs[g.segment]) * t;
     plan.entities.push(T({ x: gx + 120, y: gy - 350 }, 'vrata', 110));
+    plan.entities.push(L({ x: gx + 115, y: gy - 320 }, { x: gx, y: gy }, 'l-oznake', null, 'leader', genKey));
   }
   corners.forEach((c, i) => {
     plan.dims.push(dim('angle', [P(pts[i].x, pts[i].y), P(pts[i + 1].x, pts[i + 1].y), P(pts[i + 2].x, pts[i + 2].y)], { off: 1100, genKey, text: `${Math.abs(c.angle)}°` }));

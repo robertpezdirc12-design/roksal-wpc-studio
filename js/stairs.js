@@ -251,7 +251,7 @@ export function stairsGeometry(o) {
     plan.dims.push(dim('v', [P(startX + run1 + ld + 800, startY), P(startX + run1 + ld + 800, startY + ld + run2)], { off: 0, side: 1, genKey }));
   } else {
     planRect(startX, startY, runTotal, W, n, g, false, { z0: 0 });
-    plan.dims.push(dim('h', [P(startX, startY - 800), P(startX + runTotal, startY - 800)], { off: 0, side: -1, genKey }));
+    plan.dims.push(dim('h', [P(startX, startY - 800), P(startX + runTotal, startY - 800)], { off: 0, side: -1, genKey, tol: true }));
     plan.dims.push(dim('v', [P(startX + runTotal + 800, startY), P(startX + runTotal + 800, startY + W)], { off: 0, side: 1, genKey }));
   }
   plan.dims.push(dim('chain', Array.from({ length: n1 + 1 }, (_, i) => P(startX + i * g, startY + W + 1400)), { off: 0, side: 1, genKey, showTotal: true }));

@@ -40,7 +40,10 @@ export function dimValue(dim, view) {
 }
 
 export function dimText(dim, view) {
-  if (dim.text != null) return String(dim.text).replace('.', ',');
+  if (dim.text != null) {
+    const t0 = String(dim.text).replace('.', ',');
+    return dim.tol ? t0 + tolSuffix() : t0;
+  }
   const v = dimValue(dim, view);
   switch (dim.type) {
     case 'angle': return round(v, 1).toFixed(1).replace('.', ',') + '°';
@@ -49,8 +52,17 @@ export function dimText(dim, view) {
     case 'elev': return (dim.label ? dim.label + ' ' : '') + (v >= 0 ? '+' : '−') + fmtMshort(Math.abs(v));
     case 'section': return (dim.name || 'A') + '–' + (dim.name || 'A');
     case 'detail': return 'Detajl ' + (dim.name || '1');
-    default: return fmtMshort(v);
+    default: return dim.tol ? fmtMshort(v) + tolSuffix() : fmtMshort(v);
   }
+}
+
+// splošna toleranca iz naslovne tabele (ISO 129: vsaka kota ima toleranco;
+// splošna je navedena v naslovni tabeli, ključne mere jo nosijo tudi samostojno)
+function tolSuffix() {
+  try {
+    const t = (typeof state !== 'undefined' && state.project && state.project.toleranceMM) || 1;
+    return ' ±' + String(t).replace('.', ',');
+  } catch (e) { return ' ±1'; }
 }
 
 // Zapiranje verige: zaokrožene vrednosti se morajo sešteti v točno skupno koto

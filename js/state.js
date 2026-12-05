@@ -64,6 +64,7 @@ export function newState() {
       material: 'WPC kompozit / jeklo vroče cinkano / aluminij',
       finish: 'WPC: naravno · jeklo: cinkano · aluminij: eloksirano',
       tolerance: 'linearne ±1 mm · kotne ±0,5° · razrez ±0,5 mm · montaža ±2 mm',
+      toleranceMM: 1,
         checks: {},
     },
     order: {
