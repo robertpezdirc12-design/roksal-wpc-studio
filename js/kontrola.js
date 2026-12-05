@@ -108,6 +108,7 @@ function checkAllConnected() {
   // 5) vsi elementi so med seboj povezani (3D model)
   let total = 0, orphan = 0;
   const examples = [];
+  const refs = [];
   for (const m of Object.values(state.models || {})) {
     for (const e of m.elements) {
       if (e.role === 'substrate') continue;
@@ -115,11 +116,12 @@ function checkAllConnected() {
       if (!e.connections || e.connections.length === 0) {
         orphan++;
         if (examples.length < 2) examples.push(`${e.name} (${e.tag})`);
+        if (e.id && refs.length < 30) refs.push(e.id);
       }
     }
   }
   return orphan
-    ? { status: 'pregled', detail: `${orphan} od ${total} elementov brez povezave (npr. ${examples.join(', ')})` }
+    ? { status: 'pregled', detail: `${orphan} od ${total} elementov brez povezave (npr. ${examples.join(', ')})`, refs }
     : { status: 'ok', detail: `vseh ${total} elementov ima vsaj eno povezavo` };
 }
 
@@ -146,12 +148,16 @@ function checkNoOverlaps() {
       if (ix > 2 && iy > 2 && iz > 2) {
         const vol = ix * iy * iz;
         const minVol = Math.min((a.b.maxx - a.b.minx) * (a.b.maxy - a.b.miny) * (a.b.maxz - a.b.minz), (b.b.maxx - b.b.minx) * (b.b.maxy - b.b.miny) * (b.b.maxz - b.b.minz));
-        if (vol > minVol * 0.15) overlaps.push(`${a.e.name} ∩ ${b.e.name}`);
+        if (vol > minVol * 0.15) overlaps.push({ s: `${a.e.name} ∩ ${b.e.name}`, ids: [a.e.id, b.e.id].filter(Boolean) });
       }
     }
   }
   return overlaps.length
-    ? { status: 'pregled', detail: `${overlaps.length} prekrivanj istovrstnih elementov (npr. ${overlaps[0]})` }
+    ? {
+        status: 'pregled',
+        detail: `${overlaps.length} prekrivanj istovrstnih elementov (npr. ${overlaps[0].s})`,
+        refs: overlaps.flatMap(o => o.ids).slice(0, 30),
+      }
     : { status: 'ok', detail: 'profili se med seboj ne prekrivajo' };
 }
 
@@ -206,23 +212,34 @@ function checkGaps() {
 function checkFeasibleCuts() {
   // 9) vsi kosi izvedljivi iz standardnih dolžin (brez skritih spajanj)
   const over = [];
+  const badCompIds = new Set();
   let split = 0;
   for (const r of computeBOM()) {
     if (!r.stockLen && r.pieces && r.pieces.length) over.push(`${r.profile}: ni standardne dolžine`);
     for (const p of r.pieces || []) {
       if (p > r.stockLen + 1) {
         over.push(`${r.name}: kos ${round(p)} mm > standardna dolžina ${r.stockLen} mm`);
+        if (r.compId) badCompIds.add(r.compId);
         split++;
       }
     }
-    if (r.pieceLen > (r.stockLen || Infinity) + 1) over.push(`${r.name}: kos ${round(r.pieceLen)} mm > standardna dolžina`);
+    if (r.pieceLen > (r.stockLen || Infinity) + 1) { over.push(`${r.name}: kos ${round(r.pieceLen)} mm > standardna dolžina`); if (r.compId) badCompIds.add(r.compId); }
+  }
+  // prizadeti elementi (prek compId – zanesljiva povezava kosovnica ↔ model) → za BCF vidike
+  const refs = [];
+  if (badCompIds.size) {
+    for (const m of Object.values(state.models || {})) {
+      for (const e of m.elements) {
+        if (badCompIds.has(e.compId) && e.id && refs.length < 30) refs.push(e.id);
+      }
+    }
   }
   if (!over.length) return { status: 'ok', detail: 'vsi kosi izvedljivi iz izbranih standardnih dolžin' };
   const maxRatio = computeBOM().reduce((mx, r) => r.stockLen && r.pieces.length ? Math.max(mx, ...r.pieces.map(p => p / r.stockLen)) : mx, 1);
   if (maxRatio <= 2) {
-    return { status: 'ocenjeno', detail: `${over.length} kosov se sestavi iz več delov (spoji označeni v razrezni listi) – najdaljši kos ${round(maxRatio * 100)} % standardne dolžine` };
+    return { status: 'ocenjeno', detail: `${over.length} kosov se sestavi iz več delov (spoji označeni v razrezni listi) – najdaljši kos ${round(maxRatio * 100)} % standardne dolžine`, refs };
   }
-  return { status: 'pregled', detail: `${over.length} kosov presega standardno dolžino za več kot dvakrat (npr. ${over[0]}) – potrebna odobritev projektanta` };
+  return { status: 'pregled', detail: `${over.length} kosov presega standardno dolžino za več kot dvakrat (npr. ${over[0]}) – potrebna odobritev projektanta`, refs };
 }
 
 function checkBomVs3D() {
@@ -498,6 +515,12 @@ export function initKontrola() {
       t.classList.add('show');
       setTimeout(() => t.classList.remove('show'), 3600);
     }
+  });
+  el('qc-bcf')?.addEventListener('click', () => {
+    import('./bcf.js').then(({ exportBCF }) => {
+      const n = exportBCF();
+      toast(`BCF 2.1 izvožen: ${n} tem za BIM orodja (BIMcollab, Solibri, Revit)`);
+    }).catch(() => toast('Izvoz BCF ni uspel'));
   });
   render();
   if (typeof window !== 'undefined') {

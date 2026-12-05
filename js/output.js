@@ -330,6 +330,67 @@ function exportCutCSV() {
   downloadCSV('razrez.csv', rows);
 }
 
+// Strojni seznam razreza: ena vrstica = kos na palici s pozicijo reza (mm od začetka),
+// vrstnim redom reza in podatki za žago/optimizator (stolpci po CutOptim/MachiningDoctor).
+export function cutMachineRows(res = computeCut()) {
+  const rows = [['palica_st', 'palica_vir', 'palica_dolzina_mm', 'vrstni_red', 'oznaka', 'profil',
+    'dolzina_mm', 'pozicija_mm', 'od_konca_mm', 'kerf_mm', 'ocenjeno', 'sestavljeni_kos', 'opomba']];
+  for (const g of res.groups) {
+    let bi = 0;
+    for (const b of g.bars) {
+      bi++;
+      // pozicije: kosi so v vrstnem redu polnjenja; strojni red = po poziciji
+      let pos = 0;
+      const placed = b.cuts.map((c, i) => {
+        const p = pos;
+        pos += c.len + (i < b.cuts.length - 1 ? res.kerf : 0);
+        return { c, pos: p };
+      });
+      const barLen = b.source === 'skladišče' ? (b.len ?? b.stockLen) : g.stockLen;
+      placed.sort((x, y) => x.pos - y.pos).forEach((pl, si) => {
+        rows.push([
+          bi, b.source === 'skladišče' ? 'skladišče' : 'nova palica', round(barLen), si + 1,
+          pl.c.label || '', g.profile, round(pl.c.len, 1), round(pl.pos, 1),
+          round(barLen - pl.pos - pl.c.len, 1), res.kerf,
+          pl.c.est ? 'DA' : 'NE', pl.c.split ? 'DA' : 'NE',
+          pl.c.est ? 'ocenjena mera – preveriti na objektu' : (pl.c.split ? 'sestavljen kos (spoj)' : ''),
+        ]);
+      });
+    }
+  }
+  return rows;
+}
+function exportCutMachineCSV() {
+  const rows = cutMachineRows();
+  downloadCSV('razrez-strojni.csv', rows);
+  return rows.length - 1;
+}
+
+// Izvoz kosov za zunanje optimizatorje (CutOptim, 10015, CutLogic …): kos, dolžina, količina.
+export function cutImportRows(res = computeCut()) {
+  const rows = [['piece_label', 'length', 'qty', 'profile']];
+  const seen = new Map();
+  for (const g of res.groups) {
+    for (const c of g.cuts) {
+      const key = g.profile + '|' + round(c.len, 1);
+      seen.set(key, (seen.get(key) || 0) + 1);
+    }
+  }
+  for (const [key, qty] of seen) {
+    const [profile, len] = key.split('|');
+    rows.push([`${profile} ${len}`, len, qty, profile]);
+  }
+  rows.push([]);
+  rows.push(['# nastavitve', 'stock_len', res.groups[0]?.stockLen || 5800, '']);
+  rows.push(['# nastavitve', 'kerf', res.kerf, '']);
+  return rows;
+}
+function exportCutImportCSV() {
+  const rows = cutImportRows();
+  downloadCSV('razrez-uvoz.csv', rows);
+  return rows.length - 3;
+}
+
 // ================= SPECIFIKACIJA (spoji, pritrditev) =================
 function renderSpec() {
   const host = el('spec-container');
@@ -566,6 +627,14 @@ export function initOutput() {
   el('bom-print')?.addEventListener('click', () => printElement(el('bom-panel'), 'Kosovnica'));
   el('cut-run')?.addEventListener('click', () => { renderCut(); toast('Razrez preračunan'); });
   el('cut-export')?.addEventListener('click', exportCutCSV);
+  el('cut-export-machine')?.addEventListener('click', () => {
+    const n = exportCutMachineCSV();
+    toast(`Strojni seznam: ${n} kosov s pozicijami (razrez-strojni.csv)`);
+  });
+  el('cut-export-import')?.addEventListener('click', () => {
+    const n = exportCutImportCSV();
+    toast(`Izvoz za optimizator: ${n} različnih kosov (razrez-uvoz.csv)`);
+  });
   el('cut-print')?.addEventListener('click', () => printElement(el('cut-panel'), 'Razrez'));
   el('assembly-print')?.addEventListener('click', () => printElement(el('assembly-panel'), 'Montaža'));
   el('sheet-rebuild')?.addEventListener('click', renderSheets);

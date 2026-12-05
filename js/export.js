@@ -185,7 +185,7 @@ export function zipStore(files) {
   let offset = 0;
   for (const f of files) {
     const nameBuf = enc.encode(f.name);
-    const data = enc.encode(f.content);
+    const data = typeof f.content === 'string' ? enc.encode(f.content) : f.content;
     const crc = crc32(data);
     const local = new Uint8Array(30 + nameBuf.length);
     const dv = new DataView(local.buffer);
@@ -674,22 +674,27 @@ export function exportUSDZ() {
 // Enote: milimetri (IFCSIUNIT .MILLI. .METRE.), Z-up kot v modelu.
 const IFC_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
 const _guidUsed = new Set();
+// čisti deterministični 22-mestni IFC GlobalId iz semena (brez stanja – uporabljata ga IFC in BCF!)
+export function ifcGuidRaw(seed) {
+  let h1 = 0x811c9dc5, h2 = 0x1000193;
+  const s = String(seed);
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+    h2 = (Math.imul(h2 ^ (c + i * 131), 2654435761) + (h1 >>> 3)) >>> 0;
+  }
+  let out = '', h = h1;
+  for (let i = 0; i < 22; i++) {
+    h = (Math.imul(h ^ (h2 >>> (i % 28)), 1664525) + h2 + 1013904223) >>> 0;
+    out += IFC_ALPHABET[(h >>> 8) & (i === 0 ? 3 : 63)]; // prvi znak: le 0–3 (IFC compressed GUID)
+  }
+  return out;
+}
 function ifcGuid(seed) {
-  // determinističen 22-mestni GlobalId iz semena (isti projekt → isti GUID-i); tip je STRING → v navednicah
+  // unikatni GUID znotraj datoteke (ob trku dodamo sol) – vrne z navednicami
   for (let salt = 0; ; salt++) {
-    let h1 = 0x811c9dc5, h2 = 0x1000193;
-    const s = String(seed) + '#' + salt;
-    for (let i = 0; i < s.length; i++) {
-      const c = s.charCodeAt(i);
-      h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
-      h2 = (Math.imul(h2 ^ (c + i * 131), 2654435761) + (h1 >>> 3)) >>> 0;
-    }
-    let out = '', h = h1;
-    for (let i = 0; i < 22; i++) {
-      h = (Math.imul(h ^ (h2 >>> (i % 28)), 1664525) + h2 + 1013904223) >>> 0;
-      out += IFC_ALPHABET[(h >>> 8) & (i === 0 ? 3 : 63)]; // prvi znak: le 0–3 (IFC compressed GUID)
-    }
-    if (!_guidUsed.has(out)) { _guidUsed.add(out); return "'" + out + "'"; }
+    const g = ifcGuidRaw(salt ? seed + '#' + salt : seed);
+    if (!_guidUsed.has(g)) { _guidUsed.add(g); return "'" + g + "'"; }
   }
 }
 function ifcStr(s) {

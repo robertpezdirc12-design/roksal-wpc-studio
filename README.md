@@ -10,7 +10,7 @@
 
 - **Eno geometrijsko jedro** — sprememba mere samodejno posodobi risbe, 3D model, kosovnico, razrez in ceno. Nikoli ročnega usklajevanja.
 - **Štirje moduli z lastnimi pravili** (ograje, terase, stopnice, fasade) na skupnem sistemu meritev.
-- **Delavnica pripravljena** — razrez z optimizacijo (FFD/BFD, mešane dolžine palic, skladišče ostankov), QR nalepke kosov, Excel izvoz.
+- **Delavnica pripravljena** — razrez z optimizacijo (FFD/BFD, mešane dolžine palic, skladišče ostankov), QR nalepke kosov, Excel izvoz, **strojni seznam za žage** (CSV s pozicijami reza in kerfom) in izvoz za zunanje optimizatorje.
 - **Kontrola pred izdajo** — 12 samodejnih kontrol s statusi *preverjeno / ocenjeno / pregled projektanta* in izvedljivimi ukrepi z enim klikom.
 - **AI svetovalec** (Kado / CrowLLM) — razumevanje naravnega jezika, strokovni pregled projekta, pojasnila kontrol, besedila za stranko; vedno s človeško potrditvijo.
 
@@ -22,7 +22,7 @@
 | **2D risalnik** | črte, polilinije, pravokotniki, krogi, loki, izrezi, kopiranje, zrcaljenje, snap, sloji, asociativne kote (sprememba kote premakne geometrijo) |
 | **Generatorji** | lomljene ograje (vogali brez dvojnega štetja, vrata), terase (L/U/nepravilne, ovire, nagib), stopnice (enokrake/L, normativna opozorila), fasade (4 sloji: podlaga → sidranje → podkonstrukcija → obloga) |
 | **3D model** | parametrični model iz istih podatkov kot risbe, eksplozijski pogled, navigacijska kocka, merjenje, izolacija, povezave elementov |
-| **Izhodi** | tehnične risbe z naslovno tabelo (PDF/SVG/DXF), kosovnica (CSV/Excel), razrez, montaža, specifikacije, dokumentacija s QR, 3D/AR (GLB + USDZ), BIM (IFC4) |
+| **Izhodi** | tehnične risbe z naslovno tabelo (PDF/SVG/DXF), kosovnica (CSV/Excel), razrez, montaža, specifikacije, dokumentacija s QR, 3D/AR (GLB + USDZ), BIM (IFC4 + BCF 2.1) |
 | **Kontrola** | 12 kontrol z ukrepi, prikaz napak v kontekstu, sledljivost količine → vir v risbi |
 | **Poslovni del** | naročilo, ponudba, nabava, skladišče, revizije, primerjava variant, KPI nadzorna plošča |
 | **AI (izbirno)** | SOMA pomočnik (klepet z izbiro modela), AI pregled projekta, pojasnila, besedila za stranko — veriga nadomestil Kado → CrowLLM → lokalni razlagalnik |
@@ -72,7 +72,7 @@ npm install        # le testne odvisnosti (jsdom, sharp, ...)
 npm run check      # 17 testnih sklopov · 2.600+ kontrol
 ```
 
-Sklopi pokrivajo: geometrijo, merilni sistem, normative (SIST/EN), kosovnico, razrez (vključno z mešanimi dolžinami palic in skladiščem ostankov), 3D, izvoz/uvoz (DXF/STEP/STL/3MF/GLB/USDZ/IFC4/XLSX/ZIP), revizije, pravice, dokumentacijo, kontrolo kakovosti, UI/UX (ukazna paleta, kontekstualni meni, predloge, variante, AI verigo). IFC4 izvoz je validiran z IfcOpenShell (0 napak), USDZ s Pixar usd-core, GLB pa z pygltflib (metri po specu glTF).
+Sklopi pokrivajo: geometrijo, merilni sistem, normative (SIST/EN), kosovnico, razrez (vključno z mešanimi dolžinami palic in skladiščem ostankov), 3D, izvoz/uvoz (DXF/STEP/STL/3MF/GLB/USDZ/IFC4/XLSX/ZIP), revizije, pravice, dokumentacijo, kontrolo kakovosti, UI/UX (ukazna paleta, kontekstualni meni, predloge, variante, AI verigo). IFC4 izvoz je validiran z IfcOpenShell (0 napak), USDZ s Pixar usd-core, GLB pa z pygltflib (metri po specu glTF). Ugotovitve kontrole kakovosti se izvozijo kot **BCF 2.1** (buildingSMART) s komponentami na ENAKIH IfcGuid kot IFC4 – tema se v BIM orodjih (BIMcollab, Solibri, Revit) odpre z kamero in izpostavljenimi elementi.
 
 ## Arhitektura
 
