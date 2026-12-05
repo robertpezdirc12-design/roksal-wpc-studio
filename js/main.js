@@ -130,6 +130,8 @@ function boot() {
   import('./welcome.js').then(({ initWelcome }) => initWelcome()).catch(() => { /* tiho */ });
   // fotovizualizacija: postavitev konstrukcije na fotografijo (vzorec Betafence)
   import('./photoview.js').then(({ initPhotoView }) => initPhotoView()).catch(() => { /* tiho */ });
+  // arhivski PDF tehničnih risb (prava datoteka, ne tisk prek brskalnika)
+  import('./pdfexport.js').then(({ initPdfExport }) => initPdfExport()).catch(() => { /* tiho */ });
   // aktivni pogled: prvi zapolnjeni (generatorji ustvarijo svoje poglede)
   const curView = state.views.find(v => v.id === state.activeView);
   if (!curView || (!curView.entities.length && !curView.dims.length)) {

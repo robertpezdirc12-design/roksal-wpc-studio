@@ -46,6 +46,15 @@ function rateLimited(ip) {
   if (_buckets.size > 5000) _buckets.clear();
   return limited;
 }
+// dnevni stroškovni limit po IP (spomnilo instance; deluje kot varnostna meja)
+const _daily = new Map();
+function dailyLimited(ip) {
+  const day = Math.floor(Date.now() / 86400000);
+  const rec = _daily.get(ip);
+  if (!rec || rec.day !== day) { _daily.set(ip, { day, n: 1 }); return false; }
+  rec.n += 1;
+  return rec.n > 300;
+}
 function applyCors(req, res) {
   const origin = req.headers && req.headers.origin;
   if (origin) {
@@ -142,6 +151,7 @@ module.exports = async function handler(req, res) {
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
   const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || (req.headers && req.headers['x-real-ip']) || 'anon');
   if (rateLimited(ip)) return res.status(429).json({ error: { message: 'Preveč zahtevkov – poskusite čez minuto.' } });
+  if (dailyLimited(ip)) return res.status(429).json({ error: { message: 'Dnevna omejitev zahtevkov je dosežena.' } });
 
   const provider = String(body.provider || 'kado');
   const p = PROVIDERS[provider];
@@ -178,6 +188,7 @@ module.exports = async function handler(req, res) {
       method: 'POST',
       headers: { ...HTTP_HEADERS, Authorization: 'Bearer ' + p.key },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(45000),
     });
     if (wantStream && upstream.ok && upstream.body) {
       await streamUpstream(upstream, res);

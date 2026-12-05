@@ -92,5 +92,21 @@ ok(svg.includes('<svg') && svg.includes('viewBox'), 'SVG: veljaven izris');
 ok(/width="[\d.]+mm"/.test(svg), 'SVG: mere v mm');
 ok(!svg.includes('NaN') && !svg.includes('Infinity'), 'SVG: brez neveljavnih vrednosti');
 
+// ================= 8. PDF (arhivski) =================
+console.log('8) PDF: zapis, strani, iskalno besedilo, struktura');
+{
+  const { buildRisbePDF } = await import('../js/pdfexport.js');
+  const { bytes, pages } = buildRisbePDF({ format: 'A3' });
+  const txt = Buffer.from(bytes).toString('latin1');
+  ok(txt.startsWith('%PDF-1.4'), 'PDF: glava %PDF-1.4');
+  ok(txt.trimEnd().endsWith('%%EOF'), 'PDF: zaključek %%EOF');
+  ok((txt.match(/\/Type \/Page /g) || []).length === pages, `PDF: ${pages} strani z vsebino`);
+  ok(pages >= 5, `PDF: večstranski zapis (${pages} strani)`);
+  ok(txt.includes('/ToUnicode'), 'PDF: ToUnicode CMap (iskalno besedilo s č/š/ž)');
+  ok(txt.includes('/Root') && txt.includes('startxref') && txt.includes('/Producer (Roksal WPC Studio)'), 'PDF: katalog, xref, producer');
+  ok(txt.includes('/MediaBox [0 0 420 297]'), 'PDF: format A3 (420×297 mm)');
+  ok(txt.includes('Helvetica'), 'PDF: standardna pisava (brez zunanjih virov)');
+}
+
 console.log(checks === 0 ? 'ni kontrol!' : failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST IZVOZA/UVOZA: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

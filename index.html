@@ -77,7 +77,7 @@
   <div class="tb-spacer"></div>
 
   <div class="tb-cluster">
-    <button id="btn-palette" class="tb-search" title="Ukazna paleta (Ctrl+K)"></button>
+    <button id="btn-palette" class="tb-search" title="Ukazna paleta (Ctrl+K)" aria-label="Ukazna paleta (Ctrl+K)"></button>
     <button id="value-badge" class="chip-badge val" title="Vrednost projekta z DDV – klik za ponudbo">—</button>
     <button id="qc-badge" class="chip-badge qc" title="Stanje kontrole kakovosti">Kontrola: —</button>
     <span class="tb-div" aria-hidden="true"></span>
@@ -771,6 +771,7 @@
         </select></label>
         <button id="sheet-rebuild" class="btn">Osveži</button>
         <button id="sheet-print" class="btn primary">Natisni / PDF</button>
+        <button id="sheet-pdf" class="btn" title="Arhivski PDF: glava, revizija, tolerance – brez tiskalniškega pogovora">PDF (arhivski)</button>
       </div>
       <div id="sheet-container" class="sheet-container"></div>
       <p class="hint">Vsak pogled (tloris, pogled, prerez, detajl) je na svojem listu z naslovno tabelo, merilom in revizijo. Kote so vezane na geometrijo – sprememba v risbi se samodejno odrazi na listih.</p>
