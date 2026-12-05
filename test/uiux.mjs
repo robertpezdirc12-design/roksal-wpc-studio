@@ -1159,5 +1159,28 @@ ok(/100/.test(d.getElementById('sov-sum-total').textContent), 'SOV: obračun obd
 ok(/^10\b/.test(d.getElementById('sov-ret-total').textContent), 'SOV: zadržana garancija izračunana (10 %)');
 ok(d.getElementById('sov-csv') !== null && d.getElementById('sov-print') !== null, 'SOV: izvoz CSV in tisk');
 
+// ================= 31. POZDRAVNI ZASLON (prva izkušnja) =================
+console.log('31) Pozdravni zaslon: CTA, preskok, vračajoči uporabnik');
+{
+  const W = await import('../js/welcome.js');
+  try { localStorage.removeItem('roksal-welcome-seen'); } catch (e) {}
+  const shown = W.showWelcome(false);
+  ok(shown === true && d.getElementById('welcome-overlay') !== null, 'welcome: prikazan ob prvem obisku');
+  const ov = d.getElementById('welcome-overlay');
+  const ctas = [...ov.querySelectorAll('[data-w]')].map(b => b.dataset.w);
+  ok(ctas.includes('wizard') && ctas.includes('demo') && ctas.includes('templates') && ctas.includes('tour') && ctas.includes('skip'), 'welcome: vse ključne akcije prisotne');
+  ok(/Preskoči/.test(ov.textContent), 'welcome: viden preskok (najboljše prakse)');
+  ok(/SOMA/.test(ov.textContent) && /Nadaljuj|Hitri začetek/.test(ov.textContent), 'welcome: vrednostna ponudba + jasna prva akcija');
+  ok(ov.getAttribute('role') === 'dialog', 'welcome: dostopnost (role=dialog)');
+  ov.querySelector('[data-w="skip"]').click();
+  ok(d.getElementById('welcome-overlay') === null, 'welcome: preskok zapre zaslon');
+  ok(W.welcomeSeen() === true, 'welcome: ogled označen – ne prikaže se več sam');
+  ok(W.showWelcome(false) === false, 'welcome: drugič se sam ne prikaže');
+  ok(W.showWelcome(true) === true && d.getElementById('welcome-overlay') !== null, 'welcome: ponovni prikaz prek pomoči');
+  d.getElementById('welcome-overlay').querySelector('[data-w="demo"]').click();
+  ok(d.getElementById('welcome-overlay') === null, 'welcome: izbira akcije zapre zaslon');
+  ok(typeof W.initWelcome === 'function', 'welcome: init funkcija za zagon');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

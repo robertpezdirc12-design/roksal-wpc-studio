@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="sl"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Primerjava prve izkušnje in UI/UX – Roksal WPC Studio</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:'Segoe UI',system-ui,sans-serif;margin:0;background:#f4f6fb;color:#17202e;line-height:1.6}
+  header{background:#101a2c;color:#eaf0fb;padding:34px 26px}
+  .in{max-width:1080px;margin:0 auto}
+  h1{margin:6px 0;font-size:27px}
+  .meta{font-size:13px;opacity:.85}
+  h2{font-size:20px;margin:34px 0 12px;padding-top:18px;border-top:2px solid #e4e8f0}
+  h3{font-size:16px;margin:20px 0 8px}
+  .card{background:#fff;border:1px solid #e4e8f0;border-radius:14px;padding:18px 22px;margin:14px 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+  img{max-width:100%;border-radius:10px;border:1px solid #e4e8f0}
+  .imgcap{font-size:11.5px;color:#5b6676;margin:6px 0 0}
+  table{width:100%;border-collapse:collapse;font-size:12.8px;background:#fff;border-radius:12px;overflow:hidden}
+  th{background:#eef2f9;text-align:left;padding:9px 11px;vertical-align:bottom}
+  td{padding:8px 11px;border-top:1px solid #e4e8f0;vertical-align:top}
+  .ok{color:#15803d;font-weight:700}
+  .part{color:#b45309;font-weight:600}
+  .no{color:#b91c1c}
+  .chip{display:inline-block;background:#eef2ff;color:#3730a3;border-radius:999px;padding:2px 10px;font-size:11.5px;font-weight:600;margin:2px 3px 2px 0}
+  .adopt{background:#f0fdf4;border:1px solid #bbf7d0}
+  .warnbox{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:10px;padding:12px 16px;font-size:12.5px}
+  ul{margin:8px 0;padding-left:22px}
+  li{margin:4px 0}
+  .kv{font-size:12.5px;color:#374151}
+  .kv b{color:#111827}
+  footer{color:#5b6676;font-size:11.5px;padding:22px 26px 40px}
+  .small{font-size:11.5px;color:#5b6676}
+</style></head><body>
+<header><div class="in">
+  <div class="meta" style="letter-spacing:.8px;text-transform:uppercase;opacity:.8">Roksal WPC Studio · interna raziskava UI/UX</div>
+  <h1>Primerjava prve izkušnje in poteka dela s podobnimi spletnimi orodji</h1>
+  <div class="meta">Kaj se odpre ob prvem zagonu · kako se odpre · videz · workflowi · potek dela · primerjava z našim ·
+  <b>datum: december 2026</b> · metoda: analiza uradnih strani, dokumentacije, posnetkov vmesnikov in živih aplikacij</div>
+</div></header>
+
+<div class="in">
+
+<h2>1. Kaj smo primerjali</h2>
+<div class="card">
+  <span class="chip">prvi zagon (kaj se odpre)</span>
+  <span class="chip">vstopni tok (kako se odpre)</span>
+  <span class="chip">vizualni jezik</span>
+  <span class="chip">workflow / koraki</span>
+  <span class="chip">navigacija in potek</span>
+  <span class="chip">izhodi (kaj dobi uporabnik)</span>
+  <span class="chip">živa cena/BOM</span>
+  <span class="chip">pomoč in vodenje</span>
+  <p class="kv">Orodja: <b>Trex Deck Designer</b>, <b>Simpson Strong-Tie Fence/Deck Planner</b>, <b>360Configurator (fence)</b>,
+  <b>Betafence simulator</b>, <b>SketchUp Free</b>, <b>Decks.com Deck Designer</b>, <b>Floorplanner / Planner 5D</b> — kategorija:
+  spletni načrtovalci ograj/teras in splošna 3D orodja, ki jih uporabljajo izvajalci in stranke.</p>
+</div>
+
+<h2>2. Kaj se PRVIČ odpre – po orodjih</h2>
+
+<div class="grid">
+  <div class="card">
+    <h3>Trex Deck Designer</h3>
+    <img src="image-search/trex-deck-designer-software-interface-sc-2.jpg" alt="Trex Deck Designer vmesnik">
+    <p class="imgcap">Vir: trex.com – dvozaslonski prikaz: leva plošča s koraki (Basics → Style &amp; Materials → Options → Finish),
+    3D na sredini v realističnem okolju, <b>živa ocena stroška v glavi</b>.</p>
+    <ul class="kv">
+      <li><b>Prvi zagon:</b> neposredno v urejevalnik z izbiro materialov in živo 3D-sceno; akcija »Start Deck« v glavi.</li>
+      <li><b>Videz:</b> temno-zelena blagovna znamka, leva orodna letev z ikonami, realističen travnik v 3D.</li>
+      <li><b>Workflow:</b> linearni koraki z zavihki (osnove → slog → možnosti → zaključek), povsod živi izračun.</li>
+      <li><b>Izhodi:</b> nakupovalni seznam + načrt za dovoljenje (blueprint).</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Simpson Strong-Tie Fence Planner</h3>
+    <img src="image-search/simpson-strong-tie-fence-planner-deck-pl-1.png" alt="Simpson Fence Planner vmesnik">
+    <p class="imgcap">Vir: strongtie.com – 2D mreža z velikimi dimenzijami na geometriji, plavajoča kontekstualna plošča
+    »Home Outline → Draw Walls«, oranžni ročaji za vlečenje, preklopna gumba spodaj.</p>
+    <ul class="kv">
+      <li><b>Prvi zagon:</b> <b>vgrajen vodeni tutorial</b> (»in-app tutorial helps you select materials, dimensions, colors«).</li>
+      <li><b>Videz:</b> svetlo siva podlaga, živo oranžna barva akcije, ikonska letev levo, kontekstualni »wizard« panel.</li>
+      <li><b>Workflow:</b> nariši stene → nastavi višino → dodaj opremo → poročilo; kritične povezave izpostavljene.</li>
+      <li><b>Izhodi:</b> celotno poročilo z <b>BOM</b> + priporočila za pritrdila (»turns a sketch into a shopping list«).</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>360Configurator – Fence</h3>
+    <div class="warnbox" style="background:#eef2ff;border-color:#c7d2fe;color:#3730a3">
+      <b>Numerirani tok 01–05:</b> 01 postavitev (ravno/L/U/zaprt obseg) → 02 mere in širina polj → 03 polnilo in barva →
+      04 vrata in temeljenje → 05 <b>pregled BOM in cene</b>. Vmes je vedno živ 3D + merljivo stanje (»7 polj · 1,9 m povprečno«).</div>
+    <ul class="kv">
+      <li><b>Prvi zagon:</b> konfigurator z navedenimi koraki, takoj merljiv (vhodi dolžin in kotov).</li>
+      <li><b>Workflow:</b> parametrični wizard; odločitve (polnila, zaključki, temelji) so del <b>enega</b> toka.</li>
+      <li><b>Potek:</b> vsaka sprememba takoj posodobi BOM/ceno – stranka vidi posledice sproti.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Betafence simulator · SketchUp Free · Decks.com</h3>
+    <ul class="kv">
+      <li><b>Betafence:</b> prvi korak = <b>naloži fotografijo svojega dvorišča</b> (ali vzorčna knjižnica) in ograjo postaviš vanjo;
+      barve preizkušaš na svoji sliki – najmočnejši »aha« trenutek kategorije.</li>
+      <li><b>SketchUp Free:</b> klasičen welcome screen: <b>predloge zgoraj</b>, nedavne datoteke spodaj, prijava zgoraj desno;
+      šele nato delovni prostor.</li>
+      <li><b>Decks.com Designer:</b> tok je podrejen <b>papirjem</b> (dovoljenje, specifikacije, seznam) – strukturno tog, a dokumenti
+      so cilj uporabnika.</li>
+      <li><b>Floorplanner / Planner 5D:</b> takojšnje risanje 2D s preklopom v 3D, minimalno trenje, vleci-in-spusti.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>3. Naša aplikacija – pred in po</h2>
+<div class="grid">
+  <div class="card">
+    <h3>Pred: prvi zagon</h3>
+    <img src="test/visual/out/primerjava-nas-prvi-zagon.png" alt="Roksal – prvi zagon pred">
+    <p class="imgcap">Aplikacija se odpre neposredno v demo projektu (čarovnik za ograjo + povzetek desno) z obvestilom v kotu.
+    Hitro, a brez orientacije: uporabnik ne ve, kaj so možni prvi koraki.</p>
+  </div>
+  <div class="card adopt">
+    <h3>Po: pozdravni zaslon <span class="chip">novo</span></h3>
+    <img src="test/visual/out/primerjava-nas-welcome.png" alt="Roksal – pozdravni zaslon">
+    <p class="imgcap">En zaslon: vrednostna ponudba (en model → vsi izhodi · dokumentacija/BIM · AI SOMA), očitne akcije
+    (Hitri začetek / Demo / Predloge / Voden ogled / Nadaljuj) in vedno viden preskok. Vrne se samo enkrat na napravo.</p>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Naš workflow (že prej)</h3>
+  <ul class="kv">
+    <li><b>Ena opravilna vrstica zgoraj</b> s spustnimi meniji (uporabnikova zahteva) – vse funkcije v eni vrstici.</li>
+    <li><b>Tok 1/5</b> (meritve → obloga → podkonstrukcija → detajli → generiranje) z živim povzetkom in <b>živo ceno</b> v glavi.</li>
+    <li>Desni predogled: 2D povzetek + znak »IZMERJENO IN PREVERJENO«; nato 2D risbe, 3D, kosovnica, razrez, dokumentacija, kontrola.</li>
+    <li>AI SOMA vedno na dosegu (spodaj desno), ukazna paleta Ctrl+K, kontekstualni meni, glasovni vnos.</li>
+  </ul>
+</div>
+
+<h2>4. Primerjalna tabela</h2>
+<table>
+  <thead><tr><th>Merilo</th><th>Trex</th><th>Simpson</th><th>360Config</th><th>SketchUp</th><th>Decks.com</th><th>Roksal (mi)</th></tr></thead>
+  <tbody>
+    <tr><td><b>Kaj se prvič odpre</b></td><td>urejevalnik + materiali</td><td><b>vodeni tutorial</b></td><td>konfigurator 01–05</td><td>welcome: predloge + nedavno</td><td>registracija → risanje</td><td class="part">pozdravni zaslon s CTA <span class="chip">novo</span></td></tr>
+    <tr><td><b>Jasna prva akcija</b></td><td class="ok">Start Deck</td><td class="ok">Draw Walls (korak)</td><td class="ok">korak 01</td><td class="ok">izberi predlogo</td><td class="part">srednje</td><td class="ok">Hitri začetek / Demo / Predloge</td></tr>
+    <tr><td><b>Živa cena / BOM</b></td><td class="ok">v glavi, stalno</td><td class="ok">poročilo + BOM</td><td class="ok">BOM + cena sproti</td><td class="no">ni</td><td class="ok">seznam materialov</td><td class="ok">v glavi + SOV + ponudba</td></tr>
+    <tr><td><b>Parametrični wizard</b></td><td class="ok">zavihki korakov</td><td class="ok">kontekstualni panel</td><td class="ok">01–05</td><td class="no">splošno 3D</td><td class="part">delno</td><td class="ok">Tok 1–5 (4 moduli)</td></tr>
+    <tr><td><b>2D + 3D hkrati</b></td><td class="ok">preklop</td><td class="ok">2D/3D/realistično</td><td class="ok">3D živ</td><td class="ok">3D</td><td class="ok">2D/3D</td><td class="ok">2D risbe + 3D + tisk</td></tr>
+    <tr><td><b>Tehnične risbe (PDF)</b></td><td class="part">blueprint</td><td class="part">poročilo</td><td class="no">ni</td><td class="part">LayOut (plačljivo)</td><td class="ok">načrti za dovoljenje</td><td class="ok">celoten komplet z glavo/tolerancami</td></tr>
+    <tr><td><b>Strokovni izračuni</b></td><td class="no">ni</td><td class="part">pritrdila</td><td class="no">ni</td><td class="no">ni</td><td class="no">ni</td><td class="ok">veter + sneg (SIST EN), QC, statik disclaimer</td></tr>
+    <tr><td><b>BIM / interoperabilnost</b></td><td class="no">ni</td><td class="no">ni</td><td class="part">prenos BOM</td><td class="ok">DWG/IFC (plačljivo)</td><td class="no">ni</td><td class="ok">IFC4 + BCF 2.1 + GLB/USDZ AR</td></tr>
+    <tr><td><b>Vodenje / pomoč</b></td><td class="part">namigi</td><td class="ok">vgrajen tutorial</td><td class="part">FAQ</td><td class="part">tečaji zunaj</td><td class="part">navodila</td><td class="ok">voden ogled + AI SOMA + tooltipi</td></tr>
+    <tr><td><b>Dela brez namestitve</b></td><td class="ok">da (namizje)</td><td class="ok">da (namizje)</td><td class="ok">da</td><td class="ok">da</td><td class="ok">da</td><td class="ok">da + PWA + brez povezave</td></tr>
+  </tbody>
+</table>
+
+<h2>5. Ugotovitve in kaj smo prevzeli</h2>
+<div class="card adopt">
+  <h3>Prevzeto / izboljšano <span class="chip">izvedeno</span></h3>
+  <ul>
+    <li><b>Prvi zagon z jasnim CTA</b> (Simpson tutorial + Trex »Start Deck« + SketchUp welcome): nov pozdravni zaslon
+    z vrednostno ponudbo, akcijami (Hitri začetek · Demo · Predloge · Voden ogled · Nadaljuj) in preskokom –
+    prikazan <b>enkrat na napravo</b>, ponovno prek pomoči.</li>
+    <li><b>Vzor »vračajoči se uporabnik«</b> (SketchUp nedavne datoteke): ob vrnitvi zaslon ponudi <b>Nadaljuj delo</b> z imenom projekta.</li>
+    <li><b>Živa cena v glavi</b> (Trex) – že imeli, ostaja stalno vidna; enako povzetek »5 stebrov · 44 kosov · vrednost«.</li>
+    <li><b>Numeriran tok korakov</b> (360Configurator) – že imeli (Tok 1/5 in koraki 1–5 v čarovniku).</li>
+  </ul>
+</div>
+<div class="card">
+  <h3>Kjer smo že pred tekmecci</h3>
+  <ul>
+    <li><b>Prave tehnične risbe</b> (glava risbe, tolerance ISO 129-1, simboli ISO 2553/1302, verige kot se zapirajo) – orodja za stranke
+    ponujajo le skice/poročila.</li>
+    <li><b>Strokovni izračuni obtežb</b> (SIST EN 1991-1-4 veter + 1-3 sneg) – nobeno orodje v kategoriji tega nima.</li>
+    <li><b>BIM izmenjava</b> (IFC4 validiran + BCF 2.1 s sklici na elemente) in <b>AR ogled</b> (GLB/USDZ) v skupni rabi.</li>
+    <li><b>AI, ki izvaja ukaze</b> v vmesniku (ne le svetuje) + kontrole kakovosti z auditom.</li>
+    <li><b>Delavnica</b> (razrez z optimizacijo, QR nalepke, strojni seznam) in <b>SOV/obračun</b>.</li>
+  </ul>
+</div>
+<div class="card">
+  <h3>Zaprti krogi iz prejšnjih primerjav (že izvedeno)</h3>
+  <ul>
+    <li>Ena opravilna vrstica z dropdowni (uporabnikova zahteva) · SVG ikone · temna tema · ukazna paleta Ctrl+K ·
+    kontekstualni meni · predloge in variante · glasovni vnos · PWA · živ AI model v klepetu z izbiro modela ·
+    operacije AI z potrditvijo · BCF · strojni razrez · veter in sneg.</li>
+  </ul>
+</div>
+
+<h2>6. Sklep</h2>
+<div class="card">
+  <p class="kv">Kategorija spletnih načrtovalcev ograj/teras je močna pri <b>prvem vtisu</b> (vgrajeni tutoriali, jasni CTA, živa cena,
+  fotorealistični predogledi) in šibka pri <b>strokovni globini</b> (risbe, tolerance, statika, BIM). Roksal WPC Studio združuje oboje:
+  po tej iteraciji ima strukturirano prvo izkušnjo (pozdravni zaslon z očitnimi akcijami, povratno pot za vračajoče se uporabnike,
+  voden ogled), hkrati pa ostaja edini v primerjavi s celotnim projektnim tokom od meritev do izdaje:
+  <b>parametrični model → 2D/3D → kosovnica/razrez → dokumentacija/ponudba → veter/sneg → QC → IFC/BCF/AR</b>.</p>
+  <p class="warnbox">Vse navedbe o konkurenčnih orodjih temeljijo na uradnih straneh, dokumentaciji in javno dostopnih posnetkih
+  (december 2026). Cene in zmogljivosti se spreminjajo – pred nakupom/preverjanjem preverite pri ponudniku.</p>
+</div>
+
+</div>
+<footer><div class="in">Roksal WPC Studio · interna primerjava UI/UX · pripravljeno samodejno iz raziskave trga in testiranj aplikacije.</div></footer>
+</body></html>

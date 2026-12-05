@@ -126,6 +126,8 @@ function boot() {
     buildDemo();
     setTimeout(() => toast('Naložen demo projekt: WPC ograja + terasa. Raziščite zavihke 1–4.'), 400);
   }
+  // prva izkušnja: pozdravni zaslon (enkrat na napravo, ponovno prek pomoči)
+  import('./welcome.js').then(({ initWelcome }) => initWelcome()).catch(() => { /* tiho */ });
   // aktivni pogled: prvi zapolnjeni (generatorji ustvarijo svoje poglede)
   const curView = state.views.find(v => v.id === state.activeView);
   if (!curView || (!curView.entities.length && !curView.dims.length)) {

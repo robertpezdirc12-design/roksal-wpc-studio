@@ -40,6 +40,19 @@ const visible = (sel) => page.evaluate((s) => {
 await page.goto(BASE + '/', { waitUntil: 'networkidle2', timeout: 60000 });
 await sleep(1400);
 
+// prva izkušnja: pozdravni zaslon se mora prikazati in zapreti
+{
+  const welcome = await page.evaluate(() => {
+    const ov = document.getElementById('welcome-overlay');
+    return { shown: !!ov, ctas: ov ? [...ov.querySelectorAll('[data-w]')].map(b => b.dataset.w) : [] };
+  });
+  ok(welcome.shown, 'prvi zagon: pozdravni zaslon prikazan');
+  ok(welcome.ctas.includes('wizard') && welcome.ctas.includes('skip'), `prvi zagon: akcije (${welcome.ctas.join(', ')})`);
+  await page.evaluate(() => document.querySelector('#welcome-overlay [data-w="skip"]')?.click());
+  await sleep(200);
+  ok(await page.evaluate(() => !document.getElementById('welcome-overlay')), 'prvi zagon: preskok zapre zaslon');
+}
+
 // ================= A. POSTAVITEV =================
 console.log('\nA) Postavitev (ena vrstica, brez pasov, meniji)');
 const tb = await page.evaluate(() => Math.round(document.querySelector('.topbar').getBoundingClientRect().height));
