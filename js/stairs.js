@@ -25,7 +25,7 @@ const dn = (v, d = 0) => String(d ? Number(v).toFixed(d) : Math.round(v)).replac
 
 export function stairsGeometry(o) {
   const genKey = 'stairs';
-  const H = Math.max(300, +o.totalHeight || 2800);
+  const H = Math.min(20000, Math.max(300, +o.totalHeight || 2800)); // varnostna meja (zanka stopnic)
   const W = Math.max(500, +o.width || 1000);
   const turn = o.turn === 'L' ? 'L' : 'straight';
   const useLanding = !!o.landing || turn === 'L';

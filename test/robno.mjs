@@ -225,5 +225,27 @@ ok(parseCoord('1500,5;2500,25')?.x === 1500.5, 'parser koordinat: decimalna veji
 ok(parseCoord('2000<45', { x: 0, y: 0 })?.x > 1414 && parseCoord('2000<45', { x: 0, y: 0 })?.x < 1415, 'parser koordinat: polarni zapis d<kot');
 ok(parseCoord('5') === null && parseCoord('') === null, 'parser koordinat: neveljavni vnosi zavrnjeni');
 
+// ================ 16. Varnostne meje ekstremnih vnosov (brez zank/zamrznitev) ================
+console.log('16) Varnostne meje: ekstremni vnosi ne zamrznejo izračuna');
+{
+  const { wpcFenceGeometry } = await import('../js/wpcfence.js');
+  const { deckGeometry } = await import('../js/deck.js');
+  const { stairsGeometry } = await import('../js/stairs.js');
+  const { facadeGeometry } = await import('../js/facade.js');
+  const F = wpcFenceGeometry({ segments: [{ length: 1e9, angle: 0 }], height: 1800, postSpacingMax: 2000 });
+  ok(F.summary.posts < 200, `ograja: ogromna dolžina omejena (stebri ${F.summary.posts} < 200)`);
+  ok((F.warnings || []).some(w => /omejena/.test(w)), 'ograja: opozorilo o omejitvi vnosa');
+  const F2 = wpcFenceGeometry({ segments: Array.from({ length: 500 }, () => ({ length: 5000, angle: 0 })) });
+  ok((F2.warnings || []).some(w => /100 odsekov/.test(w)), 'ograja: omejeno število odsekov (100)');
+  const D = deckGeometry({ mode: 'rect', length: 1e9, width: 1e9 });
+  ok(D.summary.area <= 2501, `terasa: ogromne mere omejene na 50×50 m (površina ${D.summary.area} m²)`);
+  ok((D.warnings || []).some(w => /omejena/.test(w)), 'terasa: opozorilo o omejitvi vnosa');
+  const S = stairsGeometry({ totalHeight: 1e9, width: 1000 });
+  ok(S.summary.steps <= 140, `stopnice: ogromna višina omejena (stopnic ${S.summary.steps} ≤ 140)`);
+  const FA = facadeGeometry({ length: 1e9, height: 1e9, openings: Array.from({ length: 10000 }, (_, i) => ({ x: i, y: 0, w: 100, h: 100 })) });
+  ok((FA.model || []).length < 30000, `fasada: ekstremni vnosi omejeni (elementov ${(FA.model || []).length} < 30000)`);
+  ok(FA.summary.boardPieces > 0 && isFinite(FA.summary.boardPieces), 'fasada: povzetek končen in veljaven');
+}
+
 console.log(checks === 0 ? 'ni kontrol!' : failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nROBNO TESTIRANJE: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

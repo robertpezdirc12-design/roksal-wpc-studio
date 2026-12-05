@@ -122,8 +122,15 @@ export function layoutFencePosts(segments, spacingMax, gates = []) {
 // ================= WPC OGRAJA =================
 export function wpcFenceGeometry(o) {
   const genKey = 'wpcfence';
-  let segments = (o.segments || []).map(s => ({ length: num(s.length, 5000), angle: num(s.angle, 0), slope: num(s.slope, 0) })).filter(s => s.length > 200);
-  if (!segments.length) segments = [{ length: num(o.length, 8000), angle: 0, slope: 0 }];
+  // varnostne meje: ekstremni vnosi (pomota enot, AI) ne smejo zamrzniti izračuna
+  const clampNotes = [];
+  let segments = (o.segments || []).map(s => {
+    let len = num(s.length, 5000);
+    if (len > 200000) { clampNotes.push(`Dolžina odseka ${round(len)} mm je omejena na 200000 mm (200 m).`); len = 200000; }
+    return { length: len, angle: num(s.angle, 0), slope: num(s.slope, 0) };
+  }).filter(s => s.length > 200);
+  if (segments.length > 100) { clampNotes.push(`Upoštevanih prvih 100 odsekov (skupno podanih ${segments.length}).`); segments = segments.slice(0, 100); }
+  if (!segments.length) segments = [{ length: clamp(num(o.length, 8000), 300, 200000), angle: 0, slope: 0 }];
   const HH = clamp(num(o.height, 1800), 400, 4000);
   const postProfile = o.postProfile || 'jeklo-60x60';
   const postW = postProfile === 'jeklo-80x80' ? 80 : postProfile === 'wpc-profil-50x50' ? 50 : 60;
@@ -155,6 +162,7 @@ export function wpcFenceGeometry(o) {
 
   // ---- normativna preverjanja ----
   const warnings = [];
+  warnings.push(...clampNotes);
   const maxStep = bays.reduce((m, b) => Math.max(m, b.len), 0);
   if (maxStep > 2400) warnings.push(`Največji razmik stebrov ${round(maxStep)} mm – priporočeno največ 2400 mm za višino ${HH} mm.`);
   if (HH > 2000) warnings.push(`Višina ograje ${HH} mm – preverite vetrno obremenitev in globino sidranja (statično preverjanje je obvezno).`);

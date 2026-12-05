@@ -202,7 +202,8 @@ export function cloudToProposal(out, text) {
   })).filter(q => q.question && q.options.length);
   // operacije vmesnika (AI deluje, ne le svetuje) – le dovoljene iz registra
   const actions = (Array.isArray(out.actions) ? out.actions : [])
-    .map(a => ({ op: String(a.op || ''), args: { ...(a.args || a), ...(a.tab ? { tab: a.tab } : {}), ...(a.sub ? { sub: a.sub } : {}), ...(a.module ? { module: a.module } : {}) } }))
+    .filter(a => a && typeof a === 'object')
+    .map(a => ({ op: String(a.op || ''), args: { ...((a.args && typeof a.args === 'object') ? a.args : a), ...(a.tab ? { tab: a.tab } : {}), ...(a.sub ? { sub: a.sub } : {}), ...(a.module ? { module: a.module } : {}) } }))
     .filter(a => OPERATIONS[a.op])
     .slice(0, 6);
   const answer = out.explain || out.answer || out.error || '';

@@ -579,6 +579,15 @@ ok(prop.evidence.some(e => e.includes('Kado')), 'Kado: vir naveden v dokazih');
 ok(/statik/.test(prop.evidence.join(' ')), 'Kado: omejitev statika navedena');
 // brez uporabnih podatkov → null (sproži lokalni razlagalnik)
 ok(C.cloudToProposal({}) === null, 'Kado: prazen odgovor zavrnjen');
+// robustnost na neobičajne odgovore modela (null v actions, neštete vrednosti, tuj tipi)
+{
+  const rNull = C.cloudToProposal({ module: null, actions: [{ op: 'export_zip' }, null, 42, 'x'] }, 'i');
+  ok(rNull && (rNull.actions || []).length === 1, 'Kado: null/neobjekti v actions varno izločeni');
+  const rStr = C.cloudToProposal({ module: 'wpcfence', params: 'nonsense' }, 'i');
+  ok(!rStr || (rStr.diff || []).length === 0, 'Kado: params niz ne povzroči napake');
+  const rSeg = C.cloudToProposal({ module: 'wpcfence', params: { segments: [{ foo: 1 }, null, { length: 5000 }] } }, 'i');
+  ok(rSeg && Array.isArray(rSeg.params.segments) && rSeg.params.segments.length === 1, 'Kado: neveljavni segmenti izločeni');
+}
 // normalizacija imen modulov (modeli vračajo ograja/fence/terasa … – odgovor mora biti sprejet)
 for (const [raw, tag] of [['ograja', 'ograja'], ['fence', 'fence'], ['WPC ograja', 'WPC ograja'], ['terasa', 'terasa'], ['stopnice', 'stopnice'], ['fasada', 'fasada']]) {
   const r = C.cloudToProposal({ module: raw, params: { height: 1800, length: 6000, width: 4000, totalHeight: 2800, zoneWidth: 4500 }, explain: 'E' });

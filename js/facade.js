@@ -94,8 +94,9 @@ export function parseBoxesText(text, withType = false) {
 // ================= FASADA =================
 export function facadeGeometry(o) {
   const genKey = 'facade';
-  const Ltot = Math.max(1000, num(o.length, 8000));
-  const H = Math.max(1000, num(o.height, 6000));
+  // varnostne meje: dolžina/višina in število odprtin sta omejena (zanka con/desk)
+  const Ltot = clamp(num(o.length, 8000), 1000, 100000);
+  const H = clamp(num(o.height, 6000), 1000, 15000);
   const boardDir = o.boardDir === 'vertical' ? 'vertical' : 'horizontal';
   const boardW = o.boardProfile === 'wpc-deska-21x146' ? 146 : 140;
   const gap = num(o.gap, 5);
@@ -112,8 +113,8 @@ export function facadeGeometry(o) {
   const starter = o.starter !== false;
   const finish = o.finish !== false;
   const mesh = o.mesh !== false;
-  const openings = (o.openings || []).filter(b => isFinite(+b.x) && +b.w > 50);
-  const obstacles = (o.obstacles || []).filter(b => isFinite(+b.x) && +b.w > 10);
+  const openings = (o.openings || []).filter(b => isFinite(+b.x) && +b.w > 50).slice(0, 100);
+  const obstacles = (o.obstacles || []).filter(b => isFinite(+b.x) && +b.w > 10).slice(0, 50);
 
   // delovne površine (cone) z dilatacijskimi stiki
   const zoneGap = FACADE_NORMS.zoneGap;

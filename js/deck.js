@@ -91,14 +91,24 @@ function splitPieces(x1, x2, rowIdx, stock, stagger = 0.5) {
 // ================= TERASA =================
 export function deckGeometry(o) {
   const genKey = 'deck';
+  // varnostne meje: ekstremni vnosi ne smejo zamrzniti izračuna (zanka letev/podpor)
+  const clampNotes = [];
+  const cl = (v, lo, hi, label) => {
+    const n = +v || 0;
+    if (n > hi) { clampNotes.push(`${label} ${round(n)} mm je omejena na ${hi} mm.`); return hi; }
+    return Math.max(lo, n || lo);
+  };
   // ---- oblika ----
   let poly;
   if (o.mode === 'poly' && Array.isArray(o.poly) && o.poly.length >= 3) {
-    poly = o.poly.map(p => ({ x: +p.x, y: +p.y })).filter(p => isFinite(p.x) && isFinite(p.y));
+    poly = o.poly.map(p => ({
+      x: Math.max(-50000, Math.min(50000, +p.x || 0)),
+      y: Math.max(-50000, Math.min(50000, +p.y || 0)),
+    })).filter(p => isFinite(p.x) && isFinite(p.y));
   }
   if (!poly || poly.length < 3) {
-    const Ltot = Math.max(1000, +o.length || 6000);
-    const W = Math.max(800, +o.width || 4000);
+    const Ltot = cl(o.length, 1000, 50000, 'Dolžina terase');
+    const W = cl(o.width, 800, 50000, 'Širina terase');
     poly = [{ x: 0, y: 0 }, { x: Ltot, y: 0 }, { x: Ltot, y: W }, { x: 0, y: W }];
   }
   const bb = bbox(poly);
@@ -123,6 +133,7 @@ export function deckGeometry(o) {
 
   // ---- normativna preverjanja ----
   const warnings = checkDeck({ joistSpacing, supportSpacing, gap, height: H, slopePct, boardThickness: 21 });
+  warnings.unshift(...clampNotes);
   if (slopePct == null) warnings.push('Ni nastavljenega nagiba za odvodnjavanje – priporočamo 1–2 % v smeri odvodnjavanja.');
   if (Hmax - H > 40) warnings.push(`Višinska razlika ${round(Hmax - H)} mm med točkami terase – preverite razpon nastavljivih podnožij (običajno 60–100 mm) ali uporabite podložke.`);
   if (poly.length > 4) warnings.push(`Nepravilna oblika s ${poly.length} vogali – preverite križišča letev in dilatacije pri notranjih vogalih.`);
