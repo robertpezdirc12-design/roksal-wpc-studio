@@ -36,20 +36,20 @@
   </div>
 
   <details class="tb-menu" id="nav-menu">
-    <summary class="btn tb-menu-btn" title="Glavni prikaz (Stopnice, Terase, Fasade, Ograje, orodja …)"><span id="nav-menu-label">Prikaz</span> <span class="tb-caret">▾</span></summary>
+    <summary class="btn tb-menu-btn" title="Glavni prikaz (Stopnice, Terase, Fasade, Ograje, orodja …)"><span id="nav-menu-label">Prikaz</span> <span class="tb-caret"></span></summary>
     <div class="tb-drop" id="nav-menu-list" role="menu"></div>
   </details>
   <details class="tb-menu" id="flow-menu">
-    <summary class="btn tb-menu-btn" title="Tok dela: naročilo → meritve → konstrukcija → dokumentacija → kontrola"><span id="flow-menu-label">Tok</span> <span class="tb-caret">▾</span></summary>
+    <summary class="btn tb-menu-btn" title="Tok dela: naročilo → meritve → konstrukcija → dokumentacija → kontrola"><span id="flow-menu-label">Tok</span> <span class="tb-caret"></span></summary>
     <div class="tb-drop" id="flow-menu-list" role="menu"></div>
   </details>
   <details class="tb-menu" id="sub-menu">
-    <summary class="btn tb-menu-btn" title="Prikaz znotraj strani"><span id="sub-menu-label">Vsebina</span> <span class="tb-caret">▾</span></summary>
+    <summary class="btn tb-menu-btn" title="Prikaz znotraj strani"><span id="sub-menu-label">Vsebina</span> <span class="tb-caret"></span></summary>
     <div class="tb-drop" id="sub-menu-list" role="menu"></div>
   </details>
 
   <details class="tb-menu" id="tb-menu">
-    <summary class="btn tb-menu-btn" title="Datotečni ukazi">Datoteka <span class="tb-caret">▾</span></summary>
+    <summary class="btn tb-menu-btn" title="Datotečni ukazi">Datoteka <span class="tb-caret"></span></summary>
     <div class="tb-drop" role="menu">
       <button id="btn-project" class="tb-item" role="menuitem">Podatki projekta</button>
       <button id="btn-templates" class="tb-item" role="menuitem">Predloge projektov</button>
@@ -82,8 +82,8 @@
     <button id="qc-badge" class="chip-badge qc" title="Stanje kontrole kakovosti">Kontrola: —</button>
     <span class="tb-div" aria-hidden="true"></span>
     <button id="btn-field" class="btn tb-ghost" title="Terenski način: večji cilji, merjenje v ospredju">Terenski</button>
-    <button id="btn-theme" class="btn tb-ghost" title="Preklop teme: sistemsko → svetlo → temno">◐</button>
-    <button id="btn-settings" class="btn tb-ghost" title="Nastavitve: tema, zvok, gibanje">⚙</button>
+    <button id="btn-theme" class="btn tb-ghost" title="Preklop teme: sistemsko → svetlo → temno" aria-label="Preklop teme"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" stroke="none"/></svg></button>
+    <button id="btn-settings" class="btn tb-ghost" title="Nastavitve: tema, zvok, gibanje" aria-label="Nastavitve"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
     <button id="btn-install" class="btn tb-ghost" hidden title="Namesti aplikacijo na napravo (deluje tudi brez povezave)">Namesti</button>
     <label class="tb-role" title="Vloga uporabnika (pravice)">
       <select id="role-select">
@@ -114,7 +114,7 @@
   <span class="tab-group">Skupna orodja</span>
   <button class="tab-btn" data-tab="measure"><b>5</b> Meritve in geometrija</button>
   <button class="tab-btn" data-tab="draw"><b>6</b> 2D risalnik</button>
-  <button class="tab-btn" data-tab="model"><b>7</b> 3D model</button>
+  <button class="tab-btn" data-tab="model" title="3D prikaz je shematski (brez fotorealističnih tekstur) – za vizualizacijo stranke uporabite AR ali Pogled na fotografiji"><b>7</b> 3D – shematski</button>
   <button class="tab-btn" data-tab="out"><b>8</b> Kosovnica · Razrez · Dokumentacija · Kontrola · Izvoz</button>
   <span class="tab-group">Roksal</span>
   <button class="tab-btn" data-tab="office"><b>9</b> Roksal Pisarna</button>

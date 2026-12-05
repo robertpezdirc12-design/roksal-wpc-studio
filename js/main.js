@@ -51,6 +51,16 @@ import { round, parseLen, dist } from './geometry.js';
 
 function el(id) { return document.getElementById(id); }
 
+// enotna družina ikon (SVG namesto znakov iz pisave ▼◐⚙➤○●🔒)
+const IC = {
+  go: '<svg class="ic" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+  done: '<svg class="ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 12l6 6L20 6"/></svg>',
+  cur: '<svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>',
+  todo: '<svg class="ic" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/></svg>',
+  lock: '<svg class="ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  unlock: '<svg class="ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7-2.6"/></svg>',
+};
+
 function boot() {
   initEditor(el('cad-canvas'));
   initTools();
@@ -321,7 +331,7 @@ function wireContextBar() {
   const buildNav = () => {
     const next = document.querySelector('#flow-strip .next-chip');
     navList.innerHTML =
-      (next ? `<button class="tb-item tb-go" id="nav-menu-next" role="menuitem">➤ ${next.textContent.trim().replace(/\s+/g, ' ')}</button><div class="tb-sep"></div>` : '') +
+      (next ? `<button class="tb-item tb-go" id="nav-menu-next" role="menuitem">' + IC.go + ' ${next.textContent.trim().replace(/\s+/g, ' ')}</button><div class="tb-sep"></div>` : '') +
       tabBtns.map((b, i) => `<button class="tb-item ${b.classList.contains('active') ? 'on' : ''}" data-nav-idx="${i}" role="menuitem">${clean(b)}</button>`).join('');
     navList.querySelectorAll('[data-nav-idx]').forEach(x => x.addEventListener('click', () => {
       tabBtns[+x.dataset.navIdx]?.click();
@@ -369,11 +379,11 @@ function wireContextBar() {
     const steps = [...document.querySelectorAll('#flow-strip .flow-step')];
     const next = document.querySelector('#flow-strip .next-chip');
     flowList.innerHTML =
-      (next ? `<button class="tb-item tb-go" id="flow-menu-next" role="menuitem">➤ ${next.textContent.trim().replace(/\s+/g, ' ')}</button><div class="tb-sep"></div>` : '') +
+      (next ? `<button class="tb-item tb-go" id="flow-menu-next" role="menuitem">' + IC.go + ' ${next.textContent.trim().replace(/\s+/g, ' ')}</button><div class="tb-sep"></div>` : '') +
       steps.map((s, i) => {
         const done = s.classList.contains('done');
         const cur = s.classList.contains('current');
-        return `<button class="tb-item ${cur ? 'on' : ''}" data-flow-idx="${i}" role="menuitem">${done ? '✓' : cur ? '●' : '○'} ${s.textContent.trim().replace(/\s+/g, ' ')}</button>`;
+        return `<button class="tb-item ${cur ? 'on' : ''}" data-flow-idx="${i}" role="menuitem">${done ? IC.done : cur ? IC.cur : IC.todo} ${s.textContent.trim().replace(/\s+/g, ' ')}</button>`;
       }).join('');
     flowList.querySelectorAll('[data-flow-idx]').forEach(x => x.addEventListener('click', () => {
       document.querySelectorAll('#flow-strip .flow-step')[+x.dataset.flowIdx]?.click();
@@ -594,7 +604,7 @@ function renderLayers() {
       <input type="color" class="sw" value="${l.color}" data-color="${l.id}" title="barva" aria-label="Barva sloja ${l.name}">
       <input type="text" value="${l.name}" data-name="${l.id}" aria-label="Ime sloja">
       <button data-vis="${l.id}" title="vidnost" aria-label="Preklopi vidnost sloja ${l.name}" aria-pressed="${l.visible}">${l.visible ? '👁' : '—'}</button>
-      <button data-lock="${l.id}" title="zaklep" aria-label="Preklopi zaklep sloja ${l.name}" aria-pressed="${l.locked}">${l.locked ? '🔒' : '○'}</button>
+      <button data-lock="${l.id}" title="zaklep" aria-label="Preklopi zaklep sloja ${l.name}" aria-pressed="${l.locked}">${l.locked ? IC.lock : IC.unlock}</button>
       <button data-del="${l.id}" title="izbriši" aria-label="Izbriši sloj ${l.name}">×</button>
     </div>`).join('');
   host.querySelectorAll('[data-vis]').forEach(b => b.addEventListener('click', () => {
@@ -1042,7 +1052,11 @@ function initTopbarFit() {
   if (!moreList || !topbar) return;
   const homes = new Map();
   const pick = (sel) => moreList.parentElement.querySelector(sel) || document.querySelector(sel);
-  const overflowed = () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+  const overflowed = () => {
+    const tb = document.querySelector('.topbar');
+    const overTop = tb ? tb.scrollWidth > tb.clientWidth + 1 : false;
+    return overTop || document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+  };
   const fit = () => {
     // 1) vrni vse elemente domov
     for (const [node, info] of homes) {

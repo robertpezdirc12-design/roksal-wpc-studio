@@ -77,12 +77,15 @@ export function showWelcome(force = false) {
       <div class="w-val">${ICONS.spark}<div><b>AI asistent SOMA</b>Predlaga parametre, izvaja ukaze v vmesniku in pojasnjuje.</div></div>
     </div>
     <div class="w-ctas">
-      ${returning ? `<button class="w-cta primary" data-w="continue">${ICONS.play}<span>Nadaljuj delo<span class="w-cta-sub">${String(state.project?.name || 'odprt projekt').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</span></span></button>` : ''}
-      <button class="w-cta${returning ? '' : ' primary'}" data-w="wizard">${ICONS.wand}<span>Hitri začetek<span class="w-cta-sub">čarovnik po korakih 1–5</span></span></button>
-      <button class="w-cta" data-w="demo">${ICONS.layers}<span>Demo projekt<span class="w-cta-sub">ograja + terasa + stopnice + fasada</span></span></button>
-      <button class="w-cta" data-w="templates">${ICONS.doc}<span>Predloge<span class="w-cta-sub">pripravljene zasnove</span></span></button>
-      <button class="w-cta" data-w="tour">${ICONS.play}<span>Voden ogled<span class="w-cta-sub">minuta po vmesniku</span></span></button>
+      ${returning
+        ? `<button class="w-cta primary" data-w="continue">${ICONS.play}<span>Nadaljuj delo<span class="w-cta-sub">${String(state.project?.name || 'odprt projekt').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</span></span></button>
+           <button class="w-cta" data-w="wizard">${ICONS.wand}<span>Nov projekt<span class="w-cta-sub">čarovnik po korakih 1–5</span></span></button>`
+        : `<button class="w-cta primary" data-w="wizard">${ICONS.wand}<span>Hitri začetek<span class="w-cta-sub">čarovnik po korakih 1–5 do prve risbe</span></span></button>`}
     </div>
+    <p class="w-alt" style="margin:2px 30px 0;font-size:12.5px;opacity:.8">ali raziščite sami:
+      <button class="w-skip" data-w="demo">Demo projekt</button> ·
+      <button class="w-skip" data-w="templates">Predloge</button> ·
+      <button class="w-skip" data-w="tour">Voden ogled</button></p>
     <div class="w-foot">
       <span>Deluje v brskalniku · podatki ostanejo na vaši napravi · izvoz PDF/Excel/DXF/IFC/BCF/GLB ·
         <button class="w-skip" data-w="pravno" style="font-size:11.5px">Pogoji in zasebnost</button></span>

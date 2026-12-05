@@ -343,7 +343,7 @@ export function initPalette() {
   const btn = el('btn-palette');
   if (btn) {
     btn.addEventListener('click', () => openPalette(''));
-    btn.innerHTML = `<span class="pal-text">Išči / ukazi</span> <kbd class="pal-kbd">Ctrl K</kbd>`;
+    btn.innerHTML = `<svg class="ic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg><span class="pal-text">Išči / ukazi</span> <kbd class="pal-kbd">Ctrl K</kbd>`;
   }
   registerCommands([...navCommands(), ...toolCommands()]);
   registerCommandProvider(viewCommands);
