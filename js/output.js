@@ -614,7 +614,7 @@ export function initOutput() {
       if (hit) shown++;
     });
     const sum = el('bom-summary');
-    if (sum && q) sum.innerHTML += ` · prikazano: <b>${shown}</b> zadetkov za „${q}“`;
+    if (sum && q) sum.innerHTML += ` · prikazano: <b>${shown}</b> zadetkov za „${esc(q)}“`;
   });
   el('bom-export')?.addEventListener('click', () => {
     const q = (el('bom-search')?.value || '').toLowerCase();
@@ -667,4 +667,4 @@ export function refreshOutputs() {
   renderSpec();
 }
 
-function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }

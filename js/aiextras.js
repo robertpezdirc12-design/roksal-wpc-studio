@@ -8,7 +8,7 @@ import { computeOffer } from './pisarna.js';
 import { DISCLAIMER } from './norms.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
-const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 function toast(m) {
   const t = el('toast');

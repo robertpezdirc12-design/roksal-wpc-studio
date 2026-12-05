@@ -16,7 +16,7 @@ function b64(bytes) {
 }
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
-const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const VIEW_BY_KIND = { fence: 'wf-plan', deck: 'deck-plan', stairs: 'stair-side', facade: 'fac-elev' };
 

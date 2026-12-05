@@ -280,10 +280,10 @@ export function renderMeasTable() {
   tb.innerHTML = rows.map((m, i) => `<tr class="${m.confidence === 'estimated' ? 'est' : ''}">
     <td>${state.measurements.indexOf(m) + 1}</td>
     <td>${esc(m.name)}</td>
-    <td>${(TYPES.find(t => t[0] === m.type) || [])[1] || m.type}</td>
+    <td>${esc((TYPES.find(t => t[0] === m.type) || [])[1] || m.type)}</td>
     <td class="num"><b>${fmtMeasVal(m)}</b></td>
-    <td>${m.unit}</td>
-    <td>${(SOURCES.find(s => s[0] === m.source) || [])[1] || m.source}</td>
+    <td>${esc(m.unit)}</td>
+    <td>${esc((SOURCES.find(s => s[0] === m.source) || [])[1] || m.source)}</td>
     <td>${m.confidence === 'estimated' ? '<span class="badge warn">ocenjeno</span>' : '<span class="badge ok">merjeno</span>'}</td>
     <td class="muted">${esc(m.note || '')}</td>
     <td>
@@ -376,7 +376,7 @@ export function downloadCSV(filename, rows) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 export function toast(msg, action = null) {
   const t = document.getElementById('toast');
   if (!t) { console.log(msg); return; }

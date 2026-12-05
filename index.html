@@ -4,6 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Roksal WPC Studio – meritve, projektiranje, risbe</title>
+<meta name="description" content="Projektno okolje za WPC ograje, terase, stopnice in fasade: parametrično modeliranje, tehnične risbe (PDF), 3D in AR, kosovnica in razrez, dokumentacija in ponudba, ocena vetra in snega (SIST EN), IFC4/BCF izvoz.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://roksal-wpc-studio.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Roksal WPC Studio – projektiranje WPC konstrukcij">
+<meta property="og:description" content="Od meritev do ponudbe: parametrični model, tehnične risbe, kosovnica, razrez, dokumentacija, veter/sneg, IFC/BCF/AR – v brskalniku.">
+<meta property="og:url" content="https://roksal-wpc-studio.vercel.app/">
+<meta property="og:image" content="https://roksal-wpc-studio.vercel.app/docs/icons/icon-512.png">
+<meta property="og:locale" content="sl_SI">
+<link rel="icon" href="docs/icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="docs/icons/icon-192.png">
 <link rel="stylesheet" href="css/app.css">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#101827">
@@ -1057,7 +1068,7 @@
 <div id="print-root"></div>
 
 <!-- Modal: podatki projekta -->
-<div class="modal" id="modal-project">
+<div class="modal" role="dialog" aria-modal="true" id="modal-project">
   <div class="modal-box">
     <h3>Podatki projekta</h3>
     <div class="form">
@@ -1081,7 +1092,7 @@
 </div>
 
 <!-- Modal: pomoč -->
-<div class="modal" id="modal-help">
+<div class="modal" role="dialog" aria-modal="true" id="modal-help">
   <div class="modal-box wide">
     <h3>Roksal WPC Studio – potek dela</h3>
     <ol class="help-steps">
@@ -1109,7 +1120,7 @@
 </div>
 
 <!-- Modal: galerija predlog -->
-<div class="modal" id="modal-templates">
+<div class="modal" role="dialog" aria-modal="true" id="modal-templates">
   <div class="modal-box wide">
     <h3>Galerija predlog projektov</h3>
     <p class="hint">Začnite iz preverjene zasnove ali shranite trenutni projekt kot predlogo za prihodnja naročila.</p>
@@ -1123,7 +1134,7 @@
 </div>
 
 <!-- Modal: fotovizualizacija (postavitev na fotografijo) -->
-<div class="modal" id="modal-photoview">
+<div class="modal" role="dialog" aria-modal="true" id="modal-photoview">
   <div class="modal-box wide">
     <h3>Pogled na fotografiji</h3>
     <p class="hint">Naložite fotografijo objekta in povlecite konstrukcijo na pravo mesto. Prikaz je informativen –
@@ -1151,7 +1162,7 @@
 </div>
 
 <!-- Modal: projektna knjižnica -->
-<div class="modal" id="modal-projects">
+<div class="modal" role="dialog" aria-modal="true" id="modal-projects">
   <div class="modal-box wide">
     <h3>Projektna knjižnica</h3>
     <p class="hint">Projekti so shranjeni lokalno v tem brskalniku (do 12). Za prenos med računalniki uporabite izvoz/uvoz JSON.</p>
@@ -1165,7 +1176,7 @@
 </div>
 
 <!-- Modal: bližnjice -->
-<div class="modal" id="modal-keys">
+<div class="modal" role="dialog" aria-modal="true" id="modal-keys">
   <div class="modal-box">
     <h3>Bližnjice</h3>
     <table class="data">
@@ -1189,7 +1200,7 @@
 </div>
 
 <!-- Modal: nastavitve izkušnje -->
-<div class="modal" id="modal-settings">
+<div class="modal" role="dialog" aria-modal="true" id="modal-settings">
   <div class="modal-box">
     <h3>Nastavitve</h3>
     <div id="settings-body"></div>

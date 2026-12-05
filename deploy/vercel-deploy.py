@@ -47,6 +47,10 @@ def collect_files():
     add('README.md')
     add('manifest.webmanifest')
     add('sw.js')
+    add('vercel.json')
+    add('robots.txt')
+    add('sitemap.xml')
+    add('LICENSE')
     add('css/app.css')
     for name in sorted(os.listdir(os.path.join(ROOT, 'js'))):
         if name.endswith('.js'):

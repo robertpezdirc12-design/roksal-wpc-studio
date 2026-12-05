@@ -77,7 +77,7 @@ export function showWelcome(force = false) {
       <div class="w-val">${ICONS.spark}<div><b>AI asistent SOMA</b>Predlaga parametre, izvaja ukaze v vmesniku in pojasnjuje.</div></div>
     </div>
     <div class="w-ctas">
-      ${returning ? `<button class="w-cta primary" data-w="continue">${ICONS.play}<span>Nadaljuj delo<span class="w-cta-sub">${String(state.project?.name || 'odprt projekt')}</span></span></button>` : ''}
+      ${returning ? `<button class="w-cta primary" data-w="continue">${ICONS.play}<span>Nadaljuj delo<span class="w-cta-sub">${String(state.project?.name || 'odprt projekt').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</span></span></button>` : ''}
       <button class="w-cta${returning ? '' : ' primary'}" data-w="wizard">${ICONS.wand}<span>Hitri začetek<span class="w-cta-sub">čarovnik po korakih 1–5</span></span></button>
       <button class="w-cta" data-w="demo">${ICONS.layers}<span>Demo projekt<span class="w-cta-sub">ograja + terasa + stopnice + fasada</span></span></button>
       <button class="w-cta" data-w="templates">${ICONS.doc}<span>Predloge<span class="w-cta-sub">pripravljene zasnove</span></span></button>

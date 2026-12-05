@@ -21,6 +21,43 @@ const PROVIDERS = {
 const AD_BLOCK = /<kado_ad_context[^>]*>[\s\S]*?<\/kado_ad_context>/gi;
 const DROP_KEYS = new Set(['tool_calls', 'prompt_filter_results', 'reasoning', 'reasoning_content']);
 
+// ---- varnostni tlak (P0): dovoljeni izvori, dovoljeni modeli, omejitve, hitrostna vrata ----
+const ALLOWED_ORIGIN_RE = /^https:\/\/(roksal-wpc-studio|[a-z0-9-]+-robertpezdirc12-designs-projects)\.vercel\.app$|^https:\/\/(www\.)?roksal\.(si|com|eu)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+function originAllowed(origin) {
+  if (!origin) return true; // curl/strežniški klic ni podvržen CORS
+  return ALLOWED_ORIGIN_RE.test(origin) || origin === (process.env.APP_ORIGIN || '');
+}
+const MODEL_ALLOWLIST = {
+  kado: new Set(['kado']),
+  crow: new Set(['nemotron-3.5-super-vl:free', 'nemotron-3.5-bolt-e4b:free']),
+};
+const MAX_TOKENS_CAP = 1200;
+const MAX_MESSAGES = 20;
+const MAX_MSG_CHARS = 8000;
+const MAX_BODY_CHARS = 60000;
+const _buckets = new Map();
+function rateLimited(ip) {
+  const now = Date.now();
+  const win = 60000;
+  const recent = (_buckets.get(ip) || []).filter((t) => now - t < win);
+  const limited = recent.length >= 20;
+  recent.push(now);
+  _buckets.set(ip, recent);
+  if (_buckets.size > 5000) _buckets.clear();
+  return limited;
+}
+function applyCors(req, res) {
+  const origin = req.headers && req.headers.origin;
+  if (origin) {
+    if (!originAllowed(origin)) return false;
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'content-type');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  }
+  return true;
+}
+
 function sanitizeText(s) {
   if (typeof s !== 'string') return s;
   return s
@@ -96,13 +133,16 @@ async function streamUpstream(upstream, res) {
 }
 
 module.exports = async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'content-type');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  if (!applyCors(req, res)) return res.status(403).json({ error: 'nedovoljen izvor' });
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'samo POST' });
 
+  const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
+  if (rawBody.length > MAX_BODY_CHARS) return res.status(413).json({ error: 'telo zahteve preveliko' });
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || (req.headers && req.headers['x-real-ip']) || 'anon');
+  if (rateLimited(ip)) return res.status(429).json({ error: { message: 'Preveč zahtevkov – poskusite čez minuto.' } });
+
   const provider = String(body.provider || 'kado');
   const p = PROVIDERS[provider];
   if (!p) return res.status(400).json({ error: 'neznan ponudnik: ' + provider.slice(0, 30) });
@@ -114,16 +154,20 @@ module.exports = async function handler(req, res) {
   }
 
   const promptId = String(body.prompt_id || 'intent');
+  // model: LE dovoljeni (allowlist) – klicatelj ne more izbrati dražjega modela
+  const requestedModel = String(body.model || '');
+  const model = (MODEL_ALLOWLIST[provider] && MODEL_ALLOWLIST[provider].has(requestedModel)) ? requestedModel : p.defaultModel;
+  const maxTokens = Math.min(MAX_TOKENS_CAP, Math.max(1, parseInt(body.max_tokens, 10) || 800));
   const payload = {
-    model: body.model || p.defaultModel,
+    model,
     messages: [
       { role: 'system', content: PROMPTS[promptId] || PROMPTS.intent },
       ...(Array.isArray(body.messages)
-        ? body.messages.map((m) => ({ ...m, content: sanitizeText(m.content || '') }))
+        ? body.messages.slice(0, MAX_MESSAGES).map((m) => ({ ...m, content: sanitizeText(String(m.content || '')).slice(0, MAX_MSG_CHARS) }))
         : []),
     ],
+    max_tokens: maxTokens,
   };
-  if (body.max_tokens) payload.max_tokens = body.max_tokens;
   if (body.response_format) payload.response_format = body.response_format;
   if (p.needsSid) payload.safety_identifier = sid;
 

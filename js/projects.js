@@ -158,8 +158,8 @@ export function renderLibrary() {
   if (!host) return;
   const list = loadLib();
   host.innerHTML = list.length ? `<div class="tpl-grid">${list.slice().reverse().map(p => `
-    <div class="tpl-card" data-prj="${p.id}" tabindex="0" role="button" aria-label="Odpri projekt ${p.name}">
-      <div class="tpl-thumb">${p.thumb || '<div class="muted" style="padding:24px">brez predogleda</div>'}</div>
+    <div class="tpl-card" data-prj="${esc(p.id)}" tabindex="0" role="button" aria-label="Odpri projekt ${esc(p.name)}">
+      <div class="tpl-thumb">${safeThumb(p.thumb)}</div>
       <div class="tpl-body">
         <h4>${esc(p.name)}</h4>
         <p>${esc(p.meta?.client || '—')} · ${esc(p.meta?.number || '')} · rev. ${esc(p.meta?.rev || 'A')}</p>
@@ -207,7 +207,13 @@ function afterLoad() {
   document.querySelector('.tab-btn[data-tab="draw"]')?.click();
   setTimeout(() => { const btn = document.getElementById('btn-zoomfit'); btn?.click(); }, 120);
 }
-function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+// varnostno: sličica je lahko SVG iz uvoza – dovolimo le SVG brez dogodkov in javascript:
+export function safeThumb(thumb) {
+  const t = String(thumb || '');
+  if (!/^<svg[\s>]/i.test(t.trim())) return '<div class="muted" style="padding:24px">brez predogleda</div>';
+  return t.replace(/ on[a-z]+\s*=/gi, ' data-blocked=').replace(/javascript:/gi, '');
+}
 // (obvestila: skupna vrsta iz measure.js)
 
 

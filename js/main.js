@@ -419,7 +419,7 @@ function renderCustomerView() {
       <div class="cv-total">${String(offer.total).replace('.', ',')} € <i>z DDV</i></div>
       <div class="cv-nums"><span>${offer.items.length} postavk</span><span>material in pritrditev</span><span>montaža po dogovoru</span></div></div>` : ''}`;
 }
-function escC(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function escC(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
 // ---------------- lepljiva navigacija: sinhronizacija višine ----------------
 function syncTopbarHeight() {
@@ -503,7 +503,7 @@ function wireEditorPanels() {
   const vs = el('view-select');
   const renderViewSelect = () => {
     const cur = state.activeView;
-    vs.innerHTML = state.views.map(v => `<option value="${v.id}">${v.name}</option>`).join('');
+    vs.innerHTML = state.views.map(v => `<option value="${escC(v.id)}">${escC(v.name)}</option>`).join('');
     vs.value = state.views.some(v => v.id === cur) ? cur : state.views[0].id;
   };
   renderViewSelect();

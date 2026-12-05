@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://roksal-wpc-studio.vercel.app/sitemap.xml

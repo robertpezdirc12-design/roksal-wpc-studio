@@ -563,7 +563,7 @@ function handleMeasureClick(hit) {
     ui.measureResult = res;
     ui.highlight = [ui.measure.a, hit.id];
     if (out && res) {
-      out.innerHTML = `Merjenje: <code>${a?.tag || ''}</code> ↔ <code>${hit.tag || ''}</code><br>
+      out.innerHTML = `Merjenje: <code>${String(a?.tag || '').replace(/</g, '&lt;')}</code> ↔ <code>${String(hit.tag || '').replace(/</g, '&lt;')}</code><br>
         <b>${Math.round(res.dist)} mm</b> (${(res.dist / 1000).toFixed(2).replace('.', ',')} m)<br>
         <span class="muted">Δx ${Math.round(res.dx)} · Δy ${Math.round(res.dy)} · Δz ${Math.round(res.dz)} mm</span>`;
     }

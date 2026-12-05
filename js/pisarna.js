@@ -12,7 +12,7 @@ import { GEN_FN } from './templates.js';
 import { kontrolaHTML, runChecks } from './kontrola.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
-const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 // ---- faze poteka (samodejno zaznavanje) ----
 export function phaseStatus() {

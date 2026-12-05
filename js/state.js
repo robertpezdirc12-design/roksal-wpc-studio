@@ -57,6 +57,7 @@ const DEFAULT_LAYERS = [
 
 export function newState() {
   return {
+    schemaVersion: 2, // različica sheme stanja – migracije ob nalaganju/uvozu
     project: {
       name: 'Nov projekt', client: '', objekt: '', author: 'Roksal', date: new Date().toISOString().slice(0, 10),
       rev: 'A', units: 'mm', precision: 1,
@@ -206,13 +207,27 @@ export function saveLocal() {
     }
   }, 400);
 }
+// migracije sheme: starejša stanja nadgradimo, novejših ne poskušamo odpreti z zastarelo kodo
+export function migrateState(s) {
+  if (!s || typeof s !== 'object') return null;
+  const v = s.schemaVersion || 1;
+  if (v > 2) return null; // prenova: shema je novejša od te različice programa
+  if (v < 2) {
+    s.schemaVersion = 2;
+    s.models = s.models || {};
+    s.generators = s.generators || {};
+    s.components = s.components || [];
+    s.reports = s.reports || {};
+  }
+  return s;
+}
 export function loadLocal() {
   if (typeof localStorage === 'undefined') return false;
   try {
     const raw = localStorage.getItem(LS_KEY);
     if (!raw) return false;
-    const s = JSON.parse(raw);
-    if (!s || !s.views) return false;
+    const s = migrateState(JSON.parse(raw));
+    if (!s || !Array.isArray(s.views)) return false;
     state = s;
     bus.emit('change');
     restoreModels();
@@ -221,8 +236,8 @@ export function loadLocal() {
 }
 export function exportJSON() { return JSON.stringify(state, null, 2); }
 export function importJSON(text) {
-  const s = JSON.parse(text);
-  if (!s || !s.views) throw new Error('Neveljavna datoteka projekta');
+  const s = migrateState(JSON.parse(text));
+  if (!s || !Array.isArray(s.views)) throw new Error('Neveljavna ali prenova datoteka projekta');
   pushUndo();
   state = s;
   bus.emit('change');

@@ -1,0 +1,104 @@
+// TEST VARNOSTI: AI posrednik (CORS, dovoljeni modeli, cap, hitrostna vrata),
+// migracije sheme stanja, sanitizacija sličic – regresijske kontrole P0 popravkov.
+import { newState, setState, migrateState, importJSON, exportJSON, state } from '../js/state.js';
+import { safeThumb } from '../js/projects.js';
+
+let failed = 0, checks = 0;
+const ok = (c, m) => { checks++; if (!c) { console.error('  ✗', m); failed++; } };
+
+// ---- pomožni mock za Vercel handler ----
+function mockRes() {
+  const r = { headers: {}, statusCode: 200, body: null };
+  r.setHeader = (k, v) => { r.headers[k.toLowerCase()] = v; };
+  r.status = (c) => { r.statusCode = c; return r; };
+  r.json = (o) => { r.body = o; return r; };
+  r.end = () => r;
+  r.write = () => true;
+  return r;
+}
+
+// ================= 1. AI posrednik =================
+console.log('1) AI posrednik: izvor, modeli, omejitve, hitrostna vrata');
+{
+  // api/ai/*.js so CommonJS (Vercel funkcije) – naložimo jih z rokavom
+  process.env.KADO_API_KEY = process.env.KADO_API_KEY || 'test-key-ne-resnicen';
+  process.env.CROW_API_KEY = process.env.CROW_API_KEY || 'test-key-ne-resnicen';
+  const { readFileSync } = await import('fs');
+  const { createRequire } = await import('module');
+  const loadCjs = (rel) => {
+    const src = readFileSync(new URL(rel, import.meta.url), 'utf8');
+    const mod = { exports: {} };
+    new Function('module', 'exports', 'require', 'process', src)(mod, mod.exports, createRequire(import.meta.url), process);
+    return mod.exports;
+  };
+  const chat = loadCjs('../api/ai/chat.js');
+  const models = loadCjs('../api/ai/models.js');
+  // nedovoljen izvor → 403 brez CORS glave
+  let res = mockRes();
+  await chat({ method: 'POST', headers: { origin: 'https://evil.example' }, body: {} }, res);
+  ok(res.statusCode === 403, `nedovoljen izvor zavrnjen (403, dobimo ${res.statusCode})`);
+  ok(!res.headers['access-control-allow-origin'], 'nedovoljen izvor: brez ACAO glave');
+  // dovoljen izvor → odmev origin + Vary
+  res = mockRes();
+  await chat({ method: 'OPTIONS', headers: { origin: 'https://roksal-wpc-studio.vercel.app' }, body: {} }, res);
+  ok(res.statusCode === 204 && res.headers['access-control-allow-origin'] === 'https://roksal-wpc-studio.vercel.app', 'dovoljen izvor: ACAO odmevan');
+  ok(res.headers.vary === 'Origin', 'dovoljen izvor: Vary: Origin');
+  // localhost (e2e/testi) dovoljen
+  res = mockRes();
+  await chat({ method: 'OPTIONS', headers: { origin: 'http://localhost:8000' }, body: {} }, res);
+  ok(res.statusCode === 204, 'localhost dovoljen (e2e)');
+  // brez safety_id → 400 (brez klica v omrežje)
+  res = mockRes();
+  await chat({ method: 'POST', headers: {}, body: { provider: 'kado' } }, res);
+  ok(res.statusCode === 400, 'brez safety_id: 400');
+  // neznan ponudnik → 400
+  res = mockRes();
+  await chat({ method: 'POST', headers: {}, body: { provider: 'hack', safety_id: 'abcdefgh12345678' } }, res);
+  ok(res.statusCode === 400, 'neznan ponudnik: 400');
+  // preveliko telo → 413
+  res = mockRes();
+  await chat({ method: 'POST', headers: {}, body: JSON.stringify({ x: 'y'.repeat(70000) }) }, res);
+  ok(res.statusCode === 413, 'preveliko telo: 413');
+  // models: nedovoljen izvor zavrnjen, dovoljen vrne LE allowlist
+  res = mockRes();
+  await models({ method: 'GET', headers: { origin: 'https://evil.example' } }, res);
+  ok(res.statusCode === 403, 'models: nedovoljen izvor 403');
+  res = mockRes();
+  await models({ method: 'GET', headers: {} }, res);
+  ok(res.body && Array.isArray(res.body.kado) && res.body.kado.length === 1 && res.body.allowlist === true, 'models: le dovoljeni modeli (allowlist)');
+  // hitrostna vrata: po 20 zahtevah v minuti → 429
+  let got429 = false;
+  for (let i = 0; i < 25; i++) {
+    const rr = mockRes();
+    await chat({ method: 'POST', headers: { 'x-forwarded-for': '203.0.113.7' }, body: { provider: 'kado' } }, rr);
+    if (rr.statusCode === 429) { got429 = true; break; }
+  }
+  ok(got429, 'hitrostna vrata: 429 po 20 zahtevah/min');
+}
+
+// ================= 2. Migracije sheme stanja =================
+console.log('2) Shema stanja: schemaVersion + migracije + zavrnitev novejših');
+{
+  ok(newState().schemaVersion === 2, 'newState: schemaVersion = 2');
+  const v1 = { views: [{ id: 'plan', name: 'T', entities: [], dims: [] }], project: {} };
+  const m = migrateState(JSON.parse(JSON.stringify(v1)));
+  ok(m && m.schemaVersion === 2 && m.models && m.generators, 'migracija v1 → v2 dopolni manjkajoča polja');
+  ok(migrateState({ schemaVersion: 99, views: [] }) === null, 'novejša shema (99) zavrnjena');
+  let threw = false;
+  try { importJSON(JSON.stringify({ schemaVersion: 99, views: [] })); } catch (e) { threw = true; }
+  ok(threw, 'uvoz novejše sheme vrže jasno napako');
+  setState(newState());
+  ok(JSON.parse(exportJSON()).schemaVersion === 2, 'izvoz vsebuje schemaVersion');
+}
+
+// ================= 3. Sanitizacija sličic (shranjeni XSS) =================
+console.log('3) Sličice: uvožen SVG brez dogodkov in javascript:');
+{
+  ok(safeThumb('<svg onload="alert(1)"><rect/></svg>').includes('data-blocked='), 'sličica: onload odstranjen');
+  ok(!safeThumb('<svg><a href="javascript:alert(1)">x</a></svg>').includes('javascript:'), 'sličica: javascript: odstranjen');
+  ok(safeThumb('<img src=x onerror=alert(1)>').includes('brez predogleda'), 'sličica: ne-SVG zavrnjen');
+  ok(safeThumb('<svg width="10"><rect/></svg>').startsWith('<svg'), 'sličica: veljaven SVG ohranjen');
+}
+
+console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VARNOSTI: vseh ${checks} kontrol uspešnih (AI posrednik · shema · sličice)`);
+process.exit(failed ? 1 : 0);
