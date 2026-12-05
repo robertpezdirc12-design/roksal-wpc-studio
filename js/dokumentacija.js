@@ -8,6 +8,7 @@ import { primsToSVG, mapPrims } from './draw.js';
 import { dimPrimitives } from './dims.js';
 import { downloadCSV, toast } from './measure.js';
 import { DISCLAIMER } from './norms.js';
+import { computeWind, solidityRatio, WIND_ZONES, TERRAIN, WIND_DISCLAIMER } from './wind.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 
@@ -343,7 +344,88 @@ function printAll(node) {
   window.print();
 }
 
+// ---- Ocena vetrne obremenitve (SIST EN 1991-1-4 + A101) ----
+function fenceWindBase() {
+  const g = state.generators && state.generators.wpcfence;
+  if (!g || !g.params) return null;
+  const p = g.params;
+  const length = (p.segments || []).reduce((s, x) => s + (+x.length || 0), 0);
+  const prof = profileById(p.boardProfile);
+  const nums = String(prof?.spec || '21×140').match(/\d+/g) || [21, 140];
+  const boardW = +nums[nums.length - 1] || 140; // vidna širina deske
+  return {
+    h: p.height || 1800,
+    length: length || 6000,
+    phi: solidityRatio(boardW, p.gap ?? 5),
+    bay: p.postSpacingMax || 2000,
+    boardW,
+  };
+}
+
+export function renderWindReport() {
+  const host = el('wind-report');
+  if (!host) return;
+  const base = fenceWindBase();
+  if (!base) {
+    host.innerHTML = `<h4>Ocena vetrne obremenitve (SIST EN 1991-1-4)</h4>
+      <p class="muted">Ocena je na voljo za ograje in proste stene – najprej generirajte ograjo v zavihku Konstrukcije.</p>`;
+    return;
+  }
+  state.wind = state.wind || { zone: 1, altitude: 300, terrain: 'II', returnCorner: 0 };
+  const wcfg = state.wind;
+  const r = computeWind({ ...wcfg, h: base.h, length: base.length, phi: base.phi, bay: base.bay });
+  const f = (v, d = 2) => (isFinite(v) ? v : 0).toFixed(d).replace('.', ',');
+  host.innerHTML = `
+    <h4>Ocena vetrne obremenitve (SIST EN 1991-1-4 + SI NA A101)</h4>
+    <div class="form-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:8px 0">
+      <label>Vetrna cona <select id="wind-zone">${Object.entries(WIND_ZONES).map(([k, z]) => `<option value="${k}" ${+wcfg.zone === +k ? 'selected' : ''}>${z.name}</option>`).join('')}</select></label>
+      <label>Nadmorska višina (m) <input id="wind-alt" type="number" min="0" max="2500" step="50" value="${wcfg.altitude}" style="width:90px"></label>
+      <label>Kategorija terena <select id="wind-terrain">${Object.keys(TERRAIN).map(k => `<option ${wcfg.terrain === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+      <label>Vogalni povratek <select id="wind-corner">
+        <option value="0" ${!wcfg.returnCorner ? 'selected' : ''}>brez</option>
+        <option value="0.5" ${wcfg.returnCorner == 0.5 ? 'selected' : ''}>do 0,5·h</option>
+        <option value="1" ${wcfg.returnCorner == 1 ? 'selected' : ''}>nad h</option>
+      </select></label>
+      <button class="btn small" id="wind-print">Natisni</button>
+      <button class="btn small" id="wind-csv">CSV</button>
+    </div>
+    <p class="muted" style="font-size:12px">Izhodišča: ograja <b>${round(base.h)} mm</b> visoka, <b>${round(base.length)} mm</b> dolga ·
+      razmerje polnosti φ = <b>${f(base.phi, 3)}</b> (deska ${base.boardW} mm + reža) · razpon stebrov <b>${round(base.bay)} mm</b> · l/h = ${f(base.length / base.h)}</p>
+    <table class="data">
+      <thead><tr><th>Korak (člen)</th><th>Vrednost</th><th>Podlaga</th></tr></thead>
+      <tbody>${r.steps.map(s => `<tr><td>${esc(s.label)}</td><td><b>${esc(String(s.value))}</b></td><td class="muted">${esc(s.ref)}</td></tr>`).join('')}</tbody>
+    </table>
+    <table class="data" style="margin-top:8px">
+      <thead><tr><th>Cona (Fig. 7.19)</th><th>cp,net</th><th>w = qp·cp,net</th></tr></thead>
+      <tbody>${['A', 'B', 'C', 'D'].map(z => `<tr><td>Cona ${z}</td><td>${f(r.cp[z], 2)}</td><td><b>${f(r.w[z] / 1000, 2)} kN/m²</b></td></tr>`).join('')}</tbody>
+    </table>
+    <p style="margin:10px 0"><b>Skupna sila na ograjo:</b> ${f(r.Fw / 1000, 2)} kN ·
+      <b>na razpon stebra:</b> ${f(r.Fpost, 0)} N · <b>moment v podnožju:</b> ${f(r.Mpost, 0)} Nm</p>
+    <div class="warn-box" style="border-color:#d97706;background:#fffbeb;color:#92400e">${esc(WIND_DISCLAIMER)}</div>`;
+
+  const onCfg = () => {
+    state.wind = {
+      zone: +el('wind-zone')?.value || 1,
+      altitude: +el('wind-alt')?.value || 300,
+      terrain: el('wind-terrain')?.value || 'II',
+      returnCorner: +el('wind-corner')?.value || 0,
+    };
+    commit();
+    renderDocSet();
+  };
+  for (const id of ['wind-zone', 'wind-alt', 'wind-terrain', 'wind-corner']) el(id)?.addEventListener('change', onCfg);
+  el('wind-print')?.addEventListener('click', () => {
+    import('./output.js').then(({ printElement }) => printElement(host, 'Ocena vetrne obremenitve – ' + (state.project?.name || '')));
+  });
+  el('wind-csv')?.addEventListener('click', () => {
+    const rows = [['korak', 'vrednost', 'podlaga'], ...r.steps.map(s => [s.label, String(s.value), s.ref]),
+      [], ['cone', 'cp,net', 'w_kN_m2'], ...['A', 'B', 'C', 'D'].map(z => [z, round(r.cp[z], 3), round(r.w[z] / 1000, 3)])];
+    downloadCSV('veter-' + (state.project?.number || 'projekt') + '.csv', rows);
+  });
+}
+
 export function renderDocSet() {
+  renderWindReport();
   const docs = buildDocSet();
   const list = el('doc-list');
   const pages = el('doc-pages');
