@@ -9,6 +9,7 @@ import { dimPrimitives } from './dims.js';
 import { downloadCSV, toast } from './measure.js';
 import { DISCLAIMER } from './norms.js';
 import { computeWind, solidityRatio, WIND_ZONES, TERRAIN, WIND_DISCLAIMER } from './wind.js';
+import { computeSnow, pitchFromSlope, SNOW_REGIONS, SNOW_DISCLAIMER } from './snow.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 
@@ -424,8 +425,71 @@ export function renderWindReport() {
   });
 }
 
+// ---- Ocena sneg obtežbe (SIST EN 1991-1-3 + A101) – terase in nizko naklonske površine ----
+function deckSnowBase() {
+  const g = state.generators && state.generators.deck;
+  if (!g || !g.params) return null;
+  const p = g.params;
+  const area = g.summary?.area || (p.length && p.width ? (p.length * p.width) / 1e6 : 0);
+  return {
+    area: area || 0,
+    pitch: pitchFromSlope(p.slopePct ?? 0),
+    joistSpacing: p.joistSpacing || 350,
+  };
+}
+
+export function renderSnowReport() {
+  const host = el('snow-report');
+  if (!host) return;
+  const base = deckSnowBase();
+  if (!base) {
+    host.innerHTML = `<h4>Ocena sneg obtežbe (SIST EN 1991-1-3 + SI NA A101)</h4>
+      <p class="muted">Ocena je na voljo za terase in nizko naklonske površine – najprej generirajte teraso v zavihku Konstrukcije.</p>`;
+    return;
+  }
+  state.snow = state.snow || { region: 'A2', altitude: 300 };
+  const scfg = state.snow;
+  const r = computeSnow({ ...scfg, pitch: base.pitch, area: base.area, joistSpacing: base.joistSpacing });
+  const f = (v, d = 2) => (isFinite(v) ? v : 0).toFixed(d).replace('.', ',');
+  host.innerHTML = `
+    <h4>Ocena sneg obtežbe (SIST EN 1991-1-3 + SI NA A101)</h4>
+    <div class="form-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:8px 0">
+      <label>Klimatska regija <select id="snow-region">${Object.entries(SNOW_REGIONS).map(([k, z]) => `<option value="${k}" ${scfg.region === k ? 'selected' : ''}>${z.name}</option>`).join('')}</select></label>
+      <label>Nadmorska višina (m) <input id="snow-alt" type="number" min="0" max="2500" step="50" value="${scfg.altitude}" style="width:90px"></label>
+      <button class="btn small" id="snow-print">Natisni</button>
+      <button class="btn small" id="snow-csv">CSV</button>
+    </div>
+    <p class="muted" style="font-size:12px">Izhodišča: terasa <b>${f(base.area, 1)} m²</b> (vodoravna projekcija) · nagib <b>${f(base.pitch, 1)}°</b> ·
+      razmik letev <b>${round(base.joistSpacing)} mm</b> · regija: ${esc(r.regionInfo.name)}</p>
+    <table class="data">
+      <thead><tr><th>Korak (člen)</th><th>Vrednost</th><th>Podlaga</th></tr></thead>
+      <tbody>${r.steps.map(s => `<tr><td>${esc(s.label)}</td><td><b>${esc(String(s.value))}</b></td><td class="muted">${esc(s.ref)}</td></tr>`).join('')}</tbody>
+    </table>
+    <p style="margin:10px 0"><b>Strešna obtežba s = ${f(r.s, 3)} kN/m²</b> · skupna sila na teraso: <b>${f(r.F, 2)} kN</b> ·
+      linearna obtežba na letev: <b>${f(r.qJoist, 3)} kN/m</b> · kombinacija: ψ0 = ${f(r.psi0, 1)}</p>
+    <div class="warn-box" style="border-color:#d97706;background:#fffbeb;color:#92400e">${esc(SNOW_DISCLAIMER)}</div>`;
+
+  const onCfg = () => {
+    state.snow = {
+      region: el('snow-region')?.value || 'A2',
+      altitude: +el('snow-alt')?.value || 300,
+    };
+    commit();
+    renderDocSet();
+  };
+  for (const id of ['snow-region', 'snow-alt']) el(id)?.addEventListener('change', onCfg);
+  el('snow-print')?.addEventListener('click', () => {
+    import('./output.js').then(({ printElement }) => printElement(host, 'Ocena sneg obtežbe – ' + (state.project?.name || '')));
+  });
+  el('snow-csv')?.addEventListener('click', () => {
+    const rows = [['korak', 'vrednost', 'podlaga'], ...r.steps.map(s => [s.label, String(s.value), s.ref])];
+    downloadCSV('sneg-' + (state.project?.number || 'projekt') + '.csv', rows);
+  });
+}
+
 export function renderDocSet() {
   renderWindReport();
+  renderSnowReport();
   const docs = buildDocSet();
   const list = el('doc-list');
   const pages = el('doc-pages');
