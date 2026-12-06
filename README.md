@@ -1,119 +1,130 @@
 # Roksal WPC Studio
 
-**Profesionalni parametrični sistem za projektiranje, dokumentacijo in proizvodnjo WPC konstrukcij** — ograje, terase, stopnice, fasade. Meritve → parametrična zasnova → tehnične risbe, 3D model, kosovnica in optimiziran razrez → kontrola kakovosti → ponudba in montažna dokumentacija.
+**Profesionalni parametrični sistem za projektiranje, ponudbe, dokumentacijo in proizvodnjo WPC konstrukcij** — ograje, terase, stopnice in fasade.
 
+Od terenskih meritev in slikovne izbire tipa konstrukcije → prek parametrične zasnove → do tehničnih risb, 3D modela, usklajene kosovnice, optimiziranega razreza, kontrole kakovosti ter deljive prodajne ponudbe z **lastnoročnim e-podpisom stranke in plačilom arabe (UPN QR / Stripe)**.
+
+> **Živi predogled:** [https://roksal-wpc-studio.vercel.app](https://roksal-wpc-studio.vercel.app)  
+> **Licenca:** Lastniška programska oprema podjetja **Roksal** (`UNLICENSED` – glejte [`LICENSE`](./LICENSE); vse pravice pridržane).  
 > **Omejitev odgovornosti:** programska oprema preverja geometrijo in pripravi dokumentacijo. Konstrukcijsko nosilnost in varnost izključno potrdi pooblaščeni statik/inženir.
 
 ---
 
-## Zakaj Roksal WPC Studio?
+## Ključne prednosti
 
-- **Eno geometrijsko jedro** — sprememba mere samodejno posodobi risbe, 3D model, kosovnico, razrez in ceno. Nikoli ročnega usklajevanja.
-- **Štirje moduli z lastnimi pravili** (ograje, terase, stopnice, fasade) na skupnem sistemu meritev.
-- **Delavnica pripravljena** — razrez z optimizacijo (FFD/BFD, mešane dolžine palic, skladišče ostankov), QR nalepke kosov, Excel izvoz, **strojni seznam za žage** (CSV s pozicijami reza in kerfom) in izvoz za zunanje optimizatorje.
-- **Pogled na fotografiji** — silhueto ograje/terase/stopenj/fasade postavite na fotografijo objekta (vleci, velikost, nagib) in izvozite PNG za stranko.
-- **Kontrola pred izdajo** — 12 samodejnih kontrol s statusi *preverjeno / ocenjeno / pregled projektanta* in izvedljivimi ukrepi z enim klikom.
-- **AI svetovalec** (Kado / CrowLLM) — razumevanje naravnega jezika, strokovni pregled projekta, pojasnila kontrol, besedila za stranko; vedno s človeško potrditvijo.
-
-## Zmogljivosti
-
-| Področje | Vsebina |
-|---|---|
-| **Meritve** | ročni vnos (mm/cm/m), laserski merilnik, fotografija s perspektivno kalibracijo (vedno označeno »ocenjeno«), verižno merjenje, koordinate, kote, nakloni, površine |
-| **2D risalnik** | črte, polilinije, pravokotniki, krogi, loki, izrezi, kopiranje, zrcaljenje, snap, sloji, asociativne kote (sprememba kote premakne geometrijo) |
-| **Generatorji** | lomljene ograje (vogali brez dvojnega štetja, vrata), terase (L/U/nepravilne, ovire, nagib), stopnice (enokrake/L, normativna opozorila), fasade (4 sloji: podlaga → sidranje → podkonstrukcija → obloga) |
-| **3D model** | parametrični model iz istih podatkov kot risbe, eksplozijski pogled, navigacijska kocka, merjenje, izolacija, povezave elementov |
-| **Izhodi** | tehnične risbe (PDF/SVG/DXF), kosovnica, razrez, dokumentacija s QR, 3D/AR (GLB + USDZ), BIM (IFC4 + BCF 2.1), **PDF/A-2b arhivsko s podpisnim poljem** |
-| **Kontrola** | 12 kontrol z ukrepi, prikaz napak v kontekstu, sledljivost količine → vir v risbi |
-| **Poslovni del** | naročilo, ponudba, nabava, skladišče, revizije, primerjava variant, KPI nadzorna plošča |
-| **AI (izbirno)** | SOMA pomočnik (klepet z izbiro modela), AI pregled projekta, pojasnila, besedila za stranko — veriga nadomestil Kado → CrowLLM → lokalni razlagalnik |
-
-## Hitri zagon
-
-```bash
-# 1. Zaženi strežnik (streži aplikacijo + AI posrednik)
-python3 server.py          # http://localhost:8000
-
-# 2. (izbirno) AI – ključi naj ostanejo izven repozitorija
-export KADO_API_KEY=...    # ali server/kado_key.txt (gitignorano)
-export CROW_API_KEY=...    # ali server/crow_key.txt (gitignorano)
-```
-
-Brez ključev aplikacija deluje v celoti z **lokalnim razlagalnikom** naravnega jezika.
-
-## Namestitev na Vercel
-
-```bash
-export VERCEL_TOKEN=vcp_...       # osebni žeton (nikoli v repo!)
-export KADO_API_KEY=...           # izbirno
-export CROW_API_KEY=...           # izbirno
-python3 deploy/vercel-deploy.py   # objavi v projekt »roksal-wpc-studio«
-```
-
-Skripta zbere aplikacijo + `api/` funkcije, objavi deployment, počaka na pripravljenost in nastavi AI ključe kot zaščitene okoljske spremenljivke projekta. Deluje enako kot lokalni `server.py` (isti `/api/ai/*` klici).
-
-## Izbira AI modelov (merjeno, ne ugibano)
-
-`benchmark/ai-benchmark.py` izmeri vsak model na treh resničnih nalogah (strukturiran predlog, pojasnilo v slovenščini, strokovni pregled). Rezultati (4. 12. 2026):
-
-| Model | Povprečje | Hitrost | Opomba |
-|---|---|---|---|
-| `crow/nemotron-3.5-bolt-e4b:free` | **0,93** | 2–3 s | najbolj dosleden JSON |
-| `kado/kado-overflow` | 0,92 | 3–6 s | stabilen |
-| `kado/kado` | 0,88 | 3–6 s | stabilen |
-| `crow/nemotron-3-ultra-550b-a55b:free` | 0,88 | 7–40 s | močan, a počasen |
-| `crow/nemotron-3.5-super-vl:free` | 0,32 | 5–10 s | včasih pušča razmislek v besedilu |
-
-Sistem **usmerja naloge na najboljše modele** (`TASK_ROUTES` v `js/copilot.js`) in ob napaki preide na naslednjega — na koncu ostane lokalni razlagalnik.
-
-## Testi
-
-```bash
-npm install        # le testne odvisnosti (jsdom, sharp, ...)
-npm run check      # 21 testnih paketov · 2.800+ kontrol
-```
-
-Sklopi pokrivajo: geometrijo, merilni sistem, normative (SIST/EN), kosovnico, razrez (vključno z mešanimi dolžinami palic in skladiščem ostankov), 3D, izvoz/uvoz (DXF/STEP/STL/3MF/GLB/USDZ/IFC4/XLSX/ZIP), revizije, pravice, dokumentacijo, kontrolo kakovosti, UI/UX (ukazna paleta, kontekstualni meni, predloge, variante, AI verigo). IFC4 izvoz je validiran z IfcOpenShell (0 napak), USDZ s Pixar usd-core, GLB pa z pygltflib (metri po specu glTF). Ugotovitve kontrole kakovosti se izvozijo kot **BCF 2.1** (buildingSMART) s komponentami na ENAKIH IfcGuid kot IFC4 – tema se v BIM orodjih (BIMcollab, Solibri, Revit) odpre z kamero in izpostavljenimi elementi. **Ocena vetrne obremenitve** (SIST EN 1991-1-4 + SI NA A101: cone 1/2/3 po nadmorski višini) izračuna qp, cp,net po Tabeli 7.9 (interpolacije po l/h in φ) ter sile in momente na stebre – vsak korak z navedbo člena, informativno (potrjuje pooblaščeni statik). **Ocena sneg obtežbe** (SIST EN 1991-1-3 + A101: 5 klimatskih regij s formulo sk = c·[1+(A/d)²]) izračuna strešno obtežbo s = μi·Ce·Ct·sk, sile na teraso in obtežbo letev – prav tako z navedbo členov in obveznim potrjevanjem statika.
-
-## Arhitektura
-
-```
-index.html + css/            vmesnik (vanilla JS, brez ogrodja)
-js/
-  geometry.js                čista geometrija (mm) – vektorji, presečišča, koti, homografija
-  state.js                   stanje projekta, undo/redo, shranjevanje, kosovnica
-  wpcfence|deck|stairs|facade.js   generatorji (en izračun → 2D + 3D + BOM + razrez)
-  model3d.js                 programski 3D izrisovalnik (Canvas 2D)
-  output.js                  kosovnica, razrez, tehnične risbe, Excel
-  kontrola.js                12 kontrol pravilnosti z ukrepi
-  copilot.js / aiextras.js   AI plast (veriga ponudnikov, validacija, sanitizacija)
-  palette|quickactions|contextmenu|wizard|variants|templates ...  UX plast
-server.py                    lokalni strežnik + AI posrednik (ključi na strežniški strani)
-api/ai/*.js                  enaka funkcija za Vercel (serverless)
-test/                        21 testnih paketov + vizualni izpisi
-```
-
-Načelo: **en izračun = en vir resnice**. Generator izračuna geometrijo in jo zapiše v poglede (2D), model (3D), komponente (kosovnica) in razrez — zato so izhodi vedno usklajeni.
-
-## AI integracija (varnostni model)
-
-- Ključa sta izključno na strežniški strani (`server/*.txt` ali okoljske spremenljivke) — nikoli v odjemalski kodi.
-- Vsi odgovori so sanitizirani (oglasni bloki, sledi razmisleka, neznane oznake).
-- Izhodi AI so **predlogi**: vsak predlog ima predogled razlike in gumb za potrditev; geometrija se spremeni šele po potrditvi in prek determiniranega jedra.
-- V zahteve ne gredo podatki strank (le geometrija in količine).
-- Veriga nadomestil: izbrani model → drugi ponudnik → **lokalni razlagalnik** (deluje tudi brez povezave).
-
-## Struktura dokumentov v sistemu
-
-Vsak projekt ohrani povezavo z **naročilom** in **revizijo risb** — obe sta v glavi vsake risbe in dokumentacije. Na voljo so: situacijski načrt, tlorisi, pogledi, prerezi, detajli, montažni načrt, kosovnica, razrezna lista, pritrdilni načrt in kontrolni list.
+- **En izračun = en vir resnice** — vsaka sprememba mere samodejno posodobi 2D poglede, 3D model, ovrednoteno kosovnico (BOM), razrez in prodajno ponudbo (neto + DDV ujemata do centa), skupaj s časovnico vpliva sprememb na ceno (`Δ €`).
+- **Slikovni vstop in pregledna 5-koračna pot** — vstopne arhitekturne kartice (*WPC Ograja*, *WPC Terasa*, *Stopnice*, *WPC Fasada*), klikljiva 5-koračna drobtinica (`1 › 2 › 3 › 4 › 5`) z vnaprej vidnim naslednjim korakom in stranskim povzetkom za takojšen skok.
+- **Ponudba kot povezava (`#share=` / `/api/store?share=`)** — kupec na telefonu ali računalniku pregleda konstrukcijo po **5 montažnih plasteh** (`Temelji → Stebri → Nosilci → Letve/deske → Pokrovi`) s povečavo, se lastnoročno podpiše na zaslon in poravna arabo prek **slovenskega UPN QR naloga (ZBS 19 vrstic)** ali izbirne **Stripe** povezave.
+- **Prodajni cevovod v Roksal Pisarni** — sledenje stanju vsake ponudbe (**Poslano → Ogledano → Podpisano → Araba plačana**) s sliko podpisa stranke in časovnimi žigi.
+- **Delavnica pripravljena** — 1D razrez z optimizacijo (FFD/BFD, mešane dolžine palic, skladišče ostankov), QR nalepke kosov, Excel (`.xlsx`) in strojni seznam za žage (`.csv` s pozicijami reza in kerfom).
+- **AI pomočnik SOMA + AI vizija skic** — branje ročnih skic/fotografij (`800 px` JPEG prek večmodalnega modela), ukazi v naravnem jeziku, strokovni pregled projekta z **24-urnim predpomnilnikom**, pojasnila kontrol in besedila za stranko; brez ključev deluje deterministični **lokalni razlagalnik**.
 
 ---
 
-Razvito za podjetje **Roksal** · slovenski vmesnik · mere v milimetrih.
+## Zmogljivosti po sklopih
 
-### Infrastruktura (večuporabniškost, 3D, i18n)
-- **3D: WebGL** (globinska slika, senčenje, AA) z Canvas 2D rezervo – brez zunanjih knjižnic
-- **PDF/A-2b strežniški** (`api/pdfa.js`): vgrajene pisave, sRGB OutputIntent, XMP, podpisno polje za digitalni podpis
-- **Postgres shema** (`docs/postgres-schema.sql`) + `api/store.js` (projekti, revizije, audit log, ceniki) – vklop z DATABASE_URL
-- **i18n** (sl/en): `js/i18n.js` z Intl oblikovanjem in jezikovnim izbirnikom
-- **Zmogljivost**: združen paket (1 JS zahteva), omejitev prikazanih vrstic tabel
+| Področje | Dejanska izvedba v repozitoriju |
+|---|---|
+| **Meritve** | ročni vnos (`mm`/`cm`/`m`), laserski merilnik, fotografija s perspektivno kalibracijo (vedno označeno *»ocenjeno«*), verižno merjenje, koordinate, nakloni, površine, enoklikni prenos v generator |
+| **2D risalnik** | črte, polilinije, pravokotniki, krogi, loki, izrezi, kopiranje, zrcaljenje, uvoz DXF, snap, sloji, asociativne kote |
+| **Generatorji** | lomljene ograje (vogali brez dvojnega štetja, vrata), terase (pravokotne/L/U/poligonske, ovire, nagib), stopnice (enokrake/L, normativna opozorila), fasade (4 sloji: podlaga → sidranje → podkonstrukcija → obloga) |
+| **3D model in fotopogled** | lastni **WebGL** izrisovalnik (`js/webgl3d.js`: z-buffer, Lambert senčenje, AA) s samodejno rezervo na **Canvas 2D** (`js/model3d.js`); interaktivno postavljanje silhuete na fotografijo objekta (`js/photoview.js`) |
+| **Izhodi in BIM** | tehnične risbe (PDF, SVG, DXF), strežniški arhivski **PDF/A-2b s podpisnim poljem** (`api/pdfa.js`), ovrednotena kosovnica (XLSX), razrez (CSV), 3D/AR (**GLB** v metrih + **USDZ** poravnan na 64 B), BIM (**IFC4** + **BCF 2.1** na istih `IfcGuid`) |
+| **Kontrola in obtežbe** | kontrola kakovosti z enokliknimi ukrepi (`js/kontrola.js`), informativni izračun vetra (**SIST EN 1991-1-4 + SI NA A101**) in snega (**SIST EN 1991-1-3 + SI NA A101**) z navedbo členov |
+| **Poslovni in prodajni del** | naročilo, ponudba, e-podpis stranke, ZBS `UPNQR` za arabo, Stripe povezava, prodajni tok `sent → viewed → signed → paid`, nabava, skladišče, revizije, primerjava variant, KPI |
+| **Hramba podatkov** | lokalno-prvo shranjevanje v **IndexedDB** z varnostno kopijo v `localStorage` (`schemaVersion = 2` z migracijami) ter izbirna strežniška hramba v **Postgresu** (`api/store.js`, `docs/postgres-schema.sql`) |
+| **Jezik in oblikovanje** | primarni uporabniški vmesnik v **slovenščini** (`sl`), z `Intl` oblikovanjem števil/datumov in slovarjem osnovnih oznak (`sl`/`en`/`hr`/`de`) v `js/i18n.js` |
+
+---
+
+## Arhitektura repozitorija
+
+```text
+index.html + css/app.css     uporabniški vmesnik (svetla/temna tema, @container, WCAG 2.2 AA)
+js/                          55 izvornih ES modulov (esbuild jih združi v app.bundle.js + chunks/)
+  geometry.js                čista 2D/homografska geometrija v mm
+  state.js                   stanje projekta (schemaVersion 2), undo/redo, IndexedDB + varnostne kopije
+  wpcfence|deck|stairs|facade.js   parametrični generatorji (en izračun → 2D + 3D + BOM + razrez)
+  model3d.js + webgl3d.js    3D modelirnik (WebGL z-buffer + Canvas 2D rezerva, brez zunanjih knjižnic)
+  photoview.js + photo.js    fotovizualizacija na sliki objekta in perspektivne meritve
+  wizard.js + welcome.js     slikovne kartice konstrukcij, 5-koračna drobtinica in stranski povzetek
+  output.js + cutplan.js     tehnične risbe, ovrednotena kosovnica, optimizacija razreza, XLSX/CSV
+  export.js + bcf.js + pdfexport.js   DXF, STL, 3MF, STEP, GLB, USDZ, IFC4, BCF 2.1, ZIP, PDF
+  share.js + pisarna.js      5-fazni sestav po plasteh, e-podpis, ZBS UPN QR araba, prodajni tok
+  kontrola.js + wind.js + snow.js     kontrola kakovosti in informativne obtežbe vetra/snega
+  copilot.js + aiextras.js   SOMA AI pomočnik, branje skic (vizija), 24h predpomnilnik pregleda
+  settings.js + versions.js  tema/zvok/gibanje, dnevni proračun AI klicev, zgodovina sprememb (Δ €)
+api/                         5 Vercel serverless funkcij (CommonJS)
+  ai/chat.js                 AI posrednik (Origin zaščita, allowlist, večmodalna vizija, KV/PG kvote)
+  ai/models.js + health.js   seznam dovoljenih modelov in varno preverjanje stanja
+  pdfa.js                    strežniška izdelava arhivskega PDF/A-2b s podpisnim poljem
+  store.js                   hramba projektov, deljivih ponudb (#share) in prodajnega toka
+server.py                    lokalni razvojni strežnik + Python dvojnik AI posrednika (bere .env)
+benchmark/                   meritve kakovosti in hitrosti AI modelov (ai-benchmark.py + rezultati)
+deploy/vercel-deploy.py      avtomatizirana priprava in objava na Vercel
+docs/                        Postgres shema (postgres-schema.sql), PWA ikone in slikovno gradivo
+test/                        26 samodejnih testnih paketov (.mjs) + vizualne primerjave
+```
+
+---
+
+## Hitri zagon (lokalno)
+
+```bash
+# 1. (izbirno) Nastavite ključe v .env po predlogi .env.example (datoteka .env je v .gitignore)
+cp .env.example .env
+
+# 2. Zaženite lokalni strežnik (streže aplikacijo + /api/ai/* posrednik)
+python3 server.py          # http://localhost:8000
+```
+
+Za produkcijsko gradnjo paketa (`js/app.bundle.js`, `js/chunks/` in `public/`):
+
+```bash
+npm install
+npm run build
+```
+
+Brez nastavljenih AI ključev aplikacija v celoti deluje z vgrajenim **lokalnim razlagalnikom**.
+
+---
+
+## AI arhitektura, usmerjanje po meritvah in varnost
+
+`benchmark/ai-benchmark.py` izmeri modele na domenskih nalogah (`intent`, `explain`, `review`). Usmerjanje (`TASK_ROUTES` v `js/copilot.js`) in strežniški `MODEL_ALLOWLIST` sta usklajena na preverjene modele:
+
+| Naloga | Primarni model | Rezerva | Opomba |
+|---|---|---|---|
+| **Ukaz → parametri (`intent`)** | `crow:nemotron-3.5-bolt-e4b:free` (0,95 · 2,1 s) | `kado:kado-overflow` → `kado:kado` → lokalni razlagalnik | strukturiran JSON v mm |
+| **Strokovni pregled (`review`)** | `crow:nemotron-3.5-bolt-e4b:free` (0,90 · 3,5 s) | `kado:kado-overflow` → `kado:kado` | do `1800` tokenov + **24h predpomnilnik** po odtisu projekta |
+| **Pojasnilo kontrole (`explain`)** | `kado:kado-overflow` (0,95 · 2,6 s) | `crow:nemotron-3.5-bolt-e4b:free` → `kado:kado` | jedrnato pojasnilo v slovenščini |
+| **Sporočilo stranki (`customer`)** | `kado:kado-overflow` | `crow:nemotron-3.5-bolt-e4b:free` → `kado:kado` | brez osebnih podatkov v zahtevku |
+| **Skica / fotografija → mere (`vision`)** | `crow:nemotron-3.5-super-vl:free` | ročni / glasovni vnos | pomanjšava na `800 px` JPEG (`0,60`), večmodalni seznam `[text, image_url]` |
+
+**Varnostne varovalke posrednika (`api/ai/chat.js`):**
+- API ključa (`KADO_API_KEY`, `CROW_API_KEY`) sta izključno na strežniku; `CSP connect-src 'self'` preprečuje neposredne klice iz brskalnika.
+- Obvezna glava `Origin` na `POST /api/ai/chat` + zavrnitev `Sec-Fetch-Site: cross-site` (prepreči zlorabo s `curl` brez izvora).
+- Vizualni model `super-vl` je na strežniku zaklenjen izključno na `prompt_id: 'vision'` in se pri besedilnih nalogah nikoli ne uporabi.
+- Kriptografsko izpeljan `safety_identifier` (`rk_<HMAC-SHA256>`), odstranjevanje oglasnih blokov (`<kado_ad_context>`), trajne dnevne kvote prek **Vercel KV** ali **Postgresa** ter pregleden **števec in dnevni proračun klicev v Nastavitvah**.
+
+---
+
+## Testiranje (26 testnih paketov · 2.900+ kontrol)
+
+```bash
+npm install
+npm run check                        # gradnja + 25 Node/jsdom testnih paketov
+BASE=http://127.0.0.1:8000 node test/e2e.mjs   # 26. paket: 101 kontrola v pravem Chromiumu
+```
+
+Testna baterija preverja:
+- natančnost geometrije, meritev, razponov ter obtežb vetra in snega (`tocnost`, `meritve`, `razponi`, `veter`, `sneg`),
+- vse štiri generatorje, 3D model, fotopogled, delavnico, razrez s skladiščem ostankov in strojni CSV (`smoke`, `model3d`, `robno`, `robno3d`, `razrez`, `robno-razrez`, `strojnjica`, `montazer`),
+- pisarno, usklajenost kosovnice in ponudbe, revizije ter arhivsko dokumentacijo (`pisarna`, `robno-pisarna`, `razlicice`, `dokumentacija`),
+- izvozne zapise DXF/GLB/USDZ/IFC4/BCF/PDF-A (`izvoz`, `interoperabilnost` — strukturne kontrole STEP referenc, `IfcGloballyUniqueId`, 64-bajtne poravnave USDZ in metrov v glTF 2.0, navzkrižno preverjene z IfcOpenShell, Pixar `usd-core` in `pygltflib`),
+- vztrajnost v IndexedDB ob polnem `localStorage` (`vztrajnost`), varnost AI posrednika, prodajni tok `api/store.js` in kontrolno vsoto ZBS `UPNQR` (`varnost`),
+- dostopnost WCAG 2.2 AA (cilji ≥ 24×24 px, kontrast, `inert`, programske oznake, hierarhija `≤ 1 .btn.primary`) ter celoten prodajni tok s podpisom v Chromiumu (`boot`, `interact`, `uiux`, `e2e`).
+
+---
+
+Razvito za podjetje **Roksal** · vse pravice pridržane.

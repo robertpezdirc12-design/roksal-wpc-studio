@@ -18,7 +18,7 @@ jobs:
         run: npm install
       - name: Sintaksa (vsi moduli)
         run: for f in js/*.js; do node --check "$f"; done
-      - name: Testna baterija (23 paketov)
+      - name: Testna baterija (25 paketov)
         run: npm run check
       - name: E2E (Chromium)
         env:

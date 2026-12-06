@@ -8,6 +8,7 @@ public/
 server/
 .env
 .env.*
+!.env.example
 *.key
 
 # Preskusni izpisi in začasne datoteke
@@ -19,3 +20,7 @@ nohup.out
 dbg*.mjs
 kontrola-porocilo.png
 pogled-za-stranko.html
+
+# Python predpomnilnik
+__pycache__/
+*.py[cod]
