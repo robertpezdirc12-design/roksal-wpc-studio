@@ -3,6 +3,15 @@
 Vse pomembnejše spremembe projekta. Format sledi [Keep a Changelog](https://keepachangelog.com/sl/1.1.0/),
 številčenje izdaj pa [SemVer](https://semver.org/lang/sl/).
 
+## [1.6.0] – 2026-12-06
+
+### Javna promocijska vstopna stran na `/` in strogo zaklenjen CAD Studio do prijave
+- **Promocijska vstopna stran Roksal `WoodCore®` na osnovnem naslovu `/` (`js/portals.js`, `css/app.css`):**
+  - Obiskovalec na `/` ne pade več v surovi inženirski CAD generator ali demo cene, temveč najprej vidi predstavitveno stran **Roksal `WoodCore®` Kranj** z arhitekturnim prikazom terase/ograje/fasade, 4 klikljivimi programskimi karticami (*Terase*, *Prečne L/U ograje*, *Pokončne ograje*, *Prezračevane fasade & nadstreški*), 8-barvno paleto za takojšnje naročilo brezplačnega vzorca po pošti, mnenji naročnikov in 3 ločenimi vstopnimi karticami (**Stranka** · **Monter** · **Lastnik / Pisarna Kranj**).
+- **Stroga zaklenjenost CAD Studia za neprijavljene (`js/portals.js`, `js/main.js`, `js/palette.js`, `css/app.css`):**
+  - Dokler uporabnik ne opravi veljavne strežniške prijave kot **Lastnik / Pisarna** (`geslo` ali pooblaščen `Google SSO`) oz. **Monter** (`PIN` ali `Google SSO`), sta `.topbar` in `main` zaklenjena tako z `inert` kot s CSS `visibility: hidden; pointer-events: none`, globalne bližnjice (`Ctrl+K`, `Ctrl+S`, `Ctrl+P`, `?`) so blokirane, v ozadju pa se ne nalagajo demo kalkulacije cen (`0 €`).
+  - Klik na **»Odjava«** v katerikoli vlogi počisti sejo in piškotek ter takoj znova zaklene CAD Studio nazaj na javno promocijsko stran.
+
 ## [1.5.0] – 2026-12-06
 
 ### Komercialni portal za stranke (PP ZÄUNE model brez javnih cen), oblike I/L/U in brezplačni vzorci

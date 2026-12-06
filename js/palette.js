@@ -206,7 +206,16 @@ function execute(idx) {
   try { cmd.action(); } catch (e) { console.error('ukaz', e); }
 }
 
+function isPublicGateBlocking() {
+  const cp = el('customer-portal');
+  if (cp && !cp.hidden) return true;
+  const cv = el('customer-view');
+  if (cv && !cv.hidden) return true;
+  return false;
+}
+
 export function openPalette(initial = '') {
+  if (isPublicGateBlocking()) return;
   const box = el('palette');
   if (!box) return;
   bus.emit('kpi', { name: 'paletteOpen' });
@@ -230,6 +239,7 @@ export function isPaletteOpen() { return open; }
 
 // ---- tipkovnica ----
 function onKeydown(ev) {
+  if (isPublicGateBlocking()) return;
   // globalni sprožilec: Ctrl+K / Cmd+K (ne v konfliktu z vnosi, ker je izrecen)
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
     ev.preventDefault();

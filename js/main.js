@@ -41,6 +41,7 @@ import { initSettings, cycleTheme, playSound } from './settings.js';
 import {
   initPortals, setCustomerQuoteOpener, isLockedCustomerSession,
   enterCustomerPortal, openPortalAuthModal, getVerifiedGoogleIdentity, startGoogleOAuth,
+  hasStaffPortalSession, setOfficeUnlockHandler,
 } from './portals.js';
 import { phaseStatus, computeOffer } from './pisarna.js';
 import { runChecks } from './kontrola.js';
@@ -121,6 +122,13 @@ function boot() {
   el('btn-portal-menu')?.addEventListener('click', () => openPortalAuthModal('pisarna'));
   el('cv-close')?.addEventListener('click', () => closeCustomerView());
   setCustomerQuoteOpener((snap) => openCustomerView(snap));
+  setOfficeUnlockHandler(() => {
+    if (!loadLocal() && !(state.views || []).some(v => (v.entities || []).length)) {
+      buildDemo();
+    }
+    updateValueBadge();
+    import('./welcome.js').then(({ initWelcome }) => initWelcome()).catch(() => { /* tiho */ });
+  });
   initPortals();
   initShareUrlOnBoot();
   document.addEventListener('click', (ev) => {
@@ -134,7 +142,8 @@ function boot() {
   }
   initWizard();
 
-  // prvi zagon: naloži demo projekt (ograja + terasa) – razen ob neposredni povezavi za stranko ali delovnem nalogu monterja
+  // Demo projekt in pozdravni zaslon CAD Studia se naložita LE ob aktivni seji osebja (Pisarna)!
+  // Neprijavljeni obiskovalci na '/' vidijo čisto promocijsko vstopno stran brez demo cen v ozadju.
   const isDirectExternalLink = typeof location !== 'undefined' && (
     (location.hash || '').startsWith('#share=') ||
     (location.hash || '').startsWith('#nalog=') ||
@@ -143,12 +152,13 @@ function boot() {
     /[?&]portal=stranka\b/i.test(location.search || '') ||
     /[?&]oauth_ok=(stranka|monter)\b/i.test(location.search || '')
   );
-  if (!isDirectExternalLink && !loadLocal()) {
-    buildDemo();
-    setTimeout(() => toast('Naložen demo projekt: WPC ograja + terasa. Raziščite zavihke 1–4.'), 400);
+  if (hasStaffPortalSession() && !isDirectExternalLink) {
+    if (!loadLocal()) {
+      buildDemo();
+      setTimeout(() => toast('Naložen demo projekt: WPC ograja + terasa. Raziščite zavihke 1–4.'), 400);
+    }
+    import('./welcome.js').then(({ initWelcome }) => initWelcome()).catch(() => { /* tiho */ });
   }
-  // prva izkušnja: pozdravni zaslon (enkrat na napravo, ponovno prek pomoči)
-  import('./welcome.js').then(({ initWelcome }) => initWelcome()).catch(() => { /* tiho */ });
   // fotovizualizacija: postavitev konstrukcije na fotografijo (vzorec Betafence)
   import('./photoview.js').then(({ initPhotoView }) => initPhotoView()).catch(() => { /* tiho */ });
   // arhivski PDF tehničnih risb (prava datoteka, ne tisk prek brskalnika)
@@ -1081,6 +1091,7 @@ function flashSuccess(btn, label = '✓ Generirano') {
 // ---------------- globalne tipkovne bližnjice ----------------
 function wireShortcuts() {
   document.addEventListener('keydown', (ev) => {
+    if (el('customer-portal') && !el('customer-portal').hidden) return;
     if (!(ev.ctrlKey || ev.metaKey)) return;
     const k = ev.key.toLowerCase();
     if (k === 's') {
@@ -1103,6 +1114,7 @@ function wireKeysHelp() {
     if (ev.target === el('modal-keys')) el('modal-keys')?.classList.remove('open');
   });
   document.addEventListener('keydown', (ev) => {
+    if (el('customer-portal') && !el('customer-portal').hidden) return;
     const tag = ev.target && ev.target.tagName;
     const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
     if (ev.key === '?' && !typing) {

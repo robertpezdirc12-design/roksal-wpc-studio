@@ -59,7 +59,84 @@ const visible = (sel) => page.evaluate((s) => {
 }, sel);
 
 await page.goto(BASE + '/', { waitUntil: 'networkidle2', timeout: 60000 });
-await sleep(1400);
+await sleep(900);
+
+// ================= 0. PROMOCIJSKA VSTOPNA STRAN NA '/' + ZAKLENJEN CAD STUDIO =================
+console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do prijave');
+{
+  await page.setViewport({ width: 1280, height: 860 });
+  const promoCheck = await page.evaluate(() => {
+    const cp = document.getElementById('customer-portal');
+    const mainEl = document.querySelector('main');
+    const tbEl = document.querySelector('.topbar');
+    const homeActive = !!document.querySelector('#customer-portal [data-cp-tab="home"].active');
+    const prodCards = document.querySelectorAll('#customer-portal [data-promo-cat]').length;
+    const roleBtns = ['cp-role-customer', 'cp-role-monter', 'cp-role-pisarna'].every(id => !!document.getElementById(id));
+    const zeroPrices = cp ? !/€|\bEUR\b/.test(cp.textContent || '') : false;
+    const primaryCount = cp ? cp.querySelectorAll('.btn.primary').length : 99;
+    const mainLocked = !!mainEl?.hasAttribute('inert') && getComputedStyle(mainEl).visibility === 'hidden';
+    const tbLocked = !!tbEl?.hasAttribute('inert') && getComputedStyle(tbEl).visibility === 'hidden';
+    // Poskus obida z Ctrl+K in Escape NE SME odpreti CAD palete ali odkleniti Studia
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const paletteBlocked = !document.getElementById('palette')?.classList.contains('open');
+    const stillLocked = !cp?.hidden && !!mainEl?.hasAttribute('inert');
+    return {
+      open: !!cp && !cp.hidden, homeActive, prodCards, roleBtns, zeroPrices,
+      primaryOk: primaryCount <= 1, mainLocked, tbLocked, paletteBlocked, stillLocked,
+    };
+  });
+  ok(
+    promoCheck.open && promoCheck.homeActive && promoCheck.prodCards === 4 && promoCheck.roleBtns && promoCheck.zeroPrices && promoCheck.primaryOk,
+    'promocijska stran na /: predstavitvena vstopna stran WoodCore® (4 programi, 3 vloge Stranka/Monter/Pisarna, 0 €, ≤1 primary CTA)'
+  );
+  ok(
+    promoCheck.mainLocked && promoCheck.tbLocked && promoCheck.paletteBlocked && promoCheck.stillLocked,
+    'varnost vstopa na /: CAD Studio strogo zaklenjen in skrit (inert + visibility:hidden, Ctrl+K/Escape ne obideta zaklepa)'
+  );
+
+  // Mobilna širina 390 px na promocijski strani: brez vodoravnega prelivanja
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await sleep(250);
+  const promoMob = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+  ok(promoMob.sw <= promoMob.cw + 1, `promocijska stran mobilno 390 px: brez vodoravnega prelivanja (${promoMob.sw} ≤ ${promoMob.cw})`);
+  await page.setViewport({ width: 1280, height: 800 });
+
+  // Napačno geslo Pisarne mora biti zavrnjeno (401), CAD Studio ostane zaklenjen
+  await page.evaluate(() => document.getElementById('cp-staff-login')?.click());
+  await sleep(150);
+  await page.evaluate(() => {
+    const inp = document.getElementById('pa-secret-input');
+    if (inp) inp.value = 'napacno-geslo-test';
+    document.getElementById('portal-auth-submit')?.click();
+  });
+  await sleep(300);
+  const wrongRejected = await page.evaluate(() => {
+    const err = document.getElementById('pa-err');
+    const cp = document.getElementById('customer-portal');
+    return !!err && !err.hidden && !!cp && !cp.hidden && document.querySelector('main')?.hasAttribute('inert');
+  });
+  ok(wrongRejected, 'prijava Pisarne: napačno geslo zavrnjeno (401), CAD Studio ostane zaklenjen');
+
+  // Pravilna prijava Lastnika / Pisarne odklene CAD Studio
+  const officeSecret = process.env.OFFICE_PASSWORD || 'roksal-kranj';
+  await page.evaluate((pw) => {
+    const inp = document.getElementById('pa-secret-input');
+    if (inp) inp.value = pw;
+    document.getElementById('portal-auth-submit')?.click();
+  }, officeSecret);
+  await page.waitForFunction(() => {
+    const cp = document.getElementById('customer-portal');
+    const mainEl = document.querySelector('main');
+    return cp && cp.hidden && mainEl && !mainEl.hasAttribute('inert') && getComputedStyle(mainEl).visibility === 'visible';
+  }, { timeout: 10000 });
+  // Preklopi na privzeti zavihek Ograje za preizkuse CAD Studia (H, A–I)
+  await page.evaluate(() => {
+    document.querySelector('.tab-btn[data-sub="fence"]')?.click();
+  });
+  await sleep(500);
+  ok(true, 'prijava Pisarne: veljavno geslo odklene polni CAD Studio za pooblaščeno osebje');
+}
 
 // ================= H. UI ZDRAVJE (merljivo – neodvisna analiza) =================
 console.log('\nH) UI zdravje: nič odrezanega, DOM pod nadzorom, dostopnost');
@@ -556,30 +633,30 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   ok(modernCss.cType === 'inline-size' && modernCss.supportsLD, `sodobni CSS v Chromiumu: containerType=${modernCss.cType}, light-dark=${modernCss.supportsLD}`);
 
   // 6) Avtentikacija Pisarne (P0: nepooblaščen /api/store vrne 401; po prijavi Pisarna dobi HttpOnly piškotek + HMAC podpisano #share= povezavo)
-  const storeAuthCheck = await page.evaluate(async () => {
-    const unauth = await fetch('/api/store', {
+  const unauthProbeCtx = await browser.createBrowserContext();
+  const unauthProbePage = await unauthProbeCtx.newPage();
+  await unauthProbePage.goto(BASE + '/?portal=stranka', { waitUntil: 'domcontentloaded', timeout: 20000 });
+  const unauthStatus = await unauthProbePage.evaluate(async () => {
+    const r = await fetch('/api/store', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'inquiry.list' }),
     });
-    const login = await fetch('/api/access', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'login.office', password: 'roksal-kranj', name: 'Irena Kranj' }),
-    });
-    const loginJson = await login.json().catch(() => ({}));
+    return r.status;
+  });
+  await unauthProbeCtx.close();
+  const storeAuthCheck = await page.evaluate(async () => {
     const authList = await fetch('/api/store', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'inquiry.list' }),
     });
-    return { unauthStatus: unauth.status, loginOk: login.ok && !!loginJson.ok, authStatus: authList.status };
+    return { authStatus: authList.status };
   });
   ok(
-    storeAuthCheck.unauthStatus === 401 && storeAuthCheck.loginOk && storeAuthCheck.authStatus === 200,
+    unauthStatus === 401 && storeAuthCheck.authStatus === 200,
     'E2E P0 avtentikacija: nepooblaščen inquiry.list vrne 401, po prijavi Pisarne (HttpOnly piškotek) vrne 200'
   );
 
@@ -587,7 +664,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   await click('.osub[data-o="ex"]');
   await sleep(150);
   await click('#ex-share-link');
-  await sleep(300);
+  await page.waitForFunction(() => (document.querySelector('#share-preview .share-url-inp')?.value || '').includes('#share='), { timeout: 8000 });
   const shareHref = await page.evaluate(() => document.querySelector('#share-preview .share-url-inp')?.value || '');
   ok(shareHref.includes('#share=') && shareHref.split('#share=')[1]?.includes('.'), 'deljiva povezava: ustvarjen strežniško HMAC podpisan URL #share=<b64>.<sig>');
 
@@ -1036,6 +1113,17 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     return txt.includes('zaključeno') && txt.includes('Primopredaja podpisana');
   });
   ok(handoverBackInOffice, 'portal Pisarna: podpisan primopredajni zapisnik monterja s terena viden v Pisarni');
+
+  // Odjava Pisarne mora takoj znova zakleniti CAD Studio in vrniti promocijsko vstopno stran
+  await page.evaluate(() => document.getElementById('btn-portal-switch')?.click());
+  await sleep(150);
+  await page.evaluate(() => document.getElementById('pa-logout-btn')?.click());
+  await page.waitForFunction(() => {
+    const cp = document.getElementById('customer-portal');
+    const mainEl = document.querySelector('main');
+    return cp && !cp.hidden && mainEl && mainEl.hasAttribute('inert') && getComputedStyle(mainEl).visibility === 'hidden';
+  }, { timeout: 8000 });
+  ok(true, 'odjava Pisarne: CAD Studio znova zaklenjen in vrnjen na promocijsko vstopno stran');
 }
 
 // ================= Povzetek =================

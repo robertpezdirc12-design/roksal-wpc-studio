@@ -8,6 +8,8 @@ global.window = dom.window;
 global.document = dom.window.document;
 try { Object.defineProperty(global, 'navigator', { value: dom.window.navigator, configurable: true }); } catch (e) {}
 global.localStorage = dom.window.localStorage;
+global.sessionStorage = dom.window.sessionStorage;
+dom.window.sessionStorage.setItem('roksal-portal-session-v1', JSON.stringify({ portal: 'pisarna', role: 'pisarna', name: 'Pisarna Kranj', exp: Date.now() + 3600000 }));
 global.Image = dom.window.Image;
 global.FileReader = dom.window.FileReader;
 global.Blob = dom.window.Blob;
