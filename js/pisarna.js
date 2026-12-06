@@ -10,6 +10,7 @@ import { downloadCSV, toast } from './measure.js';
 import { DISCLAIMER } from './norms.js';
 import { GEN_FN } from './templates.js';
 import { kontrolaHTML, runChecks } from './kontrola.js';
+import { getArabaConfig, getQuoteFlow, copyShareLink, markQuotePaid, syncQuoteFlowFromServer } from './share.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -209,8 +210,56 @@ function renderPisarna() {
   const offer = computeOffer();
   const proc = computeProcurement();
   const p = state.project;
+  const qf = getQuoteFlow();
+  const arabaCfg = getArabaConfig();
+  const arabaEur = round((offer.total || 0) * (arabaCfg.pct || 30) / 100, 2);
+  const stRank = { draft: 0, sent: 1, viewed: 2, signed: 3, paid: 4 }[qf.status || 'draft'] ?? 0;
+  const fmtIso = (iso) => iso ? new Date(iso).toLocaleString('sl-SI', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
   host.innerHTML = `
+  <div class="office-sales-box" id="office-sales-box">
+    <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+      <h4 style="margin:0">Prodajni tok ponudbe (Poslano → Ogledano → Podpisano → Araba plačana)</h4>
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin:0">
+        <button type="button" class="btn small" id="ord-send-share">📤 Pošlji / kopiraj prodajno povezavo</button>
+        <button type="button" class="btn small" id="ord-preview-cv">👁 Odpri pogled kupca</button>
+        <button type="button" class="btn small" id="ord-sync-share">🔄 Osveži stanje</button>
+        <button type="button" class="btn small" id="ord-mark-paid">💶 Označi arabo kot plačano</button>
+      </div>
+    </div>
+    <div class="cv-pipeline" style="margin-bottom:10px">
+      <div class="cv-pipe-step ${stRank >= 1 ? 'done' : ''} ${stRank === 1 ? 'current' : ''}" data-sale-stage="sent">
+        <b>1. Poslano</b><span>${fmtIso(qf.sentAt)}</span>
+      </div>
+      <span class="cv-pipe-sep" aria-hidden="true">→</span>
+      <div class="cv-pipe-step ${stRank >= 2 ? 'done' : ''} ${stRank === 2 ? 'current' : ''}" data-sale-stage="viewed">
+        <b>2. Ogledano ${qf.viewedCount ? `(${qf.viewedCount}×)` : ''}</b><span>${fmtIso(qf.lastViewedAt || qf.firstViewedAt)}</span>
+      </div>
+      <span class="cv-pipe-sep" aria-hidden="true">→</span>
+      <div class="cv-pipe-step ${stRank >= 3 ? 'done' : ''} ${stRank === 3 ? 'current' : ''}" data-sale-stage="signed">
+        <b>3. Podpisano</b><span>${qf.signature?.signerName ? `${esc(qf.signature.signerName)} · ${fmtIso(qf.signedAt)}` : fmtIso(qf.signedAt)}</span>
+      </div>
+      <span class="cv-pipe-sep" aria-hidden="true">→</span>
+      <div class="cv-pipe-step ${stRank >= 4 ? 'done' : ''} ${stRank === 4 ? 'current' : ''}" data-sale-stage="paid">
+        <b>4. Araba plačana</b><span>${qf.paidAt ? `${fmtIso(qf.paidAt)} (${String(arabaEur).replace('.', ',')} €)` : 'čaka nakazilo'}</span>
+      </div>
+    </div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <label style="width:110px">Araba (%) <input id="ord-araba-pct" type="number" min="5" max="100" value="${esc(arabaCfg.pct)}"></label>
+      <label class="grow">Prejemnik (UPN) <input id="ord-recipient" value="${esc(arabaCfg.recipient)}"></label>
+      <label class="grow">TRR / IBAN za UPN QR <input id="ord-iban" value="${esc(arabaCfg.iban)}"></label>
+      <label class="grow">Stripe plačilna povezava (izbirno) <input id="ord-stripe-url" value="${esc(arabaCfg.stripeUrl)}" placeholder="https://buy.stripe.com/..."></label>
+    </div>
+    ${qf.signature ? `<div class="office-sig-receipt" id="office-sig-receipt">
+      <div>
+        <b>✓ Elektronsko podpisana ponudba: ${esc(qf.signature.signerName)}</b>
+        <div class="muted">Čas podpisa: ${fmtIso(qf.signature.signedAt)} · Potrjena araba (${qf.signature.arabaPct}%): <b>${String(qf.signature.arabaEur || arabaEur).replace('.', ',')} €</b> (${qf.signature.arabaMethod === 'stripe' ? 'Stripe' : 'UPN QR'})</div>
+        ${qf.signature.comment ? `<div style="margin-top:3px">Opomba kupca: <i>${esc(qf.signature.comment)}</i></div>` : ''}
+      </div>
+      ${qf.signature.sigData ? `<img src="${esc(qf.signature.sigData)}" alt="Podpis naročnika" class="office-sig-img">` : ''}
+    </div>` : `<div class="muted" style="font-size:12px;margin-top:6px">Araba ob potrditvi (${arabaCfg.pct} %): <b>${String(arabaEur).replace('.', ',')} € z DDV</b> · Pošljite povezavo stranki za ogled po plasteh, e-podpis in UPN QR / Stripe plačilo.</div>`}
+  </div>
+
   <h4>1–5 · Potek naročila (enoten sistem Roksal)</h4>
   <div class="office-flow">
     ${phases.map(f => `
@@ -330,6 +379,37 @@ function renderPisarna() {
   for (const id of ['ord-number', 'ord-date', 'ord-customer', 'ord-object', 'ord-product', 'ord-status']) {
     el(id)?.addEventListener('change', saveOrder);
   }
+  const saveArabaCfg = () => {
+    state.order.arabaCfg = {
+      pct: Math.min(100, Math.max(5, parseFloat(el('ord-araba-pct')?.value || '30') || 30)),
+      recipient: el('ord-recipient')?.value?.trim() || 'Roksal d.o.o.',
+      iban: el('ord-iban')?.value?.trim() || 'SI56 0201 0000 0000 000',
+      stripeUrl: el('ord-stripe-url')?.value?.trim() || '',
+    };
+    commit();
+    renderPisarna();
+  };
+  for (const id of ['ord-araba-pct', 'ord-recipient', 'ord-iban', 'ord-stripe-url']) {
+    el(id)?.addEventListener('change', saveArabaCfg);
+  }
+  el('ord-send-share')?.addEventListener('click', async () => {
+    saveOrder();
+    await copyShareLink();
+    renderPisarna();
+  });
+  el('ord-preview-cv')?.addEventListener('click', () => {
+    el('btn-customer')?.click();
+  });
+  el('ord-sync-share')?.addEventListener('click', async () => {
+    const synced = await syncQuoteFlowFromServer();
+    renderPisarna();
+    toast(synced ? `Stanje ponudbe osveženo (${synced.status})` : 'Prikazano je zadnje lokalno zabeleženo stanje ponudbe');
+  });
+  el('ord-mark-paid')?.addEventListener('click', () => {
+    markQuotePaid('Potrjeno v Roksal Pisarni');
+    renderPisarna();
+    toast('Araba označena kot plačana – naročilo pripravljeno za delavnico');
+  });
   el('ord-make-offer')?.addEventListener('click', () => {
     saveOrder();
     state.order.offer = { status: 'izdelana', date: new Date().toISOString().slice(0, 10) };

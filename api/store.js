@@ -50,28 +50,96 @@ module.exports = async function handler(req, res) {
     : {};
   const action = req.method === 'POST' ? String(body.action || 'project.upsert') : '';
 
-  // Shranjevanje deljivega pogleda in odziva stranke (deluje tudi brez Postgresa v topli instanci)
-  if (req.method === 'POST' && (action === 'share.save' || action === 'share.feedback')) {
+  // Shranjevanje deljivega pogleda, stanja prodajnega toka (sent → viewed → signed → paid) in odziva stranke
+  const SHARE_ACTIONS = ['share.save', 'share.feedback', 'share.viewed', 'share.sign', 'share.paid'];
+  if (req.method === 'POST' && SHARE_ACTIONS.includes(action)) {
     const shareId = String(body.shareId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
     if (!shareId) return res.status(400).json({ error: 'manjka shareId' });
+    const nowIso = new Date().toISOString();
+    const prev = _shares.get(shareId) || { shareId, feedback: [] };
+
     if (action === 'share.save') {
-      const prev = _shares.get(shareId) || {};
-      const snap = { ...(body.snapshot || {}), shareId, updatedAt: new Date().toISOString(), feedback: prev.feedback || (body.snapshot && body.snapshot.feedback) || [] };
+      const snapIn = body.snapshot && typeof body.snapshot === 'object' ? body.snapshot : {};
+      const prevFlow = prev.quoteFlow || snapIn.quoteFlow || {};
+      const quoteFlow = {
+        status: prevFlow.status && prevFlow.status !== 'draft' ? prevFlow.status : 'sent',
+        sentAt: prevFlow.sentAt || nowIso,
+        viewedCount: prevFlow.viewedCount || 0,
+        firstViewedAt: prevFlow.firstViewedAt || null,
+        lastViewedAt: prevFlow.lastViewedAt || null,
+        signedAt: prevFlow.signedAt || null,
+        paidAt: prevFlow.paidAt || null,
+        paidRef: prevFlow.paidRef || '',
+        signature: prevFlow.signature || null,
+      };
+      const snap = {
+        ...prev,
+        ...snapIn,
+        shareId,
+        updatedAt: nowIso,
+        quoteFlow,
+        feedback: prev.feedback && prev.feedback.length ? prev.feedback : (snapIn.feedback || []),
+      };
       _shares.set(shareId, snap);
       if (_shares.size > 500) _shares.delete(_shares.keys().next().value);
-      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, shareId, mode: 'edge-ephemeral' });
+      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, shareId, quoteFlow, mode: 'edge-ephemeral' });
+    } else if (action === 'share.viewed') {
+      const qf = prev.quoteFlow || { status: 'sent', sentAt: prev.createdAt || nowIso, viewedCount: 0 };
+      qf.viewedCount = (qf.viewedCount || 0) + 1;
+      qf.firstViewedAt = qf.firstViewedAt || nowIso;
+      qf.lastViewedAt = nowIso;
+      if (!qf.status || qf.status === 'draft' || qf.status === 'sent') qf.status = 'viewed';
+      prev.quoteFlow = qf;
+      prev.updatedAt = nowIso;
+      _shares.set(shareId, prev);
+      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, shareId, quoteFlow: qf, mode: 'edge-ephemeral' });
+    } else if (action === 'share.sign') {
+      const sigIn = body.signature && typeof body.signature === 'object' ? body.signature : {};
+      const signerName = String(sigIn.signerName || 'Stranka').slice(0, 120);
+      const comment = String(sigIn.comment || '').slice(0, 1000);
+      const sigData = String(sigIn.sigData || '').slice(0, 48000); // PNG dataURL ali SVG podpis
+      const arabaEur = Number(sigIn.arabaEur || 0) || 0;
+      const arabaPct = Number(sigIn.arabaPct || 30) || 30;
+      const arabaMethod = sigIn.arabaMethod === 'stripe' ? 'stripe' : 'upn';
+      const paidNow = !!sigIn.paidNow;
+      const qf = prev.quoteFlow || { sentAt: prev.createdAt || nowIso, viewedCount: 1, firstViewedAt: nowIso };
+      qf.status = paidNow ? 'paid' : 'signed';
+      qf.signedAt = nowIso;
+      if (paidNow) qf.paidAt = nowIso;
+      qf.signature = { signerName, comment, sigData, arabaEur, arabaPct, arabaMethod, signedAt: nowIso };
+      prev.quoteFlow = qf;
+      const fbEntry = {
+        author: signerName,
+        status: 'approved',
+        comment: comment || `Podpisana ponudba · araba ${arabaPct} % (${arabaEur.toFixed(2).replace('.', ',')} € · ${arabaMethod === 'stripe' ? 'Stripe' : 'UPN TRR'})`,
+        iso: nowIso,
+        signed: true,
+      };
+      prev.feedback = [...(prev.feedback || []), fbEntry].slice(-50);
+      prev.updatedAt = nowIso;
+      _shares.set(shareId, prev);
+      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, shareId, quoteFlow: qf, mode: 'edge-ephemeral' });
+    } else if (action === 'share.paid') {
+      const qf = prev.quoteFlow || { sentAt: prev.createdAt || nowIso };
+      qf.status = 'paid';
+      qf.paidAt = nowIso;
+      qf.paidRef = String(body.paidRef || 'Potrjeno plačilo arabe').slice(0, 160);
+      prev.quoteFlow = qf;
+      prev.updatedAt = nowIso;
+      _shares.set(shareId, prev);
+      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, shareId, quoteFlow: qf, mode: 'edge-ephemeral' });
     } else if (action === 'share.feedback') {
       const entry = body.entry && typeof body.entry === 'object' ? {
         author: String(body.entry.author || 'Stranka').slice(0, 120),
         status: body.entry.status === 'approved' ? 'approved' : 'comment',
         comment: String(body.entry.comment || '').slice(0, 1000),
-        iso: String(body.entry.iso || new Date().toISOString()).slice(0, 40),
+        iso: String(body.entry.iso || nowIso).slice(0, 40),
       } : null;
       if (!entry) return res.status(400).json({ error: 'neveljaven odziv' });
-      const cur = _shares.get(shareId) || { shareId, feedback: [] };
-      cur.feedback = [...(cur.feedback || []), entry].slice(-50);
-      _shares.set(shareId, cur);
-      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, shareId, feedbackCount: cur.feedback.length, mode: 'edge-ephemeral' });
+      prev.feedback = [...(prev.feedback || []), entry].slice(-50);
+      prev.updatedAt = nowIso;
+      _shares.set(shareId, prev);
+      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, shareId, feedbackCount: prev.feedback.length, mode: 'edge-ephemeral' });
     }
   }
 
@@ -98,16 +166,25 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ configured: true, projects: r.rows[0].n, ok: true });
     }
     if (req.method === 'POST') {
-      if (action === 'share.save' || action === 'share.feedback') {
+      if (SHARE_ACTIONS.includes(action)) {
         const shareId = String(body.shareId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
-        const snap = _shares.get(shareId) || body.snapshot || {};
+        let snap = _shares.get(shareId) || body.snapshot || {};
+        if (action !== 'share.save') {
+          // Združi z obstoječim zapisom v Postgresu, če je bila instanca hladna
+          const existing = await client.query('SELECT state_json FROM projects WHERE id = $1 AND deleted = false', ['share_' + shareId]);
+          if (existing.rows.length && existing.rows[0].state_json) {
+            const dbSnap = typeof existing.rows[0].state_json === 'string' ? JSON.parse(existing.rows[0].state_json) : existing.rows[0].state_json;
+            snap = { ...dbSnap, ...snap, quoteFlow: { ...(dbSnap.quoteFlow || {}), ...(snap.quoteFlow || {}) } };
+            _shares.set(shareId, snap);
+          }
+        }
         await client.query(
           `INSERT INTO projects (id, org_id, name, number, state_json, schema_ver, updated_at)
            VALUES ($1, 'share', $2, $3, $4, 2, now())
            ON CONFLICT (id) DO UPDATE SET state_json = $4, updated_at = now()`,
           ['share_' + shareId, String(snap.project?.name || 'Deljeni pogled').slice(0, 200), shareId, JSON.stringify(snap)]
         );
-        return res.status(200).json({ ok: true, shareId, mode: 'postgres' });
+        return res.status(200).json({ ok: true, shareId, quoteFlow: snap.quoteFlow || null, mode: 'postgres' });
       }
       if (action === 'project.upsert') {
         const p = body.project || {};

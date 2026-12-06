@@ -33,7 +33,7 @@
 
   <div class="tb-project">
     <input id="project-name" value="Nov projekt" size="16" aria-label="Ime projekta" title="Ime projekta">
-    <button type="button" id="btn-quick-tpl" class="btn tb-ghost tb-tpl-btn" title="Shrani trenutni projekt kot predlogo za podobne projekte" aria-label="Shrani kot predlogo">★</button>
+    <button type="button" id="btn-quick-tpl" class="btn tb-ghost tb-tpl-btn" data-more-label="Shrani kot predlogo" title="Shrani trenutni projekt kot predlogo za podobne projekte" aria-label="Shrani kot predlogo">★</button>
   </div>
 
   <details class="tb-menu" id="nav-menu">
@@ -83,21 +83,21 @@
     <button id="value-badge" class="chip-badge val" title="Vrednost projekta z DDV – klik za ponudbo">—</button>
     <button id="qc-badge" class="chip-badge qc" title="Stanje kontrole kakovosti">Kontrola: —</button>
     <span class="tb-div" aria-hidden="true"></span>
-    <button id="tb-undo" class="btn tb-ghost" title="Razveljavi zadnjo spremembo (Ctrl+Z)" aria-label="Razveljavi (Ctrl+Z)">↩</button>
-    <button id="tb-redo" class="btn tb-ghost" title="Uveljavi razveljavljeno spremembo (Ctrl+Y)" aria-label="Uveljavi (Ctrl+Y)">↪</button>
+    <button id="tb-undo" class="btn tb-ghost" data-more-label="Razveljavi (Ctrl+Z)" title="Razveljavi zadnjo spremembo (Ctrl+Z)" aria-label="Razveljavi (Ctrl+Z)">↩</button>
+    <button id="tb-redo" class="btn tb-ghost" data-more-label="Uveljavi (Ctrl+Y)" title="Uveljavi razveljavljeno spremembo (Ctrl+Y)" aria-label="Uveljavi (Ctrl+Y)">↪</button>
     <button id="btn-field" class="btn tb-ghost" title="Terenski način: večji cilji, merjenje v ospredju">Terenski</button>
-    <button id="btn-theme" class="btn tb-ghost" title="Preklop teme: sistemsko → svetlo → temno" aria-label="Preklop teme"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" stroke="none"/></svg></button>
-    <button id="btn-settings" class="btn tb-ghost" title="Nastavitve: tema, zvok, gibanje" aria-label="Nastavitve"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
+    <button id="btn-theme" class="btn tb-ghost" data-more-label="Preklopi temo" title="Preklop teme: sistemsko → svetlo → temno" aria-label="Preklop teme"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" stroke="none"/></svg></button>
+    <button id="btn-settings" class="btn tb-ghost" data-more-label="Nastavitve" title="Nastavitve: tema, zvok, gibanje" aria-label="Nastavitve"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
     <button id="btn-install" class="btn tb-ghost" hidden title="Namesti aplikacijo na napravo (deluje tudi brez povezave)">Namesti</button>
-    <label class="tb-role" title="Vloga uporabnika (pravice)">
-      <select id="role-select">
+    <label class="tb-role" for="role-select" title="Vloga uporabnika (pravice)">
+      <select id="role-select" aria-label="Vloga uporabnika">
         <option value="upravitelj">Upravitelj</option>
         <option value="projektant">Projektant</option>
         <option value="monter">Monter</option>
         <option value="ogled">Ogled</option>
       </select>
     </label>
-    <button id="btn-help" class="btn tb-ghost" title="Pomoč in voden ogled">?</button>
+    <button id="btn-help" class="btn tb-ghost" data-more-label="Pomoč in voden ogled" title="Pomoč in voden ogled">?</button>
     <span id="sync-chip" class="sync-chip slim" role="button" tabindex="0" title="Stanje shranjevanja in povezave – kliknite za zgodovino sprememb"><span class="sync-dot"></span><span id="sync-text">Shranjeno</span></span>
     <button type="button" id="save-indicator" class="save-ind btn-save-hist" title="Kliknite za zgodovino sprememb in vpliv na ceno (Δ €)" aria-label="Samodejno shranjeno – odpri zgodovino sprememb">Samodejno shranjeno</button>
     <details class="tb-menu" id="tb-more" title="Več nastavitev">
@@ -476,15 +476,15 @@
       <div class="panel">
         <h3>Meritve in parametri WPC ograje (lomljena ograja)</h3>
         <div class="form">
-          <label>Ime ograje <input id="wf-name" value="WPC ograja"></label>
-          <label>Odseki ograje – en na vrstico: <code>dolžina,kot naslednjega odseka (°),naklon (%)</code>
-            <textarea id="wf-segments" rows="4" placeholder="5000,90,0&#10;4000,0,2"></textarea>
+          <label for="wf-name">Ime ograje <input id="wf-name" value="WPC ograja" aria-label="Ime ograje"></label>
+          <label for="wf-segments">Odseki ograje – en na vrstico: <code>dolžina,kot naslednjega odseka (°),naklon (%)</code>
+            <textarea id="wf-segments" rows="4" placeholder="5000,90,0&#10;4000,0,2" aria-label="Odseki ograje (dolžina, kot, naklon)"></textarea>
             <div class="field-err" id="wf-segments-err"></div>
           </label>
           <div class="row">
-            <label class="grow">Višina ograje (mm) <input id="wf-height" value="1800"></label>
+            <label class="grow" for="wf-height">Višina ograje (mm) <input id="wf-height" value="1800" aria-label="Višina ograje (mm)"></label>
             <div class="field-err" id="wf-height-err"></div>
-            <label class="grow">Največji razmik stebrov (mm) <input id="wf-post-spacing" value="2000"></label>
+            <label class="grow" for="wf-post-spacing">Največji razmik stebrov (mm) <input id="wf-post-spacing" value="2000" aria-label="Največji razmik stebrov (mm)"></label>
             <div class="field-err" id="wf-post-spacing-err"></div>
           </div>
           <div class="row">

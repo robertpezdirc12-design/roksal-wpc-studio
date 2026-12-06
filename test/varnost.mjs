@@ -134,5 +134,44 @@ console.log('5) PDF/A: struktura, podpisno polje, vgrajena pisava');
   ok(txt.includes('/Metadata'), 'PDF/A: Metadata v katalogu');
 }
 
-console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VARNOSTI: vseh ${checks} kontrol uspešnih (AI posrednik · shema · sličice · napake · PDF/A)`);
+// ================= 6. Prodajni tok api/store.js (sent → viewed → signed → paid) + ZBS UPNQR =================
+console.log('6) Prodajni tok api/store.js (sent → viewed → signed → paid) in ZBS UPNQR');
+{
+  const { createRequire } = await import('module');
+  const req = createRequire(import.meta.url);
+  const storeHandler = req('../api/store.js');
+  const callStore = async (method, query, body) => {
+    let code = 200, payload = null;
+    const fakeReq = { method, headers: { origin: 'https://roksal-wpc-studio.vercel.app', 'x-forwarded-for': '10.9.8.7' }, query, body };
+    const fakeRes = {
+      setHeader() {},
+      status(c) { code = c; return this; },
+      json(obj) { payload = obj; return this; },
+      end() { return this; },
+    };
+    await storeHandler(fakeReq, fakeRes);
+    return { code, payload };
+  };
+  const sid = 'sh-test-flow-01';
+  const rSave = await callStore('POST', {}, { action: 'share.save', shareId: sid, snapshot: { project: { name: 'Ograja Novak' }, offer: { total: 4200 } } });
+  ok(rSave.code === 200 && rSave.payload?.quoteFlow?.status === 'sent', 'store.js: share.save nastavi stanje „sent“');
+  const rView = await callStore('POST', {}, { action: 'share.viewed', shareId: sid });
+  ok(rView.code === 200 && rView.payload?.quoteFlow?.status === 'viewed' && rView.payload?.quoteFlow?.viewedCount === 1, 'store.js: share.viewed preide v „viewed“ (1×)');
+  const rSign = await callStore('POST', {}, { action: 'share.sign', shareId: sid, signature: { signerName: 'Janez Novak', arabaPct: 30, arabaEur: 1260, arabaMethod: 'upn', sigData: 'data:image/png;base64,iVBOR' } });
+  ok(rSign.code === 200 && rSign.payload?.quoteFlow?.status === 'signed' && rSign.payload?.quoteFlow?.signature?.signerName === 'Janez Novak', 'store.js: share.sign shrani podpis in stanje „signed“');
+  const rPaid = await callStore('POST', {}, { action: 'share.paid', shareId: sid, paidRef: 'UPN SI00 2026-001' });
+  ok(rPaid.code === 200 && rPaid.payload?.quoteFlow?.status === 'paid' && !!rPaid.payload?.quoteFlow?.paidAt, 'store.js: share.paid preide v „paid“');
+  const rGet = await callStore('GET', { share: sid }, null);
+  ok(rGet.code === 200 && rGet.payload?.share?.quoteFlow?.status === 'paid' && rGet.payload?.share?.feedback?.some(f => f.status === 'approved'), 'store.js: GET ?share vrne celoten podpisan in plačan zapis');
+
+  const { buildUpnQrPayload, buildUpnQrSVG } = await import('../js/share.js');
+  const upnTxt = buildUpnQrPayload({ payerName: 'Janez Čop', amountEur: 1260.5, iban: 'SI56 0201 0000 0000 000', reference: 'SI00 2026-001', recipientName: 'Roksal d.o.o.' });
+  const upnLines = upnTxt.split('\n');
+  const body18Len = upnLines.slice(0, 18).map(l => l + '\n').join('').length;
+  ok(upnLines[0] === 'UPNQR' && upnLines[8] === '00000126050' && +upnLines[18] === body18Len, 'UPNQR: 19-vrstični ZBS zapis in 3-mestna kontrolna vsota pravilna');
+  const upnQr = buildUpnQrSVG({ payerName: 'Janez Čop', amountEur: 1260.5 });
+  ok(upnQr.svg.startsWith('<svg') && upnQr.svg.includes('<path'), 'UPNQR: izrisan veljaven ISO QR SVG brez zunanjih knjižnic');
+}
+
+console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VARNOSTI: vseh ${checks} kontrol uspešnih (AI posrednik · shema · sličice · napake · PDF/A · prodajni tok + UPNQR)`);
 process.exit(failed ? 1 : 0);

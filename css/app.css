@@ -323,14 +323,14 @@ ul.items { margin: 4px 0 6px; padding-left: 18px; font-size:12px; color: #374151
 }
 
 /* ---- 3D model ---- */
-.m3-wrap { display: grid; grid-template-columns: 290px 1fr 330px; gap: 10px; height: calc(100vh - 190px); min-height: 520px; }
+.m3-wrap { display: grid; grid-template-columns: 290px 1fr 330px; grid-template-rows: minmax(0, 1fr); gap: 10px; height: calc(100vh - 190px); min-height: 520px; }
 .m3-side {
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-  padding: 10px 12px; overflow-y: auto;
+  padding: 10px 12px; overflow-y: auto; min-height: 0; max-height: 100%;
 }
-.m3-main { display: flex; flex-direction: column; min-width: 0; }
+.m3-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; max-height: 100%; overflow: hidden; }
 .m3-canvas-wrap {
-  flex: 1; position: relative; border: 1px solid var(--line); border-radius: var(--radius);
+  flex: 1 1 0; min-height: 0; height: 100%; position: relative; border: 1px solid var(--line); border-radius: var(--radius);
   overflow: hidden; background: #eef1f4;
 }
 #m3-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
@@ -357,7 +357,7 @@ ul.items { margin: 4px 0 6px; padding-left: 18px; font-size:12px; color: #374151
 .m3-sheet table.data { margin: 0; }
 .m3-sheet table.data th { width: 42%; font-size:11px; }
 .m3-conn { display: flex; flex-wrap: wrap; gap: 4px; }
-@media (max-width: 1200px) { .m3-wrap { grid-template-columns: 220px 1fr; } }
+@media (max-width: 1200px) { .m3-wrap { grid-template-columns: 220px 1fr; grid-template-rows: minmax(0, 1fr) auto; height: auto; } .m3-main { height: 64vh; min-height: 420px; max-height: 680px; } .m3-side { max-height: 64vh; } }
 
 /* ---- delavnica: nalepke in razrez ---- */
 .label-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -803,7 +803,9 @@ details summary::marker{color:#9aa7bb}
   .ed-wrap{grid-template-columns:1fr}
   .ed-tools{display:flex;flex-wrap:wrap;gap:6px}
   .ed-tools .tool-group{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-  .m3-wrap{grid-template-columns:1fr}
+  .m3-wrap{grid-template-columns:1fr;grid-template-rows:auto;height:auto}
+  .m3-main{height:58vh;min-height:360px;max-height:560px}
+  .m3-side{max-height:320px}
   .tabs{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch}
   .tab-btn{white-space:nowrap;padding:10px 13px;font-size:13px}
   .subtabs{overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px}
@@ -1340,35 +1342,43 @@ body.theme-dark .chip-badge.val{background:#22304d;color:#b8c9f2;border-color:#3
 /* ---------- prilagoditev vrstice (nič odrezanega pri 1280–1660 px) ---------- */
 #tb-more{position:relative}
 #tb-more[hidden]{display:none !important}
-#tb-more .tb-drop{position:absolute;right:0;left:auto;top:100%;margin-top:6px;min-width:230px;z-index:70;background:var(--v2-surface,#fff);border:1px solid var(--v2-line,#e4e8f0);border-radius:10px;box-shadow:0 10px 30px rgba(16,24,40,.18);padding:6px}
-#tb-more-list > *{display:flex;width:100%;margin:2px 0;justify-content:flex-start}
+#tb-more .tb-drop{position:absolute;right:0;left:auto;top:100%;margin-top:6px;min-width:240px;z-index:70;background:var(--v2-surface,#fff);border:1px solid var(--v2-line,#e4e8f0);border-radius:10px;box-shadow:0 10px 30px rgba(16,24,40,.18);padding:6px}
+#tb-more-list > *{display:flex;width:100%;margin:2px 0;justify-content:flex-start;align-items:center}
+#tb-more-list > [data-more-label]::after{content:attr(data-more-label);margin-left:8px;font-weight:600;font-size:13px;white-space:nowrap}
+.chip-badge.val{font-variant-numeric:tabular-nums;white-space:nowrap;max-width:none !important}
 .topbar.tb-compact{gap:5px;padding:0 8px}
 .topbar.tb-compact .tb-cluster{gap:3px}
-.topbar.tb-compact .pal-text{display:none}
-.topbar.tb-compact .qc-t{display:none}
+.topbar.tb-compact .pal-text,.topbar.tb-compact .pal-kbd,.topbar.tb-compact .qc-t,.topbar.tb-compact .vb-pre,.topbar.tb-compact .vb-bars{display:none}
 .topbar.tb-compact #btn-palette{min-width:38px;padding:0 7px}
-.topbar.tb-compact #value-badge{min-width:0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar.tb-compact #value-badge{min-width:0;max-width:none;overflow:visible;white-space:nowrap}
 .topbar.tb-compact .tb-menu-btn{padding:5px 7px;font-size:12px}
 .topbar.tb-compact .tb-project input{width:96px;min-width:80px;padding:4px 6px}
 .topbar.tb-compact .save-ind{max-width:136px;font-size:11px;padding:2px 5px}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 
 /* ---------- mobilni / terenski način (preverjeno pri 390 px) ---------- */
-#toast{max-width:92vw}
+#toast{max-width:min(460px, calc(100vw - 24px))}
 .toast-item{max-width:100%}
 @media (max-width:700px){
-  .topbar{overflow-x:auto;overflow-y:visible;-webkit-overflow-scrolling:touch}
-  .topbar .tb-drop{position:fixed;left:8px;right:8px;top:56px;min-width:0}
+  /* Brez backdrop-filter na .topbar, da ne ujame position:fixed gumbov v 56 px okvir (prej top:-9px) */
+  .topbar{overflow-x:auto;overflow-y:visible;-webkit-overflow-scrolling:touch;backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--v2-surface,#fff);padding-right:58px}
+  body.theme-dark .topbar{background:#141a28}
+  .topbar .tb-drop{position:fixed;left:10px;right:10px;top:56px;min-width:0}
+  .vb-pre,.vb-bars{display:none}
   .panel, .osub-page, .tab-page{max-width:100vw;overflow-x:hidden}
-  table.data{display:block;overflow-x:auto;white-space:nowrap}
+  table.data{display:block;width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;white-space:normal}
+  table.data thead{display:table-header-group;width:auto;table-layout:auto}
+  table.data tbody{display:table-row-group;width:auto;table-layout:auto}
   .modal-box{width:96vw;max-width:96vw;margin:8px}
   .w-card{max-width:96vw}
-  main{padding:10px 10px 60px}
+  main{padding:10px 10px 68px}
   .wizard-rail, .gen-rail{flex-wrap:wrap}
+  /* Roksal Pisarna na telefonu: koraki se lepo prelomijo na polno širino */
+  .office-phase{flex-wrap:wrap;align-items:flex-start;gap:8px 10px}
+  .office-body{flex:1 1 calc(100% - 50px);min-width:200px}
+  .office-actions{width:100%;padding-left:44px;flex-wrap:wrap}
 }
-.topbar.tb-compact .pal-kbd{display:none}
-.topbar.tb-compact #value-badge{max-width:118px}
-.topbar.tb-compact .tb-project{max-width:112px;overflow:hidden}
+.topbar.tb-compact .tb-project{max-width:none;overflow:visible}
 .topbar.tb-compact .qc-badge{max-width:120px;overflow:hidden}
 
 /* ---------- napake obrazca (nič lažnega uspeha) ---------- */
@@ -1380,8 +1390,9 @@ body.theme-dark .chip-badge.val{background:#22304d;color:#b8c9f2;border-color:#3
 .qc-warn{color:#d97706;font-weight:700}
 .qc-err{color:#dc2626;font-weight:700}
 
-/* ---------- toast: kot ne prekriva vsebine, gumbi urejeni ---------- */
-#toast{position:fixed;right:18px;bottom:18px;left:auto;top:auto;flex-direction:column;align-items:flex-end;z-index:300}
+/* ---------- toast: kot ne prekriva vsebine, brez negativnega transform zamika ---------- */
+#toast{position:fixed;right:18px;bottom:18px;left:auto;top:auto;transform:none;flex-direction:column;align-items:flex-end;z-index:300}
+#toast.show{transform:none}
 #toast button{flex:none;padding:6px 12px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#fff;cursor:pointer;font-weight:600}
 #toast button:hover{background:#334155}
 
@@ -1421,33 +1432,47 @@ body.theme-dark .sheet{box-shadow:0 8px 28px rgba(0,0,0,.55);border:1px solid #2
 /* ---------- 3D: WebGL plast (globinska slika + senčenje + AA) pod 2D HUD-om ---------- */
 .m3-canvas-wrap{position:relative}
 #m3-gl{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1}
-.m3-canvas-wrap #m3-canvas{position:relative;z-index:2}
+.m3-canvas-wrap #m3-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:2}
+
+/* ---------- definirani --text/--hover/--border v obeh temah + optimizacija velikega DOM ---------- */
+:root{--text:var(--ink,#1a2233);--hover:var(--v2-surface-2,#f4f6fb);--border:var(--v2-line,#e4e8f0)}
+body.theme-dark{--text:#e5ebf5;--hover:#20293c;--border:#354258}
+.gs-where{background:transparent !important;border:0 !important;box-shadow:none !important;padding:0 6px !important;cursor:default;user-select:none;font-size:12.5px}
+.gs-gen-ok{margin:8px 0 4px;padding:9px 12px;border-radius:9px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;font-size:12.5px;font-weight:600;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+body.theme-dark .gs-gen-ok{background:#122b22;border-color:#2f6b45;color:#a7f3d0}
+.gs-gen-ok[hidden]{display:none !important}
+.sheet-container .sheet, .label-card, .m3-tree details:not([open]){content-visibility:auto;contain-intrinsic-size:auto 260px}
 
 /* ---------- mobilni popravki (2. krog: 390 px) ---------- */
 .field-err{font-size:12px;line-height:1.5}
 button:disabled, .btn:disabled{opacity:.55;cursor:not-allowed}
 @media (max-width:700px){
-  /* „⋯“ kot fiksni gumb (vedno dosegljiv) – odpira se navzgor v zaslonu */
-  #tb-more{position:fixed;right:12px;bottom:12px;z-index:250}
-  #tb-more > summary{width:52px;height:52px;border-radius:50%;background:var(--v2-accent,#4f46e5);color:#fff;
-    display:flex;align-items:center;justify-content:center;box-shadow:0 8px 22px rgba(16,24,40,.32);font-size:19px;list-style:none}
+  /* „⋯“ zasidran v zgornji desni kot glave (top:6px, 44×44 px) – ne pokriva korakov pod glavo */
+  #tb-more{position:fixed;top:6px;right:8px;bottom:auto;z-index:260}
+  #tb-more > summary{width:44px;height:44px;min-width:44px;min-height:44px;border-radius:10px;background:var(--v2-accent,#4f46e5);color:#fff;
+    display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(16,24,40,.24);font-size:19px;list-style:none;padding:0}
   #tb-more > summary::-webkit-details-marker{display:none}
-  #tb-more .tb-drop{position:fixed;right:12px;bottom:78px;top:auto;left:auto;max-width:calc(100vw - 24px);min-width:220px}
-  /* cilji dotika ≥ 44 px (tudi .tb-ghost/.btn.small, ki sicer zmagata s 32/27 px) */
-  .btn, button, .tb-item, .mini, .tab-btn, .osub{min-height:44px}
+  #tb-more .tb-drop{position:fixed;right:8px;left:12px;top:56px;bottom:auto;max-width:calc(100vw - 20px);min-width:0;max-height:calc(100dvh - 68px);overflow-y:auto}
+  /* obvestilo (#toast) poravnano znotraj zaslona (left:12px; right:12px), nikoli izven roba */
+  #toast{left:12px;right:12px;bottom:68px;max-width:calc(100vw - 24px);transform:none;align-items:stretch}
+  /* cilji dotika ≥ 44 px */
+  .btn, button, .tb-item, .mini, .tab-btn, .osub, .chip-badge, .tb-search, .soma-fab, #tb-more-list > *{min-height:44px;min-width:44px}
   .btn.tb-ghost, .btn.small{min-height:44px}
+  select, input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]){min-height:44px}
   .mini{padding:9px 13px}
-  /* polja ≥ 16 px (iOS ne sme povečevati strani) – !important bije .form/.panel
-     in :not([type]) pravila (specifičnost 0,3,1) ter field-mode različico */
+  /* polja ≥ 16 px (iOS ne sme povečevati strani) */
   input, select, textarea,
   .form input, .form select, .form textarea,
   .panel input, .panel select, .panel textarea,
   input:not([type=checkbox]):not([type=color]):not([type=range]),
   body.field-mode input, body.field-mode select, body.field-mode textarea{font-size:16px !important}
-  /* kosovnica: samo ključni stolpci (Št, Koda, Naziv, Kosov, Enota, Vrednost) */
-  #bom-panel table.data th, #bom-panel table.data td{padding:5px 7px}
-  #bom-panel table.data th:nth-child(n+4):not(:nth-child(7)):not(:nth-child(8)):not(:nth-child(14)),
-  #bom-panel table.data td:nth-child(n+4):not(:nth-child(7)):not(:nth-child(8)):not(:nth-child(14)){display:none}
+  /* kosovnica na telefonu: vodoravno drsenje + berljiv stolpec Naziv (≥ 165 px) + Cena/ena in Vrednost */
+  #bom-panel table.data th, #bom-panel table.data td{padding:7px 9px}
+  #bom-panel table.data th:nth-child(3), #bom-panel table.data td:nth-child(3){min-width:165px}
+  #bom-panel table.data th:nth-child(13), #bom-panel table.data td:nth-child(13),
+  #bom-panel table.data th:nth-child(14), #bom-panel table.data td:nth-child(14){white-space:nowrap;min-width:78px}
+  #bom-panel table.data th:nth-child(n+4):not(:nth-child(7)):not(:nth-child(8)):not(:nth-child(13)):not(:nth-child(14)),
+  #bom-panel table.data td:nth-child(n+4):not(:nth-child(7)):not(:nth-child(8)):not(:nth-child(13)):not(:nth-child(14)){display:none}
 }
 
 /* ---------- UI/UX nadgradnje: kontekstna pomoč (?), sprotna validacija, prilagodljiv pogled, kalkulator montaže ---------- */
@@ -1700,4 +1725,129 @@ button.chip, .soma-follow .chip, .soma-chips .chip {
 }
 .cv-fb-item.ok { border-color: #a7f3d0; }
 .cv-fb-text { margin-top: 4px; color: var(--v2-ink, #0f1728); }
+
+/* ---------- Prodajni tok (VisualFencePro vzorec: poslano → ogledano → podpisano → plačano), podpis + UPN QR in sestav po plasteh ---------- */
+.cv-pipeline {
+  display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap;
+  padding: 8px 10px; border-radius: 12px;
+  background: var(--v2-surface-2, #f4f6fb); border: 1px solid var(--v2-line, #e2e8f0);
+  margin-bottom: 12px;
+}
+body.theme-dark .cv-pipeline { background: #192234; border-color: #2d3a52; }
+.cv-pipe-step {
+  flex: 1 1 135px; padding: 7px 10px; border-radius: 9px;
+  background: var(--v2-surface, #fff); border: 1px solid var(--v2-line, #e2e8f0);
+  display: flex; flex-direction: column; gap: 2px; font-size: 12px; opacity: .78;
+}
+body.theme-dark .cv-pipe-step { background: #121826; border-color: #2a364c; color: #e2e8f0; }
+.cv-pipe-step.done { opacity: 1; border-color: #86efac; background: #f0fdf4; color: #065f46; }
+body.theme-dark .cv-pipe-step.done { background: #122b22; border-color: #2f6b45; color: #a7f3d0; }
+.cv-pipe-step.current { box-shadow: 0 0 0 2px rgba(37, 99, 235, .28); border-color: #2563eb; }
+.cv-pipe-step span { font-size: 11px; opacity: .82; }
+.cv-pipe-sep { align-self: center; font-weight: 700; opacity: .45; }
+
+.cv-layer-pills { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 8px; }
+.cv-layer-pill {
+  padding: 5px 10px; min-height: 28px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  border: 1px solid var(--v2-line, #cbd5e1); background: var(--v2-surface-2, #f8fafc);
+  color: var(--v2-ink, #1e293b); cursor: pointer;
+}
+body.theme-dark .cv-layer-pill { background: #1f293d; border-color: #354258; color: #e2e8f0; }
+.cv-layer-pill.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+.cv-zoom-bar { display: inline-flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+
+.cv-sign-araba-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 12px;
+}
+.cv-sig-box, .cv-araba-box {
+  padding: 11px 12px; border-radius: 11px;
+  background: var(--v2-surface-2, #f8fafc); border: 1px solid var(--v2-line, #e2e8f0);
+}
+body.theme-dark .cv-sig-box, body.theme-dark .cv-araba-box { background: #182132; border-color: #2d3a52; }
+#cv-sig-canvas {
+  width: 100%; height: 120px; display: block; border-radius: 8px;
+  border: 1.5px dashed #94a3b8; background: #fff; cursor: crosshair;
+}
+.cv-upn-wrap { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.cv-upn-qr svg { display: block; background: #fff; padding: 6px; border-radius: 8px; border: 1px solid #cbd5e1; width: 112px; height: 112px; }
+.cv-upn-meta { flex: 1 1 160px; font-size: 12.5px; line-height: 1.55; }
+
+.office-sales-box {
+  padding: 12px 14px; border-radius: 12px; margin-bottom: 14px;
+  background: var(--v2-surface, #fff); border: 1.5px solid var(--v2-line, #dbe3ef);
+}
+body.theme-dark .office-sales-box { background: #161d2b; border-color: #2d3a52; }
+.office-sig-receipt {
+  margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+  background: #f0fdf4; border: 1px solid #86efac; color: #065f46;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12.5px;
+}
+body.theme-dark .office-sig-receipt { background: #122b22; border-color: #2f6b45; color: #a7f3d0; }
+.office-sig-img { max-height: 58px; background: #fff; border-radius: 6px; border: 1px solid #cbd5e1; padding: 2px 6px; }
+
+/* ---------- benz24 vzorec: slikovne kartice na 1. koraku + klikljiva 5-koračna drobtinica in stranski povzetek ---------- */
+.build-photo-picker {
+  margin: 0 0 12px; padding: 11px 14px; border-radius: 12px;
+  background: var(--panel, #fff); border: 1px solid var(--line, #e2e8f0);
+}
+.build-photo-picker.collapsed .bpp-grid { display: none; }
+.bpp-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.build-photo-picker.collapsed .bpp-head { margin-bottom: 0; }
+.bpp-title { font-size: 14px; margin-right: 8px; }
+.bpp-sub { font-size: 12.5px; }
+.bpp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 900px) { .bpp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.photo-type-card {
+  display: flex; flex-direction: column; align-items: stretch; text-align: left;
+  padding: 7px; border-radius: 11px; cursor: pointer;
+  background: var(--v2-surface-2, #f8fafc); border: 1.5px solid var(--line, #dbe3ef);
+  color: inherit; transition: transform .14s ease, border-color .14s ease, box-shadow .14s ease;
+}
+body.theme-dark .photo-type-card { background: #1a2335; border-color: #2d3a52; color: #e5ebf5; }
+.photo-type-card:hover { border-color: #3b82f6; transform: translateY(-1px); }
+.photo-type-card.active {
+  border-color: #2563eb; background: var(--panel, #fff);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, .2);
+}
+body.theme-dark .photo-type-card.active { background: #1e2940; border-color: #60a5fa; }
+.ptc-art { position: relative; border-radius: 8px; overflow: hidden; background: #e0f2fe; }
+.ptc-art svg { display: block; width: 100%; height: 78px; }
+.ptc-badge {
+  position: absolute; top: 6px; right: 6px; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; background: rgba(15, 23, 42, .72); color: #fff;
+}
+.photo-type-card.active .ptc-badge { background: #2563eb; }
+.ptc-body { padding: 6px 3px 2px; }
+.ptc-body b { display: block; font-size: 13px; }
+.ptc-body span { display: block; font-size: 11.5px; color: var(--muted, #5a6473); line-height: 1.35; margin-top: 2px; }
+body.theme-dark .ptc-body span { color: #9fb0c9; }
+
+.gen-steps.is-breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.gs-bc-sep { font-size: 15px; font-weight: 700; opacity: .45; padding: 0 1px; user-select: none; }
+.gen-step.done .gs-num { background: #10b981; color: #fff; }
+
+.wiz-side-summary {
+  margin-bottom: 10px; padding: 9px 11px; border-radius: 10px;
+  background: var(--v2-surface-2, #f8fafc); border: 1px solid var(--line, #e2e8f0);
+}
+body.theme-dark .wiz-side-summary { background: #182132; border-color: #2d3a52; }
+.wiz-ss-title { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; opacity: .78; margin-bottom: 6px; }
+.wiz-ss-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 5px; }
+.wiz-ss-row {
+  display: flex; align-items: center; gap: 6px; padding: 5px 8px; min-height: 30px;
+  border-radius: 8px; border: 1px solid var(--line, #dbe3ef); background: var(--panel, #fff);
+  color: inherit; font-size: 11.5px; text-align: left; cursor: pointer;
+}
+body.theme-dark .wiz-ss-row { background: #121826; border-color: #2a364c; color: #e2e8f0; }
+.wiz-ss-row.cur { border-color: #2563eb; box-shadow: 0 0 0 1.5px rgba(37, 99, 235, .25); }
+.wiz-ss-dot {
+  width: 18px; height: 18px; border-radius: 999px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 10.5px; font-weight: 700; background: #e2e8f0; color: #1e293b;
+}
+.wiz-ss-row.done .wiz-ss-dot { background: #10b981; color: #fff; }
+.wiz-ss-row.cur .wiz-ss-dot { background: #2563eb; color: #fff; }
+.wiz-ss-name { font-weight: 700; }
+.wiz-ss-val { margin-left: auto; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 90px; }
+
 

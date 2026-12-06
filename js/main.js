@@ -25,7 +25,11 @@ import { initVariants } from './variants.js';
 import { initWizard } from './wizard.js';
 import { initSync, syncStatus } from './sync.js';
 import { applyParamsToForm } from './formmap.js';
-import { initShare, viewSVG, buildShareSnapshot, decodeSharePayload, recordClientFeedback } from './share.js';
+import {
+  initShare, viewSVG, buildShareSnapshot, decodeSharePayload, recordClientFeedback,
+  BUILD_STAGES, buildUpnQrSVG, getArabaConfig, getQuoteFlow,
+  recordShareViewed, recordQuoteSignature, markQuotePaid,
+} from './share.js';
 import { initCopilot } from './copilot.js';
 import { initContextMenu } from './contextmenu.js';
 import { initKpis } from './kpis.js';
@@ -464,7 +468,9 @@ function wireContextBar() {
       el('nav-menu')?.removeAttribute('open');
     });
     const active = tabBtns.find(b => b.classList.contains('active'));
-    if (navLabel && active) navLabel.textContent = clean(active).split('·')[0].trim();
+    if (navLabel && active) {
+      navLabel.textContent = active.dataset.tab === 'out' ? 'Izpisi & risbe' : clean(active).split('·')[0].trim();
+    }
   };
 
   const buildSub = () => {
@@ -483,10 +489,14 @@ function wireContextBar() {
   };
 
   document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => {
-    setTimeout(() => { buildNav(); buildSub(); }, 35);
+    buildNav(); buildSub();
+    setTimeout(() => { buildNav(); buildSub(); }, 45);
   }));
   document.addEventListener('click', (ev) => {
-    if (ev.target.closest && ev.target.closest('.msub, .bsub, .osub')) setTimeout(buildSub, 35);
+    if (ev.target.closest && ev.target.closest('.msub, .bsub, .osub')) {
+      buildSub();
+      setTimeout(buildSub, 45);
+    }
     // zapri odprta spustna menija ob kliku zunaj
     if (!(ev.target.closest && ev.target.closest('.tb-menu'))) {
       document.querySelectorAll('.tb-menu[open]').forEach(d => d.removeAttribute('open'));
@@ -532,13 +542,19 @@ function wireContextBar() {
   });
 }
 
-// ---------------- pogled za stranko (3-koračni prikaz + deljiva povezava + potrditev stranke) ----------------
+// ---------------- pogled za stranko (sestavljanje po plasteh + podpis + araba UPN QR / Stripe) ----------------
 let _activeSharedSnap = null;
 let _lastCvTrigger = null;
+let _cvPlayTimers = [];
+
+function clearCvTimers() {
+  while (_cvPlayTimers.length) clearTimeout(_cvPlayTimers.pop());
+}
 
 function openCustomerView(sharedSnap = null) {
   _lastCvTrigger = typeof document !== 'undefined' ? document.activeElement : null;
   _activeSharedSnap = sharedSnap || null;
+  if (sharedSnap) recordShareViewed(sharedSnap);
   renderCustomerView(sharedSnap);
   const cv = el('customer-view');
   if (!cv) return;
@@ -549,6 +565,7 @@ function openCustomerView(sharedSnap = null) {
 }
 
 function closeCustomerView() {
+  clearCvTimers();
   const cv = el('customer-view');
   if (cv) cv.hidden = true;
   document.querySelector('.topbar')?.removeAttribute('inert');
@@ -578,19 +595,166 @@ function initShareUrlOnBoot() {
       .catch(() => {});
   }
 }
+if (typeof window !== 'undefined') {
+  window.addEventListener('hashchange', () => {
+    if ((location.hash || '').startsWith('#share=')) initShareUrlOnBoot();
+  });
+}
+
+function fmtMoneySl(n) {
+  const [i, d] = Number(n || 0).toFixed(2).split('.');
+  return i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + d;
+}
+
+function renderQuotePipelineHTML(qf) {
+  const st = qf?.status || 'sent';
+  const rank = { draft: 0, sent: 1, viewed: 2, signed: 3, paid: 4 }[st] ?? 1;
+  const fmtT = (iso) => iso ? new Date(iso).toLocaleString('sl-SI', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  const steps = [
+    { r: 1, key: 'sent', label: '1. Poslano', sub: fmtT(qf?.sentAt) || 'pripravljeno' },
+    { r: 2, key: 'viewed', label: `2. Ogledano${qf?.viewedCount ? ` (${qf.viewedCount}×)` : ''}`, sub: fmtT(qf?.lastViewedAt || qf?.firstViewedAt) || 'čaka ogled' },
+    { r: 3, key: 'signed', label: '3. Podpisano', sub: qf?.signature?.signerName ? `${qf.signature.signerName} · ${fmtT(qf.signedAt)}` : (fmtT(qf?.signedAt) || 'čaka podpis') },
+    { r: 4, key: 'paid', label: '4. Araba plačana', sub: fmtT(qf?.paidAt) || 'čaka nakazilo' },
+  ];
+  return `<div class="cv-pipeline" id="cv-pipeline" role="status" aria-label="Stanje ponudbe">
+    ${steps.map(s => `<div class="cv-pipe-step ${rank >= s.r ? 'done' : ''} ${rank === s.r ? 'current' : ''}" data-pipe="${s.key}">
+      <b>${escC(s.label)}</b><span>${escC(s.sub)}</span>
+    </div>`).join('<span class="cv-pipe-sep" aria-hidden="true">→</span>')}
+  </div>`;
+}
+
+function wireLayeredBuildCard(cardEl) {
+  const svg = cardEl.querySelector('svg.layered-build-svg') || cardEl.querySelector('.cv-svg svg');
+  if (!svg) return;
+  const stageGroups = [...svg.querySelectorAll('.b-stage')];
+  const caption = cardEl.querySelector('.cv-stage-caption');
+  const setStage = (upto) => {
+    stageGroups.forEach(g => {
+      const s = +g.dataset.stage || 4;
+      const on = s <= upto;
+      g.style.opacity = on ? '1' : '0.06';
+      g.style.transform = on ? 'translateY(0)' : 'translateY(-14px)';
+      g.style.transition = 'opacity .28s ease, transform .28s ease';
+    });
+    cardEl.querySelectorAll('[data-build-set]').forEach(btn => {
+      const on = +btn.dataset.buildSet === upto;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (caption) {
+      const info = BUILD_STAGES.find(x => x.stage === upto);
+      caption.textContent = upto >= 5
+        ? 'Prikazana celotna konstrukcija (vseh 5 plasti: temelji → stebri → nosilci → WPC letve → pokrovi)'
+        : `Plast ${upto}/5 — ${info ? info.desc : ''}`;
+    }
+  };
+  cardEl.querySelectorAll('[data-build-set]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      clearCvTimers();
+      setStage(+btn.dataset.buildSet || 5);
+    });
+  });
+  cardEl.querySelector('[data-build-play]')?.addEventListener('click', () => {
+    clearCvTimers();
+    [1, 2, 3, 4, 5].forEach((st, idx) => {
+      _cvPlayTimers.push(setTimeout(() => setStage(st), idx * 520));
+    });
+  });
+
+  // Povečava in pomik (zoom & pan) neposredno na obstoječem SVG brez WebGL
+  const baseVb = (svg.getAttribute('data-base-vb') || svg.getAttribute('viewBox') || '').trim().split(/\s+/).map(Number);
+  if (baseVb.length === 4 && baseVb.every(isFinite)) {
+    let [vx, vy, vw, vh] = baseVb;
+    const applyVb = () => svg.setAttribute('viewBox', `${Math.round(vx)} ${Math.round(vy)} ${Math.round(vw)} ${Math.round(vh)}`);
+    const zoomBy = (factor) => {
+      const nw = Math.min(baseVb[2] * 2.2, Math.max(baseVb[2] * 0.22, vw * factor));
+      const nh = Math.min(baseVb[3] * 2.2, Math.max(baseVb[3] * 0.22, vh * factor));
+      vx += (vw - nw) / 2;
+      vy += (vh - nh) / 2;
+      vw = nw; vh = nh;
+      applyVb();
+    };
+    cardEl.querySelector('[data-svg-zoom="in"]')?.addEventListener('click', () => zoomBy(0.76));
+    cardEl.querySelector('[data-svg-zoom="out"]')?.addEventListener('click', () => zoomBy(1.3));
+    cardEl.querySelector('[data-svg-zoom="reset"]')?.addEventListener('click', () => { [vx, vy, vw, vh] = baseVb; setStage(5); applyVb(); });
+    let pan = null;
+    svg.style.cursor = 'grab';
+    svg.style.touchAction = 'none';
+    svg.addEventListener('pointerdown', (ev) => {
+      pan = { x: ev.clientX, y: ev.clientY, vx, vy };
+      svg.style.cursor = 'grabbing';
+      try { svg.setPointerCapture?.(ev.pointerId); } catch (e) { /* sintetično */ }
+    });
+    svg.addEventListener('pointermove', (ev) => {
+      if (!pan) return;
+      const r = svg.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      vx = pan.vx - (ev.clientX - pan.x) * (vw / r.width);
+      vy = pan.vy - (ev.clientY - pan.y) * (vh / r.height);
+      applyVb();
+    });
+    const stopPan = () => { pan = null; svg.style.cursor = 'grab'; };
+    svg.addEventListener('pointerup', stopPan);
+    svg.addEventListener('pointercancel', stopPan);
+    svg.addEventListener('wheel', (ev) => {
+      ev.preventDefault();
+      zoomBy(ev.deltaY < 0 ? 0.85 : 1.18);
+    }, { passive: false });
+  }
+  setStage(5);
+}
+
+function buildFallbackSignatureSvgDataUrl(name) {
+  const clean = String(name || 'Podpis stranke').replace(/[<>&"']/g, '').slice(0, 40);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="90" viewBox="0 0 360 90">
+    <rect width="360" height="90" fill="#ffffff"/>
+    <path d="M18 68 Q95 62 180 66 T342 64" stroke="#cbd5e1" stroke-width="1.4" fill="none"/>
+    <text x="26" y="54" font-family="'Segoe Script','Brush Script MT',cursive,serif" font-size="30" font-style="italic" fill="#1e3a8a">${clean}</text>
+  </svg>`;
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
 
 function renderCustomerView(sharedSnap = null) {
+  clearCvTimers();
   const body = el('cv-body');
   if (!body) return;
   const snap = sharedSnap || buildShareSnapshot();
   const p = snap.project || {};
-  el('cv-title').textContent = `${p.name || 'Projekt'} · ${p.number || ''} · rev. ${p.rev || 'A'}`;
-  const cardsHtml = (snap.cards || []).map(c => `<div class="cv-card"><h3>${escC(c.title)}: ${escC(c.name || '')}</h3>
-      <div class="cv-svg">${c.svg || ''}</div>
-      <div class="cv-nums">${(c.nums || []).map(n => `<span>${escC(n)}</span>`).join('')}</div></div>`).join('');
+  const qf = snap.quoteFlow || getQuoteFlow();
+  const arabaCfg = getArabaConfig(snap);
   const offerTotal = snap.offer ? snap.offer.total : 0;
   const offerItems = snap.offer ? snap.offer.itemCount : 0;
+  const arabaEur = Math.round(offerTotal * (arabaCfg.pct || 30)) / 100;
+  const restEur = Math.max(0, offerTotal - arabaEur);
+  el('cv-title').textContent = `${p.name || 'Projekt'} · ${p.number || ''} · rev. ${p.rev || 'A'}`;
+
+  const cardsHtml = (snap.cards || []).map((c, idx) => `<div class="cv-card" data-card-idx="${idx}">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+        <h3 style="margin:0">${escC(c.title)}: ${escC(c.name || '')}</h3>
+        <div class="cv-zoom-bar" role="group" aria-label="Povečava predogleda">
+          <button type="button" class="mini" data-build-play title="Animiraj grajenje konstrukcije od temeljev do pokrovov">▶ Sestavi po plasteh</button>
+          <button type="button" class="mini" data-svg-zoom="in" aria-label="Povečaj prikaz">＋</button>
+          <button type="button" class="mini" data-svg-zoom="out" aria-label="Pomanjšaj prikaz">－</button>
+          <button type="button" class="mini" data-svg-zoom="reset" aria-label="Ponastavi pogled">⟲</button>
+        </div>
+      </div>
+      <div class="cv-layer-pills" role="group" aria-label="Plasti konstrukcije">
+        ${BUILD_STAGES.map(st => `<button type="button" class="cv-layer-pill ${st.stage === 5 ? 'active' : ''}" data-build-set="${st.stage}" aria-pressed="${st.stage === 5 ? 'true' : 'false'}">${escC(st.label)}</button>`).join('')}
+      </div>
+      <div class="cv-svg">${c.svg || ''}</div>
+      <div class="cv-stage-caption muted" style="font-size:11.5px;margin:4px 0 6px">Prikazana celotna konstrukcija (povlecite za premik, kolesce/+ za povečavo)</div>
+      <div class="cv-nums">${(c.nums || []).map(n => `<span>${escC(n)}</span>`).join('')}</div>
+    </div>`).join('');
+
   const fbList = Array.isArray(snap.feedback) ? snap.feedback : [];
+  const upn = buildUpnQrSVG({
+    payerName: p.client || 'Kupec',
+    amountEur: arabaEur,
+    iban: arabaCfg.iban,
+    reference: arabaCfg.reference,
+    recipientName: arabaCfg.recipient,
+    purpose: `Araba ${arabaCfg.pct}% ponudba ${p.orderNumber || p.number || 'WPC'}`,
+  });
 
   const renderFbRows = (rows) => rows.length
     ? rows.slice().reverse().map(f => `<div class="cv-fb-item ${f.status === 'approved' ? 'ok' : ''}">
@@ -602,34 +766,207 @@ function renderCustomerView(sharedSnap = null) {
     : '<div class="muted" style="font-size:12.5px">Še ni oddanih potrditev ali komentarjev stranke.</div>';
 
   body.innerHTML = `
-    <div class="cv-steps"><span class="on">1 Predlog konstrukcij</span><span>→</span><span class="on">2 Ključne mere</span><span>→</span><span class="on">3 Okvirna vrednost</span><span>→</span><span class="on">4 Potrditev stranke</span></div>
+    ${renderQuotePipelineHTML(qf)}
+    <div class="cv-steps"><span class="on">1 Predlog konstrukcij (po plasteh)</span><span>→</span><span class="on">2 Ključne mere</span><span>→</span><span class="on">3 Ponudba & araba</span><span>→</span><span class="on">4 E-podpis naročila</span></div>
     ${cardsHtml || '<div class="empty-box">Projekt še nima generiranih konstrukcij.</div>'}
-    ${offerItems > 0 ? `<div class="cv-card cv-price"><h3>Okvirna vrednost materiala</h3>
-      <div class="cv-total">${String(offerTotal).replace('.', ',')} € <i>z DDV</i></div>
-      <div class="cv-nums"><span>${offerItems} postavk</span><span>material in pritrditev</span><span>montaža po dogovoru</span></div></div>` : ''}
+    ${offerItems > 0 ? `<div class="cv-card cv-price">
+      <h3>Ponudba in razrez plačila (araba ${arabaCfg.pct} %)</h3>
+      <div class="cv-total">${fmtMoneySl(offerTotal)} € <i>z DDV</i></div>
+      <div class="cv-nums">
+        <span><b>Araba ob potrditvi (${arabaCfg.pct} %): ${fmtMoneySl(arabaEur)} €</b></span>
+        <span>Preostanek ob izvedbi: ${fmtMoneySl(restEur)} €</span>
+        <span>${offerItems} postavk materiala in pritrditve</span>
+      </div>
+    </div>` : ''}
     <div class="cv-card cv-feedback" id="cv-feedback-card">
-      <h3>Potrditev in komentar stranke</h3>
-      <p class="hint" style="margin-top:0">Potrdite predlagano zasnovo ali dopišite želene prilagoditve (npr. dimenzija prehoda, barva profila, smer odpiranja).</p>
+      <h3>Potrditev ponudbe, lastnoročni podpis in plačilo arabe</h3>
+      <p class="hint" style="margin-top:0">Spodaj vpišite svoje podatke, se podpišite s prstom ali miško in poravnajte arabo prek mobilne banke (UPN QR)${arabaCfg.stripeUrl ? ' ali kartice (Stripe)' : ''}.</p>
       <div class="row" style="gap:10px;flex-wrap:wrap">
-        <label style="min-width:220px;flex:1">Ime in priimek stranke
+        <label style="min-width:220px;flex:1" for="cv-client-name">Ime in priimek / naziv naročnika
           <input id="cv-client-name" value="${escC(p.client || '')}" placeholder="npr. Janez Novak">
         </label>
-        <label style="min-width:280px;flex:2">Komentar ali opomba k zasnovi
-          <input id="cv-client-comment" placeholder="npr. Ustrezno – prosimo za barvo antracit in ogled v četrtek">
+        <label style="min-width:260px;flex:2" for="cv-client-comment">Komentar ali opomba k izvedbi (izbirno)
+          <input id="cv-client-comment" placeholder="npr. Barva antracit, montaža po 15. maju">
         </label>
       </div>
-      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
-        <button type="button" class="btn" id="cv-approve-btn">✓ Potrjujem zasnovo in okvirno ponudbo</button>
-        <button type="button" class="btn" id="cv-comment-btn">💬 Oddaj komentar projektantu</button>
+
+      <div class="cv-sign-araba-grid">
+        <div class="cv-sig-box">
+          <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px">
+            <b style="font-size:13px">1. Elektronski podpis naročnika</b>
+            <button type="button" class="mini" id="cv-sig-clear">Počisti podpis</button>
+          </div>
+          <canvas id="cv-sig-canvas" width="440" height="128" role="img" aria-label="Polje za lastnoročni podpis stranke"></canvas>
+          <div class="muted" style="font-size:11.5px;margin-top:4px">Podpišite se s prstom na zaslonu ali z miško (če polje pustite prazno, se ob kliku ustvari elektronski žig imena).</div>
+        </div>
+
+        <div class="cv-araba-box" id="cv-araba-box">
+          <b style="font-size:13px;display:block;margin-bottom:6px">2. Plačilo arabe (${arabaCfg.pct} % = ${fmtMoneySl(arabaEur)} €)</b>
+          <div class="cv-upn-wrap">
+            <div class="cv-upn-qr" id="cv-upn-qr" aria-label="Slovenski UPN QR nalog za mobilno banko">${upn.svg || ''}</div>
+            <div class="cv-upn-meta">
+              <div><span class="muted">Prejemnik:</span> <b>${escC(arabaCfg.recipient)}</b></div>
+              <div><span class="muted">TRR (IBAN):</span> <code id="cv-iban-txt">${escC(arabaCfg.iban)}</code></div>
+              <div><span class="muted">Sklic:</span> <code id="cv-ref-txt">${escC(arabaCfg.reference)}</code></div>
+              <div><span class="muted">Znesek arabe:</span> <b>${fmtMoneySl(arabaEur)} €</b></div>
+              <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">
+                <button type="button" class="mini" id="cv-copy-upn">📋 Kopiraj TRR in sklic</button>
+                ${arabaCfg.stripeUrl ? `<a class="btn small" id="cv-stripe-btn" href="${escC(arabaCfg.stripeUrl)}" target="_blank" rel="noopener noreferrer">💳 Plačaj arabo prek Stripe</a>` : ''}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
+
+      <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">
+        <button type="button" class="btn primary" id="cv-sign-btn">✍ Podpiši ponudbo in potrdi naročilo</button>
+        <button type="button" class="btn" id="cv-paid-btn">💶 Potrjujem, da je araba nakazana</button>
+        <button type="button" class="btn" id="cv-approve-btn">✓ Potrjujem zasnovo (brez podpisa)</button>
+        <button type="button" class="btn" id="cv-comment-btn">💬 Oddaj samo komentar</button>
+      </div>
+      <div id="cv-sign-receipt" style="margin-top:10px">${qf?.signature ? `<div class="gs-gen-ok">✓ Ponudba podpisana: <b>${escC(qf.signature.signerName)}</b> (${escC(new Date(qf.signature.signedAt || Date.now()).toLocaleString('sl-SI'))}) · araba ${fmtMoneySl(qf.signature.arabaEur ?? arabaEur)} €</div>` : ''}</div>
       <div id="cv-feedback-log" style="margin-top:12px">${renderFbRows(fbList)}</div>
     </div>`;
+
+  // Vezava sestavljanja po plasteh in povečave za vsako kartico
+  body.querySelectorAll('.cv-card[data-card-idx]').forEach(wireLayeredBuildCard);
+
+  // Vezava podpisnega platna (PointerEvent + Mouse + Touch, deluje tudi v brezglavih brskalnikih)
+  const sigCanvas = el('cv-sig-canvas');
+  let sigHasInk = false;
+  let sigCtx = null;
+  try { sigCtx = sigCanvas?.getContext?.('2d') || null; } catch (e) { sigCtx = null; }
+  const resetSigPad = () => {
+    sigHasInk = false;
+    if (!sigCtx || !sigCanvas) return;
+    sigCtx.fillStyle = '#ffffff';
+    sigCtx.fillRect(0, 0, sigCanvas.width, sigCanvas.height);
+    sigCtx.strokeStyle = '#cbd5e1';
+    sigCtx.lineWidth = 1;
+    sigCtx.beginPath();
+    sigCtx.moveTo(20, sigCanvas.height - 26);
+    sigCtx.lineTo(sigCanvas.width - 20, sigCanvas.height - 26);
+    sigCtx.stroke();
+  };
+  resetSigPad();
+  if (sigCanvas && sigCtx) {
+    let pen = null;
+    sigCanvas.style.touchAction = 'none';
+    const ptOf = (ev) => {
+      const r = sigCanvas.getBoundingClientRect();
+      const s = (ev.touches && ev.touches[0]) || ev;
+      return {
+        x: (s.clientX - r.left) * (sigCanvas.width / Math.max(1, r.width)),
+        y: (s.clientY - r.top) * (sigCanvas.height / Math.max(1, r.height)),
+      };
+    };
+    const down = (ev) => {
+      pen = ptOf(ev);
+      sigHasInk = true;
+      sigCtx.strokeStyle = '#1e3a8a';
+      sigCtx.lineWidth = 2.4;
+      sigCtx.lineCap = 'round';
+      sigCtx.lineJoin = 'round';
+      sigCtx.beginPath();
+      sigCtx.moveTo(pen.x, pen.y);
+      sigCtx.lineTo(pen.x + 0.4, pen.y + 0.4);
+      sigCtx.stroke();
+      try { sigCanvas.setPointerCapture?.(ev.pointerId); } catch (e) { /* sintetično */ }
+      ev.preventDefault();
+    };
+    const move = (ev) => {
+      if (!pen) return;
+      const np = ptOf(ev);
+      sigCtx.beginPath();
+      sigCtx.moveTo(pen.x, pen.y);
+      sigCtx.lineTo(np.x, np.y);
+      sigCtx.stroke();
+      pen = np;
+      ev.preventDefault();
+    };
+    const up = () => { pen = null; };
+    sigCanvas.addEventListener('pointerdown', down);
+    sigCanvas.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    sigCanvas.addEventListener('mousedown', down);
+    sigCanvas.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  }
+  el('cv-sig-clear')?.addEventListener('click', resetSigPad);
+
+  // Posodobi UPN QR ob spremembi imena plačnika
+  el('cv-client-name')?.addEventListener('change', () => {
+    const nm = el('cv-client-name')?.value?.trim() || 'Kupec';
+    const qrHost = el('cv-upn-qr');
+    if (qrHost) {
+      qrHost.innerHTML = buildUpnQrSVG({
+        payerName: nm, amountEur: arabaEur, iban: arabaCfg.iban,
+        reference: arabaCfg.reference, recipientName: arabaCfg.recipient,
+        purpose: `Araba ${arabaCfg.pct}% ponudba ${p.orderNumber || p.number || 'WPC'}`,
+      }).svg;
+    }
+  });
+
+  el('cv-copy-upn')?.addEventListener('click', async () => {
+    const txt = `Prejemnik: ${arabaCfg.recipient}\nIBAN: ${arabaCfg.iban}\nSklic: ${arabaCfg.reference}\nZnesek arabe: ${fmtMoneySl(arabaEur)} EUR`;
+    try { await navigator.clipboard?.writeText?.(txt); } catch (e) { /* tiho */ }
+    toast('Podatki za UPN nakazilo (IBAN + sklic + znesek) kopirani');
+  });
+
+  let usedStripe = false;
+  el('cv-stripe-btn')?.addEventListener('click', () => { usedStripe = true; });
+
+  const refreshPipelineUI = (flowObj) => {
+    const oldPipe = el('cv-pipeline');
+    if (oldPipe) oldPipe.outerHTML = renderQuotePipelineHTML(flowObj);
+  };
+
+  el('cv-sign-btn')?.addEventListener('click', () => {
+    const signerName = el('cv-client-name')?.value?.trim() || p.client || 'Stranka';
+    const comment = el('cv-client-comment')?.value?.trim() || '';
+    let sigData = '';
+    try {
+      sigData = (sigHasInk && sigCanvas && sigCanvas.toDataURL) ? sigCanvas.toDataURL('image/png') : buildFallbackSignatureSvgDataUrl(signerName);
+    } catch (e) {
+      sigData = buildFallbackSignatureSvgDataUrl(signerName);
+    }
+    const { snap: updated, quoteFlow } = recordQuoteSignature({
+      signerName, comment, sigData,
+      arabaPct: arabaCfg.pct, arabaEur,
+      arabaMethod: usedStripe ? 'stripe' : 'upn',
+      paidNow: false,
+    }, _activeSharedSnap || snap);
+    if (_activeSharedSnap) _activeSharedSnap = updated;
+    if (el('cv-client-comment')) el('cv-client-comment').value = '';
+    refreshPipelineUI(quoteFlow);
+    const rec = el('cv-sign-receipt');
+    if (rec) {
+      rec.innerHTML = `<div class="gs-gen-ok">✓ Hvala, <b>${escC(signerName)}</b>! Ponudba je podpisana (${escC(new Date().toLocaleTimeString('sl-SI'))}). Za začetek izdelave nakažite arabo <b>${fmtMoneySl(arabaEur)} €</b> s skeniranjem UPN QR kode${arabaCfg.stripeUrl ? ' ali prek Stripe' : ''}.</div>`;
+    }
+    const logHost = el('cv-feedback-log');
+    if (logHost) logHost.innerHTML = renderFbRows(updated.feedback || []);
+    toast(`Ponudba podpisana (${signerName}) – stanje: Podpisano`);
+  });
+
+  el('cv-paid-btn')?.addEventListener('click', () => {
+    const signerName = el('cv-client-name')?.value?.trim() || p.client || 'Stranka';
+    if (!getQuoteFlow(_activeSharedSnap).signedAt) {
+      el('cv-sign-btn')?.click();
+    }
+    const qfUpdated = markQuotePaid(`Potrjeno s strani kupca (${signerName})`, _activeSharedSnap || snap);
+    refreshPipelineUI(qfUpdated);
+    const rec = el('cv-sign-receipt');
+    if (rec) {
+      rec.innerHTML = `<div class="gs-gen-ok">💶 Araba (${fmtMoneySl(arabaEur)} €) označena kot nakazana — naročilo gre v pripravo!</div>`;
+    }
+    toast('Plačilo arabe potrjeno – stanje: Araba plačana');
+  });
 
   const submitFb = (status) => {
     const author = el('cv-client-name')?.value?.trim() || p.client || 'Stranka';
     const comment = el('cv-client-comment')?.value?.trim() || '';
     if (status === 'comment' && !comment) {
-      toast('Vnesite komentar ali kliknite Potrjujem zasnovo');
+      toast('Vnesite komentar ali kliknite Podpiši ponudbo');
       el('cv-client-comment')?.focus();
       return;
     }
@@ -1072,7 +1409,7 @@ function wireModals() {
   });
   el('qc-badge')?.addEventListener('click', () => {
     document.querySelector('.tab-btn[data-tab="out"]')?.click();
-    setTimeout(() => document.querySelector('.osub[data-o="qc"]')?.click(), 30);
+    document.querySelector('.osub[data-o="qc"]')?.click();
   });
   el('btn-help')?.addEventListener('click', () => el('modal-help').classList.add('open'));
   el('help-close')?.addEventListener('click', () => el('modal-help').classList.remove('open'));
@@ -1394,8 +1731,12 @@ function enhanceFormInputs() {
   const wfSeg = el('wf-segments');
   if (wfSeg && !wfSeg.dataset.smartTa) {
     wfSeg.dataset.smartTa = '1';
+    // Validacija šele ob prvem vnosu ali izgubi fokusa (brez rdeče napake ob prvem obisku pred vnosom)
     wfSeg.addEventListener('input', () => { formDirty = true; validateTextareaSyntax(wfSeg); });
-    validateTextareaSyntax(wfSeg);
+    wfSeg.addEventListener('blur', () => { if (String(wfSeg.value || '').trim()) validateTextareaSyntax(wfSeg); });
+    bus.on('change', () => {
+      if (wfSeg.classList.contains('invalid') && String(wfSeg.value || '').trim()) validateTextareaSyntax(wfSeg);
+    });
   }
 }
 
@@ -1496,6 +1837,12 @@ function enhanceTips() {
     if (!inp.dataset.tip) inp.dataset.tip = tip;
     const lbl = inp.closest('label');
     if (!lbl || lbl.querySelector('.help-q')) continue;
+    // Ohranimo programsko oznako polja (WCAG 3.3.2 / 4.1.2), preden v <label> vstavimo gumb ?
+    if (!lbl.htmlFor && inp.id) lbl.htmlFor = inp.id;
+    if (!inp.hasAttribute('aria-label')) {
+      const lblTxt = (lbl.childNodes[0]?.textContent || '').replace(/\s+/g, ' ').trim();
+      if (lblTxt) inp.setAttribute('aria-label', lblTxt);
+    }
     const wrap = document.createElement('span');
     wrap.className = 'help-wrap';
     const btn = document.createElement('button');
@@ -1589,6 +1936,8 @@ function initA11yPolish() {
         const tag = node.tagName;
         if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
           if (!node.id) node.id = 'fld-auto-' + (++n);
+          const lbl = node.closest('label');
+          if (lbl && !lbl.htmlFor && !node.classList.contains('param-slider')) lbl.htmlFor = node.id;
         } else if (tag === 'BUTTON') {
           if (!node.hasAttribute('aria-label')) {
             const fromTitle = (node.getAttribute('title') || '').trim();
@@ -1616,7 +1965,7 @@ function initA11yPolish() {
   const schedulePolish = () => { clearTimeout(polish._t); polish._t = setTimeout(polish, 180); };
   bus.on('change', schedulePolish);
   document.addEventListener('click', schedulePolish, true);
-  if (typeof MutationObserver !== 'undefined' && document.body) {
+  if (typeof MutationObserver !== 'undefined' && document.body && !/jsdom/i.test(typeof navigator !== 'undefined' ? navigator.userAgent : '')) {
     new MutationObserver(schedulePolish).observe(document.body, { childList: true, subtree: true });
   }
 }
@@ -1687,6 +2036,10 @@ function initTopbarFit() {
 }
 
 // ---- žeton vrednosti (po vzoru Trex: trajna cena v glavi) ----
+function fmtEurSl(n) {
+  const [intPart, decPart] = Number(n || 0).toFixed(2).split('.');
+  return intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + decPart;
+}
 function updateValueBadge() {
   const b = el('value-badge');
   if (!b) return;
@@ -1694,7 +2047,7 @@ function updateValueBadge() {
     const off = computeOffer();
     annotateLatestChangePrice(off.total);
     const bars = computeCut().groups.reduce((s, g) => s + g.barsCount, 0);
-    b.textContent = `Projekt: ${String(off.total).replace('.', ',')} € · ${bars} palic`;
+    b.innerHTML = `<span class="vb-pre">Projekt: </span><b>${fmtEurSl(off.total)} €</b><span class="vb-bars"> · ${bars} palic</span>`;
   } catch (e) { b.textContent = '—'; }
 }
 

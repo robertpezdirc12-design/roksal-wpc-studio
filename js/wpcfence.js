@@ -172,7 +172,7 @@ export function wpcFenceGeometry(o) {
   if (mount === 'wall') warnings.push(`Pritrditev v steno: za podlago »${substrate}« uporabite ustrezne vložke; preverite nosilnost zidu.`);
   if (segments.some(s => s.slope)) warnings.push('Naklon ograje: deske sledijo terenu – preverite vodoravnost ročaja in enakomernost vrzeli.');
   if (gateCount) warnings.push(`Vrata/prehodi (${gateCount}): preverite zračnost, tečaje in padajoči profil.`);
-  if (cornerCount) warnings.push(`Lomljena ograja: ${cornerCount} vogalov – vsak vogalni steber se šteje ENKRAT (brez dvojnega štetja).`);
+  if (cornerCount) warnings.push(`Lomljena ograja: ${slCount(cornerCount, 'vogal', 'vogala', 'vogali', 'vogalov')} – vsak vogalni steber se šteje ENKRAT (brez dvojnega štetja).`);
   warnings.push(DISCLAIMER);
 
   // ---- komponente (po slojih sistema) ----
@@ -549,7 +549,7 @@ export function wpcFenceGeometry(o) {
       fastening: `Sistem ograje: stebri ${postW}×${postW} (${posts.length} kos, vogali šteti enkrat) → ${carriers ? `alu nosilci ${railPieces} kos (${carrierCount}/razpon) → ` : ''}WPC obloga ${boardPieces.length} kos, vijaki 5×60 + sponke/kotniki. Ročaj: ${handrail ? dn(handrailH) + ' mm' : 'ni predviden'}.`,
       joints: bays.map((b, i) => ({ row: i + 1, pieces: [Math.round(b.len)], joints: [] })).slice(0, 60),
       notes: [
-        `Lomljena ograja: ${segments.length} odsekov, ${cornerCount} vogalov – vogalni stebri in vogalni elementi se štejejo ENKRAT (brez dvojnega štetja).`,
+        `Lomljena ograja: ${slCount(segments.length, 'odsek', 'odseka', 'odseki', 'odsekov')}, ${slCount(cornerCount, 'vogal', 'vogala', 'vogali', 'vogalov')} – vogalni stebri in vogalni elementi se štejejo ENKRAT (brez dvojnega štetja).`,
         `Skupna dolžina ${Math.round(totalLen)} mm · stebri ${posts.length} · razponi ${bays.length + effGates.length} · deske ${boardPieces.length} kosov.`,
         `Pritrditev: ${mount === 'ground' ? 'v tla (betoniranje)' : mount === 'slab' ? 'ob rob (podnožna plošča)' : `v steno (${substrate})`}.`,
         `Spaji dveh desk so vedno nad nosilcem (glejte detajl spoja), reže ${gap} mm.`,
@@ -575,7 +575,13 @@ export function fenceGeometry(o) {
   });
 }
 
-// ---- Vezava obrazca ----
+function slCount(n, one, two, few, many) {
+  const m = Math.abs(Math.round(+n || 0)) % 100;
+  if (m === 1) return `${n} ${one}`;
+  if (m === 2) return `${n} ${two}`;
+  if (m === 3 || m === 4) return `${n} ${few}`;
+  return `${n} ${many}`;
+}
 function val(id) { const e = document.getElementById(id); return e ? e.value : null; }
 function chk(id) { const e = document.getElementById(id); return e ? e.checked : true; }
 
@@ -688,7 +694,9 @@ function showGen(gen, previewId, warnId, notesId) {
   const pv = document.getElementById(previewId);
   if (pv) pv.innerHTML = genPreviewSVG(gen, 'wf-elev') + genPreviewSVG(gen, 'wf-plan');
   const w = document.getElementById(warnId);
-  if (w) w.innerHTML = gen.warnings.map(x => `<div class="warn-box">${x.replace(/</g, '&lt;')}</div>`).join('');
+  // Ne podvajamo informativne vrstice o vogalih v opozorilnih karticah, saj je že v povzetku na desni (#wf-notes)
+  const uiWarnings = (gen.warnings || []).filter(x => !x.startsWith('Lomljena ograja:'));
+  if (w) w.innerHTML = uiWarnings.map(x => `<div class="warn-box">${x.replace(/</g, '&lt;')}</div>`).join('');
   const n = document.getElementById(notesId);
   if (n) {
     const s = gen.summary;

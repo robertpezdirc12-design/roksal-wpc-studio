@@ -374,7 +374,13 @@ function visibleElements() {
   return base.filter(e => (e.pos?.[ax] ?? 0) <= limit);
 }
 
-export function refreshModel3D() { renderTree(); renderData(); draw3D(); }
+export function refreshModel3D() {
+  renderTree();
+  renderData();
+  if (ui.resize) ui.resize(); else draw3D();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { if (ui.resize) ui.resize(); });
+  setTimeout(() => { if (ui.resize) ui.resize(); }, 60);
+}
 
 // izolacija: prikaže le izbrani element (in sosednje iste komponente)
 export function isolateElement(id) {
@@ -421,12 +427,18 @@ export function initModel3D() {
   const resize = () => {
     const dpr = window.devicePixelRatio || 1;
     const r = canvas.parentElement.getBoundingClientRect();
-    canvas.width = Math.max(200, r.width * dpr);
-    canvas.height = Math.max(200, r.height * dpr);
-    canvas.style.width = r.width + 'px';
-    canvas.style.height = r.height + 'px';
+    if (r.width >= 20 && r.height >= 20) {
+      canvas.width = Math.round(r.width * dpr);
+      canvas.height = Math.round(r.height * dpr);
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
+    } else if (!canvas.width || !canvas.height) {
+      canvas.width = 600;
+      canvas.height = 420;
+    }
     draw3D();
   };
+  ui.resize = resize;
   new ResizeObserver(resize).observe(canvas.parentElement);
   resize();
 

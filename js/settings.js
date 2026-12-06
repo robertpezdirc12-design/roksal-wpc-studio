@@ -100,7 +100,8 @@ function renderPanel() {
 }
 
 export function cycleTheme() {
-  const order = ['system', 'light', 'dark'];
+  const sysDark = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const order = sysDark ? ['system', 'light', 'dark'] : ['system', 'dark', 'light'];
   const next = order[(order.indexOf(settings.theme) + 1) % order.length];
   setSetting('theme', next);
   return next;

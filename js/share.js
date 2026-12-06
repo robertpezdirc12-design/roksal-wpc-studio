@@ -56,39 +56,104 @@ function formatNum(v) {
   return Number.isInteger(v) ? String(v) : String(v).replace('.', ',');
 }
 
-// SVG posameznega pogleda (mini predogled za stranko)
+// Klasifikacija elementa v 5 korakov sestavljanja po plasteh (VisualFencePro vzorec brez WebGL):
+// 1 Temelji in podlaga → 2 Stebri / podnožja → 3 Nosilci / podkonstrukcija → 4 WPC deske / letve → 5 Pokrovi in zaključki
+export const BUILD_STAGES = [
+  { stage: 1, key: 'temelji', label: '1. Temelji', desc: 'Betonski temelji / sidrna podlaga' },
+  { stage: 2, key: 'stebri', label: '2. Stebri', desc: 'Kovinski stebri, tetive in podnožja' },
+  { stage: 3, key: 'nosilci', label: '3. Nosilci', desc: 'Nosilci, podkonstrukcija in letve' },
+  { stage: 4, key: 'deske', label: '4. WPC letve', desc: 'WPC obloga, polnila in pohodne deske' },
+  { stage: 5, key: 'pokrovi', label: '5. Pokrovi', desc: 'Pokrovčki stebrov, ročaj, vrata in zaključki' },
+];
+
+export function entityBuildStage(e) {
+  const role = String(e?.meta?.role || '').toLowerCase();
+  const layer = String(e?.layer || '').toLowerCase();
+  if (role.includes('foot') || role.includes('found') || layer === 'l-objekt') return 1;
+  if (role === 'post' || role.includes('pedestal') || role.includes('stringer') || layer === 'l-stebri') return 2;
+  if (role === 'carrier' || role.includes('joist') || role.includes('batten') || layer === 'l-podkon' || layer === 'l-letve' || layer === 'l-pritrditev') return 3;
+  if (role === 'handrail' || role === 'cap' || role === 'finish' || role === 'gate' || layer === 'l-izrezi' || layer === 'l-oznake') return 5;
+  if (role === 'board' || role === 'tread' || role === 'cladding' || layer === 'l-deske') return 4;
+  return 4;
+}
+
+// SVG posameznega pogleda z vgrajenimi 5 plastmi sestavljanja (<g class="b-stage" data-stage="1..5">)
 export function viewSVG(view) {
   try {
-    const prims = [];
-    for (const e of view.entities.slice(0, 260)) {
-      if (e.type === 'rect') {
-        const x = Math.min(e.pts[0].x, e.pts[1].x), y = Math.min(e.pts[0].y, e.pts[1].y);
-        const w = Math.abs(e.pts[1].x - e.pts[0].x), h = Math.abs(e.pts[1].y - e.pts[0].y);
-        prims.push({ t: 'rect', x, y, w, h });
-      } else if (e.type === 'circle') {
-        prims.push({ t: 'circle', c: e.pts[0], r: e.r });
-      } else if (e.pts && e.pts.length > 1) {
-        prims.push({ t: 'polyline', pts: e.pts, closed: !!e.closed });
+    const stagePrims = { 1: [], 2: [], 3: [], 4: [], 5: [] };
+    const postRects = [];
+    for (const e of (view?.entities || []).slice(0, 160)) {
+      const st = entityBuildStage(e);
+      if (e.type === 'rect' && e.pts && e.pts.length >= 2) {
+        const x = Math.min(e.pts[0].x, e.pts[1].x);
+        const yTop = Math.max(e.pts[0].y, e.pts[1].y);
+        const w = Math.abs(e.pts[1].x - e.pts[0].x);
+        const h = Math.abs(e.pts[1].y - e.pts[0].y);
+        const p = { t: 'rect', x: Math.round(x), y: Math.round(-yTop), w: Math.max(2, Math.round(w)), h: Math.max(2, Math.round(h)) };
+        stagePrims[st].push(p);
+        if (st === 2 && h > w * 2) postRects.push(p);
+      } else if (e.type === 'circle' && e.pts && e.pts[0]) {
+        stagePrims[st].push({ t: 'circle', c: { x: Math.round(e.pts[0].x), y: Math.round(-e.pts[0].y) }, r: Math.max(4, Math.round(e.r || 12)) });
+      } else if (e.pts && e.pts.length > 1 && e.type !== 'text') {
+        stagePrims[st].push({
+          t: 'polyline',
+          pts: e.pts.map(q => ({ x: Math.round(q.x), y: Math.round(-q.y) })),
+          closed: !!e.closed || e.type === 'poly',
+        });
       }
     }
+    // Če pogled nima eksplicitnih točkovnih temeljev ali pokrovčkov stebrov, jih dodamo iz geometrije stebrov,
+    // da ima kupec pri animaciji res vseh 5 življenjskih korakov (temelj → steber → nosilec → deske → pokrovi).
+    if (postRects.length) {
+      if (!stagePrims[1].length) {
+        for (const pr of postRects) {
+          const fw = Math.round(pr.w * 2.4), fh = Math.round(Math.max(110, pr.h * 0.14));
+          stagePrims[1].push({ t: 'rect', x: Math.round(pr.x - (fw - pr.w) / 2), y: pr.y + pr.h, w: fw, h: fh });
+        }
+      }
+      if (!stagePrims[5].length) {
+        for (const pr of postRects) {
+          const cw = Math.round(pr.w * 1.36), ch = Math.round(Math.max(24, pr.w * 0.32));
+          stagePrims[5].push({ t: 'rect', x: Math.round(pr.x - (cw - pr.w) / 2), y: pr.y - ch, w: cw, h: ch });
+        }
+      }
+    }
+
     let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
-    for (const p of prims) {
-      const pts = p.t === 'circle' ? [p.c] : p.t === 'rect' ? [{ x: p.x, y: p.y }, { x: p.x + p.w, y: p.y + p.h }] : p.pts;
-      for (const q of pts) {
-        minx = Math.min(minx, q.x); miny = Math.min(miny, q.y);
-        maxx = Math.max(maxx, q.x); maxy = Math.max(maxy, q.y);
+    for (const list of Object.values(stagePrims)) {
+      for (const p of list) {
+        const pts = p.t === 'circle'
+          ? [{ x: p.c.x - p.r, y: p.c.y - p.r }, { x: p.c.x + p.r, y: p.c.y + p.r }]
+          : p.t === 'rect' ? [{ x: p.x, y: p.y }, { x: p.x + p.w, y: p.y + p.h }] : p.pts;
+        for (const q of pts) {
+          minx = Math.min(minx, q.x); miny = Math.min(miny, q.y);
+          maxx = Math.max(maxx, q.x); maxy = Math.max(maxy, q.y);
+        }
       }
     }
     if (!isFinite(minx)) return '';
-    const pad = 120;
+    const span = Math.max(maxx - minx, maxy - miny, 400);
+    const pad = Math.round(span * 0.07);
+    const sw = Math.max(4, Math.round(span * 0.0032));
     const vb = `${minx - pad} ${miny - pad} ${maxx - minx + pad * 2} ${maxy - miny + pad * 2}`;
-    const body = prims.map(p => {
-      if (p.t === 'rect') return `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="none" stroke="#2563eb" stroke-width="14"/>`;
-      if (p.t === 'circle') return `<circle cx="${p.c.x}" cy="${p.c.y}" r="${p.r}" fill="none" stroke="#2563eb" stroke-width="14"/>`;
+    const STAGE_STYLE = {
+      1: `fill="#94a3b8" fill-opacity="0.45" stroke="#475569" stroke-width="${sw}"`,
+      2: `fill="#334155" fill-opacity="0.88" stroke="#0f172a" stroke-width="${sw}"`,
+      3: `fill="#0284c7" fill-opacity="0.42" stroke="#0369a1" stroke-width="${sw}"`,
+      4: `fill="#9a6338" fill-opacity="0.78" stroke="#5c3a1e" stroke-width="${Math.max(3, Math.round(sw * 0.8))}"`,
+      5: `fill="#1e293b" fill-opacity="0.9" stroke="#2563eb" stroke-width="${sw}"`,
+    };
+    const renderPrim = (p) => {
+      if (p.t === 'rect') return `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"/>`;
+      if (p.t === 'circle') return `<circle cx="${p.c.x}" cy="${p.c.y}" r="${p.r}"/>`;
       const d = p.pts.map(q => `${q.x},${q.y}`).join(' ') + (p.closed ? ' ' + p.pts[0].x + ',' + p.pts[0].y : '');
-      return `<polyline points="${d}" fill="none" stroke="#2563eb" stroke-width="14"/>`;
+      return `<polyline points="${d}"/>`;
+    };
+    const groups = [1, 2, 3, 4, 5].map(st => {
+      if (!stagePrims[st].length) return '';
+      return `<g class="b-stage" data-stage="${st}" ${STAGE_STYLE[st]}>${stagePrims[st].map(renderPrim).join('')}</g>`;
     }).join('');
-    return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:150px">${body}</svg>`;
+    return `<svg class="layered-build-svg" viewBox="${vb}" data-base-vb="${vb}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:210px"><g class="b-viewport">${groups}</g></svg>`;
   } catch (e) { return ''; }
 }
 
@@ -260,6 +325,85 @@ export function decodeSharePayload(token) {
   } catch (e) { return null; }
 }
 
+// ---- Slovenski UPN QR (ZBS standard UPNQR) + konfiguracija arabe in prodajni tok ----
+function asciiUpn(s, maxLen = 33) {
+  return String(s || '')
+    .replace(/[čć]/g, 'c').replace(/[ČĆ]/g, 'C')
+    .replace(/š/g, 's').replace(/Š/g, 'S')
+    .replace(/ž/g, 'z').replace(/Ž/g, 'Z')
+    .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+    .replace(/[^\x20-\x7E]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function getArabaConfig(snapOverride = null) {
+  if (snapOverride && snapOverride.arabaCfg) return snapOverride.arabaCfg;
+  const o = state.order || {};
+  const cfg = o.arabaCfg || {};
+  const pct = Math.min(100, Math.max(5, Number(cfg.pct ?? 30) || 30));
+  const iban = String(cfg.iban || 'SI56 0201 0000 0000 000').trim();
+  const recipient = String(cfg.recipient || 'Roksal d.o.o.').trim();
+  const stripeUrl = String(cfg.stripeUrl || '').trim();
+  const refNum = String(o.number || state.project?.number || '2026-001').replace(/[^0-9-]/g, '') || '2026-001';
+  const reference = `SI00 ${refNum}`;
+  return { pct, iban, recipient, stripeUrl, reference };
+}
+
+export function buildUpnQrPayload({ payerName = 'Kupec', amountEur = 0, iban = 'SI56020100000000000', reference = 'SI002026-001', recipientName = 'Roksal d.o.o.', purpose = 'Araba za WPC ponudbo', dueDate = '' } = {}) {
+  const cents = String(Math.max(0, Math.round(Number(amountEur || 0) * 100))).padStart(11, '0');
+  const cleanIban = asciiUpn(iban.replace(/\s+/g, ''), 34) || 'SI56020100000000000';
+  const cleanRef = asciiUpn(reference.replace(/\s+/g, ''), 26) || 'SI99';
+  const d = dueDate || (() => {
+    const dt = new Date(Date.now() + 7 * 86400000);
+    return `${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')}.${dt.getFullYear()}`;
+  })();
+  // 18 vrstic UPNQR pred 19. kontrolno vrstico (vsota dolžin vrstic 1..18 vključno z \n)
+  const lines18 = [
+    'UPNQR', '', '', '', '',
+    asciiUpn(payerName, 33), '', '',
+    cents, '', '',
+    'OTHR',
+    asciiUpn(purpose, 42),
+    d,
+    cleanIban,
+    cleanRef,
+    asciiUpn(recipientName, 33),
+    '', '',
+  ];
+  // ZBS UPNQR ima 18 polj (indeksi 0..17) + 19. kontrolna vsota
+  const fields18 = lines18.slice(0, 18);
+  const body18 = fields18.map(l => l + '\n').join('');
+  const chk = String(body18.length).padStart(3, '0');
+  return `${body18}${chk}\n`;
+}
+
+export function buildUpnQrSVG(opts = {}) {
+  const payload = buildUpnQrPayload(opts);
+  try {
+    return { svg: qrSVG(payload, 36, 'L'), payload };
+  } catch (e) {
+    return { svg: '', payload };
+  }
+}
+
+export function getQuoteFlow(snapOverride = null) {
+  if (snapOverride && snapOverride.quoteFlow) return snapOverride.quoteFlow;
+  state.order = state.order || {};
+  state.order.quoteFlow = state.order.quoteFlow || {
+    status: 'draft', // draft | sent | viewed | signed | paid
+    sentAt: null,
+    viewedCount: 0,
+    firstViewedAt: null,
+    lastViewedAt: null,
+    signedAt: null,
+    paidAt: null,
+    paidRef: '',
+    signature: null,
+  };
+  return state.order.quoteFlow;
+}
+
 export function buildShareSnapshot() {
   const p = state.project || {};
   const o = state.order || {};
@@ -272,8 +416,8 @@ export function buildShareSnapshot() {
     const g = state.generators?.[kind];
     if (!g || !g.summary) continue;
     const v = (state.views || []).find(vv => vv.id === views[kind]);
-    // kompaktnejši SVG (do 60 primitivov), da ostane URL kratek in takoj deljiv
-    const compactView = v ? { ...v, entities: (v.entities || []).slice(0, 60) } : null;
+    // kompakten a večplasten SVG (do 140 primitivov v 5 skupinah <g data-stage="1..5">)
+    const compactView = v ? { ...v, entities: (v.entities || []).slice(0, 140) } : null;
     const s = g.summary;
     const nums = [];
     if (s.length) nums.push(`dolžina ${Math.round(s.length)} mm`);
@@ -286,6 +430,9 @@ export function buildShareSnapshot() {
   }
   const shareId = p.shareId || ('sh-' + (p.number || 'prj').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12) + '-' + Date.now().toString(36).slice(-5));
   if (state.project && !state.project.shareId) state.project.shareId = shareId;
+  const arabaCfg = getArabaConfig();
+  const arabaEur = Math.round(((offer.total || 0) * arabaCfg.pct)) / 100;
+  const qf = getQuoteFlow();
   return {
     v: 1,
     shareId,
@@ -293,6 +440,7 @@ export function buildShareSnapshot() {
     project: {
       name: p.name || 'Projekt',
       number: p.number || '',
+      orderNumber: o.number || '',
       client: p.client || o.customer || '',
       objekt: p.objekt || o.object || '',
       rev: p.rev || 'A',
@@ -301,7 +449,20 @@ export function buildShareSnapshot() {
     cards,
     offer: {
       total: offer.total || 0,
+      net: offer.net || 0,
+      ddv: offer.ddv || 0,
       itemCount: (offer.items || []).length,
+    },
+    arabaCfg: { ...arabaCfg, arabaEur },
+    quoteFlow: {
+      status: qf.status || 'sent',
+      sentAt: qf.sentAt || new Date().toISOString(),
+      viewedCount: qf.viewedCount || 0,
+      firstViewedAt: qf.firstViewedAt || null,
+      lastViewedAt: qf.lastViewedAt || null,
+      signedAt: qf.signedAt || null,
+      paidAt: qf.paidAt || null,
+      signature: qf.signature ? { ...qf.signature, sigData: '' } : null, // URL ostane kratek, poln podpis je v shrambi
     },
     feedback: Array.isArray(p.clientFeedback) ? p.clientFeedback.slice(-15) : [],
   };
@@ -315,6 +476,11 @@ export function buildShareUrl(baseHref = null, snapOverride = null) {
 }
 
 export async function copyShareLink() {
+  const qf = getQuoteFlow();
+  const nowIso = new Date().toISOString();
+  if (!qf.status || qf.status === 'draft') qf.status = 'sent';
+  qf.sentAt = qf.sentAt || nowIso;
+  commit();
   const snap = buildShareSnapshot();
   const url = buildShareUrl(null, snap);
   // Ozadnja objava na /api/store (če je na voljo)
@@ -342,17 +508,124 @@ export async function copyShareLink() {
   }
   const pv = el('share-preview');
   if (pv) {
-    pv.innerHTML = `<div class="share-card"><b>Deljiva spletna povezava je pripravljena${ok ? ' in kopirana v odložišče' : ''}.</b><br>
+    pv.innerHTML = `<div class="share-card"><b>Prodajna povezava za podpis in arabo je poslana/kopirana${ok ? ' v odložišče' : ''}.</b><br>
       <input class="share-url-inp" readonly value="${esc(url)}" aria-label="Deljiva povezava za stranko" style="width:100%;margin:6px 0;font-family:var(--mono,monospace);font-size:12px">
-      <span class="muted">Stranka na tej povezavi vidi čist 3-koračni predogled zasnove, okvirno vrednost ter odda komentar ali potrditev.</span></div>`;
+      <span class="muted">Stranka na telefonu vidi animirano sestavljanje po plasteh, podpiše ponudbo in poravna arabo prek UPN QR ali Stripe. Stanje se spremlja v Roksal Pisarni.</span></div>`;
   }
   const t = el('toast');
   if (t) {
-    t.textContent = ok ? 'Deljiva povezava za stranko kopirana v odložišče' : 'Deljiva povezava pripravljena v predogledu';
+    t.textContent = ok ? 'Deljiva povezava za stranko kopirana v odložišče (stanje: Poslano)' : 'Deljiva povezava pripravljena v predogledu (stanje: Poslano)';
     t.classList.add('show');
     setTimeout(() => t.classList.remove('show'), 3200);
   }
   return { ok, url, snap };
+}
+
+export function recordShareViewed(activeSnap = null) {
+  const nowIso = new Date().toISOString();
+  const qf = getQuoteFlow();
+  qf.sentAt = qf.sentAt || activeSnap?.quoteFlow?.sentAt || nowIso;
+  qf.viewedCount = (qf.viewedCount || 0) + 1;
+  qf.firstViewedAt = qf.firstViewedAt || nowIso;
+  qf.lastViewedAt = nowIso;
+  if (!qf.status || qf.status === 'draft' || qf.status === 'sent') qf.status = 'viewed';
+  if (activeSnap) {
+    activeSnap.quoteFlow = { ...(activeSnap.quoteFlow || {}), ...qf };
+  }
+  commit();
+  appendOpLog('quote.viewed', { shareId: activeSnap?.shareId || state.project?.shareId || '', count: qf.viewedCount }).catch(() => {});
+  const sid = activeSnap?.shareId || state.project?.shareId;
+  if (typeof fetch !== 'undefined' && sid) {
+    fetch('/api/store', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'share.viewed', shareId: sid }),
+    }).catch(() => {});
+  }
+  return qf;
+}
+
+export function recordQuoteSignature({ signerName, comment = '', sigData = '', arabaPct = 30, arabaEur = 0, arabaMethod = 'upn', paidNow = false } = {}, activeSnap = null) {
+  const nowIso = new Date().toISOString();
+  const author = String(signerName || state.project?.client || 'Stranka').trim() || 'Stranka';
+  const qf = getQuoteFlow();
+  qf.sentAt = qf.sentAt || nowIso;
+  qf.viewedCount = Math.max(1, qf.viewedCount || 0);
+  qf.firstViewedAt = qf.firstViewedAt || nowIso;
+  qf.lastViewedAt = nowIso;
+  qf.status = paidNow ? 'paid' : 'signed';
+  qf.signedAt = nowIso;
+  if (paidNow) qf.paidAt = nowIso;
+  qf.signature = {
+    signerName: author,
+    comment: String(comment || '').trim(),
+    sigData: String(sigData || ''),
+    arabaPct: Number(arabaPct || 30),
+    arabaEur: Number(arabaEur || 0),
+    arabaMethod: arabaMethod === 'stripe' ? 'stripe' : 'upn',
+    signedAt: nowIso,
+  };
+  if (state.order) {
+    state.order.status = paidNow ? 'potrjeno – araba plačana' : 'podpisana ponudba';
+    state.order.offer = { ...(state.order.offer || {}), status: 'izdelana', signedBy: author, signedAt: nowIso };
+  }
+  const fbText = comment
+    ? `${comment} (podpisano · araba ${arabaPct} % = ${arabaEur.toFixed(2).replace('.', ',')} €)`
+    : `Ponudba elektronsko podpisana · potrjena araba ${arabaPct} % (${arabaEur.toFixed(2).replace('.', ',')} € prek ${arabaMethod === 'stripe' ? 'Stripe' : 'UPN QR'})`;
+  const { entry, snap } = recordClientFeedback({ author, status: 'approved', comment: fbText }, activeSnap);
+  snap.quoteFlow = { ...(snap.quoteFlow || {}), ...qf, signature: { ...qf.signature, sigData: '' } };
+  appendOpLog('quote.signed', { signerName: author, arabaEur, arabaMethod, paidNow }).catch(() => {});
+
+  if (typeof fetch !== 'undefined' && snap.shareId) {
+    fetch('/api/store', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'share.sign', shareId: snap.shareId, signature: qf.signature }),
+    }).catch(() => {});
+  }
+  return { entry, snap, quoteFlow: qf };
+}
+
+export function markQuotePaid(paidRef = 'Potrjeno plačilo arabe', activeSnap = null) {
+  const nowIso = new Date().toISOString();
+  const qf = getQuoteFlow();
+  qf.sentAt = qf.sentAt || nowIso;
+  qf.status = 'paid';
+  qf.paidAt = nowIso;
+  qf.paidRef = String(paidRef || 'Potrjeno plačilo arabe');
+  if (state.order) state.order.status = 'potrjeno – araba plačana';
+  commit();
+  appendOpLog('quote.paid', { paidRef: qf.paidRef, paidAt: nowIso }).catch(() => {});
+  if (activeSnap) activeSnap.quoteFlow = { ...(activeSnap.quoteFlow || {}), ...qf };
+  const sid = activeSnap?.shareId || state.project?.shareId;
+  if (typeof fetch !== 'undefined' && sid) {
+    fetch('/api/store', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'share.paid', shareId: sid, paidRef: qf.paidRef }),
+    }).catch(() => {});
+  }
+  return qf;
+}
+
+export async function syncQuoteFlowFromServer() {
+  const sid = state.project?.shareId;
+  if (!sid || typeof fetch === 'undefined') return null;
+  try {
+    const r = await fetch('/api/store?share=' + encodeURIComponent(sid));
+    if (!r.ok) return null;
+    const d = await r.json();
+    if (d && d.share && d.share.quoteFlow) {
+      state.order = state.order || {};
+      state.order.quoteFlow = { ...(state.order.quoteFlow || {}), ...d.share.quoteFlow };
+      if (Array.isArray(d.share.feedback) && d.share.feedback.length) {
+        state.project.clientFeedback = d.share.feedback;
+      }
+      commit();
+      return state.order.quoteFlow;
+    }
+  } catch (e) { /* brez povezave */ }
+  return null;
 }
 
 export function recordClientFeedback({ author, status, comment }, activeSnap = null) {

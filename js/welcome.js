@@ -4,6 +4,7 @@
 // gumbom za preskok. Uporabniku, ki se vrača, ponudi nadaljevanje dela.
 import { state, bus } from './state.js';
 import { t } from './i18n.js';
+import { PHOTO_CARDS } from './wizard.js';
 
 const SEEN_KEY = 'roksal-welcome-seen';
 
@@ -25,33 +26,53 @@ const ICONS = {
 
 const STYLE = `
 #welcome-overlay{position:fixed;inset:0;z-index:220;display:flex;align-items:center;justify-content:center;
-  background:rgba(12,18,32,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:18px}
-#welcome-overlay .w-card{background:var(--bg,#fff);color:var(--text,#17202e);border-radius:18px;max-width:860px;width:100%;
-  box-shadow:0 24px 80px rgba(2,8,23,.35);overflow:hidden;animation:wIn .35s ease}
+  background:rgba(12,18,32,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:18px}
+#welcome-overlay .w-card{position:relative;background:var(--v2-surface,#fff);color:var(--v2-ink,#17202e);border:1px solid var(--v2-line,#e4e8f0);border-radius:18px;max-width:860px;width:100%;
+  box-shadow:0 24px 80px rgba(2,8,23,.42);overflow:hidden;animation:wIn .35s ease}
+body.theme-dark #welcome-overlay .w-card{background:#171e2e;color:#f1f5f9;border-color:#2d3a52}
 @keyframes wIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
-#welcome-overlay .w-head{padding:26px 30px 10px}
+#welcome-overlay .w-close{position:absolute;top:14px;right:14px;width:36px;height:36px;min-width:36px;min-height:36px;border-radius:10px;
+  border:1px solid var(--v2-line,#e4e8f0);background:var(--v2-surface-2,#f4f6fb);color:inherit;font-size:16px;font-weight:700;
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;opacity:.85}
+body.theme-dark #welcome-overlay .w-close{background:#243047;border-color:#354258;color:#f1f5f9}
+#welcome-overlay .w-close:hover{opacity:1;border-color:#2563eb}
+#welcome-overlay .w-head{padding:26px 56px 10px 30px}
 #welcome-overlay .w-badge{display:inline-flex;align-items:center;gap:10px;font-size:12px;letter-spacing:.8px;
-  text-transform:uppercase;opacity:.72}
+  text-transform:uppercase;opacity:.78}
 #welcome-overlay .w-logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#2563eb,#7c3aed);
   color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px}
-#welcome-overlay h1{margin:12px 0 6px;font-size:26px;line-height:1.2}
-#welcome-overlay .w-sub{margin:0;font-size:14.5px;opacity:.78;line-height:1.55}
+#welcome-overlay h1{margin:12px 0 6px;font-size:26px;line-height:1.2;color:inherit}
+#welcome-overlay .w-sub{margin:0;font-size:14.5px;opacity:.86;line-height:1.55;color:inherit}
 #welcome-overlay .w-vals{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;padding:18px 30px 4px}
-#welcome-overlay .w-val{display:flex;gap:11px;align-items:flex-start;background:var(--hover,#f4f6fb);border:1px solid var(--border,#e4e8f0);
-  border-radius:12px;padding:11px 13px;font-size:12.5px;line-height:1.5}
-#welcome-overlay .w-val svg{flex:none;margin-top:1px;color:#2563eb}
+#welcome-overlay .w-val{display:flex;gap:11px;align-items:flex-start;background:var(--v2-surface-2,#f4f6fb);border:1px solid var(--v2-line,#e4e8f0);
+  border-radius:12px;padding:11px 13px;font-size:12.5px;line-height:1.5;color:inherit}
+body.theme-dark #welcome-overlay .w-val{background:#20293c;border-color:#354258;color:#e2e8f0}
+#welcome-overlay .w-val svg{flex:none;margin-top:1px;color:#3b82f6}
 #welcome-overlay .w-val b{display:block;font-size:13px}
-#welcome-overlay .w-ctas{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;padding:20px 30px 8px}
-#welcome-overlay .w-cta{display:flex;align-items:center;gap:11px;padding:14px 15px;border-radius:13px;border:1.5px solid var(--border,#e4e8f0);
-  background:var(--bg,#fff);cursor:pointer;font-size:13.5px;font-weight:600;text-align:left;color:inherit;transition:.16s}
-#welcome-overlay .w-cta:hover{border-color:#2563eb;transform:translateY(-2px);box-shadow:0 8px 22px rgba(37,99,235,.14)}
+#welcome-overlay .w-ctas{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;padding:12px 30px 8px}
+#welcome-overlay .w-photo-strip{padding:12px 30px 2px}
+#welcome-overlay .w-photo-label{font-size:12.5px;font-weight:700;margin-bottom:8px;opacity:.9}
+#welcome-overlay .w-photo-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#welcome-overlay .w-photo-card{border:1.5px solid var(--v2-line,#e4e8f0);background:var(--v2-surface-2,#f8fafc);border-radius:11px;padding:6px;text-align:left;cursor:pointer;color:inherit;transition:.15s}
+body.theme-dark #welcome-overlay .w-photo-card{background:#20293c;border-color:#354258;color:#f1f5f9}
+#welcome-overlay .w-photo-card:hover{border-color:#2563eb;transform:translateY(-2px)}
+#welcome-overlay .w-photo-card svg{display:block;border-radius:7px;height:66px}
+#welcome-overlay .w-photo-card b{display:block;font-size:12.5px;margin-top:5px}
+#welcome-overlay .w-photo-card span{display:block;font-size:11px;opacity:.78;line-height:1.3}
+@media (max-width:640px){#welcome-overlay .w-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #welcome-overlay .w-photo-strip{padding-left:18px;padding-right:18px}}
+#welcome-overlay .w-cta{display:flex;align-items:center;gap:11px;padding:14px 15px;border-radius:13px;border:1.5px solid var(--v2-line,#e4e8f0);
+  background:var(--v2-surface,#fff);cursor:pointer;font-size:13.5px;font-weight:600;text-align:left;color:inherit;transition:.16s}
+body.theme-dark #welcome-overlay .w-cta:not(.primary){background:#20293c;border-color:#354258;color:#f1f5f9}
+#welcome-overlay .w-cta:hover{border-color:#2563eb;transform:translateY(-2px);box-shadow:0 8px 22px rgba(37,99,235,.18)}
 #welcome-overlay .w-cta.primary{background:linear-gradient(135deg,#2563eb,#4f46e5);border-color:transparent;color:#fff}
-#welcome-overlay .w-cta .w-cta-sub{display:block;font-weight:400;font-size:11.5px;opacity:.72;margin-top:2px}
+#welcome-overlay .w-cta .w-cta-sub{display:block;font-weight:400;font-size:11.5px;opacity:.82;margin-top:2px}
 #welcome-overlay .w-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
-  padding:12px 30px 22px;font-size:11.5px;opacity:.68}
-#welcome-overlay .w-skip{background:none;border:none;color:inherit;cursor:pointer;font-size:12.5px;text-decoration:underline;opacity:.85}
-@media (max-width:640px){#welcome-overlay h1{font-size:21px}#welcome-overlay .w-head,#welcome-overlay .w-vals,
-  #welcome-overlay .w-ctas,#welcome-overlay .w-foot{padding-left:18px;padding-right:18px}}
+  padding:12px 30px 22px;font-size:11.5px;opacity:.78}
+#welcome-overlay .w-skip{background:none;border:none;color:inherit;cursor:pointer;font-size:12.5px;text-decoration:underline;opacity:.9}
+@media (max-width:640px){#welcome-overlay h1{font-size:20px}#welcome-overlay .w-head{padding:20px 54px 8px 18px}
+  #welcome-overlay .w-vals,#welcome-overlay .w-ctas,#welcome-overlay .w-foot{padding-left:18px;padding-right:18px}
+  #welcome-overlay .w-close{width:44px;height:44px;top:10px;right:10px}}
 `;
 
 export function showWelcome(force = false) {
@@ -63,9 +84,11 @@ export function showWelcome(force = false) {
   const wrap = document.createElement('div');
   wrap.id = 'welcome-overlay';
   wrap.setAttribute('role', 'dialog');
+  wrap.setAttribute('aria-modal', 'true');
   wrap.setAttribute('aria-label', 'Dobrodošli');
   wrap.innerHTML = `<style>${STYLE}</style>
   <div class="w-card">
+    <button type="button" class="w-close" data-w="skip" aria-label="Zapri uvodno okno" title="Zapri (Esc)">✕</button>
     <div class="w-head">
       <div class="w-badge"><span class="w-logo">R</span> Roksal WPC Studio</div>
       <h1>${t('welcome.title')}</h1>
@@ -74,8 +97,18 @@ export function showWelcome(force = false) {
     </div>
     <div class="w-vals">
       <div class="w-val">${ICONS.cube}<div><b>En model, vsi izhodi</b>2D risbe, 3D, kosovnica in razrez se posodobijo skupaj.</div></div>
-      <div class="w-val">${ICONS.doc}<div><b>Dokumentacija in ponudba</b>PDF risbe s tolerancami, SOV, IFC4, BCF, AR (GLB/USDZ).</div></div>
+      <div class="w-val">${ICONS.doc}<div><b>Ponudba s podpisom & arabo</b>Povezava na telefon: sestav po plasteh, podpis kupca in UPN QR / Stripe.</div></div>
       <div class="w-val">${ICONS.spark}<div><b>AI asistent SOMA</b>Predlaga parametre, izvaja ukaze v vmesniku in pojasnjuje.</div></div>
+    </div>
+    <div class="w-photo-strip">
+      <div class="w-photo-label">Kaj želite načrtovati? (kliknite sliko za neposreden začetek)</div>
+      <div class="w-photo-grid">
+        ${PHOTO_CARDS.map(c => `<button type="button" class="w-photo-card" data-w-kind="${c.sub}">
+          ${c.svg}
+          <b>${c.title}</b>
+          <span>${c.desc}</span>
+        </button>`).join('')}
+      </div>
     </div>
     <div class="w-ctas">
       ${returning
@@ -97,6 +130,14 @@ export function showWelcome(force = false) {
 
   const close = () => { markSeen(); wrap.remove(); bus.emit('welcome-closed'); };
   wrap.addEventListener('click', (ev) => {
+    const kindBtn = ev.target.closest('[data-w-kind]');
+    if (kindBtn) {
+      const sub = kindBtn.dataset.wKind;
+      close();
+      document.querySelector(`.tab-btn[data-sub="${sub}"]`)?.click();
+      document.querySelector(`.bsub[data-b="${sub}"]`)?.click();
+      return;
+    }
     const btn = ev.target.closest('[data-w]');
     if (!btn) {
       if (ev.target === wrap) close();

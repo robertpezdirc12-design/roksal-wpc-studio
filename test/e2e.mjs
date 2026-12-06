@@ -612,6 +612,195 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   const histOpen = await page.evaluate(() => document.getElementById('modal-history')?.classList.contains('open'));
   ok(histOpen, 'ura shranjevanja: klik odpre modal Zgodovina sprememb in vpliv na ceno (Δ €)');
   await click('#hist-close');
+
+  // Preverjanje P0/P1 mobilnih in dostopnostnih popravkov pri 390×844 (iPhone)
+  await page.setViewport({ width: 390, height: 844 });
+  await sleep(250);
+  const mobAudit = await page.evaluate(() => {
+    const more = document.querySelector('#tb-more > summary')?.getBoundingClientRect();
+    const t = document.getElementById('toast');
+    t.textContent = 'Preizkus poravnave obvestila na 390 px';
+    t.classList.add('show');
+    const tr = t.getBoundingClientRect();
+    const vb = document.getElementById('value-badge');
+    const tbl = document.querySelector('#bom-panel table.data');
+    const nameW = tbl?.querySelector('thead th:nth-child(3)')?.getBoundingClientRect().width || 0;
+    const lblOk = ['wf-segments', 'wf-height', 'wf-post-spacing'].every(id => {
+      const n = document.getElementById(id);
+      return n && (n.getAttribute('aria-label') || document.querySelector(`label[for="${id}"]`));
+    });
+    const undoMoreLbl = document.getElementById('tb-undo')?.getAttribute('data-more-label') || '';
+    return {
+      moreTop: Math.round(more?.top ?? -99),
+      toastLeft: Math.round(tr.left),
+      toastRight: Math.round(tr.right),
+      vbClipped: (vb?.scrollWidth || 0) > (vb?.clientWidth || 0) + 1,
+      bomOverflowX: tbl ? getComputedStyle(tbl).overflowX : '',
+      nameW: Math.round(nameW),
+      lblOk,
+      undoMoreLbl,
+    };
+  });
+  ok(mobAudit.moreTop >= 4 && mobAudit.moreTop <= 14, `mobilni „⋯“ zasidran v glavi (top=${mobAudit.moreTop} px, ne pokriva korakov)`);
+  ok(mobAudit.toastLeft >= 8 && mobAudit.toastRight <= 382, `mobilno obvestilo #toast znotraj zaslona (left=${mobAudit.toastLeft} px, right=${mobAudit.toastRight} px)`);
+  ok(!mobAudit.vbClipped, 'čip vrednosti projekta ni prirezan (celoten znesek viden)');
+  ok(mobAudit.bomOverflowX === 'auto' && mobAudit.nameW >= 150, `mobilna kosovnica vodoravno drsna (Naziv=${mobAudit.nameW} px)`);
+  ok(mobAudit.lblOk && mobAudit.undoMoreLbl.includes('Razveljavi'), 'WCAG 3.3.2 programske oznake polj + opisne oznake v meniju „⋯“');
+}
+
+// ================= 16. Živa revizija #2 (temni uvod, 3D višina, PhotoView PointerEvent, čarovnik, glava) =================
+{
+  await page.setViewport({ width: 1280, height: 860 });
+  const liveAudit = await page.evaluate(async () => {
+    // 1) Uvodno okno v temni temi: kontrast + aria-modal + gumb ✕
+    document.body.classList.add('theme-dark');
+    const wm = await import('/js/welcome.js');
+    wm.showWelcome(true);
+    const ov = document.getElementById('welcome-overlay');
+    const card = ov?.querySelector('.w-card');
+    const h1 = ov?.querySelector('h1');
+    const rgb = (s) => (s || '').match(/\d+/g)?.map(Number) || [0, 0, 0];
+    const lum = ([r, g, b]) => {
+      const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const l1 = lum(rgb(getComputedStyle(card).backgroundColor));
+    const l2 = lum(rgb(getComputedStyle(h1).color));
+    const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    const ariaModal = ov?.getAttribute('aria-modal') === 'true';
+    const hasCloseBtn = !!ov?.querySelector('.w-close');
+    ov?.querySelector('.w-close')?.click();
+    document.body.classList.remove('theme-dark');
+
+    // 2) 3D višina ob razširjenem drevesu elementov (brez raztega na 3777 px)
+    document.querySelector('.tab-btn[data-tab="model"]')?.click();
+    document.querySelectorAll('#m3-tree details').forEach(d => { d.open = true; });
+    await new Promise(r => setTimeout(r, 120));
+    const m3MainH = Math.round(document.querySelector('.m3-main')?.getBoundingClientRect().height || 0);
+    const m3CanvasH = Math.round(document.getElementById('m3-canvas')?.getBoundingClientRect().height || 0);
+
+    // 3) PhotoView PointerEvent vlečenje
+    document.getElementById('btn-photoview')?.click();
+    await new Promise(r => setTimeout(r, 80));
+    const pvc = document.getElementById('pv-canvas');
+    const pr = pvc.getBoundingClientRect();
+    const x0 = +document.getElementById('pv-x').value;
+    const cx = pr.left + pr.width * 0.5, cy = pr.top + pr.height * 0.62;
+    pvc.dispatchEvent(new PointerEvent('pointerdown', { clientX: cx, clientY: cy, pointerId: 7, bubbles: true }));
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: cx + 80, clientY: cy - 40, pointerId: 7, bubbles: true }));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: cx + 80, clientY: cy - 40, pointerId: 7, bubbles: true }));
+    const x1 = +document.getElementById('pv-x').value;
+    document.getElementById('photoview-close')?.click();
+
+    // 4) Čarovnik korak 5 povratna pasica + neprirezano polje #project-name + oznaka Izpisi & risbe
+    document.querySelector('.tab-btn[data-sub="fence"]')?.click();
+    document.querySelector('.bsub-page[data-b="fence"] .gen-step[data-step="5"]')?.click();
+    document.querySelector('.bsub-page[data-b="fence"] [data-gs="next"]')?.click();
+    const wizBannerOk = !document.querySelector('.bsub-page[data-b="fence"] .gs-gen-ok')?.hidden;
+    document.querySelector('.tab-btn[data-tab="out"]')?.click();
+    document.querySelector('.osub[data-o="sheets"]')?.click();
+    const navLbl = document.getElementById('nav-menu-label')?.textContent || '';
+    const tbProjOverflow = getComputedStyle(document.querySelector('.tb-project')).overflow;
+
+    return { ratio: +ratio.toFixed(2), ariaModal, hasCloseBtn, m3MainH, m3CanvasH, pointerMoved: x1 !== x0, wizBannerOk, navLbl, tbProjOverflow };
+  });
+  ok(liveAudit.ratio >= 7 && liveAudit.ariaModal && liveAudit.hasCloseBtn, `temno uvodno okno berljivo (${liveAudit.ratio}:1, aria-modal + ✕)`);
+  ok(liveAudit.m3MainH > 300 && liveAudit.m3MainH <= 760 && liveAudit.m3CanvasH > 300 && liveAudit.m3CanvasH <= 760, `3D platno omejeno na okno tudi ob odprtem drevesu (main=${liveAudit.m3MainH} px, canvas=${liveAudit.m3CanvasH} px)`);
+  ok(liveAudit.pointerMoved, 'PhotoView silhueta se premika s PointerEvent vlečenjem');
+  ok(liveAudit.wizBannerOk, 'čarovnik korak 5 prikaže vidno potrditev ob kliku „✓ Generiraj model“');
+  ok(liveAudit.navLbl.includes('Izpisi') && liveAudit.tbProjOverflow === 'visible', `glava prikaže „${liveAudit.navLbl}“ in ne reže roba #project-name`);
+}
+
+// ================= 17. VisualFencePro + benz24 (foto-kartice, 5-koračna pot, sestav po plasteh, podpis + araba UPN/Stripe, prodajni tok) =================
+{
+  const salesFlow = await page.evaluate(async () => {
+    // 1) benz24 foto-kartice + 5-koračna drobtinica + stranski povzetek
+    document.querySelector('.tab-btn[data-sub="fence"]')?.click();
+    document.querySelector('.bsub-page[data-b="fence"] .gen-step[data-step="1"]')?.click();
+    const photoCards = document.querySelectorAll('#build-photo-picker .photo-type-card').length;
+    document.querySelector('#build-photo-picker .photo-type-card[data-pick-sub="deck"]')?.click();
+    const deckActivated = document.querySelector('.bsub-page[data-b="deck"]')?.classList.contains('active');
+    document.querySelector('#build-photo-picker .photo-type-card[data-pick-sub="fence"]')?.click();
+    const bcSeps = document.querySelectorAll('.bsub-page[data-b="fence"] .gen-steps.is-breadcrumb .gs-bc-sep').length;
+    const whereTxt = document.querySelector('.bsub-page[data-b="fence"] .gs-where')?.textContent || '';
+    const jump3 = document.querySelector('.bsub-page[data-b="fence"] .wiz-side-summary [data-jump-step="3"]');
+    jump3?.click();
+    const jumpedTo3 = document.querySelector('.bsub-page[data-b="fence"] .gs-fields.active')?.dataset?.step === '3';
+    document.querySelector('.bsub-page[data-b="fence"] .gen-step[data-step="1"]')?.click();
+
+    // 2) Pisarna: nastavi Stripe povezavo + pošlji prodajno povezavo (stanje -> sent)
+    document.querySelector('.tab-btn[data-tab="office"]')?.click();
+    const stripeInp = document.getElementById('ord-stripe-url');
+    if (stripeInp) {
+      stripeInp.value = 'https://buy.stripe.com/test_roksal_araba';
+      stripeInp.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    document.getElementById('ord-send-share')?.click();
+    await new Promise(r => setTimeout(r, 80));
+    const afterSendDone = !!document.querySelector('#office-sales-box [data-sale-stage="sent"].done');
+
+    // Pridobi dejanski #share=... URL iz polja v Izvoz -> Deljenje ali gumba
+    document.querySelector('.tab-btn[data-tab="out"]')?.click();
+    document.querySelector('.osub[data-o="ex"]')?.click();
+    document.getElementById('ex-share-link')?.click();
+    await new Promise(r => setTimeout(r, 60));
+    const shareUrl = document.querySelector('.share-url-inp')?.value || '';
+
+    // 3) Kupec odpre #share=... povezavo (hashchange samodejno odpre Pogled za stranko in zabeleži „viewed“)
+    const hashPart = '#' + shareUrl.split('#')[1];
+    window.location.hash = hashPart;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await new Promise(r => setTimeout(r, 80));
+    const afterViewDone = !!document.querySelector('#cv-pipeline [data-pipe="viewed"].done');
+
+    const stage1Btn = document.querySelector('#customer-view [data-build-set="1"]');
+    stage1Btn?.click();
+    const st1Op = document.querySelector('#customer-view .b-stage[data-stage="1"]')?.style?.opacity || '1';
+    const st4Op = document.querySelector('#customer-view .b-stage[data-stage="4"]')?.style?.opacity || '1';
+    const vb0 = document.querySelector('#customer-view svg.layered-build-svg')?.getAttribute('viewBox') || '';
+    document.querySelector('#customer-view [data-svg-zoom="in"]')?.click();
+    const vb1 = document.querySelector('#customer-view svg.layered-build-svg')?.getAttribute('viewBox') || '';
+
+    // 4) Preveri UPN QR + Stripe gumb, nariši podpis na platno, podpiši in potrdi arabo
+    const hasUpnQr = !!document.querySelector('#cv-upn-qr svg');
+    const hasStripeBtn = document.getElementById('cv-stripe-btn')?.getAttribute('href') === 'https://buy.stripe.com/test_roksal_araba';
+    const nameInp = document.getElementById('cv-client-name');
+    if (nameInp) nameInp.value = 'Maja Kovač';
+    const sigC = document.getElementById('cv-sig-canvas');
+    const sr = sigC.getBoundingClientRect();
+    sigC.dispatchEvent(new PointerEvent('pointerdown', { clientX: sr.left + 30, clientY: sr.top + 50, pointerId: 3, bubbles: true }));
+    sigC.dispatchEvent(new PointerEvent('pointermove', { clientX: sr.left + 140, clientY: sr.top + 42, pointerId: 3, bubbles: true }));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: sr.left + 140, clientY: sr.top + 42, pointerId: 3, bubbles: true }));
+    document.getElementById('cv-sign-btn')?.click();
+    const afterSignDone = !!document.querySelector('#cv-pipeline [data-pipe="signed"].done');
+    document.getElementById('cv-paid-btn')?.click();
+    const afterPaidDone = !!document.querySelector('#cv-pipeline [data-pipe="paid"].done');
+    document.getElementById('cv-close')?.click();
+
+    // 5) Preveri prikaz podpisa in stanja „paid“ v Roksal Pisarni
+    document.querySelector('.tab-btn[data-tab="office"]')?.click();
+    await new Promise(r => setTimeout(r, 80));
+    const officePaidDone = !!document.querySelector('#office-sales-box [data-sale-stage="paid"].done');
+    const officeReceipt = document.getElementById('office-sig-receipt')?.textContent || '';
+    const officeHasSigImg = !!document.querySelector('#office-sig-receipt img.office-sig-img');
+
+    return {
+      photoCards, deckActivated, bcSeps, whereHasNext: whereTxt.includes('naslednji:'), jumpedTo3,
+      afterSendDone, afterViewDone, st1Op, st4Op, zoomed: vb0 !== vb1,
+      hasUpnQr, hasStripeBtn, afterSignDone, afterPaidDone, officePaidDone,
+      officeReceiptOk: officeReceipt.includes('Maja Kovač'), officeHasSigImg,
+    };
+  });
+  ok(salesFlow.photoCards === 4 && salesFlow.deckActivated, `benz24 vstop: 4 slikovne kartice preklapljajo tipe konstrukcij`);
+  ok(salesFlow.bcSeps >= 4 && salesFlow.whereHasNext && salesFlow.jumpedTo3, 'benz24 celotna pot: 5-koračna drobtinica z naslednjim korakom in stranskim skokom');
+  ok(salesFlow.st1Op === '1' && salesFlow.st4Op === '0.06' && salesFlow.zoomed, 'VisualFencePro sestavljanje po plasteh + povečava na obstoječem SVG');
+  ok(salesFlow.hasUpnQr && salesFlow.hasStripeBtn, 'VisualFencePro araba: slovenski UPN QR nalog + izbirni Stripe gumb prikazana');
+  ok(
+    salesFlow.afterSendDone && salesFlow.afterViewDone &&
+    salesFlow.afterSignDone && salesFlow.afterPaidDone && salesFlow.officePaidDone &&
+    salesFlow.officeReceiptOk && salesFlow.officeHasSigImg,
+    'Prodajni tok (sent → viewed → signed → paid) in prikaz podpisa stranke v Pisarni'
+  );
 }
 
 // ================= Povzetek =================

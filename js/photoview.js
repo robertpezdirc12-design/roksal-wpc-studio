@@ -50,18 +50,22 @@ export function calibInverse() {
 }
 
 function pv() {
-  state.photoview = state.photoview || { kind: 'wpcfence', x: 0.5, y: 0.8, scale: 1, tilt: 1, opacity: 0.94 };
+  state.photoview = state.photoview || { kind: 'wpcfence', x: 0.5, y: 0.62, scale: 1, tilt: 1, opacity: 0.94 };
   return state.photoview;
 }
 
-function primsFor(kind) {
+function viewFor(kind) {
   const viewId = VIEW_BY_KIND[kind] || VIEW_BY_KIND.wpcfence;
-  const view = (state.views || []).find(v => v.id === viewId) || (state.views || []).find(v => (v.name || '').toLowerCase().includes('pogled'));
+  return (state.views || []).find(v => v.id === viewId) || (state.views || []).find(v => (v.name || '').toLowerCase().includes('pogled')) || null;
+}
+
+function primsFor(kind) {
+  const view = viewFor(kind);
   if (!view) return [];
   const out = [];
   for (const e of view.entities) {
     // na fotografiji rišemo le geometrijo (silhueto) – merilni zapisi ostanejo na risbah
-    const prims = entityPrimitives(e, { color: '#111827', width: 1, textH: 60 });
+    const prims = entityPrimitives(e, { color: '#0f172a', width: 1.3, textH: 60 });
     out.push(...prims.filter(p => p.kind !== 'text'));
   }
   return out;
@@ -93,8 +97,11 @@ function primsBBoxLocal(prims) {
   return { minx, miny, maxx, maxy, w: maxx - minx, h: maxy - miny };
 }
 
-export function drawPhotoView() {
+let lastScreenBox = null;
+
+export function drawPhotoView(opts = {}) {
   if (!canvas || !g) return;
+  const showHandles = opts.handles !== false;
   const w = canvas.width, h = canvas.height;
   g.clearRect(0, 0, w, h);
   g.fillStyle = '#0f172a';
@@ -105,27 +112,105 @@ export function drawPhotoView() {
     const dw = img.width * sc, dh = img.height * sc;
     g.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
   } else {
-    g.fillStyle = '#334155';
+    g.fillStyle = '#475569';
     g.font = '15px system-ui';
     g.textAlign = 'center';
     g.fillText('Naložite fotografijo objekta (ali uporabite pogled brez nje)', w / 2, h / 2);
     g.textAlign = 'left';
   }
-  const prims = primsFor(pv().kind);
+  const kind = pv().kind;
+  const view = viewFor(kind);
+  const prims = primsFor(kind);
   const bb = primsBBoxLocal(prims);
-  g.globalAlpha = Math.min(1, Math.max(0.3, pv().opacity ?? 0.94));
-  drawPrims(g, prims, makeToScreen(w, h, bb), { widthScale: 1.2 });
+  const toScr = makeToScreen(w, h, bb);
+  const alpha = Math.min(1, Math.max(0.3, pv().opacity ?? 0.94));
+
+  // 1) Polno polnilo WPC desk in kovinskih stebrov/nosilcev (68 % prosojnost), da se silhueta loči od ozadja fotografije
+  if (view && view.entities) {
+    g.save();
+    for (const e of view.entities) {
+      if (e.type === 'rect' && e.pts && e.pts.length >= 2) {
+        const a = toScr(e.pts[0]), b = toScr(e.pts[1]);
+        const rx = Math.min(a.x, b.x), ry = Math.min(a.y, b.y);
+        const rw = Math.max(1.5, Math.abs(b.x - a.x)), rh = Math.max(1.5, Math.abs(b.y - a.y));
+        const role = e.meta?.role || '';
+        const isStruct = role === 'post' || role === 'handrail' || role === 'carrier' || (e.layer || '').includes('stebri');
+        g.fillStyle = isStruct ? `rgba(30, 41, 59, ${(0.84 * alpha).toFixed(2)})` : `rgba(142, 94, 54, ${(0.68 * alpha).toFixed(2)})`;
+        g.fillRect(rx, ry, rw, rh);
+        g.strokeStyle = isStruct ? `rgba(15, 23, 42, ${(0.95 * alpha).toFixed(2)})` : `rgba(30, 20, 12, ${(0.78 * alpha).toFixed(2)})`;
+        g.lineWidth = 1.1;
+        g.strokeRect(rx, ry, rw, rh);
+      } else if (e.type === 'poly' && e.pts && e.pts.length >= 3) {
+        g.beginPath();
+        e.pts.forEach((pt, idx) => { const sp = toScr(pt); if (idx === 0) g.moveTo(sp.x, sp.y); else g.lineTo(sp.x, sp.y); });
+        if (e.closed !== false) g.closePath();
+        g.fillStyle = `rgba(142, 94, 54, ${(0.66 * alpha).toFixed(2)})`;
+        g.fill();
+      }
+    }
+    g.restore();
+  }
+
+  // 2) Tehnične konture čez polnilo
+  g.globalAlpha = alpha;
+  drawPrims(g, prims, toScr, { widthScale: 1.25 });
   g.globalAlpha = 1;
+
+  // 3) Interaktivni okvir in vidni vogalni ročaji (samo na zaslonu, ne na izvoženem PNG)
+  if (bb) {
+    const pMin = toScr({ x: bb.minx, y: bb.maxy });
+    const pMax = toScr({ x: bb.maxx, y: bb.miny });
+    const bx = Math.min(pMin.x, pMax.x) - 6, by = Math.min(pMin.y, pMax.y) - 6;
+    const bw = Math.abs(pMax.x - pMin.x) + 12, bh = Math.abs(pMax.y - pMin.y) + 12;
+    lastScreenBox = { x: bx, y: by, w: bw, h: bh, cx: bx + bw / 2, cy: by + bh / 2 };
+    if (showHandles) {
+      g.save();
+      g.strokeStyle = 'rgba(59, 130, 246, 0.9)';
+      g.lineWidth = 1.6;
+      g.setLineDash([6, 4]);
+      g.strokeRect(bx, by, bw, bh);
+      g.setLineDash([]);
+      // 4 vogalni ročaji
+      const corners = [[bx, by], [bx + bw, by], [bx + bw, by + bh], [bx, by + bh]];
+      for (const [hx, hy] of corners) {
+        g.beginPath();
+        g.arc(hx, hy, 6, 0, Math.PI * 2);
+        g.fillStyle = '#ffffff';
+        g.fill();
+        g.lineWidth = 2.2;
+        g.strokeStyle = '#2563eb';
+        g.stroke();
+      }
+      // Sredinska oznaka za premik
+      const badgeW = 148, badgeH = 22;
+      const lx = Math.max(6, Math.min(w - badgeW - 6, bx + bw / 2 - badgeW / 2));
+      const ly = by > 30 ? by - 28 : Math.min(h - 26, by + bh + 6);
+      g.fillStyle = 'rgba(15, 23, 42, 0.86)';
+      g.beginPath();
+      if (g.roundRect) g.roundRect(lx, ly, badgeW, badgeH, 6); else g.rect(lx, ly, badgeW, badgeH);
+      g.fill();
+      g.fillStyle = '#e2e8f0';
+      g.font = '600 11.5px system-ui';
+      g.textAlign = 'center';
+      g.fillText('✥ Povlecite na mesto', lx + badgeW / 2, ly + 15);
+      g.restore();
+    }
+  } else {
+    lastScreenBox = null;
+  }
 }
 
 export function photoviewSnapshot() {
   if (!canvas) return null;
   try {
+    // Za izvoz za stranko narišemo čisto sliko brez uporabniških ročajev
+    drawPhotoView({ handles: false });
     const out = document.createElement('canvas');
     out.width = canvas.width;
     out.height = canvas.height + 64;
     const og = out.getContext('2d');
     og.drawImage(canvas, 0, 0);
+    drawPhotoView({ handles: true });
     // napisni pas: projekt + modul + opomba (iskrenost: informativni prikaz)
     og.fillStyle = 'rgba(15,23,42,0.92)';
     og.fillRect(0, canvas.height, out.width, 64);
@@ -273,7 +358,7 @@ export function initPhotoView() {
   document.getElementById('pv-truescale')?.addEventListener('click', () => placeTrueScale());
   document.getElementById('pv-reset')?.addEventListener('click', () => {
     const s = pv();
-    s.x = 0.5; s.y = 0.8; s.scale = 1; s.tilt = 1; s.opacity = 0.94; s.fromCalib = false;
+    s.x = 0.5; s.y = 0.62; s.scale = 1; s.tilt = 1; s.opacity = 0.94; s.fromCalib = false;
     for (const [id, key] of [['pv-scale', 'scale'], ['pv-tilt', 'tilt'], ['pv-opacity', 'opacity']]) {
       const el = document.getElementById(id);
       if (el) el.value = s[key];
@@ -315,36 +400,87 @@ export function initPhotoView() {
     a.click();
     toast('Vizualizacija izvožena (PNG) – informativni prikaz za stranko');
   });
-  // vlečenje konstrukcije po sliki
+  // vlečenje in skaliranje konstrukcije po sliki (PointerEvents + MouseEvents + TouchEvents na window)
+  const evClient = (ev) => {
+    const src = (ev.touches && ev.touches[0]) || (ev.changedTouches && ev.changedTouches[0]) || ev;
+    return { x: src.clientX, y: src.clientY };
+  };
+  const evKind = (ev) => ev.type.startsWith('pointer') ? 'pointer' : ev.type.startsWith('touch') ? 'touch' : 'mouse';
   const startDrag = (ev) => {
+    canvas = document.getElementById('pv-canvas') || canvas;
     if (!canvas) return;
+    const kind = evKind(ev);
+    if (dragging && dragging.src !== kind) return;
     const r = canvas.getBoundingClientRect();
-    const px = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left) / r.width;
-    const py = ((ev.touches ? ev.touches[0].clientY : ev.clientY) - r.top) / r.height;
-    dragging = { dx: pv().x - px, dy: pv().y - py };
+    if (!r.width || !r.height) return;
+    const pt = evClient(ev);
+    const sx = (pt.x - r.left) * (canvas.width / r.width);
+    const sy = (pt.y - r.top) * (canvas.height / r.height);
+    const px = (pt.x - r.left) / r.width;
+    const py = (pt.y - r.top) / r.height;
+    // Preveri, če je uporabnik prijel katerega od 4 vogalnih ročajev (za spreminjanje velikosti)
+    let cornerHit = false;
+    if (lastScreenBox) {
+      const b = lastScreenBox;
+      const corners = [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]];
+      cornerHit = corners.some(([cx, cy]) => Math.hypot(sx - cx, sy - cy) <= 16);
+    }
+    if (cornerHit && lastScreenBox) {
+      const startDist = Math.max(20, Math.hypot(sx - lastScreenBox.cx, sy - lastScreenBox.cy));
+      dragging = { src: kind, mode: 'scale', startDist, startScale: pv().scale || 1 };
+    } else {
+      dragging = { src: kind, mode: 'move', dx: (pv().x ?? 0.5) - px, dy: (pv().y ?? 0.62) - py };
+    }
     pv().fromCalib = false;
+    canvas.style.cursor = cornerHit ? 'nwse-resize' : 'grabbing';
+    if (ev.pointerId != null && canvas.setPointerCapture) {
+      try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* sintetični dogodki */ }
+    }
     ev.preventDefault();
   };
   const moveDrag = (ev) => {
     if (!dragging || !canvas) return;
+    const kind = evKind(ev);
+    if (dragging.src !== kind) return;
     const r = canvas.getBoundingClientRect();
-    const px = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left) / r.width;
-    const py = ((ev.touches ? ev.touches[0].clientY : ev.clientY) - r.top) / r.height;
-    pv().x = Math.min(1.2, Math.max(-0.2, px + dragging.dx));
-    pv().y = Math.min(1.2, Math.max(-0.2, py + dragging.dy));
-    syncPhotoPosInputs();
+    if (!r.width || !r.height) return;
+    const pt = evClient(ev);
+    if (dragging.mode === 'scale' && lastScreenBox) {
+      const sx = (pt.x - r.left) * (canvas.width / r.width);
+      const sy = (pt.y - r.top) * (canvas.height / r.height);
+      const curDist = Math.max(12, Math.hypot(sx - lastScreenBox.cx, sy - lastScreenBox.cy));
+      pv().scale = Math.min(2.5, Math.max(0.25, +(dragging.startScale * (curDist / dragging.startDist)).toFixed(3)));
+      const scEl = document.getElementById('pv-scale');
+      if (scEl) scEl.value = pv().scale;
+    } else {
+      const px = (pt.x - r.left) / r.width;
+      const py = (pt.y - r.top) / r.height;
+      pv().x = Math.min(1.2, Math.max(-0.2, px + dragging.dx));
+      pv().y = Math.min(1.2, Math.max(-0.2, py + dragging.dy));
+      syncPhotoPosInputs();
+    }
     drawPhotoView();
     ev.preventDefault();
   };
-  const endDrag = () => {
-    if (dragging) { dragging = null; commit(); }
+  const endDrag = (ev) => {
+    if (!dragging) return;
+    if (ev && dragging.src !== evKind(ev)) return;
+    dragging = null;
+    if (canvas) canvas.style.cursor = 'grab';
+    commit();
   };
   if (canvas) {
+    canvas.style.cursor = 'grab';
+    canvas.style.touchAction = 'none';
+    canvas.addEventListener('pointerdown', startDrag);
+    window.addEventListener('pointermove', moveDrag);
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
     canvas.addEventListener('mousedown', startDrag);
-    canvas.addEventListener('mousemove', moveDrag);
+    window.addEventListener('mousemove', moveDrag);
     window.addEventListener('mouseup', endDrag);
     canvas.addEventListener('touchstart', startDrag, { passive: false });
-    canvas.addEventListener('touchmove', moveDrag, { passive: false });
-    canvas.addEventListener('touchend', endDrag);
+    window.addEventListener('touchmove', moveDrag, { passive: false });
+    window.addEventListener('touchend', endDrag);
   }
 }
