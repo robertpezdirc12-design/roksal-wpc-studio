@@ -1235,5 +1235,19 @@ console.log('32) Fotovizualizacija: modal, upravljanje, izvoz, iskren prikaz');
   ok(PV.loadCalibPhoto() === false, 'foto: brez slike kalibracije milo odkloni');
 }
 
+// ================= 33. i18n + omejitev tabel =================
+console.log('33) i18n (sl/en) in zmogljivost tabel');
+{
+  const L = await import('../js/i18n.js');
+  ok(L.t('btn.search') === 'Išči / ukazi', 'i18n: privzeti slovenski niz');
+  L.setLang('en');
+  ok(L.t('btn.search') === 'Search / commands' && L.t('welcome.cta') === 'Quick start', 'i18n: angleški prevod deluje');
+  ok(L.fmtNum(1234.5).includes('1'), 'i18n: Intl oblikovanje števil');
+  L.setLang('sl');
+  ok(L.t('btn.search') === 'Išči / ukazi', 'i18n: povratek v slovenščino');
+  ok(typeof L.applyI18n === 'function' && typeof L.fmtDate === 'function', 'i18n: applyI18n + datumi');
+  ok(typeof L.getLang() === 'string', 'i18n: jezik nastavljen');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

@@ -146,6 +146,19 @@ function boot() {
   import('./backup.js').then((B) => { B.initBackup(); if (typeof B.initBackupUI === 'function') B.initBackupUI(); }).catch(() => { /* tiho */ });
   // prilagoditev vrstice: presežek kontrol se zloži v meni „⋯“ (nič odrezanega)
   initTopbarFit();
+  // i18n: jezik vmesnika (sl/en) z obstojem v localStorage
+  import('./i18n.js').then((L) => {
+    L.applyI18n();
+    const sel = el('set-lang');
+    if (sel) {
+      sel.value = L.getLang();
+      sel.addEventListener('change', () => {
+        L.setLang(sel.value);
+        L.applyI18n();
+        toast(L.getLang() === 'en' ? 'Interface language: English' : 'Jezik vmesnika: slovenščina');
+      });
+    }
+  }).catch(() => { /* tiho */ });
   // platno se po generiranju prilega risbi (fit-to-extents)
   window.addEventListener('roksal-fit', () => {
     import('./editor.js').then((m) => { if (m.fitView) m.fitView(); }).catch(() => { /* tiho */ });

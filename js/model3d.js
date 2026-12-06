@@ -170,15 +170,27 @@ const FACE_IDX = [
 export function renderModel(ctx, w, h, scene) {
   const { elements, cam, hidden = new Set(), selected = null, highlight = [], explode = 0, dimOthers = false, grid = true, hover = null, sky = null, shadows = true } = scene;
   // nebo z mehkim gradientom (profesionalni videz ogledovalnika)
-  if (sky) {
-    const gr = ctx.createLinearGradient(0, 0, 0, h);
-    gr.addColorStop(0, sky[0]);
-    gr.addColorStop(1, sky[1]);
-    ctx.fillStyle = gr;
-  } else {
-    ctx.fillStyle = '#eef1f4';
+  // WebGL način: sceno (nebo/mreža/sence/ploskve) riše webgl3d, 2D ostane le za HUD
+  const glCanvas = typeof document !== 'undefined' ? document.getElementById('m3-gl') : null;
+  const glOk = !!(glCanvas && (glCanvas._glOk ?? (glCanvas._glOk = (() => {
+    try {
+      return !!glCanvas.getContext('webgl', { antialias: true, alpha: true, depth: true, premultipliedAlpha: false, preserveDrawingBuffer: true })
+        || !!glCanvas.getContext('experimental-webgl', { antialias: true, alpha: true, depth: true, preserveDrawingBuffer: true });
+    } catch (e) { return false; }
+  })())));
+  const useGL = glOk && !scene.flat;
+  const glParts = useGL ? { sky: sky || ['#dde5ef', '#f4f6fa'], grid: [], shadows: [], faces: [] } : null;
+  if (!useGL) {
+    if (sky) {
+      const gr = ctx.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, sky[0]);
+      gr.addColorStop(1, sky[1]);
+      ctx.fillStyle = gr;
+    } else {
+      ctx.fillStyle = '#eef1f4';
+    }
+    ctx.fillRect(0, 0, w, h);
   }
-  ctx.fillRect(0, 0, w, h);
   const project = projector(cam, w, h);
   // tla
   if (grid) {
@@ -191,7 +203,11 @@ export function renderModel(ctx, w, h, scene) {
       const b = project({ x: gc.x + i * step, y: gc.y + n * step, z: 0 });
       const c = project({ x: gc.x - n * step, y: gc.y + i * step, z: 0 });
       const d = project({ x: gc.x + n * step, y: gc.y + i * step, z: 0 });
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke();
+      if (glParts) {
+        glParts.grid.push({ a, b, color: '#d3d9e0', w: 1 }, { a: c, b: d, color: '#d3d9e0', w: 1 });
+      } else {
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke();
+      }
     }
   }
   // mehke sence na tleh (svetloba od zgoraj-levo) – dajo modelu globino
@@ -205,13 +221,17 @@ export function renderModel(ctx, w, h, scene) {
       const off = lift * 0.16; // daljša senca za višje elemente
       const corners = boxCorners({ ...e, pos: { x: pos.x, y: pos.y, z: 0 }, H: 0.01 });
       const pts = corners.slice(0, 4).map((c, i) => project({ x: c.x + off * 0.6, y: c.y + off * 0.6, z: 0.5 }));
-      ctx.beginPath();
-      pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
-      ctx.closePath();
-      ctx.fillStyle = 'rgb(30,42,62)';
-      ctx.globalAlpha = 0.09;
-      ctx.fill();
-      ctx.globalAlpha = 1;
+      if (glParts) {
+        glParts.shadows.push({ pts, color: 'rgb(30,42,62)', alpha: 0.1 });
+      } else {
+        ctx.beginPath();
+        pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+        ctx.closePath();
+        ctx.fillStyle = 'rgb(30,42,62)';
+        ctx.globalAlpha = 0.09;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
     }
     ctx.restore();
   }
@@ -266,8 +286,16 @@ export function renderModel(ctx, w, h, scene) {
   };
   bgFaces.sort((a, b) => b.depth - a.depth);
   faces.sort((a, b) => b.depth - a.depth);
-  for (const f of bgFaces) paint(f);
-  for (const f of faces) paint(f);
+  if (glParts) {
+    // WebGL: globinska slika ploskev + ozadje v enem prehodu (sence/mreža/nebo zgoraj)
+    glParts.faces.push(...bgFaces, ...faces);
+    import('./webgl3d.js').then(({ drawSceneGL }) => {
+      drawSceneGL(glCanvas, glParts, w, h, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+    }).catch(() => { /* rezerva: brez slike – preklop nazaj ob naslednjem izrisu */ });
+  } else {
+    for (const f of bgFaces) paint(f);
+    for (const f of faces) paint(f);
+  }
   return faces.length + bgFaces.length;
 }
 function faceNormal(pts) {
@@ -582,6 +610,15 @@ export function clearMeasure() {
 function draw3D() {
   const canvas = document.getElementById('m3-canvas');
   if (!canvas) return;
+  // WebGL plast pod 2D platnom (globinska slika, senčenje, AA); 2D ostane HUD
+  try {
+    if (!document.getElementById('m3-gl') && canvas.parentElement) {
+      const glc = document.createElement('canvas');
+      glc.id = 'm3-gl';
+      glc.setAttribute('aria-hidden', 'true');
+      canvas.parentElement.insertBefore(glc, canvas);
+    }
+  } catch (e) { /* tiho – ostane Canvas 2D */ }
   const g = canvas.getContext('2d');
   if (!g) return;
   const dpr = window.devicePixelRatio || 1;

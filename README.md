@@ -23,7 +23,7 @@
 | **2D risalnik** | črte, polilinije, pravokotniki, krogi, loki, izrezi, kopiranje, zrcaljenje, snap, sloji, asociativne kote (sprememba kote premakne geometrijo) |
 | **Generatorji** | lomljene ograje (vogali brez dvojnega štetja, vrata), terase (L/U/nepravilne, ovire, nagib), stopnice (enokrake/L, normativna opozorila), fasade (4 sloji: podlaga → sidranje → podkonstrukcija → obloga) |
 | **3D model** | parametrični model iz istih podatkov kot risbe, eksplozijski pogled, navigacijska kocka, merjenje, izolacija, povezave elementov |
-| **Izhodi** | tehnične risbe z naslovno tabelo (PDF/SVG/DXF), kosovnica (CSV/Excel), razrez, montaža, specifikacije, dokumentacija s QR, 3D/AR (GLB + USDZ), BIM (IFC4 + BCF 2.1) |
+| **Izhodi** | tehnične risbe (PDF/SVG/DXF), kosovnica, razrez, dokumentacija s QR, 3D/AR (GLB + USDZ), BIM (IFC4 + BCF 2.1), **PDF/A-2b arhivsko s podpisnim poljem** |
 | **Kontrola** | 12 kontrol z ukrepi, prikaz napak v kontekstu, sledljivost količine → vir v risbi |
 | **Poslovni del** | naročilo, ponudba, nabava, skladišče, revizije, primerjava variant, KPI nadzorna plošča |
 | **AI (izbirno)** | SOMA pomočnik (klepet z izbiro modela), AI pregled projekta, pojasnila, besedila za stranko — veriga nadomestil Kado → CrowLLM → lokalni razlagalnik |
@@ -70,7 +70,7 @@ Sistem **usmerja naloge na najboljše modele** (`TASK_ROUTES` v `js/copilot.js`)
 
 ```bash
 npm install        # le testne odvisnosti (jsdom, sharp, ...)
-npm run check      # 21 testnih paketov · 2.850+ kontrol
+npm run check      # 21 testnih paketov · 2.800+ kontrol
 ```
 
 Sklopi pokrivajo: geometrijo, merilni sistem, normative (SIST/EN), kosovnico, razrez (vključno z mešanimi dolžinami palic in skladiščem ostankov), 3D, izvoz/uvoz (DXF/STEP/STL/3MF/GLB/USDZ/IFC4/XLSX/ZIP), revizije, pravice, dokumentacijo, kontrolo kakovosti, UI/UX (ukazna paleta, kontekstualni meni, predloge, variante, AI verigo). IFC4 izvoz je validiran z IfcOpenShell (0 napak), USDZ s Pixar usd-core, GLB pa z pygltflib (metri po specu glTF). Ugotovitve kontrole kakovosti se izvozijo kot **BCF 2.1** (buildingSMART) s komponentami na ENAKIH IfcGuid kot IFC4 – tema se v BIM orodjih (BIMcollab, Solibri, Revit) odpre z kamero in izpostavljenimi elementi. **Ocena vetrne obremenitve** (SIST EN 1991-1-4 + SI NA A101: cone 1/2/3 po nadmorski višini) izračuna qp, cp,net po Tabeli 7.9 (interpolacije po l/h in φ) ter sile in momente na stebre – vsak korak z navedbo člena, informativno (potrjuje pooblaščeni statik). **Ocena sneg obtežbe** (SIST EN 1991-1-3 + A101: 5 klimatskih regij s formulo sk = c·[1+(A/d)²]) izračuna strešno obtežbo s = μi·Ce·Ct·sk, sile na teraso in obtežbo letev – prav tako z navedbo členov in obveznim potrjevanjem statika.
@@ -110,3 +110,10 @@ Vsak projekt ohrani povezavo z **naročilom** in **revizijo risb** — obe sta v
 ---
 
 Razvito za podjetje **Roksal** · slovenski vmesnik · mere v milimetrih.
+
+### Infrastruktura (večuporabniškost, 3D, i18n)
+- **3D: WebGL** (globinska slika, senčenje, AA) z Canvas 2D rezervo – brez zunanjih knjižnic
+- **PDF/A-2b strežniški** (`api/pdfa.js`): vgrajene pisave, sRGB OutputIntent, XMP, podpisno polje za digitalni podpis
+- **Postgres shema** (`docs/postgres-schema.sql`) + `api/store.js` (projekti, revizije, audit log, ceniki) – vklop z DATABASE_URL
+- **i18n** (sl/en): `js/i18n.js` z Intl oblikovanjem in jezikovnim izbirnikom
+- **Zmogljivost**: združen paket (1 JS zahteva), omejitev prikazanih vrstic tabel

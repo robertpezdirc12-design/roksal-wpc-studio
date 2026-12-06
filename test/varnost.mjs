@@ -115,5 +115,24 @@ console.log('4) Zajem napak: dnevnik, poročilo, brez razkritja občutljivih pod
   ok(typeof E.forwardToSentry === 'function', 'pripravljeno za Sentry (brez zunanjih klicev)');
 }
 
-console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VARNOSTI: vseh ${checks} kontrol uspešnih (AI posrednik · shema · sličice · napake)`);
+// ================= 5. Strežniški PDF/A (arhivski) =================
+console.log('5) PDF/A: struktura, podpisno polje, vgrajena pisava');
+{
+  const { createRequire } = await import('module');
+  const req = createRequire(import.meta.url);
+  const { buildPDFA } = req('../js/pdfa.cjs');
+  const bytes = buildPDFA({
+    title: 'Testni arhiv – čšž', author: 'Roksal',
+    pages: [{ w: 297, h: 210, items: [{ kind: 'text', x: 30, y: 40, text: 'Kontrola čšž ČŠŽ ± 0,5°', size: 8 }] }],
+  });
+  const txt = Buffer.from(bytes).toString('latin1');
+  ok(txt.startsWith('%PDF-1.4'), 'PDF/A: glava');
+  ok(txt.includes('/Type /FontFile2') || txt.includes('/FontFile2'), 'PDF/A: pisava vgrajena (FontFile2)');
+  ok(txt.includes('/SigFlags 3') && txt.includes('PodpisProjektanta'), 'PDF/A: podpisno polje (AcroForm)');
+  ok(txt.includes('pdfaid:part') && txt.includes('pdfaid:conformance'), 'PDF/A: XMP metapodatki (part=2, B)');
+  ok(txt.includes('/OutputIntent') && txt.includes('sRGB'), 'PDF/A: OutputIntent sRGB');
+  ok(txt.includes('/Metadata'), 'PDF/A: Metadata v katalogu');
+}
+
+console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VARNOSTI: vseh ${checks} kontrol uspešnih (AI posrednik · shema · sličice · napake · PDF/A)`);
 process.exit(failed ? 1 : 0);

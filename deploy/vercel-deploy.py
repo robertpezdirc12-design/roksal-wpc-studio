@@ -56,8 +56,9 @@ def collect_files():
     add('sitemap.xml')
     add('LICENSE')
     add('css/app.css')
+    add('package.json')
     for name in sorted(os.listdir(os.path.join(ROOT, 'js'))):
-        if name.endswith('.js'):
+        if name.endswith('.js') or name.endswith('.cjs'):
             add('js/' + name)
     for icon in ('docs/icons/icon-192.png', 'docs/icons/icon-512.png'):
         add(icon)

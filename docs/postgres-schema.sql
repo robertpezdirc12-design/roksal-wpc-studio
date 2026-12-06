@@ -1,0 +1,88 @@
+-- Roksal WPC Studio – shema baze (Postgres 15+, Neon/EU regija)
+-- Večuporabniška infrastruktura: organizacije, vloge, projekti, revizije, audit log,
+-- ceniki z veljavnostjo in katalog profilov (namesto cen v kodi).
+-- Aplikacija deluje tudi brez baze (lokalno); ta shema je pripravljena za vklop.
+
+CREATE TABLE IF NOT EXISTS organizations (
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id            TEXT PRIMARY KEY,
+  email         TEXT NOT NULL UNIQUE,
+  name          TEXT NOT NULL DEFAULT '',
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_login    TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS memberships (
+  user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  org_id        TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  role          TEXT NOT NULL DEFAULT 'monter',  -- upravitelj | monter | stranka
+  PRIMARY KEY (user_id, org_id)
+);
+
+CREATE TABLE IF NOT EXISTS projects (
+  id            TEXT PRIMARY KEY,
+  org_id        TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name          TEXT NOT NULL,
+  number        TEXT NOT NULL DEFAULT '',
+  state_json    JSONB NOT NULL,          -- vitko stanje (brez models – regenerabilni)
+  schema_ver    INTEGER NOT NULL DEFAULT 2,
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by    TEXT REFERENCES users(id),
+  deleted       BOOLEAN NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS projects_org_idx ON projects(org_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS revisions (
+  id            TEXT PRIMARY KEY,
+  project_id    TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  rev           TEXT NOT NULL,
+  note          TEXT NOT NULL DEFAULT '',
+  state_json    JSONB NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_by    TEXT REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS revisions_project_idx ON revisions(project_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id            BIGSERIAL PRIMARY KEY,
+  org_id        TEXT,
+  user_id       TEXT,
+  action        TEXT NOT NULL,           -- npr. project.update, revision.create, export.pdf
+  object        TEXT NOT NULL DEFAULT '',
+  detail        JSONB,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS audit_org_idx ON audit_log(org_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS price_lists (
+  id            TEXT PRIMARY KEY,
+  org_id        TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  valid_from    DATE NOT NULL,
+  valid_to      DATE,
+  currency      TEXT NOT NULL DEFAULT 'EUR',
+  rows          JSONB NOT NULL,          -- [{profileId, cena, enota}]
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS profiles (
+  id            TEXT PRIMARY KEY,        -- npr. wpc-deska-21x140
+  name          TEXT NOT NULL,
+  spec          TEXT NOT NULL DEFAULT '',
+  kind          TEXT NOT NULL DEFAULT 'board',
+  kg_per_m      NUMERIC NOT NULL DEFAULT 0,
+  stock_len     NUMERIC NOT NULL DEFAULT 5800,
+  note          TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS shares (
+  token         TEXT PRIMARY KEY,        -- podpisan naključni žeton
+  project_id    TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  expires_at    TIMESTAMPTZ NOT NULL,
+  revoked       BOOLEAN NOT NULL DEFAULT false,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);

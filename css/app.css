@@ -1381,3 +1381,8 @@ body.theme-dark .warn-box.green{background:#15291d;border-color:#2f6b45;color:#b
 /* ---------- risbe v temnem vmesniku: papir v okviru, brez bleščanja ---------- */
 body.theme-dark .sheet-container{background:#0f1420;border-radius:12px;padding:14px}
 body.theme-dark .sheet{box-shadow:0 8px 28px rgba(0,0,0,.55);border:1px solid #2a3242}
+
+/* ---------- 3D: WebGL plast (globinska slika + senčenje + AA) pod 2D HUD-om ---------- */
+.m3-canvas-wrap{position:relative}
+#m3-gl{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.m3-canvas-wrap #m3-canvas{position:relative;z-index:2}

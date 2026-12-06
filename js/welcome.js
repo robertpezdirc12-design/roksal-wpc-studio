@@ -3,6 +3,7 @@
 // ponudbo, OČITNIMI akcijami (čarovnik / demo / predloge / voden ogled) in
 // gumbom za preskok. Uporabniku, ki se vrača, ponudi nadaljevanje dela.
 import { state, bus } from './state.js';
+import { t } from './i18n.js';
 
 const SEEN_KEY = 'roksal-welcome-seen';
 
@@ -67,7 +68,7 @@ export function showWelcome(force = false) {
   <div class="w-card">
     <div class="w-head">
       <div class="w-badge"><span class="w-logo">R</span> Roksal WPC Studio</div>
-      <h1>Projektiranje WPC konstrukcij – od meritev do ponudbe</h1>
+      <h1>${t('welcome.title')}</h1>
       <p class="w-sub">Ograje · terase · stopnice · fasade. Parametrični model nariše 2D tehnične risbe, zgradi 3D,
       izračuna kosovnico in razrez ter pripravi dokumentacijo, ponudbo in BIM izvoz – vse v brskalniku.</p>
     </div>
@@ -80,9 +81,9 @@ export function showWelcome(force = false) {
       ${returning
         ? `<button class="w-cta primary" data-w="continue">${ICONS.play}<span>Nadaljuj delo<span class="w-cta-sub">${String(state.project?.name || 'odprt projekt').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</span></span></button>
            <button class="w-cta" data-w="wizard">${ICONS.wand}<span>Nov projekt<span class="w-cta-sub">čarovnik po korakih 1–5</span></span></button>`
-        : `<button class="w-cta primary" data-w="wizard">${ICONS.wand}<span>Hitri začetek<span class="w-cta-sub">čarovnik po korakih 1–5 do prve risbe</span></span></button>`}
+        : `<button class="w-cta primary" data-w="wizard">${ICONS.wand}<span>${t('welcome.cta')}<span class="w-cta-sub">čarovnik po korakih 1–5 do prve risbe</span></span></button>`}
     </div>
-    <p class="w-alt" style="margin:2px 30px 0;font-size:12.5px;opacity:.8">ali raziščite sami:
+    <p class="w-alt" style="margin:2px 30px 0;font-size:12.5px;opacity:.8">${t('welcome.alt')}:
       <button class="w-skip" data-w="demo">Demo projekt</button> ·
       <button class="w-skip" data-w="templates">Predloge</button> ·
       <button class="w-skip" data-w="tour">Voden ogled</button></p>

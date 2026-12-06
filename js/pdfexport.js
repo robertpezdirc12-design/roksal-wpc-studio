@@ -357,8 +357,58 @@ export async function buildDokumentPDF({ format = 'A3' } = {}) {
   return { bytes: doc.toBytes(), pages: doc.pages.length };
 }
 
+// povzetek dokumentacije za strežniški PDF/A (arhivski zapis s podpisom)
+function buildArchiveSpec() {
+  const p = state.project || {};
+  const items = [];
+  const T = (x, y, text, size, bold, color, align) => items.push({ kind: 'text', x, y, text, size, bold, color, align });
+  const L = (x1, y1, x2, y2, color, w) => items.push({ kind: 'line', x1, y1, x2, y2, color, w });
+  const R = (x, y, w, h, fill, stroke, lw) => items.push({ kind: 'rect', x, y, w, h, fill, stroke, lw });
+  // naslovna stran
+  R(10, 10, 277, 190, null, '#111827', 0.6);
+  T(22, 38, p.name || 'WPC projekt', 13, true);
+  T(22, 52, `Projektna dokumentacija · št. ${p.number || '—'} · revizija ${p.rev || 'A'} · ${new Date().toLocaleDateString('sl-SI')}`, 4.2);
+  const meta = [
+    ['Naročnik', p.client || '—'], ['Objekt', p.objekt || '—'], ['Avtor', p.author || 'Roksal'],
+    ['Material', String(p.material || '—')], ['Tolerance', String(p.tolerance || '—')],
+  ];
+  meta.forEach(([k, v], i) => { T(22, 76 + i * 13, k + ':', 3.6, true); T(75, 76 + i * 13, v, 3.6); });
+  T(22, 152, 'Obvezna omejitev odgovornosti', 5, true);
+  T(22, 162, 'Dokument je informativne narave – nosilnost in skladnost z gradbenimi predpisi potrdi pooblaščeni projektant.', 3.2);
+  T(22, 178, 'Podpis in žig odgovornega projektanta (PDF/A podpisno polje je na desni):', 3.4, true);
+  // povzetek količin
+  try {
+    const { computeBOM } = window.__roksalBOM || {};
+  } catch (e) { /* tiho */ }
+  return {
+    title: `${p.name || 'Dokumentacija'} ${p.number || ''}`,
+    author: p.author || 'Roksal',
+    pages: [{ w: 297, h: 210, items }],
+  };
+}
+
 export function initPdfExport() {
   if (typeof document === 'undefined') return;
+  document.getElementById('doc-pdfa')?.addEventListener('click', async () => {
+    try {
+      const spec = buildArchiveSpec();
+      const resp = await fetch('/api/pdfa', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(spec),
+      });
+      if (!resp.ok) throw new Error('strežnik ' + resp.status);
+      const blob = await resp.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `dokumentacija-pdfa-${state.project?.number || 'projekt'}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = 'PDF/A (arhivsko) izdan – podpisno polje pripravljeno za digitalni podpis'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 4200); }
+    } catch (e) {
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = 'Strežniški PDF/A trenutno ni dosegljiv – uporabite PDF projektni paket'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 4200); }
+    }
+  });
   document.getElementById('doc-pdf')?.addEventListener('click', async () => {
     try {
       const format = document.getElementById('doc-format')?.value === 'A4' ? 'A4' : 'A3';

@@ -137,12 +137,13 @@ function renderBOM() {
   const cut = computeCut();
   const cutBy = new Map(cut.groups.map(g => [g.profile, g]));
   const val = (r) => bomRowPrice(r);
+  const BOM_CAP = bomShowAll ? 5000 : 80; // zmogljivost: prikazanih prvih 80 vrstic
   const sorted = [...rows].sort((a, b) => {
     if (bomSort === 'value') return val(b) - val(a);
     if (bomSort === 'mass') return (b.mass || 0) - (a.mass || 0);
     if (bomSort === 'name') return String(a.name).localeCompare(String(b.name), 'sl');
     return (a.pos || 0) - (b.pos || 0);
-  });
+  }).slice(0, BOM_CAP);
   // pri razvrstitvi po številki: združevanje po slojih sistema s seštevki
   const renderRow = (r) => {
     const g = cutBy.get(r.profile || r.name);
@@ -187,8 +188,17 @@ function renderBOM() {
     const totalVal = rows.reduce((s, r) => s + val(r), 0);
     sum.innerHTML = `Pozicij: <b>${rows.length}</b> · skupna masa: <b>${round(totalMass, 1)} kg</b> · potrebnih palic: <b>${totalBars}</b> · povprečni odpad: <b>${totalWaste} %</b> · <span class="live-price">material: <b>${String(round(totalVal, 2)).replace('.', ',')} €</b> z DDV</span> · kosovnica se posodobi samodejno ob spremembi geometrije.`;
     el('bom-sort')?.addEventListener('change', (ev) => { bomSort = ev.target.value; renderBOM(); });
+    if (rows.length > BOM_CAP) {
+      const btn = document.createElement('button');
+      btn.className = 'btn small';
+      btn.style.marginTop = '8px';
+      btn.textContent = `Prikaži vseh ${rows.length} pozicij`;
+      btn.addEventListener('click', () => { bomShowAll = true; renderBOM(); });
+      sum.appendChild(btn);
+    }
   }
 }
+let bomShowAll = false;
 
 // ================= RAZREZ =================
 const defaultStock = {};
