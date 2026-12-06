@@ -277,19 +277,41 @@ export function renderMeasTable() {
     if (q && !(`${m.name} ${m.note} ${m.type}`.toLowerCase().includes(q))) return false;
     return true;
   });
-  tb.innerHTML = rows.map((m, i) => `<tr class="${m.confidence === 'estimated' ? 'est' : ''}">
-    <td>${state.measurements.indexOf(m) + 1}</td>
-    <td>${esc(m.name)}</td>
-    <td>${esc((TYPES.find(t => t[0] === m.type) || [])[1] || m.type)}</td>
-    <td class="num"><b>${fmtMeasVal(m)}</b></td>
-    <td>${esc(m.unit)}</td>
-    <td>${esc((SOURCES.find(s => s[0] === m.source) || [])[1] || m.source)}</td>
-    <td>${m.confidence === 'estimated' ? '<span class="badge warn">ocenjeno</span>' : '<span class="badge ok">merjeno</span>'}</td>
-    <td class="muted">${esc(m.note || '')}</td>
-    <td>
-      <button class="mini" data-send="${m.id}">↗ risba</button>
-      <button class="mini danger" data-del="${m.id}">×</button>
-    </td></tr>`).join('');
+  if (!rows.length) {
+    const hasFilter = !!q || fconf !== 'all';
+    tb.innerHTML = `<tr class="empty-row"><td colspan="9">
+      <div class="empty-box" style="margin:6px 0;text-align:center">
+        <b>${hasFilter ? 'Nobena meritev ne ustreza filtru.' : 'Ni vnesenih meritev.'}</b>
+        <div class="muted" style="margin:4px 0 8px">${hasFilter ? 'Počistite iskalni niz ali filter zanesljivosti.' : 'Začnite z vnosom prve izmerjene dolžine, kota ali višine.'}</div>
+        ${hasFilter
+          ? '<button type="button" class="btn small" id="meas-empty-reset" aria-label="Počisti filter meritev">Počisti filter</button>'
+          : '<button type="button" class="btn small primary" id="meas-empty-add" aria-label="Dodaj prvo meritev">＋ Dodaj prvo meritev</button>'}
+      </div>
+    </td></tr>`;
+    document.getElementById('meas-empty-reset')?.addEventListener('click', () => {
+      const ms = document.getElementById('meas-search'); if (ms) ms.value = '';
+      const mc = document.getElementById('meas-filter-conf'); if (mc) mc.value = 'all';
+      renderMeasTable();
+    });
+    document.getElementById('meas-empty-add')?.addEventListener('click', () => {
+      const inp = document.getElementById('m-val') || document.getElementById('m-name');
+      if (inp) { inp.focus(); if (!inp.value && inp.id === 'm-val') inp.placeholder = 'npr. 5000 mm'; }
+    });
+  } else {
+    tb.innerHTML = rows.map((m) => `<tr class="${m.confidence === 'estimated' ? 'est' : ''}">
+      <td>${state.measurements.indexOf(m) + 1}</td>
+      <td>${esc(m.name)}</td>
+      <td>${esc((TYPES.find(t => t[0] === m.type) || [])[1] || m.type)}</td>
+      <td class="num"><b>${fmtMeasVal(m)}</b></td>
+      <td>${esc(m.unit)}</td>
+      <td>${esc((SOURCES.find(s => s[0] === m.source) || [])[1] || m.source)}</td>
+      <td>${m.confidence === 'estimated' ? '<span class="badge warn">≈ ocenjeno</span>' : '<span class="badge ok">✓ merjeno</span>'}</td>
+      <td class="muted">${esc(m.note || '')}</td>
+      <td>
+        <button class="mini" data-send="${m.id}" aria-label="Pošlji meritev ${esc(m.name)} v risbo">↗ risba</button>
+        <button class="mini danger" data-del="${m.id}" aria-label="Izbriši meritev ${esc(m.name)}">×</button>
+      </td></tr>`).join('');
+  }
   tb.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => { removeMeasurement(b.dataset.del); renderMeasTable(); }));
   tb.querySelectorAll('[data-send]').forEach(b => b.addEventListener('click', () => {
     const m = state.measurements.find(x => x.id === b.dataset.send);

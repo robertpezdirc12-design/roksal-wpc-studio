@@ -36,9 +36,18 @@ def call(method, path, token, body=None):
 
 def collect_files():
     import subprocess, shutil
+    chunks_dir = os.path.join(ROOT, 'js', 'chunks')
+    if os.path.isdir(chunks_dir):
+        shutil.rmtree(chunks_dir, ignore_errors=True)
     if shutil.which('npx'):
-        try: subprocess.run(['npx', '--yes', 'esbuild', 'js/main.js', '--bundle', '--format=esm', '--minify', '--charset=utf8', '--outfile=js/app.bundle.js'], cwd=ROOT, check=False)
-        except Exception: pass
+        try:
+            subprocess.run([
+                'npx', '--yes', 'esbuild', 'js/main.js', '--bundle', '--splitting',
+                '--format=esm', '--minify', '--charset=utf8',
+                '--outdir=js', '--entry-names=app.bundle', '--chunk-names=chunks/[name]-[hash]'
+            ], cwd=ROOT, check=False)
+        except Exception:
+            pass
     files = []
 
     def add(rel):
@@ -57,9 +66,10 @@ def collect_files():
     add('LICENSE')
     add('css/app.css')
     add('package.json')
-    for name in sorted(os.listdir(os.path.join(ROOT, 'js'))):
-        if name.endswith('.js') or name.endswith('.cjs'):
-            add('js/' + name)
+    for root, _, names in os.walk(os.path.join(ROOT, 'js')):
+        for name in sorted(names):
+            if name.endswith('.js') or name.endswith('.cjs'):
+                add(os.path.relpath(os.path.join(root, name), ROOT))
     for icon in ('docs/icons/icon-192.png', 'docs/icons/icon-512.png'):
         add(icon)
     for root, _, names in os.walk(os.path.join(ROOT, 'api')):

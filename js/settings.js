@@ -29,6 +29,7 @@ function applyTheme() {
     || (settings.theme === 'system' && typeof window !== 'undefined'
       && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.body.classList.toggle('theme-dark', !!dark);
+  document.body.classList.toggle('theme-light', settings.theme === 'light');
 }
 function applyMotion() {
   if (typeof document === 'undefined') return;

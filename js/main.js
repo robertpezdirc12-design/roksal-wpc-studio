@@ -13,42 +13,30 @@ import { initFence } from './wpcfence.js';
 import { initDeck, buildDemo } from './deck.js';
 import { initStairs } from './stairs.js';
 import { initFacade } from './facade.js';
-import { initModel3D } from './model3d.js';
-import { initWorkshop } from './workshop.js';
-import { initDokumentacija } from './dokumentacija.js';
+import { initModel3D, refreshModel3D, focusBomRow } from './model3d.js';
+import { initWorkshop, refreshWorkshop } from './workshop.js';
+import { initDokumentacija, refreshDocs } from './dokumentacija.js';
 import { initKontrola, refreshKontrola } from './kontrola.js';
 import { initPisarna, refreshPisarna } from './pisarna.js';
-import { refreshModel3D } from './model3d.js';
-import { refreshWorkshop } from './workshop.js';
-import { refreshDocs } from './dokumentacija.js';
 import { initVersions } from './versions.js';
 import { initPalette } from './palette.js';
 import { initQuickActions } from './quickactions.js';
-import { initTemplates } from './templates.js';
 import { initVariants } from './variants.js';
 import { initWizard } from './wizard.js';
 import { initSync, syncStatus } from './sync.js';
 import { applyParamsToForm } from './formmap.js';
-import { initCatalog } from './catalog.js';
-import { initShare } from './share.js';
+import { initShare, viewSVG } from './share.js';
 import { initCopilot } from './copilot.js';
 import { initContextMenu } from './contextmenu.js';
-import { initTour } from './tour.js';
 import { initKpis } from './kpis.js';
 import { initOperations } from './operations.js';
 import { initSymbols } from './symbols.js';
-import { viewSVG } from './share.js';
 import { genPreviewSVG } from './draw.js';
 import { initProjects } from './projects.js';
-import { initAiExtras } from './aiextras.js';
-import { initVoice } from './voice.js';
 import { initSettings, cycleTheme, playSound } from './settings.js';
-import { initExport } from './export.js';
-import { phaseStatus } from './pisarna.js';
+import { phaseStatus, computeOffer } from './pisarna.js';
 import { runChecks } from './kontrola.js';
-import { computeOffer } from './pisarna.js';
-import { computeCut } from './output.js';
-import { initOutput, refreshOutputs, printElement, computeBOM } from './output.js';
+import { computeCut, initOutput, refreshOutputs, printElement, computeBOM } from './output.js';
 import { dimText, dimValue, applyDimEdit } from './dims.js';
 import { round, parseLen, dist } from './geometry.js';
 
@@ -79,25 +67,26 @@ function boot() {
   initKontrola();
   initPisarna();
   initVersions();
-  initExport();
   initOutput();
   initPalette();
   initQuickActions();
-  initTemplates();
   initVariants();
   initSync();
   initShare();
   initCopilot();
   initContextMenu();
-  initTour();
   initKpis();
   initOperations();
   initSymbols();
   initProjects();
-  initCatalog();
-  initAiExtras();
-  initVoice();
   initSettings();
+  // Dinamični paketi (code-splitting: esbuild --splitting loči težke pomožne module iz prvega prenosa)
+  import('./export.js').then(m => m.initExport()).catch(() => {});
+  import('./catalog.js').then(m => m.initCatalog()).catch(() => {});
+  import('./templates.js').then(m => m.initTemplates()).catch(() => {});
+  import('./tour.js').then(m => m.initTour()).catch(() => {});
+  import('./aiextras.js').then(m => m.initAiExtras()).catch(() => {});
+  import('./voice.js').then(m => m.initVoice()).catch(() => {});
   wirePWA();
   wireDragDrop();
   wireTabs();
@@ -266,11 +255,37 @@ function wireDragDrop() {
 }
 
 // ---------------- zavihki ----------------
+let _navSets = null;
+function getNavSets() {
+  if (!_navSets) {
+    _navSets = {
+      '.tab-btn': [...document.querySelectorAll('.tab-btn')],
+      '.msub': [...document.querySelectorAll('.msub')],
+      '.bsub': [...document.querySelectorAll('.bsub')],
+      '.osub': [...document.querySelectorAll('.osub')],
+    };
+  }
+  return _navSets;
+}
+function syncAriaCurrent(cls) {
+  const list = getNavSets()[cls] || document.querySelectorAll(cls);
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i];
+    if (b.classList.contains('active')) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  }
+}
+
 function wireTabs() {
+  syncAriaCurrent('.tab-btn');
+  syncAriaCurrent('.msub');
+  syncAriaCurrent('.bsub');
+  syncAriaCurrent('.osub');
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
+      syncAriaCurrent('.tab-btn');
       const tab = btn.dataset.tab;
       const swap = () => {
         document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
@@ -298,6 +313,7 @@ function wireTabs() {
       btn.addEventListener('click', () => {
         document.querySelectorAll(cls).forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
+        syncAriaCurrent(cls);
         const v = btn.dataset[attr];
         document.querySelectorAll(pageSel).forEach(p => p.classList.toggle('active', p.dataset[attr] === v));
         if (attr === 'o') refreshOutputs();
@@ -652,12 +668,77 @@ function wireEditorPanels() {
     renderDimList();
   });
 
-  // orodja
+  // orodja (8 primarnih + 18 v meniju »Več orodij«)
   document.querySelectorAll('.tool').forEach(btn => {
     btn.addEventListener('click', () => setTool(btn.dataset.tool));
   });
   bus.on('tool', ({ tool }) => {
     document.querySelectorAll('.tool').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
+    const more = el('ed-more-tools');
+    const moreSum = el('ed-more-summary');
+    const secBtn = more?.querySelector(`.tool[data-tool="${tool}"]`);
+    if (secBtn && more) {
+      more.open = true;
+      if (moreSum) moreSum.textContent = `Več orodij · aktivno: ${secBtn.textContent.replace(/\s+/g, ' ').trim()}`;
+    } else if (moreSum) {
+      moreSum.textContent = 'Več orodij (18)';
+    }
+  });
+
+  // Inšpektor (Izbor vs Sloji & snap) + mobilni/tablični predal (drawer pri ≤1100 px)
+  const setInspMode = (mode) => {
+    document.querySelectorAll('.ed-insp-tab').forEach(b => {
+      const act = b.dataset.insp === mode;
+      b.classList.toggle('active', act);
+      b.setAttribute('aria-selected', act ? 'true' : 'false');
+    });
+    document.querySelectorAll('.ed-insp-pane').forEach(p => {
+      p.classList.toggle('active', p.dataset.inspPane === mode);
+    });
+  };
+  document.querySelectorAll('.ed-insp-tab').forEach(b => {
+    b.addEventListener('click', () => setInspMode(b.dataset.insp));
+  });
+  const setDrawerOpen = (open) => {
+    const insp = el('ed-inspector');
+    const bd = el('ed-drawer-backdrop');
+    const btn = el('btn-ed-inspector');
+    if (!insp) return;
+    insp.classList.toggle('drawer-open', !!open);
+    if (bd) bd.hidden = !open;
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  el('btn-ed-inspector')?.addEventListener('click', () => {
+    setDrawerOpen(!el('ed-inspector')?.classList.contains('drawer-open'));
+  });
+  el('btn-ed-inspector-close')?.addEventListener('click', () => setDrawerOpen(false));
+  el('ed-drawer-backdrop')?.addEventListener('click', () => setDrawerOpen(false));
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && el('ed-inspector')?.classList.contains('drawer-open')) {
+      setDrawerOpen(false);
+    }
+  });
+
+  // kontekstne ikone ob izboru elementa v risalniku (vzorec Fusion/Figma)
+  el('ed-ctx-copy')?.addEventListener('click', () => setTool('copy'));
+  el('ed-ctx-3d')?.addEventListener('click', () => {
+    const ids = getSelection();
+    const e = ids.length ? findEntity(ids[0]) : null;
+    if (e && e.componentId) focusBomRow(e.componentId);
+    else document.querySelector('.tab-btn[data-tab="model"]')?.click();
+  });
+  el('ed-ctx-del')?.addEventListener('click', () => {
+    const ids = getSelection();
+    if (!ids.length) return;
+    pushUndo();
+    const view = activeView();
+    view.entities = view.entities.filter(x => !ids.includes(x.id));
+    view.dims = view.dims.filter(d => !(d.refs || []).some(r => r && ids.includes(r.e)));
+    clearSelection();
+    commit();
+    renderPropPanel();
+    renderDimList();
+    requestRender();
   });
 
   // snap
@@ -686,8 +767,18 @@ function wireEditorPanels() {
   });
   bus.on('tool', ({ hint }) => { const h = el('st-hint'); if (h) h.textContent = hint || ''; });
 
-  // izbira -> lastnosti
-  bus.on('selection', () => { renderPropPanel(); });
+  // izbira -> lastnosti + samodejni preklop inšpektorja na »Izbor« + prečna povezava
+  bus.on('selection', () => {
+    const ids = getSelection();
+    const ctxBar = el('ed-ctx-tools');
+    if (ctxBar) ctxBar.hidden = !ids.length;
+    if (ids.length) {
+      setInspMode('select');
+      const e = findEntity(ids[0]);
+      if (e && e.componentId) bus.emit('comp-select', e.componentId);
+    }
+    renderPropPanel();
+  });
   bus.on('dim-dblclick', (d) => editDimDialog(d));
   bus.on('change', () => { renderDimList(); });
 
@@ -750,7 +841,18 @@ function renderPropPanel() {
   if (!host) return;
   const ids = getSelection();
   if (!ids.length) {
-    host.innerHTML = '<div class="empty-box">Izberite element v risbi.<br><span class="muted">Nasvet: kliknite element ali uporabite kontekstualni meni z desnim klikom.</span></div>';
+    host.innerHTML = `<div class="empty-box">
+      <b>Nič ni izbrano v risbi.</b>
+      <div class="muted" style="margin:4px 0 8px">Kliknite element na platnu ali začnite z risanjem:</div>
+      <div class="row" style="gap:6px">
+        <button type="button" class="btn small primary" id="prop-empty-line" aria-label="Začni risati črto">╱ Nariši črto</button>
+        <button type="button" class="btn small" id="prop-empty-rect" aria-label="Začni risati pravokotnik">▭ Pravokotnik</button>
+        <button type="button" class="btn small" id="prop-empty-layers" aria-label="Prikaži sloje in pripenjanje">Sloji &amp; snap</button>
+      </div>
+    </div>`;
+    el('prop-empty-line')?.addEventListener('click', () => setTool('line'));
+    el('prop-empty-rect')?.addEventListener('click', () => setTool('rect'));
+    el('prop-empty-layers')?.addEventListener('click', () => document.querySelector('.ed-insp-tab[data-insp="scene"]')?.click());
     return;
   }
   const view = activeView();
@@ -770,8 +872,8 @@ function renderPropPanel() {
       </label>
       ${e.pts.slice(0, 8).map((p, i) => `
         <div class="row">
-          <label class="grow">T${i + 1} x <input data-px="${i}" value="${round(p.x, 1)}"></label>
-          <label class="grow">y <input data-py="${i}" value="${round(p.y, 1)}"></label>
+          <label class="grow">T${i + 1} x <input id="prop-px-${i}" data-px="${i}" value="${round(p.x, 1)}"></label>
+          <label class="grow">y <input id="prop-py-${i}" data-py="${i}" value="${round(p.y, 1)}"></label>
         </div>`).join('')}
       ${e.type === 'circle' ? `<label>Radij <input id="prop-r" value="${round(e.r, 1)}"></label>` : ''}
       <div class="row">
@@ -984,7 +1086,7 @@ const FIELD_RULES = {
   'wf-height': { min: 300, max: 3000, rec: 1800, unit: 'mm', why: 'Višina nad 3000 mm močno poveča vetrni moment na stebre in sidra.', fix: 'Izberite višino med 600 in 2400 mm (standardno 1800 mm).' },
   'wf-post-spacing': { min: 600, max: 2500, rec: 1800, unit: 'mm', why: 'Prevelik razmik stebrov povzroči poves WPC desk in preobremenitev sider ob vetru.', fix: 'Priporočamo razmik 1500–2000 mm (pri močni burji do 1500 mm).' },
   'wf-gap': { min: 2, max: 25, rec: 5, unit: 'mm', why: 'WPC profili se temperaturno raztezajo; brez reže pride do napenjanja in ukrivljanja.', fix: 'Nastavite dilatacijsko režo 4–6 mm.' },
-  'wf-handrail-h': { min: 500, max: 1400, rec: 1000, unit: 'mm', why: 'Varovalna višina držala mora ustrezati ergonomiji in varnosti.', fix: 'Standardna višina držala je 900–1100 mm.' },
+  'wf-handrail-height': { min: 500, max: 1400, rec: 1000, unit: 'mm', why: 'Varovalna višina držala mora ustrezati ergonomiji in varnosti.', fix: 'Standardna višina držala je 900–1100 mm.' },
   'd-l': { min: 500, max: 60000, rec: 6000, unit: 'mm', why: 'Dolžina terase zunaj meja povzroči nerealno mrežo podkonstrukcije.', fix: 'Vnesite dolžino v milimetrih (npr. 6000 mm ali 6 m).' },
   'd-w': { min: 500, max: 30000, rec: 4000, unit: 'mm', why: 'Širina terase mora omogočati vsaj dva nosilca podkonstrukcije.', fix: 'Vnesite širino med 500 in 30000 mm (npr. 4000 mm).' },
   'd-gap': { min: 3, max: 12, rec: 5, unit: 'mm', why: 'Premajhna reža zadržuje vodo in prepreči raztezanje desk; prevelika je nevarna za hojo.', fix: 'Priporočena reža med deskami terase je 5–6 mm.' },
@@ -1021,6 +1123,8 @@ function renderFieldError(inp, errObj) {
   inp.classList.add('invalid');
   inp.setAttribute('aria-invalid', 'true');
   inp.title = `${errObj.what} — ${errObj.why} ${errObj.how}`;
+  const adv = inp.closest('details.adv-params');
+  if (adv && !adv.open) adv.open = true;
   if (!box) {
     box = document.createElement('div');
     box.className = 'field-err';
@@ -1333,22 +1437,47 @@ function enhanceTables() {
 
 // ---- dostopnost: id-ji polj + kazalec poti v naslovu zavihka ----
 function initA11yPolish() {
+  let n = 0, bn = 0;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
   const polish = () => {
-    let n = 0;
-    for (const inp of document.querySelectorAll('input,select,textarea')) {
-      if (!inp.id) inp.id = 'fld-auto-' + (++n);
+    const root = document.body;
+    if (root) {
+      const stack = [root];
+      while (stack.length) {
+        const node = stack.pop();
+        if (node.namespaceURI === SVG_NS) continue;
+        const tag = node.tagName;
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+          if (!node.id) node.id = 'fld-auto-' + (++n);
+        } else if (tag === 'BUTTON') {
+          if (!node.hasAttribute('aria-label')) {
+            const fromTitle = (node.getAttribute('title') || '').trim();
+            const cloneText = (node.textContent || '').replace(/\s+/g, ' ').trim();
+            node.setAttribute('aria-label', fromTitle || cloneText || ('Gumb ' + (++bn)));
+          }
+        }
+        let c = node.firstElementChild;
+        while (c) {
+          if (c.namespaceURI !== SVG_NS) stack.push(c);
+          c = c.nextElementSibling;
+        }
+      }
     }
+    syncAriaCurrent('.tab-btn');
+    syncAriaCurrent('.msub');
+    syncAriaCurrent('.bsub');
+    syncAriaCurrent('.osub');
     const mod = el('nav-menu-label')?.textContent?.trim() || '';
     const flow = el('flow-menu-label')?.textContent?.trim() || '';
     const bits = [mod, flow].filter(Boolean).join(' › ');
     document.title = (bits ? bits + ' – ' : '') + 'Roksal WPC Studio';
   };
   polish();
-  bus.on('change', () => { clearTimeout(polish._t); polish._t = setTimeout(polish, 350); });
-  // dinamično generirana polja (čarovnik, poročila) dobijo id takoj po izrisu
+  const schedulePolish = () => { clearTimeout(polish._t); polish._t = setTimeout(polish, 180); };
+  bus.on('change', schedulePolish);
+  document.addEventListener('click', schedulePolish, true);
   if (typeof MutationObserver !== 'undefined' && document.body) {
-    new MutationObserver(() => { clearTimeout(polish._m); polish._m = setTimeout(polish, 250); })
-      .observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(schedulePolish).observe(document.body, { childList: true, subtree: true });
   }
 }
 

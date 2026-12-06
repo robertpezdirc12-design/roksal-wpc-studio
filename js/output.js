@@ -754,18 +754,70 @@ export function printElement(node, title = 'Tisk') {
   window.print();
 }
 
+function updateSelSyncBar(compId) {
+  const bar = el('sel-sync-bar');
+  if (!bar) return;
+  if (!compId) {
+    bar.hidden = true;
+    bar.innerHTML = '';
+    return;
+  }
+  const comp = (state.components || []).find(c => c.id === compId);
+  const label = comp ? `${comp.name}${comp.spec ? ' (' + comp.spec + ')' : ''}` : compId;
+  bar.hidden = false;
+  bar.innerHTML = `<span>🎯 Izbran kos v fokusu: <b>${esc(label)}</b></span>
+    <span class="row" style="gap:6px">
+      <button type="button" class="btn small primary" id="sel-sync-3d" aria-label="Pokaži izbrani kos v 3D modelu">🧊 Odpri v 3D</button>
+      <button type="button" class="btn small" id="sel-sync-2d" aria-label="Pokaži izvor kosa v 2D risbi">📐 Odpri v 2D</button>
+      <button type="button" class="btn small" id="sel-sync-clear" aria-label="Počisti izbor kosa">✕ Počisti</button>
+    </span>`;
+  el('sel-sync-3d')?.addEventListener('click', () => focusBomRow(compId));
+  el('sel-sync-2d')?.addEventListener('click', () => focusSource2D(compId));
+  el('sel-sync-clear')?.addEventListener('click', () => {
+    state.uiSelectedComp = null;
+    bus.emit('comp-select', null);
+  });
+}
+
 // ================= INICIALIZACIJA =================
 export function initOutput() {
+  bus.on('comp-select', (compId) => {
+    state.uiSelectedComp = compId || null;
+    const rows = el('bom-tbody')?.rows || [];
+    for (let i = 0; i < rows.length; i++) {
+      rows[i].classList.toggle('row-sel', !!compId && rows[i].dataset.comp === compId);
+    }
+    updateSelSyncBar(compId);
+  });
+  bus.on('comp-hover', (compId) => {
+    const rows = el('bom-tbody')?.rows || [];
+    for (let i = 0; i < rows.length; i++) {
+      rows[i].classList.toggle('row-hover', !!compId && rows[i].dataset.comp === compId);
+    }
+  });
+  el('bom-tbody')?.addEventListener('mouseover', (ev) => {
+    const tr = ev.target.closest && ev.target.closest('tr[data-comp]');
+    bus.emit('comp-hover', tr ? tr.dataset.comp : null);
+  });
+  el('bom-tbody')?.addEventListener('mouseout', (ev) => {
+    if (!ev.relatedTarget || !el('bom-tbody')?.contains(ev.relatedTarget)) {
+      bus.emit('comp-hover', null);
+    }
+  });
   el('bom-tbody')?.addEventListener('click', (ev) => {
     // sledljivost: klik na »vir« odpre risbo z izvorom količine (ne 3D)
     const srcBtn = ev.target.closest && ev.target.closest('[data-src]');
     if (srcBtn && srcBtn.dataset.src) {
       ev.stopPropagation();
+      bus.emit('comp-select', srcBtn.dataset.src);
       focusSource2D(srcBtn.dataset.src);
       return;
     }
     const tr = ev.target.closest && ev.target.closest('tr[data-comp]');
-    if (tr && tr.dataset.comp) focusBomRow(tr.dataset.comp);
+    if (tr && tr.dataset.comp) {
+      bus.emit('comp-select', tr.dataset.comp);
+      focusBomRow(tr.dataset.comp);
+    }
   });
   el('bom-search')?.addEventListener('input', () => renderBOM());
   el('bom-mat-filter')?.addEventListener('change', (ev) => { bomMatFilter = ev.target.value || 'all'; renderBOM(); });

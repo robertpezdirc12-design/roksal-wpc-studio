@@ -406,6 +406,84 @@ await sleep(250);
 ok(await visible('#modal-settings') && await count('#set-theme') === 1, 'nastavitve: tema/zvok/gibanje na voljo');
 await click('#set-close');
 
+// ================= I. STRUKTURNA NADGRADNJA P0–P2 (7 TOČK) =================
+console.log('\nI) Strukturna nadgradnja P0–P2 (mobilni drawer, 8+18, splitting, WCAG AA, a11y, ⌘K, hover)');
+{
+  // 1) Mobilni/tablični predal v risalniku pri ≤1100 px
+  await click('.tab-btn[data-tab="draw"]');
+  await page.setViewport({ width: 900, height: 800 });
+  await sleep(250);
+  const inspDisp = await page.evaluate(() => getComputedStyle(document.getElementById('ed-inspector')).display);
+  ok(inspDisp !== 'none', `mobilni CAD (900 px): inšpektor ni display:none (${inspDisp})`);
+  await click('#btn-ed-inspector');
+  await sleep(250);
+  const drawerOpen = await page.evaluate(() => {
+    const el = document.getElementById('ed-inspector');
+    const r = el.getBoundingClientRect();
+    return el.classList.contains('drawer-open') && r.width > 200 && r.right <= window.innerWidth + 2;
+  });
+  ok(drawerOpen, 'mobilni CAD (900 px): predal se odpre v vidno polje');
+  await click('#btn-ed-inspector-close');
+  await page.setViewport({ width: 1440, height: 900 });
+  await sleep(200);
+
+  // 2) 8 primarnih orodij + 18 v Več orodij
+  const toolCounts = await page.evaluate(() => ({
+    prim: document.querySelectorAll('.ed-tools > .tool-group .tool[data-tool]').length,
+    more: document.querySelectorAll('#ed-more-tools .tool[data-tool]').length,
+  }));
+  ok(toolCounts.prim === 8 && toolCounts.more === 18, `risalnik: ${toolCounts.prim} primarnih + ${toolCounts.more} sekundarnih orodij`);
+
+  // 3) Code-splitting chunki naloženi brez JS napak
+  const splitInfo = await page.evaluate(() => {
+    const res = performance.getEntriesByType('resource').map(r => r.name);
+    return { chunks: res.filter(u => u.includes('/js/chunks/')).length };
+  });
+  ok(splitInfo.chunks >= 5, `code-splitting: v brskalniku naloženih ${splitInfo.chunks} dinamičnih chunkov`);
+  ok(jsErrors.length === 0, `brskalnik brez JS napak (${jsErrors.length})`);
+
+  // 4) WCAG AA + 14px body
+  const styleInfo = await page.evaluate(() => {
+    const cs = getComputedStyle(document.body);
+    const root = getComputedStyle(document.documentElement);
+    return { fs: cs.fontSize, muted: root.getPropertyValue('--muted').trim() };
+  });
+  ok(styleInfo.fs === '14px' && styleInfo.muted === '#5a6473', `WCAG AA in tipografija: body=${styleInfo.fs}, --muted=${styleInfo.muted}`);
+
+  // 5) Napredni parametri (<details class="adv-params">)
+  ok(await count('details.adv-params') >= 4, 'obrazci: 4 sklopi Napredni parametri prisotni');
+
+  // 6) 100 % gumbov z aria-label + aria-current="page"
+  await sleep(250);
+  const a11y = await page.evaluate(() => ({
+    noLabel: [...document.querySelectorAll('button')].filter(b => !b.getAttribute('aria-label')).length,
+    ariaCurrent: document.querySelectorAll('.tab-btn[aria-current="page"]').length,
+  }));
+  ok(a11y.noLabel === 0 && a11y.ariaCurrent === 1, `dostopnost: gumbi brez aria-label=${a11y.noLabel}, aria-current=${a11y.ariaCurrent}`);
+
+  // 7) ⌘K neposredni akcijski ukazi + BOM hover povezava
+  await page.keyboard.down('Control'); await page.keyboard.press('KeyK'); await page.keyboard.up('Control');
+  await sleep(150);
+  await page.evaluate(() => { const i = document.getElementById('pal-input'); i.value = ''; });
+  await page.type('#pal-input', 'generiraj ograjo');
+  await sleep(150);
+  ok(/Generiraj WPC ograjo/.test(await txt('#pal-list')), '⌘K paleta: akcijski ukaz Generiraj WPC ograjo');
+  await page.keyboard.press('Escape');
+
+  await click('.tab-btn[data-tab="out"]');
+  await click('.osub[data-o="bom"]');
+  await sleep(200);
+  const hoverWorked = await page.evaluate(() => {
+    const tr = document.querySelector('#bom-tbody tr[data-comp]');
+    if (!tr) return false;
+    tr.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    const has = tr.classList.contains('row-hover');
+    tr.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+    return has;
+  });
+  ok(hoverWorked, 'prečna povezava: mouseover na vrstici kosovnice osvetli element');
+}
+
 // ================= Povzetek =================
 console.log(`\nE2E povzetek (${BASE}): ${passed} uspelih, ${failed} padlih`);
 if (jsErrors.length) console.log('JS napake v brskalniku:', jsErrors.slice(0, 5));

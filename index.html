@@ -348,43 +348,46 @@
 <!-- ============================ 2. RISANJE ============================ -->
 <section id="tab-draw" class="tab-page" role="tabpanel">
   <div class="ed-wrap">
-    <aside class="ed-tools">
-      <div class="tool-group"><div class="tg-title">Izbira</div>
-        <button class="tool" data-tool="select">⬚ Izberi <kbd>V</kbd></button>
+    <aside class="ed-tools" aria-label="Orodja risalnika">
+      <div class="tool-group"><div class="tg-title">Osnovna orodja (8)</div>
+        <button class="tool" data-tool="select" aria-label="Izberi element (V)">⬚ Izberi <kbd>V</kbd></button>
+        <button class="tool" data-tool="line" aria-label="Nariši črto (L)">╱ Črta <kbd>L</kbd></button>
+        <button class="tool" data-tool="rect" aria-label="Nariši pravokotnik (R)">▭ Pravokotnik <kbd>R</kbd></button>
+        <button class="tool" data-tool="poly" aria-label="Nariši polilinijo (P)">⌇ Polilinija <kbd>P</kbd></button>
+        <button class="tool" data-tool="dim-h" aria-label="Vodoravna kota (D)">↔ Kota <kbd>D</kbd></button>
+        <button class="tool" data-tool="label" aria-label="Oznaka materiala (O)">✎ Oznaka <kbd>O</kbd></button>
+        <button class="tool" data-tool="cut" aria-label="Izrez ali odprtina">✂ Izrez</button>
+        <button class="tool" data-tool="move" aria-label="Premakni izbrano (M)">✥ Premik <kbd>M</kbd></button>
       </div>
-      <div class="tool-group"><div class="tg-title">Risanje</div>
-        <button class="tool" data-tool="line">╱ Črta <kbd>L</kbd></button>
-        <button class="tool" data-tool="poly">⌇ Polilinija <kbd>P</kbd></button>
-        <button class="tool" data-tool="rect">▭ Pravokotnik <kbd>R</kbd></button>
-        <button class="tool" data-tool="polygon">⬡ Poligon</button>
-        <button class="tool" data-tool="circle">◯ Krog <kbd>C</kbd></button>
-        <button class="tool" data-tool="arc">◠ Lok <kbd>A</kbd></button>
-        <button class="tool" data-tool="fillet">◠ Zaobljen rob</button>
-        <button class="tool" data-tool="cut">✂ Izrez / odprtina</button>
-      </div>
-      <div class="tool-group"><div class="tg-title">Urejanje</div>
-        <button class="tool" data-tool="move">✥ Premik <kbd>M</kbd></button>
-        <button class="tool" data-tool="copy">❐ Kopiraj <kbd>X</kbd></button>
-        <button class="tool" data-tool="rotate">⟳ Zavrti</button>
-        <button class="tool" data-tool="mirror">⇄ Zrcali</button>
-        <button class="tool" data-tool="divide">⋮ Razdeli črto</button>
-        <button class="tool" data-tool="offset">≣ Vzporednica</button>
-      </div>
-      <div class="tool-group"><div class="tg-title">Kote</div>
-        <button class="tool" data-tool="dim-h">↔ Vodoravna <kbd>D</kbd></button>
-        <button class="tool" data-tool="dim-v">↕ Navpična <kbd>⇧V</kbd></button>
-        <button class="tool" data-tool="dim-aligned">⤢ Poševna <kbd>Q</kbd></button>
-        <button class="tool" data-tool="dim-chain">⇔ Verižna <kbd>T</kbd></button>
-        <button class="tool" data-tool="dim-angle">∠ Kotna <kbd>G</kbd></button>
-        <button class="tool" data-tool="dim-rad">◔ Radij</button>
-        <button class="tool" data-tool="dim-dia">⊘ Premer</button>
-        <button class="tool" data-tool="dim-elev">▽ Višinska <kbd>E</kbd></button>
-      </div>
-      <div class="tool-group"><div class="tg-title">Oznake</div>
-        <button class="tool" data-tool="label">✎ Oznaka materiala <kbd>O</kbd></button>
-        <button class="tool" data-tool="section">✂ Oznaka prereza</button>
-        <button class="tool" data-tool="detail">🔍 Oznaka detajla</button>
-      </div>
+      <details class="ed-more-tools" id="ed-more-tools">
+        <summary class="ed-more-summary" id="ed-more-summary">Več orodij (18)</summary>
+        <div class="tool-group"><div class="tg-title">Geometrija</div>
+          <button class="tool" data-tool="polygon" aria-label="Poligon">⬡ Poligon</button>
+          <button class="tool" data-tool="circle" aria-label="Krog (C)">◯ Krog <kbd>C</kbd></button>
+          <button class="tool" data-tool="arc" aria-label="Lok (A)">◠ Lok <kbd>A</kbd></button>
+          <button class="tool" data-tool="fillet" aria-label="Zaobljen rob">◠ Zaobljen rob</button>
+        </div>
+        <div class="tool-group"><div class="tg-title">Preoblikovanje</div>
+          <button class="tool" data-tool="copy" aria-label="Kopiraj (X)">❐ Kopiraj <kbd>X</kbd></button>
+          <button class="tool" data-tool="rotate" aria-label="Zavrti">⟳ Zavrti</button>
+          <button class="tool" data-tool="mirror" aria-label="Zrcali">⇄ Zrcali</button>
+          <button class="tool" data-tool="divide" aria-label="Razdeli črto">⋮ Razdeli črto</button>
+          <button class="tool" data-tool="offset" aria-label="Vzporednica">≣ Vzporednica</button>
+        </div>
+        <div class="tool-group"><div class="tg-title">Dodatne kote</div>
+          <button class="tool" data-tool="dim-v" aria-label="Navpična kota">↕ Navpična <kbd>⇧V</kbd></button>
+          <button class="tool" data-tool="dim-aligned" aria-label="Poševna kota (Q)">⤢ Poševna <kbd>Q</kbd></button>
+          <button class="tool" data-tool="dim-chain" aria-label="Verižna kota (T)">⇔ Verižna <kbd>T</kbd></button>
+          <button class="tool" data-tool="dim-angle" aria-label="Kotna kota (G)">∠ Kotna <kbd>G</kbd></button>
+          <button class="tool" data-tool="dim-rad" aria-label="Radij">◔ Radij</button>
+          <button class="tool" data-tool="dim-dia" aria-label="Premer">⊘ Premer</button>
+          <button class="tool" data-tool="dim-elev" aria-label="Višinska kota (E)">▽ Višinska <kbd>E</kbd></button>
+        </div>
+        <div class="tool-group"><div class="tg-title">Tehnične oznake</div>
+          <button class="tool" data-tool="section" aria-label="Oznaka prereza">✂ Oznaka prereza</button>
+          <button class="tool" data-tool="detail" aria-label="Oznaka detajla">🔍 Oznaka detajla</button>
+        </div>
+      </details>
     </aside>
 
     <div class="ed-main">
@@ -392,45 +395,66 @@
         <label>Pogled: <select id="view-select"></select></label>
         <label class="chk"><input type="checkbox" id="ortho-toggle" checked> Pravokotno (F8)</label>
         <label class="chk"><input type="checkbox" id="grid-toggle" checked> Mreža (F7)</label>
+        <div id="ed-ctx-tools" class="ed-ctx-tools" hidden aria-label="Dejanja za izbrani element">
+          <button id="ed-ctx-copy" class="btn small" title="Kopiraj izbrani element (X)" aria-label="Kopiraj izbrani element">❐ Kopiraj</button>
+          <button id="ed-ctx-3d" class="btn small" title="Pokaži povezani kos v 3D modelu" aria-label="Pokaži v 3D modelu">🧊 V 3D</button>
+          <button id="ed-ctx-del" class="btn small danger" title="Izbriši izbrani element (Delete)" aria-label="Izbriši izbrani element">🗑 Briši</button>
+        </div>
         <span class="spacer"></span>
-        <button id="btn-zoomfit" class="btn">Prilagodi pogled</button>
-        <button id="btn-undo" class="btn">Razveljavi</button>
-        <button id="btn-redo" class="btn">Uveljavi</button>
+        <button id="btn-zoomfit" class="btn" aria-label="Prilagodi pogled risbe">Prilagodi pogled</button>
+        <button id="btn-undo" class="btn" aria-label="Razveljavi spremembo v risbi">Razveljavi</button>
+        <button id="btn-redo" class="btn" aria-label="Uveljavi spremembo v risbi">Uveljavi</button>
+        <button id="btn-ed-inspector" class="btn ed-drawer-toggle" aria-label="Odpri inšpektor lastnosti in slojev" aria-expanded="false" aria-controls="ed-inspector">⚙ Inšpektor</button>
       </div>
       <div class="canvas-holder"><canvas id="cad-canvas" role="img" aria-label="Risalnica: tehnična risba v milimetrih"></canvas><div id="ed-hud" class="ed-hud"></div></div>
       <div class="ed-status">
         <span id="st-coord">X: 0 &nbsp; Y: 0</span>
-        <input id="cmd-input" placeholder="Ukaz ali vnos: 4500 · @1000,0 · 3000&lt;45 · line · dim …">
+        <input id="cmd-input" placeholder="Ukaz ali vnos: 4500 · @1000,0 · 3000&lt;45 · line · dim …" aria-label="Ukazna vrstica risalnika">
         <span id="st-hint">Izberite orodje</span>
       </div>
     </div>
 
-    <aside class="ed-side">
-      <details open><summary>Sloji</summary>
-        <div id="layer-list"></div>
-        <button id="layer-add" class="btn small">＋ nov sloj</button>
-      </details>
-      <details open><summary>Lastnosti elementa</summary>
-        <div id="prop-panel"><div class="muted">Izberite element v risbi.</div></div>
-      </details>
-      <details><summary>Kote in oznake</summary>
-        <div id="dim-list"></div>
-      </details>
-      <details><summary>Pripenjanje (snap)</summary>
-        <label class="chk"><input type="checkbox" id="snap-end" checked> Oglišča / konce</label>
-        <label class="chk"><input type="checkbox" id="snap-mid" checked> Središča odsekov</label>
-        <label class="chk"><input type="checkbox" id="snap-center" checked> Središča krogov</label>
-        <label class="chk"><input type="checkbox" id="snap-inter" checked> Presečišča</label>
-        <label class="chk"><input type="checkbox" id="snap-perp" checked> Pravokotnice</label>
-        <label class="chk"><input type="checkbox" id="snap-grid" checked> Mreža</label>
-      </details>
-      <details><summary>Simboli (varjenje, hrapavost, sidra)</summary>
-        <div id="sym-list"></div>
-      </details>
-      <details><summary>Material / kosovnica</summary>
-        <p class="hint">Elementu dodelite profil – samodejno se vključi v kosovnico in razrez.</p>
-        <div id="mat-list"></div>
-      </details>
+    <div class="ed-drawer-backdrop" id="ed-drawer-backdrop" hidden></div>
+    <aside class="ed-side" id="ed-inspector" aria-label="Inšpektor lastnosti in slojev">
+      <div class="ed-insp-head">
+        <div class="ed-insp-tabs" role="tablist" aria-label="Način inšpektorja">
+          <button class="ed-insp-tab active" data-insp="select" role="tab" aria-selected="true" aria-label="Inšpektor izbora">Izbor</button>
+          <button class="ed-insp-tab" data-insp="scene" role="tab" aria-selected="false" aria-label="Sloji, kote in pripenjanje">Sloji &amp; snap</button>
+        </div>
+        <button id="btn-ed-inspector-close" class="btn small ed-drawer-close" aria-label="Zapri inšpektor">✕</button>
+      </div>
+
+      <div class="ed-insp-pane active" data-insp-pane="select">
+        <div class="ed-insp-sec">
+          <div class="ed-insp-title">Lastnosti izbora</div>
+          <div id="prop-panel"><div class="muted">Izberite element v risbi.</div></div>
+        </div>
+        <details class="ed-insp-details"><summary>Material / profil za kosovnico</summary>
+          <p class="hint">Elementu dodelite profil – samodejno se vključi v kosovnico in razrez.</p>
+          <div id="mat-list"></div>
+        </details>
+      </div>
+
+      <div class="ed-insp-pane" data-insp-pane="scene">
+        <details open><summary>Sloji</summary>
+          <div id="layer-list"></div>
+          <button id="layer-add" class="btn small" aria-label="Dodaj nov sloj">＋ nov sloj</button>
+        </details>
+        <details open><summary>Pripenjanje (snap)</summary>
+          <label class="chk"><input type="checkbox" id="snap-end" checked> Oglišča / konce</label>
+          <label class="chk"><input type="checkbox" id="snap-mid" checked> Središča odsekov</label>
+          <label class="chk"><input type="checkbox" id="snap-center" checked> Središča krogov</label>
+          <label class="chk"><input type="checkbox" id="snap-inter" checked> Presečišča</label>
+          <label class="chk"><input type="checkbox" id="snap-perp" checked> Pravokotnice</label>
+          <label class="chk"><input type="checkbox" id="snap-grid" checked> Mreža</label>
+        </details>
+        <details><summary>Kote in oznake</summary>
+          <div id="dim-list"></div>
+        </details>
+        <details><summary>Simboli (varjenje, hrapavost, sidra)</summary>
+          <div id="sym-list"></div>
+        </details>
+      </div>
     </aside>
   </div>
 </section>
@@ -499,25 +523,30 @@
               <select id="wf-carrier-count"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select>
             </label>
           </div>
-          <div class="row">
-            <label class="grow chk-inline"><input type="checkbox" id="wf-handrail" checked> Ročaj</label>
-            <label class="grow">Višina ročaja (mm) <input id="wf-handrail-height" value="900"></label>
-            <div class="field-err" id="wf-handrail-height-err"></div>
-            <label class="grow">Položaj ročaja
-              <select id="wf-handrail-pos"><option value="zgoraj">Zgoraj (na vrhu stebra)</option><option value="spredaj">Spredaj (na višini ročaja)</option></select>
-            </label>
-            <label class="grow">Profil ročaja
-              <select id="wf-handrail-profile"><option value="al-40x40">Aluminij 40×40</option><option value="wpc-letev-40x60">WPC letev 40×60</option></select>
-            </label>
-          </div>
-          <label>Vrata / prehodi – en na vrstico: <code>odsek,pozicija od začetka (mm),širina (mm)</code>
-            <textarea id="wf-gates" rows="2" placeholder="1,2000,1000"></textarea>
-            <div class="field-err" id="wf-gates-err"></div>
-          </label>
-          <div class="row">
-            <label class="grow chk-inline"><input type="checkbox" id="wf-finish" checked> Zaključni profili</label>
-            <label class="grow chk-inline"><input type="checkbox" id="wf-corner-el" checked> Vogalni elementi</label>
-          </div>
+          <details class="adv-params" id="wf-advanced">
+            <summary class="adv-summary">⚙ Napredni parametri (ročaj, vrata / prehodi, zaključki)</summary>
+            <div class="adv-body">
+              <div class="row">
+                <label class="grow chk-inline"><input type="checkbox" id="wf-handrail" checked> Ročaj</label>
+                <label class="grow">Višina ročaja (mm) <input id="wf-handrail-height" data-min="500" data-max="1400" value="900"></label>
+                <div class="field-err" id="wf-handrail-height-err"></div>
+                <label class="grow">Položaj ročaja
+                  <select id="wf-handrail-pos"><option value="zgoraj">Zgoraj (na vrhu stebra)</option><option value="spredaj">Spredaj (na višini ročaja)</option></select>
+                </label>
+                <label class="grow">Profil ročaja
+                  <select id="wf-handrail-profile"><option value="al-40x40">Aluminij 40×40</option><option value="wpc-letev-40x60">WPC letev 40×60</option></select>
+                </label>
+              </div>
+              <label>Vrata / prehodi – en na vrstico: <code>odsek,pozicija od začetka (mm),širina (mm)</code>
+                <textarea id="wf-gates" rows="2" placeholder="1,2000,1000"></textarea>
+                <div class="field-err" id="wf-gates-err"></div>
+              </label>
+              <div class="row">
+                <label class="grow chk-inline"><input type="checkbox" id="wf-finish" checked> Zaključni profili</label>
+                <label class="grow chk-inline"><input type="checkbox" id="wf-corner-el" checked> Vogalni elementi</label>
+              </div>
+            </div>
+          </details>
           <button id="wf-generate" class="btn primary big">Generiraj ograjo v model</button>
           <div id="wf-warnings"></div>
         </div>
@@ -572,26 +601,31 @@
             <label class="grow">Največja višina (izravnava) <input id="d-hmax" value="150"></label>
             <label class="grow chk-inline"><input type="checkbox" id="d-fascia" checked> Zaključne letve</label>
           </div>
-          <div class="row">
-            <label class="grow">Nagib za odvodnjavanje (%) <input id="d-slope" value="1.5"></label>
-            <label class="grow">Smer odvodnjavanja
-              <select id="d-slope-dir"><option value="x+">vzdolž +X</option><option value="x-">vzdolž −X</option><option value="y+">vzdolž +Y</option><option value="y-">vzdolž −Y</option></select>
-            </label>
-          </div>
-          <div class="row">
-            <label class="grow">Oblika terase
-              <select id="d-shape">
-                <option value="rect">Pravokotna (dolžina × širina)</option>
-                <option value="poly">L / U / nepravilna (koordinate vogalov)</option>
-              </select>
-            </label>
-          </div>
-          <label>Vogalne točke oblike (ena na vrstico: <code>x,y</code> v mm – L/U/nepravilna oblika)
-            <textarea id="d-poly" rows="4" placeholder="0,0&#10;6000,0&#10;6000,2500&#10;3500,2500&#10;3500,4000&#10;0,4000"></textarea>
-          </label>
-          <label>Ovire – stebri, drevesa, stopnice, odprtine (ena na vrstico: <code>x,y,širina,višina,ime</code>)
-            <textarea id="d-obstacles" rows="2" placeholder="4200,2600,1200,1000,drevo"></textarea>
-          </label>
+          <details class="adv-params" id="d-advanced">
+            <summary class="adv-summary">⚙ Napredni parametri (padec, L/U oblika, ovire)</summary>
+            <div class="adv-body">
+              <div class="row">
+                <label class="grow">Nagib za odvodnjavanje (%) <input id="d-slope" value="1.5"></label>
+                <label class="grow">Smer odvodnjavanja
+                  <select id="d-slope-dir"><option value="x+">vzdolž +X</option><option value="x-">vzdolž −X</option><option value="y+">vzdolž +Y</option><option value="y-">vzdolž −Y</option></select>
+                </label>
+              </div>
+              <div class="row">
+                <label class="grow">Oblika terase
+                  <select id="d-shape">
+                    <option value="rect">Pravokotna (dolžina × širina)</option>
+                    <option value="poly">L / U / nepravilna (koordinate vogalov)</option>
+                  </select>
+                </label>
+              </div>
+              <label>Vogalne točke oblike (ena na vrstico: <code>x,y</code> v mm – L/U/nepravilna oblika)
+                <textarea id="d-poly" rows="4" placeholder="0,0&#10;6000,0&#10;6000,2500&#10;3500,2500&#10;3500,4000&#10;0,4000"></textarea>
+              </label>
+              <label>Ovire – stebri, drevesa, stopnice, odprtine (ena na vrstico: <code>x,y,širina,višina,ime</code>)
+                <textarea id="d-obstacles" rows="2" placeholder="4200,2600,1200,1000,drevo"></textarea>
+              </label>
+            </div>
+          </details>
           <button id="d-generate" class="btn primary big">Generiraj teraso v model</button>
           <div id="d-warnings"></div>
         </div>
@@ -614,9 +648,8 @@
             <label class="grow">Skupna višina (mm) <input id="s-h" data-min="300" data-max="6000" value="2800"></label>
             <label class="grow">Razpoložljiva dolžina prostora (mm) <input id="s-len" value="4500"></label>
           </div>
-          <div class="row">
+      <div class="row">
             <label class="grow">Razpoložljiva širina (mm) <input id="s-w" data-min="500" data-max="2200" value="1000"></label>
-            <label class="grow">Naklon stopnišča (°, 0 = samodejno) <input id="s-slope" value="0"></label>
           </div>
           <div class="row">
             <label class="grow">Tip
@@ -626,21 +659,6 @@
               </select>
             </label>
             <label class="grow chk-inline"><input type="checkbox" id="s-landing"> Vmesni podest</label>
-          </div>
-          <div class="row">
-            <label class="grow">Dolžina odprtine v stropu (mm, 0 = ni podatka) <input id="s-opening" value="0"></label>
-            <label class="grow">Debelina etažne plošče (mm) <input id="s-floor" value="200"></label>
-          </div>
-          <div class="row">
-            <label class="grow">Oddaljenost od sten (mm) <input id="s-wall" value="50"></label>
-            <label class="grow">Začetek X (mm) <input id="s-startx" value="0"></label>
-            <label class="grow">Začetek Y (mm) <input id="s-starty" value="0"></label>
-          </div>
-          <div class="row">
-            <label class="grow chk-inline"><input type="checkbox" id="s-rail" checked> Ograja / oprijemalo</label>
-            <label class="grow">Strani oprijemala
-              <select id="s-rail-sides"><option value="1">1 stran</option><option value="2">2 strani</option></select>
-            </label>
           </div>
           <div class="row">
             <label class="grow">Izvedba pohodov
@@ -657,6 +675,27 @@
             <label class="grow">Reža med deskami (mm) <input id="s-gap" value="5"></label>
             <label class="grow">Prednji previs pohoda (mm) <input id="s-overhang" value="30"></label>
           </div>
+          <details class="adv-params" id="s-advanced">
+            <summary class="adv-summary">⚙ Napredni parametri (oprijemalo, naklon, odprtina v stropu, odmiki)</summary>
+            <div class="adv-body">
+              <div class="row">
+                <label class="grow chk-inline"><input type="checkbox" id="s-rail" checked> Ograja / oprijemalo</label>
+                <label class="grow">Strani oprijemala
+                  <select id="s-rail-sides"><option value="1">1 stran</option><option value="2">2 strani</option></select>
+                </label>
+                <label class="grow">Naklon stopnišča (°, 0 = samodejno) <input id="s-slope" value="0"></label>
+              </div>
+              <div class="row">
+                <label class="grow">Dolžina odprtine v stropu (mm, 0 = ni podatka) <input id="s-opening" value="0"></label>
+                <label class="grow">Debelina etažne plošče (mm) <input id="s-floor" value="200"></label>
+              </div>
+              <div class="row">
+                <label class="grow">Oddaljenost od sten (mm) <input id="s-wall" value="50"></label>
+                <label class="grow">Začetek X (mm) <input id="s-startx" value="0"></label>
+                <label class="grow">Začetek Y (mm) <input id="s-starty" value="0"></label>
+              </div>
+            </div>
+          </details>
           <button id="s-generate" class="btn primary big">Generiraj stopnice v model</button>
           <div id="s-warnings"></div>
         </div>
@@ -721,19 +760,24 @@
             </label>
             <label class="grow">Razmik sidranja (mm) <input id="fa-anchor-spacing" data-min="150" data-max="1200" value="500"></label>
           </div>
-          <div class="row">
-            <label class="grow chk-inline"><input type="checkbox" id="fa-corner"> Vogalni ovitek</label>
-            <label class="grow">Dolžina povratka (mm) <input id="fa-corner-return" value="300"></label>
-            <label class="grow chk-inline"><input type="checkbox" id="fa-starter" checked> Začetni profil</label>
-            <label class="grow chk-inline"><input type="checkbox" id="fa-finish" checked> Zaključni profil</label>
-            <label class="grow chk-inline"><input type="checkbox" id="fa-mesh" checked> Mrežica proti žuželkam</label>
-          </div>
-          <label>Okna in vrata (ena na vrstico: <code>x,y,širina,višina,vrsta</code> – vrsta: okno/vrata)
-            <textarea id="fa-openings" rows="3" placeholder="1200,900,1200,1200,okno&#10;5200,900,1200,1200,okno&#10;3400,0,1000,2100,vrata"></textarea>
-          </label>
-          <label>Ovire – žlebovi, cevi, klima (ena na vrstico: <code>x,y,širina,višina,ime</code>)
-            <textarea id="fa-obstacles" rows="2" placeholder="200,0,150,6000,žleb&#10;7100,2000,200,3000,cev"></textarea>
-          </label>
+          <details class="adv-params" id="fa-advanced">
+            <summary class="adv-summary">⚙ Napredni parametri (vogalni zaključki, okna / vrata, ovire)</summary>
+            <div class="adv-body">
+              <div class="row">
+                <label class="grow chk-inline"><input type="checkbox" id="fa-corner"> Vogalni ovitek</label>
+                <label class="grow">Dolžina povratka (mm) <input id="fa-corner-return" value="300"></label>
+                <label class="grow chk-inline"><input type="checkbox" id="fa-starter" checked> Začetni profil</label>
+                <label class="grow chk-inline"><input type="checkbox" id="fa-finish" checked> Zaključni profil</label>
+                <label class="grow chk-inline"><input type="checkbox" id="fa-mesh" checked> Mrežica proti žuželkam</label>
+              </div>
+              <label>Okna in vrata (ena na vrstico: <code>x,y,širina,višina,vrsta</code> – vrsta: okno/vrata)
+                <textarea id="fa-openings" rows="3" placeholder="1200,900,1200,1200,okno&#10;5200,900,1200,1200,okno&#10;3400,0,1000,2100,vrata"></textarea>
+              </label>
+              <label>Ovire – žlebovi, cevi, klima (ena na vrstico: <code>x,y,širina,višina,ime</code>)
+                <textarea id="fa-obstacles" rows="2" placeholder="200,0,150,6000,žleb&#10;7100,2000,200,3000,cev"></textarea>
+              </label>
+            </div>
+          </details>
           <button id="fa-generate" class="btn primary big">Generiraj fasado v model</button>
           <div id="fa-warnings"></div>
         </div>
@@ -810,6 +854,7 @@
         <button id="bom-print" class="btn primary">Natisni</button>
       </div>
       <div id="bom-summary" class="muted"></div>
+      <div id="sel-sync-bar" class="sel-sync-bar" hidden aria-live="polite"></div>
       <table class="data">
         <thead><tr><th>Št</th><th>Koda</th><th>Naziv materiala</th><th>Prerez</th><th>Sloj sistema</th><th>Dolžina kosa (mm)</th><th>Št. kosov</th><th>Enota</th><th>Skupna dolžina</th><th>Palic</th><th>Masa</th><th>Odpad</th><th class="num">Cena/ena</th><th class="num">Vrednost</th><th>Opomba</th></tr></thead>
         <tbody id="bom-tbody"></tbody>

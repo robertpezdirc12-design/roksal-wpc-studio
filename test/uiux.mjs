@@ -1338,5 +1338,95 @@ console.log('34) Nadgradnje po hevristični UI/UX presoji (Undo/Redo v glavi, va
   }
 }
 
+// ================= 35. STRUKTURNA NADGRADNJA P0–P2 (7 POTRJENIH TOČK) =================
+console.log('35) Strukturna nadgradnja P0–P2: drawer, 8+18 orodja, inspector, splitting, WCAG AA, napredno, ⌘K, hover sync');
+{
+  const S = await import('../js/state.js');
+  const fs = await import('fs');
+  const cssTxt = fs.readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+
+  // 1) Mobilni/tablični predal (drawer) pri ≤1100px namesto .ed-side { display: none }
+  ok(!/\.ed-side\s*\{\s*display:\s*none/i.test(cssTxt), 'mobilni CAD: .ed-side nima več display:none');
+  const inspBtn = d.getElementById('btn-ed-inspector');
+  const insp = d.getElementById('ed-inspector');
+  ok(inspBtn !== null && insp !== null, 'mobilni CAD: gumb inšpektorja in predal prisotna');
+  click(inspBtn);
+  ok(insp.classList.contains('drawer-open') && inspBtn.getAttribute('aria-expanded') === 'true', 'mobilni CAD: klik odpre predal inšpektorja');
+  click(d.getElementById('btn-ed-inspector-close'));
+  ok(!insp.classList.contains('drawer-open') && inspBtn.getAttribute('aria-expanded') === 'false', 'mobilni CAD: zapiranje predala deluje');
+
+  // 2) Orodna vrstica risalnika (8 primarnih + 18 v Več orodij) + kontekstni Inspector
+  const primTools = d.querySelectorAll('.ed-tools > .tool-group .tool[data-tool]');
+  const moreTools = d.querySelectorAll('#ed-more-tools .tool[data-tool]');
+  ok(primTools.length === 8 && moreTools.length === 18, `risalnik: 8 primarnih (${primTools.length}) + 18 v Več orodij (${moreTools.length})`);
+  const moreDet = d.getElementById('ed-more-tools');
+  moreDet.open = false;
+  const T = await import('../js/tools.js');
+  T.setTool('circle');
+  ok(moreDet.open === true && d.querySelector('.tool[data-tool="circle"]').classList.contains('active'), 'risalnik: izbira sekundarnega orodja samodejno odpre Več orodij in označi aktivnega');
+  T.setTool('select');
+
+  const sceneTab = d.querySelector('.ed-insp-tab[data-insp="scene"]');
+  click(sceneTab);
+  ok(sceneTab.classList.contains('active') && d.querySelector('.ed-insp-pane[data-insp-pane="scene"]').classList.contains('active'), 'inspector: preklop na Sloji & snap');
+  const Ed = await import('../js/editor.js');
+  const av = S.activeView();
+  if (av.entities.length) {
+    Ed.setSelection([av.entities[0].id]);
+    ok(d.querySelector('.ed-insp-tab[data-insp="select"]').classList.contains('active'), 'inspector: ob izboru elementa samodejno preklopi na Izbor');
+    ok(d.getElementById('ed-ctx-tools').hidden === false, 'inspector: kontekstne ikone ob izboru vidne');
+    Ed.clearSelection();
+  }
+
+  // 3) Code-splitting paketa (začetni bundle bistveno manjši + ločeni chunki)
+  const bundleStat = fs.statSync(new URL('../js/app.bundle.js', import.meta.url));
+  const chunkFiles = fs.readdirSync(new URL('../js/chunks', import.meta.url)).filter(f => f.endsWith('.js'));
+  ok(bundleStat.size < 220 * 1024 && chunkFiles.length >= 10, `code-splitting: vstopni paket ${Math.round(bundleStat.size / 1024)} KB + ${chunkFiles.length} ločenih chunkov`);
+
+  // 4) WCAG AA kontrasti, body 14px in prefers-color-scheme
+  ok(cssTxt.includes('--muted: #5a6473') && cssTxt.includes('--v2-ok:#047857') && cssTxt.includes('--v2-warn:#b45309'), 'WCAG AA: barvni žetoni #5a6473 / #047857 / #b45309 nastavljeni');
+  ok(/body\s*\{[^}]*font-size:\s*14px/.test(cssTxt), 'tipografija: osnovna pisava body dvignjena na 14px');
+  ok(cssTxt.includes('@media (prefers-color-scheme: dark)'), 'tema: podpora za prefers-color-scheme v CSS');
+
+  // 5) Progresivno razkrivanje v obrazcih (Napredni parametri + samodejno odpiranje ob napaki)
+  const wfAdv = d.getElementById('wf-advanced');
+  const dAdv = d.getElementById('d-advanced');
+  ok(wfAdv !== null && dAdv !== null && !wfAdv.open && !dAdv.open, 'obrazci: napredni parametri privzeto zloženi');
+  const wfHr = d.getElementById('wf-handrail-height');
+  wfHr.value = '3500';
+  wfHr.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  ok(wfAdv.open === true, 'obrazci: napaka v skritem polju samodejno razširi Napredne parametre');
+  wfHr.value = '900';
+  wfHr.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+
+  // 6) Dostopnost (aria-label na 100 % gumbov + aria-current na aktivnih zavihkih) + prazna stanja z akcijo
+  await sleep(300);
+  const unlabeledBtns = [...d.querySelectorAll('button')].filter(b => !b.getAttribute('aria-label'));
+  ok(unlabeledBtns.length === 0, `dostopnost: vsi gumbi imajo aria-label (neoznačenih: ${unlabeledBtns.length})`);
+  ok(d.querySelectorAll('.tab-btn[aria-current="page"]').length === 1, 'dostopnost: aktiven zavihek ima aria-current="page"');
+  ok(d.getElementById('prop-empty-line') !== null, 'prazna stanja: inšpektor ponuja neposreden gumb Nariši črto');
+
+  // 7) Razširjena ukazna paleta (⌘K ukazi) + prečna povezava hover/izbor (kosovnica ↔ 3D)
+  const Pal = await import('../js/palette.js');
+  Pal.openPalette('generiraj ograjo');
+  await sleep(30);
+  ok(d.getElementById('pal-list').textContent.includes('Generiraj WPC ograjo'), '⌘K paleta: neposredni ukaz za generiranje ograje');
+  Pal.openPalette('pdf/a');
+  await sleep(30);
+  ok(d.getElementById('pal-list').textContent.includes('PDF/A'), '⌘K paleta: neposredni ukaz za izvoz PDF/A');
+  Pal.close();
+
+  const firstBomRow = d.querySelector('#bom-tbody tr[data-comp]');
+  if (firstBomRow) {
+    const cid = firstBomRow.dataset.comp;
+    S.bus.emit('comp-hover', cid);
+    ok(firstBomRow.classList.contains('row-hover'), 'prečna povezava: hover osvetli vrstico kosovnice');
+    S.bus.emit('comp-select', cid);
+    ok(firstBomRow.classList.contains('row-sel') && d.getElementById('sel-sync-bar').hidden === false, 'prečna povezava: izbor prikaže vrstico kosov v fokusu z dejanji 2D/3D');
+    S.bus.emit('comp-hover', null);
+    S.bus.emit('comp-select', null);
+  }
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

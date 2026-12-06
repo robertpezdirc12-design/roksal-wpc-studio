@@ -449,6 +449,7 @@ export function initModel3D() {
       canvas.style.cursor = id ? 'pointer' : 'default';
       if (id !== (ui.hover || null)) {
         ui.hover = id;
+        bus.emit('comp-hover', hit ? (hit.compId || null) : null);
         draw3D();
       }
       return;
@@ -492,6 +493,11 @@ export function initModel3D() {
   document.getElementById('m3-clip-axis')?.addEventListener('change', (ev) => {
     ui.clipAxis = ev.target.value || 'none';
     draw3D();
+  });
+  bus.on('comp-hover', (compId) => {
+    const next = compId ? allModelElements().filter(e => e.compId === compId).map(e => e.id) : [];
+    ui.highlight = next;
+    if (document.getElementById('tab-model')?.classList.contains('active')) draw3D();
   });
   document.getElementById('m3-clip')?.addEventListener('input', (ev) => {
     ui.clipPct = +ev.target.value;
@@ -809,7 +815,9 @@ function selectElement(id) {
   ui.selected = id;
   ui.highlight = [];
   const e = allModelElements().find(x => x.id === id);
-  highlightBomRow(e ? e.compId : null);
+  const compId = e ? e.compId : null;
+  highlightBomRow(compId);
+  bus.emit('comp-select', compId);
   renderTree();
   renderData();
   draw3D();
@@ -821,7 +829,9 @@ function renderData() {
   if (!host) return;
   const e = allModelElements().find(x => x.id === ui.selected);
   if (!e) {
-    host.innerHTML = '<div class="empty-box">Kliknite element v modelu ali v drevesu za prikaz podatkov.</div>';
+    const first = visibleElements()[0];
+    host.innerHTML = `<div class="empty-box">Kliknite element v modelu ali v drevesu za prikaz podatkov.${first ? `<div style="margin-top:8px"><button type="button" class="btn small primary" id="m3-empty-pick" aria-label="Izberi prvi element v 3D modelu">🎯 Izberi prvi kos (${first.tag})</button></div>` : ''}</div>`;
+    document.getElementById('m3-empty-pick')?.addEventListener('click', () => selectElement(first.id));
     return;
   }
   const conns = e.connections.map(id => allModelElements().find(x => x.id === id)).filter(Boolean);
