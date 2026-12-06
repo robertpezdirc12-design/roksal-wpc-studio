@@ -976,12 +976,15 @@ await sleep(30);
 d.querySelector('.bsub[data-b="fence"]').click();
 await sleep(30);
 // 1) drsniki parametrov
-const sl = d.querySelector('#wf-height + .param-slider');
+const sl = d.querySelector('#wf-height + .param-slider-row .param-slider');
 ok(sl !== null, 'drsniki: drsnik ob višini ograje');
 if (sl) {
+  const slv = d.querySelector('#wf-height + .param-slider-row .slider-val');
+  ok(slv !== null && slv.textContent.length > 0, 'drsniki: numerična oznaka vrednosti (' + (slv ? slv.textContent : '—') + ')');
   sl.value = '2100';
   sl.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
   ok(d.getElementById('wf-height').value === '2100', 'drsnik → vnos sinhroniziran (' + d.getElementById('wf-height').value + ')');
+  ok(slv.textContent === '2100', 'drsnik → oznaka osvežena (' + slv.textContent + ')');
 }
 // 2) status izračuna
 click(d.getElementById('wf-generate'));

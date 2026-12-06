@@ -989,15 +989,27 @@ function enhanceSliders() {
     slider.className = 'param-slider';
     slider.value = Math.min(mx, Math.max(mn, parseFloat(inp.value) || mn));
     slider.setAttribute('aria-label', (inp.closest('label')?.childNodes[0]?.textContent || id).trim() + ' – drsnik');
+    const out = document.createElement('output');
+    out.className = 'slider-val';
+    out.setAttribute('aria-hidden', 'true'); // vrednost je že v številčnem polju
+    const syncOut = () => { out.textContent = String(slider.value).replace('.', ','); };
+    syncOut();
     slider.addEventListener('input', () => {
       inp.value = slider.value;
+      syncOut();
       inp.dispatchEvent(new window.Event('change', { bubbles: true }));
     });
     inp.addEventListener('input', () => {
       const v = parseFloat(inp.value);
-      if (isFinite(v)) slider.value = String(Math.min(mx, Math.max(mn, v)));
+      if (isFinite(v)) {
+        slider.value = String(Math.min(mx, Math.max(mn, v)));
+        syncOut();
+      }
     });
-    inp.insertAdjacentElement('afterend', slider);
+    const row = document.createElement('div');
+    row.className = 'param-slider-row';
+    row.append(slider, out);
+    inp.insertAdjacentElement('afterend', row);
   }
 }
 
