@@ -564,10 +564,15 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   const shareHref = await page.evaluate(() => document.querySelector('#share-preview .share-url-inp')?.value || '');
   ok(shareHref.includes('#share='), 'deljiva povezava: ustvarjen URL #share=...');
 
-  const clientPage = await browser.newPage();
+  const clientCtx = await browser.createBrowserContext();
+  const clientPage = await clientCtx.newPage();
   await clientPage.setViewport({ width: 1280, height: 860 });
-  await clientPage.goto(shareHref, { waitUntil: 'networkidle2', timeout: 30000 });
-  await sleep(300);
+  await clientPage.goto(shareHref, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await clientPage.waitForFunction(() => {
+    const cv = document.getElementById('customer-view');
+    return cv && !cv.hidden;
+  }, { timeout: 15000 });
+  await sleep(200);
   const cvAutoOpened = await clientPage.evaluate(() => {
     const cv = document.getElementById('customer-view');
     const mainInert = document.querySelector('main')?.hasAttribute('inert');
@@ -580,7 +585,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   await sleep(200);
   const fbRecorded = await clientPage.evaluate(() => document.getElementById('cv-feedback-log')?.textContent || '');
   ok(fbRecorded.includes('Janez Stranka') && fbRecorded.includes('Potrjeno'), 'pogled za stranko: stranka na deljivi povezavi odda potrditev in komentar');
-  await clientPage.close();
+  await clientCtx.close();
 
   // Preverjanje 3 popravkov pregleda: vidnost ↩/↪/🌓/ure pri 1280+1440 px, ujem cen BOM=Ponudba in klik na uro -> Δ €
   for (const vw of [1280, 1440]) {
@@ -875,6 +880,115 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   ok(aiAuditCheck.jpegOk, 'AI vizija: pomanjšava skice 1600×1200 → 800 px JPEG (< 90 kB base64)');
   ok(aiAuditCheck.firstCalls === 1 && aiAuditCheck.secondCalls === 1 && aiAuditCheck.cachedBadge, 'AI pregled: 24-urni predpomnilnik prepreči dvojni klic za isti projekt');
   ok(aiAuditCheck.meterOk, 'Nastavitve: števec dnevne AI porabe („AI: 1 klicev danes“) in polje proračuna');
+
+  // 14. Trije ločeni portali (Stranka ?portal=stranka -> Pisarna -> Monter #nalog=... brez cen + primopredaja)
+  const custCtx = await browser.createBrowserContext();
+  const custPortalPage = await custCtx.newPage();
+  await custPortalPage.setViewport({ width: 1280, height: 860 });
+  await custPortalPage.goto(BASE + '/?portal=stranka', { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await custPortalPage.waitForFunction(() => {
+    const cp = document.getElementById('customer-portal');
+    return cp && !cp.hidden && !!document.getElementById('cp-name');
+  }, { timeout: 15000 });
+  await sleep(150);
+  const custIsolated = await custPortalPage.evaluate(() => {
+    const cp = document.getElementById('customer-portal');
+    const mainInert = document.querySelector('main')?.hasAttribute('inert');
+    const roleDisabled = document.getElementById('role-select')?.disabled;
+    return cp && !cp.hidden && mainInert && roleDisabled;
+  });
+  ok(custIsolated, 'portal Stranka (?portal=stranka): ločen WoodCore konfigurator zaklene CAD studio z inert in zaklene vlogo');
+  await custPortalPage.evaluate(() => {
+    document.getElementById('cp-name').value = 'Janez Kranjski';
+    document.getElementById('cp-phone').value = '040 123 456';
+    document.getElementById('cp-loc').value = 'Kranj';
+    document.getElementById('cp-submit-inq').click();
+  });
+  await custPortalPage.waitForSelector('#cp-success-box', { timeout: 10000 });
+  const inqSent = await custPortalPage.evaluate(() => document.getElementById('cp-success-box')?.textContent || '');
+  ok(inqSent.includes('POV-') && inqSent.includes('oddano'), 'portal Stranka: oddaja WoodCore povpraševanja vrne kodo POV-... in potrditev');
+  await custCtx.close();
+
+  // Pisarna prebere povpraševanje, prenese v model in izda nalog monterju Igorju
+  await click('.tab-btn[data-tab="office"]');
+  await sleep(250);
+  await click('#ord-refresh-inquiries');
+  await sleep(250);
+  const officeInqLoaded = await page.evaluate(() => {
+    const txt = document.getElementById('office-inquiries-list')?.textContent || '';
+    const loadBtn = document.querySelector('#office-inquiries-list [data-load-inq]');
+    if (loadBtn) loadBtn.click();
+    return txt.includes('Janez Kranjski');
+  });
+  ok(officeInqLoaded, 'portal Pisarna: povpraševanje stranke vidno v nabiralniku in z 1 klikom preneseno v model');
+  await sleep(200);
+  await click('.tab-btn[data-tab="office"]');
+  await sleep(200);
+  await click('#ord-issue-wo');
+  await sleep(350);
+  const woId = await page.evaluate(() => {
+    const code = document.querySelector('#office-wo-list .wo-code-id')?.textContent || '';
+    return code.trim();
+  });
+  ok(woId.startsWith('DN-'), `portal Pisarna: izdan delovni nalog monterju (${woId})`);
+
+  // Monter odpre #nalog=DN-... v ločenem brskalniškem kontekstu (kot na svojem telefonu): 0 cen (€), zaklenjena vloga, oddaja primopredaje
+  const monterCtx = await browser.createBrowserContext();
+  const monterPage = await monterCtx.newPage();
+  await monterPage.setViewport({ width: 1280, height: 860 });
+  await monterPage.goto(BASE + '/#nalog=' + encodeURIComponent(woId), { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await monterPage.waitForFunction((id) => {
+    const bar = document.getElementById('monter-portal-bar');
+    return bar && bar.textContent.includes(id);
+  }, { timeout: 15000 }, woId);
+  await sleep(200);
+  const monterCheck = await monterPage.evaluate(() => {
+    const hasBar = !!document.getElementById('monter-portal-bar');
+    const roleLocked = document.getElementById('role-select')?.disabled === true;
+    const isMonterClass = document.body.classList.contains('role-monter');
+    const valueBadgeHidden = getComputedStyle(document.getElementById('value-badge')).display === 'none';
+    const officeTabHidden = getComputedStyle(document.querySelector('.tab-btn[data-tab="office"]')).display === 'none';
+    // Odpri kosovnico in preveri, da so stolpci s cenami skriti in ni € v bom-summary
+    document.querySelector('.tab-btn[data-tab="out"]')?.click();
+    document.querySelector('.osub[data-o="bom"]')?.click();
+    const priceThHidden = [...document.querySelectorAll('#bom-table .col-price')].every(el => getComputedStyle(el).display === 'none');
+    const bomSumTxt = document.getElementById('bom-summary')?.textContent || '';
+    return {
+      hasBar, roleLocked, isMonterClass, valueBadgeHidden, officeTabHidden,
+      priceThHidden, noEuroInSum: !bomSumTxt.includes('€'),
+    };
+  });
+  ok(
+    monterCheck.hasBar && monterCheck.roleLocked && monterCheck.isMonterClass &&
+    monterCheck.valueBadgeHidden && monterCheck.officeTabHidden &&
+    monterCheck.priceThHidden && monterCheck.noEuroInSum,
+    'portal Monter (#nalog=...): zaklenjena vloga in STROGO 0 vidnih cen (€) v glavi, zavihkih in kosovnici'
+  );
+  await monterPage.evaluate(() => document.getElementById('mpb-open-handover')?.click());
+  await sleep(250);
+  await monterPage.evaluate(() => {
+    const inp = document.getElementById('ho-signer');
+    if (inp) inp.value = 'Janez Kranjski';
+    const c = document.getElementById('ho-sig-canvas');
+    if (c) {
+      const r = c.getBoundingClientRect();
+      c.dispatchEvent(new PointerEvent('pointerdown', { clientX: r.left + 30, clientY: r.top + 30, bubbles: true }));
+      c.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 120, clientY: r.top + 55, bubbles: true }));
+      c.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + 120, clientY: r.top + 55, bubbles: true }));
+    }
+  });
+  await sleep(80);
+  await monterPage.evaluate(() => document.getElementById('ho-submit-btn')?.click());
+  await sleep(450);
+  await monterCtx.close();
+
+  await click('#ord-refresh-wo');
+  await sleep(250);
+  const handoverBackInOffice = await page.evaluate(() => {
+    const txt = document.getElementById('office-wo-list')?.textContent || '';
+    return txt.includes('zaključeno') && txt.includes('Primopredaja podpisana');
+  });
+  ok(handoverBackInOffice, 'portal Pisarna: podpisan primopredajni zapisnik monterja s terena viden v Pisarni');
 }
 
 // ================= Povzetek =================

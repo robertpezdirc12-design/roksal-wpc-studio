@@ -483,6 +483,13 @@ export async function copyShareLink() {
   commit();
   const snap = buildShareSnapshot();
   const url = buildShareUrl(null, snap);
+  try {
+    const rawMap = typeof localStorage !== 'undefined' ? JSON.parse(localStorage.getItem('roksal-shares-local-v1') || '{}') : {};
+    const keys = Object.keys(rawMap);
+    while (keys.length >= 3) delete rawMap[keys.shift()];
+    rawMap[snap.shareId] = snap;
+    if (typeof localStorage !== 'undefined') localStorage.setItem('roksal-shares-local-v1', JSON.stringify(rawMap));
+  } catch (e) { /* tiho */ }
   // Ozadnja objava na /api/store (če je na voljo)
   if (typeof fetch !== 'undefined') {
     fetch('/api/store', {

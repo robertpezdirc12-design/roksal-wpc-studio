@@ -139,7 +139,12 @@ export function canEdit(kind) {
 const DESIGN_BTS = '#wf-generate, #d-generate, #s-generate, #fa-generate, #m3-apply-params, .tool';
 const BIZ_BTS = '#ord-make-offer, #ord-make-proc, #stk-add, #ws-oc-add, #cut-save-offcuts';
 const MEAS_BTS = '#meas-add, #chain-add, #chain-send, #coord-add, #laser-record, #laser-parse, #photo-finish, #photo-send';
+let _lastAppliedRole = null;
 export function applyPermissions() {
+  const curRole = state.user?.role || state.role || 'upravitelj';
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.toggle('role-monter', curRole === 'monter');
+  }
   const set = (sel, allowed) => document.querySelectorAll(sel).forEach(b => {
     b.disabled = !allowed;
     b.title = allowed ? '' : 'Vaša vloga nima pravice urejanja (Roksal pravice)';
@@ -147,6 +152,10 @@ export function applyPermissions() {
   set(DESIGN_BTS, canEdit('design'));
   set(BIZ_BTS, canEdit('biz'));
   set(MEAS_BTS, canEdit('meas'));
+  if (curRole !== _lastAppliedRole) {
+    _lastAppliedRole = curRole;
+    bus.emit('role-change', curRole);
+  }
 }
 
 // ---- terenski način (telefon) ----

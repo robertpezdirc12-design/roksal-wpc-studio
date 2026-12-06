@@ -142,8 +142,9 @@ function matchesBomMatFilter(r) {
   const nm = String(r.name || '').toLowerCase();
   const code = String(r.code || '').toLowerCase();
   const prof = profileById(r.profileId || r.profile || '') || {};
-  if (bomMatFilter === 'wpc') return pid.startsWith('wpc') || nm.includes('wpc') || code.startsWith('wpc');
-  if (bomMatFilter === 'metal') return pid.startsWith('jeklo') || pid.startsWith('al-') || nm.includes('jekl') || nm.includes('alumin') || ['PRO-Z30', 'PRO-V50', 'PRO-KAP', 'MRZ-A'].includes(r.code);
+  const isMetalWc = pid.startsWith('wc-alu') || pid.startsWith('wc-ojacitev') || pid.startsWith('wc-ste') || code.includes('ALU') || code.includes('STE') || code.includes('OJA');
+  if (bomMatFilter === 'wpc') return !isMetalWc && (pid.startsWith('wpc') || pid.startsWith('wc-') || nm.includes('wpc') || nm.includes('woodcore') || code.startsWith('wpc') || code.startsWith('wc-'));
+  if (bomMatFilter === 'metal') return isMetalWc || pid.startsWith('jeklo') || pid.startsWith('al-') || nm.includes('jekl') || nm.includes('alumin') || ['PRO-Z30', 'PRO-V50', 'PRO-KAP', 'MRZ-A'].includes(r.code);
   if (bomMatFilter === 'fastener') return ['screw', 'anchor', 'clip', 'cap', 'hinge', 'lock', 'support'].includes(prof.kind) || nm.includes('vijak') || nm.includes('sidr') || nm.includes('sponk') || nm.includes('tečaj') || nm.includes('ključavn') || nm.includes('podnož');
   if (bomMatFilter === 'concrete') return pid.startsWith('beton') || nm.includes('beton') || nm.includes('temelj');
   return true;
@@ -171,6 +172,7 @@ function renderBOM() {
     return (a.pos || 0) - (b.pos || 0);
   }).slice(0, BOM_CAP);
   // pri razvrstitvi po številki: združevanje po slojih sistema s seštevki
+  const isMonter = (state.user?.role || state.role) === 'monter' || (typeof document !== 'undefined' && document.body?.classList.contains('role-monter'));
   const renderRow = (r) => {
     const g = cutBy.get(r.profile || r.name);
     const hit = rowMatches(r);
@@ -187,8 +189,8 @@ function renderBOM() {
     <td class="num">${g ? g.barsCount : '—'}</td>
     <td class="num">${r.mass ? String(r.mass).replace('.', ',') + ' kg' : '—'}</td>
     <td class="num">${g ? g.wastePct + ' %' : '—'}</td>
-    <td class="num">${prof.cena ? String(prof.cena).replace('.', ',') + ' ' + unitTag : '—'}</td>
-    <td class="num"><b>${rowNet ? String(round(rowNet, 2)).replace('.', ',') + ' €' : '—'}</b></td>
+    <td class="num col-price">${isMonter ? '' : (prof.cena ? String(prof.cena).replace('.', ',') + ' ' + unitTag : '—')}</td>
+    <td class="num col-price"><b>${isMonter ? '' : (rowNet ? String(round(rowNet, 2)).replace('.', ',') + ' €' : '—')}</b></td>
     <td class="muted">${esc(r.note)} <button class="mini" data-src="${r.compId}" title="Pokaži vir v risbi (sledljivost količine)">vir</button></td></tr>`;
   };
   let bodyHtml;
@@ -205,9 +207,11 @@ function renderBOM() {
       const visRs = rs.filter(rowMatches);
       const gVal = visRs.reduce((s2, r) => s2 + val(r), 0);
       const gMass = visRs.reduce((s2, r) => s2 + (r.mass || 0), 0);
-      return `<tr class="group"${visRs.length ? '' : ' style="display:none"'}><td colspan="13"><b>${esc(GROUP_LABELS[k] || k)}</b> · ${visRs.length} pozicij</td>
+      return `<tr class="group"${visRs.length ? '' : ' style="display:none"'}><td colspan="10"><b>${esc(GROUP_LABELS[k] || k)}</b> · ${visRs.length} pozicij</td>
         <td class="num">${gMass ? round(gMass, 1) + ' kg' : ''}</td>
-        <td class="num"><b>${gVal ? String(round(gVal, 2)).replace('.', ',') + ' €' : ''}</b></td><td></td></tr>`
+        <td></td>
+        <td class="num col-price"></td>
+        <td class="num col-price"><b>${isMonter ? '' : (gVal ? String(round(gVal, 2)).replace('.', ',') + ' €' : '')}</b></td><td></td></tr>`
         + rs.map(renderRow).join('');
     }).join('');
   } else {
@@ -222,7 +226,8 @@ function renderBOM() {
     const totalVal = round(filteredRows.reduce((s, r) => s + val(r), 0), 2);
     const totalGross = round(totalVal * 1.22, 2);
     const filterInfo = (bomMatFilter !== 'all' || q) ? ` (prikazano <b>${filteredRows.length}</b> od ${allRows.length})` : '';
-    sum.innerHTML = `Pozicij: <b>${filteredRows.length}</b>${filterInfo} · skupna masa: <b>${round(totalMass, 1)} kg</b> · potrebnih palic: <b>${totalBars}</b> · povprečni odpad: <b>${totalWaste} %</b> · <span class="live-price">material: <b>${String(totalVal).replace('.', ',')} € neto</b> (<b>${String(totalGross).replace('.', ',')} € z DDV</b>)</span> · kosovnica se posodobi samodejno ob spremembi geometrije.`;
+    const priceChunk = isMonter ? '' : ` · <span class="live-price">material: <b>${String(totalVal).replace('.', ',')} € neto</b> (<b>${String(totalGross).replace('.', ',')} € z DDV</b>)</span>`;
+    sum.innerHTML = `Pozicij: <b>${filteredRows.length}</b>${filterInfo} · skupna masa: <b>${round(totalMass, 1)} kg</b> · potrebnih palic: <b>${totalBars}</b> · povprečni odpad: <b>${totalWaste} %</b>${priceChunk} · kosovnica se posodobi samodejno ob spremembi geometrije.`;
     if (allRows.length > BOM_CAP) {
       const btn = document.createElement('button');
       btn.className = 'btn small';
@@ -252,8 +257,9 @@ export function computeCut() {
   const byProfile = new Map();
   for (const r of rows) {
     const key = r.profile || r.name;
+    const profObj = profileById(r.profileId || r.profile || '') || {};
     const addCut = (len, est) => {
-      if (!byProfile.has(key)) byProfile.set(key, { profile: key, code: r.code, spec: r.spec, stockLen: r.stockLen || 5800, cuts: [], hasEst: false });
+      if (!byProfile.has(key)) byProfile.set(key, { profile: key, code: r.code, spec: r.spec, stockLen: r.stockLen || 5800, altStocks: Array.isArray(profObj.altStocks) ? profObj.altStocks : [], cuts: [], hasEst: false });
       const grp = byProfile.get(key);
       if (!includeEst && est) return;
       grp.cuts.push({ len: round(len, 1), name: r.name, est: !!est, profileCode: r.code });
@@ -281,7 +287,8 @@ export function computeCut() {
     labelPieces(grp.cuts, grp.code);
     // pri več standardnih dolžinah preizkusimo vsako dolžino posebej in mešano
     // rešitev ter izberemo najboljšo (najmanj porabljenega materiala, nato manj palic)
-    const stockLens = extraStocks.length ? [...new Set([grp.stockLen, ...extraStocks])] : null;
+    const combinedExtra = [...(grp.altStocks || []), ...extraStocks];
+    const stockLens = combinedExtra.length ? [...new Set([grp.stockLen, ...combinedExtra])] : null;
     const candidates = stockLens
       ? [...stockLens.map(l => ({ stockLen: l })), { stockLen: grp.stockLen, stockLens }]
       : [{ stockLen: grp.stockLen }];
@@ -830,6 +837,7 @@ export function initOutput() {
     }
   });
   el('bom-search')?.addEventListener('input', () => renderBOM());
+  bus.on('role-change', () => renderBOM());
   el('bom-mat-filter')?.addEventListener('change', (ev) => { bomMatFilter = ev.target.value || 'all'; renderBOM(); });
   el('bom-sort')?.addEventListener('change', (ev) => { bomSort = ev.target.value || 'pos'; renderBOM(); });
   el('assembly-search')?.addEventListener('input', () => renderAssembly());

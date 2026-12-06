@@ -4,10 +4,31 @@
 const ALLOWED_ORIGIN_RE = /^https:\/\/(roksal-wpc-studio|[a-z0-9-]+-robertpezdirc12-designs-projects)\.vercel\.app$|^https:\/\/(www\.)?roksal\.(si|com|eu)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 function originAllowed(origin) {
   if (!origin) return true;
-  return ALLOWED_ORIGIN_RE.test(origin) || origin === (process.env.APP_ORIGIN || '');
+  if (ALLOWED_ORIGIN_RE.test(origin) || origin === (process.env.APP_ORIGIN || '')) return true;
+  const extra = String(process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return extra.includes(origin);
 }
 const _b = new Map();
 const _shares = new Map(); // topli predpomnilnik deljivih pogledov in odzivov strank
+const _inquiries = new Map(); // povpraševanja strank iz WoodCore konfiguratorja -> Pisarna
+const _workorders = new Map(); // tehnični delovni nalogi (brez cen!) -> Monter
+
+const FINANCIAL_KEYS = new Set([
+  'cena', 'total', 'net', 'ddv', 'offer', 'araba', 'arabaEur', 'arabaPct',
+  'price', 'stripeUrl', 'iban', 'sov', 'quoteFlow', 'priceDelta',
+]);
+function stripFinancials(val) {
+  if (Array.isArray(val)) return val.map(stripFinancials);
+  if (val && typeof val === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (FINANCIAL_KEYS.has(k)) continue;
+      out[k] = stripFinancials(v);
+    }
+    return out;
+  }
+  return val;
+}
 
 function rateLimited(ip, max = 30) {
   const now = Date.now();
@@ -39,16 +60,132 @@ module.exports = async function handler(req, res) {
   const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'anon');
   if (rateLimited(ip)) return res.status(429).json({ error: 'Preveč zahtevkov – poskusite čez minuto.' });
 
-  // Branje deljive povezave (?share=id) iz toplega predpomnilnika ali baze
+  // Branje deljive povezave (?share=id) ali delovnega naloga monterja (?nalog=id) iz toplega predpomnilnika
   const shareQueryId = req.query && req.query.share ? String(req.query.share).slice(0, 64) : '';
   if (req.method === 'GET' && shareQueryId && _shares.has(shareQueryId)) {
     return res.status(200).json({ ok: true, share: _shares.get(shareQueryId) });
   }
+  const nalogQueryId = req.query && req.query.nalog ? String(req.query.nalog).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : '';
+  if (req.method === 'GET' && nalogQueryId && _workorders.has(nalogQueryId)) {
+    return res.status(200).json({ ok: true, workorder: stripFinancials(_workorders.get(nalogQueryId)) });
+  }
 
-  const body = req.method === 'POST'
-    ? (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}))
-    : {};
+  let body = {};
+  if (req.method === 'POST') {
+    try {
+      body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    } catch (e) {
+      return res.status(400).json({ error: 'neveljaven JSON' });
+    }
+  }
   const action = req.method === 'POST' ? String(body.action || 'project.upsert') : '';
+
+  // ---- Povpraševanja strank (Stranka -> Pisarna) ----
+  const INQUIRY_ACTIONS = ['inquiry.submit', 'inquiry.list', 'inquiry.status'];
+  if (req.method === 'POST' && INQUIRY_ACTIONS.includes(action)) {
+    const nowIso = new Date().toISOString();
+    if (action === 'inquiry.submit') {
+      const inqIn = body.inquiry && typeof body.inquiry === 'object' ? body.inquiry : {};
+      const customerName = String(inqIn.customerName || '').trim().slice(0, 120);
+      const phone = String(inqIn.phone || '').trim().slice(0, 60);
+      if (!customerName || !phone) {
+        return res.status(400).json({ error: 'Vpišite ime in telefonsko številko za kontakt.' });
+      }
+      const inquiryId = String(inqIn.id || ('POV-' + Math.random().toString(36).slice(2, 6).toUpperCase() + '-' + Date.now().toString(36).slice(-3).toUpperCase())).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+      const record = {
+        id: inquiryId,
+        createdAt: nowIso,
+        status: 'novo',
+        customerName,
+        phone,
+        email: String(inqIn.email || '').trim().slice(0, 120),
+        location: String(inqIn.location || '').trim().slice(0, 160),
+        category: String(inqIn.category || 'deck').slice(0, 32),
+        categoryLabel: String(inqIn.categoryLabel || 'Terasa').slice(0, 80),
+        profileId: String(inqIn.profileId || 'wc-klasik-4000').slice(0, 64),
+        wpcColor: String(inqIn.wpcColor || 'amazon-wood').slice(0, 40),
+        lengthMm: Math.max(300, Math.min(100000, Number(inqIn.lengthMm) || 5000)),
+        widthOrHeightMm: Math.max(300, Math.min(50000, Number(inqIn.widthOrHeightMm) || 3000)),
+        existingPosts: !!inqIn.existingPosts,
+        wantMontage: inqIn.wantMontage !== false,
+        note: String(inqIn.note || '').trim().slice(0, 1000),
+      };
+      _inquiries.set(inquiryId, record);
+      if (_inquiries.size > 300) _inquiries.delete(_inquiries.keys().next().value);
+      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, inquiry: record, mode: 'edge-ephemeral' });
+      body._inquiryRecord = record;
+    } else if (action === 'inquiry.list') {
+      if (!process.env.DATABASE_URL) {
+        return res.status(200).json({ ok: true, inquiries: [..._inquiries.values()].reverse() });
+      }
+    } else if (action === 'inquiry.status') {
+      const id = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+      const st = String(body.status || 'v obdelavi').slice(0, 40);
+      if (_inquiries.has(id)) {
+        const cur = _inquiries.get(id);
+        cur.status = st;
+        cur.updatedAt = nowIso;
+        _inquiries.set(id, cur);
+      }
+      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, id, status: st });
+    }
+  }
+
+  // ---- Delovni nalogi za monterje (Pisarna <-> Monter, STROGO BREZ CEN!) ----
+  const WO_ACTIONS = ['workorder.save', 'workorder.list', 'workorder.get', 'workorder.complete'];
+  if (req.method === 'POST' && WO_ACTIONS.includes(action)) {
+    const nowIso = new Date().toISOString();
+    if (action === 'workorder.save') {
+      const woIn = stripFinancials(body.workorder && typeof body.workorder === 'object' ? body.workorder : {});
+      const woId = String(woIn.id || ('DN-' + Date.now().toString(36).toUpperCase())).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+      const prevWo = _workorders.get(woId) || {};
+      const cleanWo = stripFinancials({
+        ...prevWo,
+        ...woIn,
+        id: woId,
+        installer: String(woIn.installer || prevWo.installer || 'Igor Lozar').slice(0, 80),
+        status: String(woIn.status || prevWo.status || 'dodeljen').slice(0, 40),
+        updatedAt: nowIso,
+        createdAt: prevWo.createdAt || nowIso,
+      });
+      _workorders.set(woId, cleanWo);
+      if (_workorders.size > 300) _workorders.delete(_workorders.keys().next().value);
+      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, workorder: cleanWo, mode: 'edge-ephemeral' });
+      body._woRecord = cleanWo;
+    } else if (action === 'workorder.get') {
+      const woId = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+      if (_workorders.has(woId)) return res.status(200).json({ ok: true, workorder: stripFinancials(_workorders.get(woId)) });
+      if (!process.env.DATABASE_URL) return res.status(404).json({ error: 'Delovni nalog ni najden.' });
+    } else if (action === 'workorder.list') {
+      const inst = String(body.installer || '').trim().toLowerCase();
+      if (!process.env.DATABASE_URL) {
+        const list = [..._workorders.values()]
+          .filter((w) => !inst || inst === 'vsi' || String(w.installer || '').toLowerCase() === inst)
+          .map(stripFinancials)
+          .reverse();
+        return res.status(200).json({ ok: true, workorders: list });
+      }
+    } else if (action === 'workorder.complete') {
+      const woId = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+      const repIn = (body.report && typeof body.report === 'object') ? body.report : ((body.handover && typeof body.handover === 'object') ? body.handover : {});
+      const prevWo = _workorders.get(woId) || { id: woId };
+      prevWo.status = 'zaključeno';
+      prevWo.completedAt = nowIso;
+      prevWo.handover = {
+        installer: String(repIn.installer || prevWo.installer || 'Monter').slice(0, 80),
+        signerName: String(repIn.signerName || 'Naročnik').slice(0, 120),
+        note: String(repIn.note || '').slice(0, 1000),
+        checklist: Array.isArray(repIn.checklist) ? repIn.checklist.map((x) => String(x).slice(0, 120)).slice(0, 12) : [],
+        sigData: String(repIn.sigData || '').slice(0, 48000),
+        photoData: String(repIn.photoData || '').slice(0, 180000),
+        completedAt: nowIso,
+      };
+      prevWo.updatedAt = nowIso;
+      _workorders.set(woId, stripFinancials(prevWo));
+      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, workorder: _workorders.get(woId), mode: 'edge-ephemeral' });
+      body._woRecord = _workorders.get(woId);
+    }
+  }
 
   // Shranjevanje deljivega pogleda, stanja prodajnega toka (sent → viewed → signed → paid) in odziva stranke
   const SHARE_ACTIONS = ['share.save', 'share.feedback', 'share.viewed', 'share.sign', 'share.paid'];
@@ -162,10 +299,68 @@ module.exports = async function handler(req, res) {
         if (!rs.rows.length) return res.status(404).json({ error: 'povezava ni najdena' });
         return res.status(200).json({ ok: true, share: rs.rows[0].state_json });
       }
+      if (nalogQueryId) {
+        const rs = await client.query('SELECT state_json FROM projects WHERE id = $1 AND deleted = false', ['wo_' + nalogQueryId]);
+        if (!rs.rows.length) return res.status(404).json({ error: 'delovni nalog ni najden' });
+        const rawWo = typeof rs.rows[0].state_json === 'string' ? JSON.parse(rs.rows[0].state_json) : rs.rows[0].state_json;
+        return res.status(200).json({ ok: true, workorder: stripFinancials(rawWo) });
+      }
       const r = await client.query('SELECT count(*)::int AS n FROM projects WHERE deleted = false');
       return res.status(200).json({ configured: true, projects: r.rows[0].n, ok: true });
     }
     if (req.method === 'POST') {
+      if (action === 'inquiry.submit' && body._inquiryRecord) {
+        const rec = body._inquiryRecord;
+        await client.query(
+          `INSERT INTO projects (id, org_id, name, number, state_json, schema_ver, updated_at)
+           VALUES ($1, 'inquiry', $2, $3, $4, 2, now())
+           ON CONFLICT (id) DO UPDATE SET state_json = $4, updated_at = now()`,
+          ['inq_' + rec.id, String(rec.customerName || 'Stranka').slice(0, 200), rec.id, JSON.stringify(rec)]
+        );
+        return res.status(200).json({ ok: true, inquiry: rec, mode: 'postgres' });
+      }
+      if (action === 'inquiry.list') {
+        const rs = await client.query("SELECT state_json FROM projects WHERE org_id = 'inquiry' AND deleted = false ORDER BY updated_at DESC LIMIT 100");
+        const inquiries = rs.rows.map((x) => (typeof x.state_json === 'string' ? JSON.parse(x.state_json) : x.state_json));
+        return res.status(200).json({ ok: true, inquiries, mode: 'postgres' });
+      }
+      if (action === 'inquiry.status') {
+        const id = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+        const rs = await client.query('SELECT state_json FROM projects WHERE id = $1 AND deleted = false', ['inq_' + id]);
+        if (rs.rows.length) {
+          const cur = typeof rs.rows[0].state_json === 'string' ? JSON.parse(rs.rows[0].state_json) : rs.rows[0].state_json;
+          cur.status = String(body.status || 'v obdelavi').slice(0, 40);
+          cur.updatedAt = new Date().toISOString();
+          await client.query('UPDATE projects SET state_json = $1, updated_at = now() WHERE id = $2', [JSON.stringify(cur), 'inq_' + id]);
+        }
+        return res.status(200).json({ ok: true, id, mode: 'postgres' });
+      }
+      if ((action === 'workorder.save' || action === 'workorder.complete') && body._woRecord) {
+        const wo = stripFinancials(body._woRecord);
+        await client.query(
+          `INSERT INTO projects (id, org_id, name, number, state_json, schema_ver, updated_at)
+           VALUES ($1, 'workorder', $2, $3, $4, 2, now())
+           ON CONFLICT (id) DO UPDATE SET state_json = $4, updated_at = now()`,
+          ['wo_' + wo.id, String(wo.installer || 'Monter').slice(0, 200), wo.id, JSON.stringify(wo)]
+        );
+        return res.status(200).json({ ok: true, workorder: wo, mode: 'postgres' });
+      }
+      if (action === 'workorder.get') {
+        const woId = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+        const rs = await client.query('SELECT state_json FROM projects WHERE id = $1 AND deleted = false', ['wo_' + woId]);
+        if (!rs.rows.length) return res.status(404).json({ error: 'Delovni nalog ni najden.' });
+        const rawWo = typeof rs.rows[0].state_json === 'string' ? JSON.parse(rs.rows[0].state_json) : rs.rows[0].state_json;
+        return res.status(200).json({ ok: true, workorder: stripFinancials(rawWo), mode: 'postgres' });
+      }
+      if (action === 'workorder.list') {
+        const inst = String(body.installer || '').trim().toLowerCase();
+        const rs = await client.query("SELECT state_json FROM projects WHERE org_id = 'workorder' AND deleted = false ORDER BY updated_at DESC LIMIT 100");
+        const workorders = rs.rows
+          .map((x) => (typeof x.state_json === 'string' ? JSON.parse(x.state_json) : x.state_json))
+          .filter((w) => !inst || inst === 'vsi' || String(w.installer || '').toLowerCase() === inst)
+          .map(stripFinancials);
+        return res.status(200).json({ ok: true, workorders, mode: 'postgres' });
+      }
       if (SHARE_ACTIONS.includes(action)) {
         const shareId = String(body.shareId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
         let snap = _shares.get(shareId) || body.snapshot || {};
@@ -211,3 +406,5 @@ module.exports = async function handler(req, res) {
     await client.end().catch(() => {});
   }
 };
+module.exports.stripFinancials = stripFinancials;
+

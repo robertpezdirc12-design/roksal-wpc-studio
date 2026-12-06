@@ -98,9 +98,11 @@ export function facadeGeometry(o) {
   const Ltot = clamp(num(o.length, 8000), 1000, 100000);
   const H = clamp(num(o.height, 6000), 1000, 15000);
   const boardDir = o.boardDir === 'vertical' ? 'vertical' : 'horizontal';
-  const boardW = o.boardProfile === 'wpc-deska-21x146' ? 146 : 140;
+  const boardProfObj = profileById(o.boardProfile) || {};
+  const boardW = boardProfObj.boardWidth || (o.boardProfile === 'wpc-deska-21x146' ? 146 : 140);
+  const wpcColor = o.wpcColor || 'amazon-wood';
   const gap = num(o.gap, 5);
-  const stock = num(o.stock, (profileById(o.boardProfile) || {}).stock || 5800);
+  const stock = num(o.stock, boardProfObj.stock || 5800);
   const battenSpacing = clamp(num(o.battenSpacing, 500), 150, 1500);
   const counter = o.counter !== false;
   const counterSpacing = clamp(num(o.counterSpacing, 600), 200, 1500);
@@ -132,6 +134,13 @@ export function facadeGeometry(o) {
     openings: openings.length, height: H,
   });
   if (!counter) warnings.push('Brez prečnih letev (distančnikov) ni prezračevalnega prostora – pri WPC fasadah je prezračevanje obvezno.');
+  if (o.boardProfile === 'wc-romb-67x26') {
+    warnings.push('WoodCore ROMB fasada: skupna debelina sistema nad izolacijo = 71 mm → izolacijo na predelu WPC fasade stanjšajte za ≥ 75 mm (črna podlaga + alu obroba oken 2 mm; macesnovi morali 40×60 @ 700–800 mm; predvrtanje WPC Ø 4,2–4,5 mm za vijak 3,9 mm).');
+  } else if (o.boardProfile === 'wc-polna-100') {
+    warnings.push('WoodCore POLNA-100 fasada / napušč: izolacijo stanjšajte za ≥ 60 mm (macesen 40×70 + prečna letev 20×70 @ ≤ 500 mm, vidni RF vijaki, obvezno predvrtanje WPC Ø 4,2–4,5 mm).');
+  } else if (o.boardProfile === 'wc-kubo-80x42') {
+    warnings.push('WoodCore KUBO 80×42 fasada: montaža z notranjo ALU cevjo (20×60×2 / 25×25×2 / 20×20×2 mm) na črne vodoravne ALU nosilce 20×60×2 mm; odtenka Amazon Wood in Rustic Walnut sta dobavljiva v dolžini 5000 mm.');
+  }
   if (obstacles.length) warnings.push(`Upoštevajte ${obstacles.length} ovir (žlebovi, cevi …): oblogo okoli njih prilagodite z odmikom ${FACADE_NORMS.openingGap} mm.`);
   if (corner) warnings.push('Vogalni ovitek: preverite dilatacije na vogalu in uporabite vogalni profil.');
   warnings.push('Podlaga mora biti ravna in nosilna; izravnava se izvede s podkonstrukcijo (nastavitev letev).');
@@ -586,6 +595,7 @@ export function facadeParamsFromForm() {
     height: parseFloat(val('fa-h')) || 6000,
     boardDir: val('fa-dir') || 'horizontal',
     boardProfile: val('fa-board') || 'wpc-deska-21x140',
+    wpcColor: val('fa-color') || 'amazon-wood',
     gap: parseFloat(val('fa-gap')) || 5,
     battenProfile: val('fa-batten') || 'wpc-letev-40x60',
     battenSpacing: parseFloat(val('fa-batten-spacing')) || 500,
@@ -621,7 +631,7 @@ function showGen(gen, previewId, warnId, notesId) {
 
 export function initFacade() {
   const refresh = () => showGen(facadeGeometry(facadeParamsFromForm()), 'fa-preview', 'fa-warnings', 'fa-notes');
-  for (const id of ['fa-name', 'fa-len', 'fa-h', 'fa-dir', 'fa-board', 'fa-gap', 'fa-batten', 'fa-batten-spacing', 'fa-counter', 'fa-counter-profile', 'fa-counter-spacing', 'fa-vent', 'fa-substrate', 'fa-anchor-spacing', 'fa-zone', 'fa-openings', 'fa-obstacles', 'fa-corner', 'fa-corner-return', 'fa-starter', 'fa-finish', 'fa-mesh']) {
+  for (const id of ['fa-name', 'fa-len', 'fa-h', 'fa-dir', 'fa-board', 'fa-color', 'fa-gap', 'fa-batten', 'fa-batten-spacing', 'fa-counter', 'fa-counter-profile', 'fa-counter-spacing', 'fa-vent', 'fa-substrate', 'fa-anchor-spacing', 'fa-zone', 'fa-openings', 'fa-obstacles', 'fa-corner', 'fa-corner-return', 'fa-starter', 'fa-finish', 'fa-mesh']) {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }

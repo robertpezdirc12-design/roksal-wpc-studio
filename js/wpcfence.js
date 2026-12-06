@@ -136,7 +136,11 @@ export function wpcFenceGeometry(o) {
   const postW = postProfile === 'jeklo-80x80' ? 80 : postProfile === 'wpc-profil-50x50' ? 50 : 60;
   const spacingMax = clamp(num(o.postSpacingMax, 2000), 600, 3000);
   const boardProfile = o.boardProfile || 'wpc-deska-21x140';
-  const boardW = boardProfile === 'wpc-deska-21x146' ? 146 : 140;
+  const boardProfObj = profileById(boardProfile) || {};
+  const boardW = boardProfObj.boardWidth || (boardProfile === 'wpc-deska-21x146' ? 146 : 140);
+  const boardThick = boardProfObj.boardThick || 21;
+  const existingPosts = !!o.existingPosts;
+  const wpcColor = o.wpcColor || 'amazon-wood';
   const gap = num(o.gap, 5);
   const vertical = o.boardDir === 'vertical';
   const handrail = o.handrail !== false;
@@ -159,17 +163,28 @@ export function wpcFenceGeometry(o) {
   const cornerCount = corners.length;
   const edge = 40;
   const rows = vertical ? 0 : Math.max(1, Math.floor((HH - 2 * edge) / (boardW + gap)));
+  const stiffenerLimit = boardProfile === 'wc-polna-128' ? 1200 : 1500;
+  const wideBays = existingPosts && !vertical ? bays.filter(b => b.len > stiffenerLimit).length : 0;
 
   // ---- normativna preverjanja ----
   const warnings = [];
   warnings.push(...clampNotes);
   const maxStep = bays.reduce((m, b) => Math.max(m, b.len), 0);
+  if (boardProfObj.verticalOnlyFence && !vertical) {
+    warnings.push('GARANCIJA WOODCORE: POLNA DESKA-100 (100×12 mm) je dovoljena SAMO za pokončne ograje! Preklopite smer desk na »Navpične deske« ali izberite ROMB 67×26 z ALU cevjo / POLNA-128.');
+  }
+  if (boardProfObj.hasAluCore) {
+    warnings.push('WoodCore sistem z notranjo ALU cevjo: montaža profila brez vstavljene aluminijaste ojačitve ni dovoljena (vključena v profil). Predvrtajte WPC Ø 4,2–4,5 mm za RF vijak 3,9 mm; ne montirajte pod +5 °C.');
+  }
+  if (existingPosts) {
+    warnings.push(`Menjava desk na obstoječih stebričkih stranke: novi stebri in betonski temelji niso obračunani v kosovnici.${wideBays ? ` Zaradi razpona > ${stiffenerLimit} mm je v ${wideBays} poljih dodana vmesna kovinska vertikalna ojačitev.` : ''}`);
+  }
   if (maxStep > 2400) warnings.push(`Največji razmik stebrov ${round(maxStep)} mm – priporočeno največ 2400 mm za višino ${HH} mm.`);
   if (HH > 2000) warnings.push(`Višina ograje ${HH} mm – preverite vetrno obremenitev in globino sidranja (statično preverjanje je obvezno).`);
   if (gap < 3) warnings.push(`Odmik med deskami ${round(gap)} mm – priporočeno 3–5 mm zaradi raztezanja WPC.`);
-  if (mount === 'ground') warnings.push('Pritrditev v tla: steber vkopajte najmanj 400 mm in betonirajte C25/30 (ali uporabite talno sidro).');
-  if (mount === 'slab') warnings.push('Pritrditev ob rob: preverite debelino plošče in uporabite kemična sidra (2 na podnožno ploščo).');
-  if (mount === 'wall') warnings.push(`Pritrditev v steno: za podlago »${substrate}« uporabite ustrezne vložke; preverite nosilnost zidu.`);
+  if (!existingPosts && mount === 'ground') warnings.push('Pritrditev v tla: steber vkopajte najmanj 400 mm in betonirajte C25/30 (ali uporabite talno sidro).');
+  if (!existingPosts && mount === 'slab') warnings.push('Pritrditev ob rob: preverite debelino plošče in uporabite kemična sidra (2 na podnožno ploščo).');
+  if (!existingPosts && mount === 'wall') warnings.push(`Pritrditev v steno: za podlago »${substrate}« uporabite ustrezne vložke; preverite nosilnost zidu.`);
   if (segments.some(s => s.slope)) warnings.push('Naklon ograje: deske sledijo terenu – preverite vodoravnost ročaja in enakomernost vrzeli.');
   if (gateCount) warnings.push(`Vrata/prehodi (${gateCount}): preverite zračnost, tečaje in padajoči profil.`);
   if (cornerCount) warnings.push(`Lomljena ograja: ${slCount(cornerCount, 'vogal', 'vogala', 'vogali', 'vogalov')} – vsak vogalni steber se šteje ENKRAT (brez dvojnega štetja).`);
@@ -185,21 +200,31 @@ export function wpcFenceGeometry(o) {
     ...(extra.formula ? { formula: extra.formula } : {}),
     ...(extra.pieceLen != null ? { pieceLen: extra.pieceLen } : {}),
   });
-  const buried = mount === 'ground' ? 400 : 0;
-  const postComp = mk('posts', postProfile, 'Stebri ograje', 'fixed', 'podkonstrukcija', {
-    qty: posts.length, pieceLen: HH + buried, spec: `${postW}×${postW}×${HH + buried}`,
-    note: `razpored: ${posts.length} stebrov (vogali šteti enkrat)`,
+  const buried = existingPosts ? 0 : (mount === 'ground' ? 400 : 0);
+  const postComp = mk('posts', postProfile, existingPosts ? 'Obstoječi stebri stranke (brez dobave)' : 'Stebri ograje', 'fixed', 'podkonstrukcija', {
+    qty: existingPosts ? 0 : posts.length, pieceLen: HH + buried, spec: `${postW}×${postW}×${HH + buried}`,
+    note: existingPosts ? `obstoječi stebri (${posts.length} mest – ni v dobavi)` : `razpored: ${posts.length} stebrov (vogali šteti enkrat)`,
   });
-  const boardComp = mk('boards', boardProfile, 'WPC deske ograje', 'kos', 'obloga', { spec: `21×${boardW}` });
+  const stiffenerComp = wideBays > 0 ? mk('stiffener', 'wc-ojacitev-vmesna', 'Vmesna kovinska vertikalna ojačitev', 'fixed', 'podkonstrukcija', {
+    qty: wideBays, pieceLen: Math.max(300, HH - 80), stockLen: 6000, spec: `30×15×${Math.max(300, HH - 80)}`,
+    note: `proti upogibu desk na obstoječih razponih > ${stiffenerLimit} mm`,
+  }) : null;
+  const boardComp = mk('boards', boardProfile, 'WPC deske ograje', 'kos', 'obloga', { spec: `${boardThick}×${boardW}`, note: boardProfile.startsWith('wc-') ? `odtenek: ${wpcColor}` : '' });
   const railComp = carriers ? mk('rails', 'al-40x40', 'Aluminijasti nosilci', 'kos', 'podkonstrukcija', { spec: '40×40' }) : null;
-  const handrailComp = handrail ? mk('handrail', handrailProfile, 'Ročaj ograje', 'm', 'profili', { stockLen: 6000, spec: '40×40' }) : null;
+  const handrailSpec = (profileById(handrailProfile) || {}).spec || '40×40';
+  const handrailStock = (profileById(handrailProfile) || {}).stock || 6000;
+  const handrailComp = handrail ? mk('handrail', handrailProfile, 'Ročaj ograje', 'm', 'profili', { stockLen: handrailStock, spec: handrailSpec }) : null;
   const finishComp = finishProfiles ? mk('finish', 'zacetni-profil', 'Zaključni profili', 'm', 'profili', { stockLen: 3000 }) : null;
   const cornerComp = cornerElements && cornerCount ? mk('corner', 'vogalni-profil', 'Vogalni elementi', 'fixed', 'profili', { qty: cornerCount, pieceLen: 150, stockLen: 3000, note: '1 element na vogal (150 mm)' }) : null;
   const anchorProf = substrate === 'les' ? 'vijak-les-6x80' : 'zlepek-8x80';
-  const anchorComp = mk('anchor', mount === 'ground' ? 'beton-c25' : anchorProf, mount === 'ground' ? 'Beton za temelje stebrov' : 'Sidra / vložki', 'fixed', 'sidranje', {
-    qty: mount === 'ground' ? round(posts.length * 0.09, 2) : posts.length * (mount === 'slab' ? 2 : 2),
-    unit: mount === 'ground' ? 'm³' : 'kos',
-  });
+  const anchorComp = existingPosts
+    ? mk('anchor', 'vijak-5x60', 'Pritrdilni RF vijaki v obstoječe stebre', 'fixed', 'sidranje', {
+        qty: posts.length * 4, unit: 'kos', note: 'pritrditev nosilcev na obstoječe stebričke',
+      })
+    : mk('anchor', mount === 'ground' ? 'beton-c25' : anchorProf, mount === 'ground' ? 'Beton za temelje stebrov' : 'Sidra / vložki', 'fixed', 'sidranje', {
+        qty: mount === 'ground' ? round(posts.length * 0.09, 2) : posts.length * 2,
+        unit: mount === 'ground' ? 'm³' : 'kos',
+      });
   const screwComp = mk('screw', 'vijak-5x60', 'Vijaki 5×60 (deske)', 'fixed', 'pritrditev', { formula: { compId: boardComp.id, factor: 2 } });
   const clipComp = mk('clip', 'klipsa', 'Sponke in kotniki', 'fixed', 'pritrditev', { qty: posts.length * (mount === 'wall' ? 2 : 4) });
   const gateComps = gateCount ? [
@@ -221,10 +246,10 @@ export function wpcFenceGeometry(o) {
 
   const boardPieces = [];
   const model = []; // 3D model – isti podatki kot risbe
-  const fixText = mount === 'ground' ? `betoniranje ${buried} mm (C25/30)` : mount === 'slab' ? 'podnožna plošča, 2 kemični sidri' : `kotnik + sidra (${substrate})`;
+  const fixText = existingPosts ? 'obstoječi steber na objektu (brez dobave)' : (mount === 'ground' ? `betoniranje ${buried} mm (C25/30)` : mount === 'slab' ? 'podnožna plošča, 2 kemični sidri' : `kotnik + sidra (${substrate})`);
   posts.forEach((p, i) => {
     model.push(elBox({
-      genKey, compId: postComp.id, name: `Steber ${i + 1}${p.kind === 'corner' ? ' (vogalni)' : ''}`,
+      genKey, compId: existingPosts ? null : postComp.id, name: `${existingPosts ? 'Obstoječi steber' : 'Steber'} ${i + 1}${p.kind === 'corner' ? ' (vogalni)' : ''}`,
       profileId: postProfile, profile: `${postW}×${postW}×${HH + buried}`,
       L: postW, W: postW, H: HH + buried,
       pos: { x: p.x, y: p.y, z: (HH - buried) / 2 },
@@ -503,7 +528,8 @@ export function wpcFenceGeometry(o) {
   // ---- količine ----
   const railPieces = bays.length * (carriers ? carrierCount : 0);
   const compsOut = [
-    postComp,
+    ...(existingPosts ? [] : [postComp]),
+    ...(stiffenerComp ? [stiffenerComp] : []),
     boardComp,
     ...(railComp ? [{ ...railComp, qty: railPieces, pieceLen: 0 }] : []),
     ...(handrailComp ? [handrailComp] : []),
@@ -541,7 +567,7 @@ export function wpcFenceGeometry(o) {
     warnings,
     summary: {
       segments: segments.length, length: round(totalLen), height: HH,
-      posts: posts.length, corners: cornerCount, gates: gateCount,
+      posts: posts.length, existingPosts, stiffeners: wideBays, wpcColor, corners: cornerCount, gates: gateCount,
       bays: bays.length + effGates.length, boardPieces: boardPieces.length, rows,
       spacingMax: round(maxStep), handrailHeight: handrailH, mount, substrate,
     },
@@ -673,7 +699,9 @@ export function paramsFromForm() {
     height: parseFloat(val('wf-height')) || 1800,
     postProfile: val('wf-post-profile') || 'jeklo-60x60',
     postSpacingMax: parseFloat(val('wf-post-spacing')) || 2000,
+    existingPosts: chkFalse('wf-existing-posts'),
     boardProfile: val('wf-board') || 'wpc-deska-21x140',
+    wpcColor: val('wf-color') || 'amazon-wood',
     gap: parseFloat(val('wf-gap')) || 5,
     boardDir: val('wf-dir') || 'horizontal',
     handrail: chk('wf-handrail'),
@@ -689,6 +717,7 @@ export function paramsFromForm() {
     cornerElements: chk('wf-corner-el'),
   };
 }
+function chkFalse(id) { const e = document.getElementById(id); return e ? !!e.checked : false; }
 
 function showGen(gen, previewId, warnId, notesId) {
   const pv = document.getElementById(previewId);
@@ -717,7 +746,7 @@ export function initFence() {
       inp.addEventListener('change', () => { markTouched(id); });
     }
   }
-  for (const id of ['wf-name', 'wf-segments', 'wf-height', 'wf-post-profile', 'wf-post-spacing', 'wf-board', 'wf-gap', 'wf-dir', 'wf-handrail', 'wf-handrail-height', 'wf-handrail-pos', 'wf-handrail-profile', 'wf-carriers', 'wf-carrier-count', 'wf-mount', 'wf-substrate', 'wf-gates', 'wf-finish', 'wf-corner-el']) {
+  for (const id of ['wf-name', 'wf-segments', 'wf-height', 'wf-post-profile', 'wf-post-spacing', 'wf-existing-posts', 'wf-board', 'wf-color', 'wf-gap', 'wf-dir', 'wf-handrail', 'wf-handrail-height', 'wf-handrail-pos', 'wf-handrail-profile', 'wf-carriers', 'wf-carrier-count', 'wf-mount', 'wf-substrate', 'wf-gates', 'wf-finish', 'wf-corner-el']) {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }

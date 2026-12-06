@@ -12,11 +12,16 @@ Poti:
   POST /api/ai/chat            -> {provider, model, messages, safety_id, max_tokens, ...}
   POST /api/kado/chat/completions -> združljivostna oznaka za provider=kado
 """
+import base64
+import hashlib
+import hmac
 import http.server
 import json
 import os
 import re
 import socketserver
+import time
+import urllib.parse
 import urllib.request
 import urllib.error
 
@@ -180,6 +185,64 @@ HTTP_HEADERS = {
 # predpomnilnik seznamov modelov (5 min)
 _MODELS_CACHE = {}
 
+# lokalni pomnilnik za /api/store in /api/access (predogled + e2e testi)
+_LOCAL_SHARES = {}
+_LOCAL_INQUIRIES = {}
+_LOCAL_WORKORDERS = {}
+_FINANCIAL_KEYS = {
+    'cena', 'total', 'net', 'ddv', 'offer', 'araba', 'arabaEur', 'arabaPct',
+    'price', 'stripeUrl', 'iban', 'sov', 'quoteFlow', 'priceDelta',
+}
+
+
+def _strip_financials(val):
+    if isinstance(val, list):
+        return [_strip_financials(x) for x in val]
+    if isinstance(val, dict):
+        return {k: _strip_financials(v) for k, v in val.items() if k not in _FINANCIAL_KEYS}
+    return val
+
+
+def _portal_secret():
+    return (os.environ.get('ACCESS_SECRET') or os.environ.get('AI_TOKEN_SECRET')
+            or os.environ.get('AI_SAFETY_SECRET') or 'roksal-woodcore-portal-secret-v1').encode('utf-8')
+
+
+def _parse_installers():
+    raw = os.environ.get('INSTALLER_PINS', '1010:Igor Lozar,2020:Marko,3030:Matej,4040:Tilen,5050:Viktor')
+    out = []
+    for part in raw.split(','):
+        if ':' not in part:
+            continue
+        pin, name = part.split(':', 1)
+        pin, name = pin.strip(), name.strip()
+        if pin and name:
+            out.append({'pin': pin, 'name': name})
+    return out
+
+
+def _sign_token(payload):
+    body = base64.urlsafe_b64encode(json.dumps(payload, separators=(',', ':')).encode('utf-8')).decode('ascii').rstrip('=')
+    sig = base64.urlsafe_b64encode(hmac.new(_portal_secret(), body.encode('ascii'), hashlib.sha256).digest()).decode('ascii').rstrip('=')
+    return f'{body}.{sig}'
+
+
+def _verify_token(token):
+    if not token or '.' not in token:
+        return None
+    body, sig = token.split('.', 1)
+    exp_sig = base64.urlsafe_b64encode(hmac.new(_portal_secret(), body.encode('ascii'), hashlib.sha256).digest()).decode('ascii').rstrip('=')
+    if not hmac.compare_digest(sig, exp_sig):
+        return None
+    try:
+        pad = body + '=' * (-len(body) % 4)
+        p = json.loads(base64.urlsafe_b64decode(pad.encode('ascii')).decode('utf-8'))
+        if not p or p.get('exp', 0) < int(time.time() * 1000):
+            return None
+        return p
+    except Exception:
+        return None
+
 
 def fetch_models(provider):
     p = PROVIDERS[provider]
@@ -244,9 +307,198 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._json(200, {'ok': True, 'keyConfigured': bool(PROVIDERS['kado']['key']),
                              'sanitize': True, 'proxy': PROVIDERS['kado']['base']})
             return
+        if self.path.startswith('/api/access'):
+            inst = _parse_installers()
+            self._json(200, {
+                'ok': True,
+                'installers': [i['name'] for i in inst],
+                'customOfficePassword': bool(os.environ.get('OFFICE_PASSWORD')),
+                'customInstallerPins': bool(os.environ.get('INSTALLER_PINS')),
+            })
+            return
+        if self.path.startswith('/api/store'):
+            parsed = urllib.parse.urlparse(self.path)
+            qs = urllib.parse.parse_qs(parsed.query)
+            share_id = (qs.get('share') or [''])[0][:64]
+            nalog_id = re.sub(r'[^a-zA-Z0-9_-]', '', (qs.get('nalog') or [''])[0])[:64]
+            if share_id and share_id in _LOCAL_SHARES:
+                self._json(200, {'ok': True, 'share': _LOCAL_SHARES[share_id]})
+                return
+            if nalog_id and nalog_id in _LOCAL_WORKORDERS:
+                self._json(200, {'ok': True, 'workorder': _strip_financials(_LOCAL_WORKORDERS[nalog_id])})
+                return
+            self._json(501, {'configured': False, 'message': 'Lokalni način (IndexedDB + topli predpomnilnik).'})
+            return
         super().do_GET()
 
+    def _handle_access_post(self, body):
+        action = str(body.get('action') or '')
+        inst = _parse_installers()
+        if action == 'verify':
+            sess = _verify_token(str(body.get('token') or ''))
+            if not sess:
+                return self._json(401, {'ok': False, 'error': 'seja je potekla ali ni veljavna'})
+            return self._json(200, {'ok': True, 'session': sess})
+        if action == 'login.office':
+            office_pass = os.environ.get('OFFICE_PASSWORD', 'roksal-kranj')
+            cand = str(body.get('password') or '').strip()
+            if not cand or not hmac.compare_digest(cand.encode('utf-8'), office_pass.encode('utf-8')):
+                return self._json(401, {'ok': False, 'error': 'Napačno geslo pisarne.'})
+            sess = {'role': 'pisarna', 'name': str(body.get('name') or 'Pisarna Kranj')[:60], 'exp': int(time.time() * 1000) + 12 * 3600 * 1000}
+            return self._json(200, {'ok': True, 'session': sess, 'token': _sign_token(sess)})
+        if action == 'login.installer':
+            pin = str(body.get('pin') or '').strip()
+            hit = next((i for i in inst if pin and hmac.compare_digest(pin.encode('utf-8'), i['pin'].encode('utf-8'))), None)
+            if not hit:
+                return self._json(401, {'ok': False, 'error': 'Neveljaven PIN monterja.'})
+            sess = {'role': 'monter', 'name': hit['name'], 'exp': int(time.time() * 1000) + 12 * 3600 * 1000}
+            return self._json(200, {'ok': True, 'session': sess, 'token': _sign_token(sess)})
+        return self._json(400, {'error': 'neznan action'})
+
+    def _handle_store_post(self, body):
+        action = str(body.get('action') or 'project.upsert')
+        now_iso = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+        if action in ('share.save', 'share.viewed', 'share.sign', 'share.paid', 'share.feedback'):
+            sid = re.sub(r'[^a-zA-Z0-9_-]', '', str(body.get('shareId') or ''))[:64]
+            if not sid:
+                return self._json(400, {'error': 'manjka shareId'})
+            prev = dict(_LOCAL_SHARES.get(sid) or {'shareId': sid, 'feedback': []})
+            qf = dict(prev.get('quoteFlow') or {'status': 'sent', 'sentAt': now_iso, 'viewedCount': 0})
+            if action == 'share.save':
+                snap_in = body.get('snapshot') if isinstance(body.get('snapshot'), dict) else {}
+                prev.update(snap_in)
+                prev['shareId'] = sid
+                prev['quoteFlow'] = qf
+            elif action == 'share.viewed':
+                qf['viewedCount'] = int(qf.get('viewedCount') or 0) + 1
+                qf['firstViewedAt'] = qf.get('firstViewedAt') or now_iso
+                qf['lastViewedAt'] = now_iso
+                if qf.get('status') in (None, 'draft', 'sent'):
+                    qf['status'] = 'viewed'
+                prev['quoteFlow'] = qf
+            elif action == 'share.sign':
+                sig_in = body.get('signature') if isinstance(body.get('signature'), dict) else {}
+                paid_now = bool(sig_in.get('paidNow'))
+                qf['status'] = 'paid' if paid_now else 'signed'
+                qf['signedAt'] = now_iso
+                if paid_now:
+                    qf['paidAt'] = now_iso
+                qf['signature'] = {
+                    'signerName': str(sig_in.get('signerName') or 'Stranka')[:120],
+                    'comment': str(sig_in.get('comment') or '')[:1000],
+                    'sigData': str(sig_in.get('sigData') or '')[:48000],
+                    'arabaEur': float(sig_in.get('arabaEur') or 0),
+                    'arabaPct': float(sig_in.get('arabaPct') or 30),
+                    'arabaMethod': 'stripe' if sig_in.get('arabaMethod') == 'stripe' else 'upn',
+                    'signedAt': now_iso,
+                }
+                prev['quoteFlow'] = qf
+            elif action == 'share.paid':
+                qf['status'] = 'paid'
+                qf['paidAt'] = now_iso
+                qf['paidRef'] = str(body.get('paidRef') or 'Potrjeno plačilo arabe')[:160]
+                prev['quoteFlow'] = qf
+            elif action == 'share.feedback':
+                ent = body.get('entry') if isinstance(body.get('entry'), dict) else {}
+                fb = list(prev.get('feedback') or [])
+                fb.append({
+                    'author': str(ent.get('author') or 'Stranka')[:120],
+                    'status': 'approved' if ent.get('status') == 'approved' else 'comment',
+                    'comment': str(ent.get('comment') or '')[:1000],
+                    'iso': now_iso,
+                })
+                prev['feedback'] = fb[-50:]
+            prev['updatedAt'] = now_iso
+            _LOCAL_SHARES[sid] = prev
+            return self._json(200, {'ok': True, 'shareId': sid, 'quoteFlow': prev.get('quoteFlow'), 'mode': 'local'})
+
+        if action == 'inquiry.submit':
+            inq = body.get('inquiry') if isinstance(body.get('inquiry'), dict) else {}
+            cname = str(inq.get('customerName') or '').strip()[:120]
+            phone = str(inq.get('phone') or '').strip()[:60]
+            if not cname or not phone:
+                return self._json(400, {'error': 'Vpišite ime in telefonsko številko za kontakt.'})
+            iid = re.sub(r'[^a-zA-Z0-9_-]', '', str(inq.get('id') or f'POV-{int(time.time()*1000)%1000000}'))[:32]
+            rec = {
+                'id': iid, 'createdAt': now_iso, 'status': 'novo',
+                'customerName': cname, 'phone': phone,
+                'email': str(inq.get('email') or '').strip()[:120],
+                'location': str(inq.get('location') or '').strip()[:160],
+                'category': str(inq.get('category') or 'deck')[:32],
+                'categoryLabel': str(inq.get('categoryLabel') or 'Terasa')[:80],
+                'profileId': str(inq.get('profileId') or 'wc-klasik-4000')[:64],
+                'wpcColor': str(inq.get('wpcColor') or 'amazon-wood')[:40],
+                'lengthMm': max(300, min(100000, float(inq.get('lengthMm') or 5000))),
+                'widthOrHeightMm': max(300, min(50000, float(inq.get('widthOrHeightMm') or 3000))),
+                'existingPosts': bool(inq.get('existingPosts')),
+                'wantMontage': inq.get('wantMontage') is not False,
+                'note': str(inq.get('note') or '').strip()[:1000],
+            }
+            _LOCAL_INQUIRIES[iid] = rec
+            return self._json(200, {'ok': True, 'inquiry': rec, 'mode': 'local'})
+        if action == 'inquiry.list':
+            return self._json(200, {'ok': True, 'inquiries': list(reversed(list(_LOCAL_INQUIRIES.values())))})
+        if action == 'inquiry.status':
+            iid = re.sub(r'[^a-zA-Z0-9_-]', '', str(body.get('id') or ''))[:32]
+            if iid in _LOCAL_INQUIRIES:
+                _LOCAL_INQUIRIES[iid]['status'] = str(body.get('status') or 'v obdelavi')[:40]
+            return self._json(200, {'ok': True, 'id': iid})
+
+        if action == 'workorder.save':
+            wo_in = _strip_financials(body.get('workorder') if isinstance(body.get('workorder'), dict) else {})
+            wid = re.sub(r'[^a-zA-Z0-9_-]', '', str(wo_in.get('id') or f'DN-{int(time.time()*1000)%1000000}'))[:40]
+            prev_wo = dict(_LOCAL_WORKORDERS.get(wid) or {})
+            prev_wo.update(wo_in)
+            prev_wo['id'] = wid
+            prev_wo['installer'] = str(wo_in.get('installer') or prev_wo.get('installer') or 'Igor Lozar')[:80]
+            prev_wo['status'] = str(wo_in.get('status') or prev_wo.get('status') or 'dodeljen')[:40]
+            prev_wo['updatedAt'] = now_iso
+            prev_wo['createdAt'] = prev_wo.get('createdAt') or now_iso
+            clean = _strip_financials(prev_wo)
+            _LOCAL_WORKORDERS[wid] = clean
+            return self._json(200, {'ok': True, 'workorder': clean, 'mode': 'local'})
+        if action == 'workorder.get':
+            wid = re.sub(r'[^a-zA-Z0-9_-]', '', str(body.get('id') or ''))[:40]
+            if wid in _LOCAL_WORKORDERS:
+                return self._json(200, {'ok': True, 'workorder': _strip_financials(_LOCAL_WORKORDERS[wid])})
+            return self._json(404, {'error': 'Delovni nalog ni najden.'})
+        if action == 'workorder.list':
+            inst = str(body.get('installer') or '').strip().lower()
+            items = [_strip_financials(w) for w in reversed(list(_LOCAL_WORKORDERS.values()))
+                     if not inst or inst == 'vsi' or str(w.get('installer') or '').lower() == inst]
+            return self._json(200, {'ok': True, 'workorders': items})
+        if action == 'workorder.complete':
+            wid = re.sub(r'[^a-zA-Z0-9_-]', '', str(body.get('id') or ''))[:40]
+            rep = body.get('report') if isinstance(body.get('report'), dict) else (body.get('handover') if isinstance(body.get('handover'), dict) else {})
+            prev_wo = dict(_LOCAL_WORKORDERS.get(wid) or {'id': wid})
+            prev_wo['status'] = 'zaključeno'
+            prev_wo['completedAt'] = now_iso
+            prev_wo['handover'] = {
+                'installer': str(rep.get('installer') or prev_wo.get('installer') or 'Monter')[:80],
+                'signerName': str(rep.get('signerName') or 'Naročnik')[:120],
+                'note': str(rep.get('note') or '')[:1000],
+                'checklist': [str(x)[:120] for x in (rep.get('checklist') or [])[:12]],
+                'sigData': str(rep.get('sigData') or '')[:48000],
+                'photoData': str(rep.get('photoData') or '')[:180000],
+                'completedAt': now_iso,
+            }
+            prev_wo['updatedAt'] = now_iso
+            _LOCAL_WORKORDERS[wid] = _strip_financials(prev_wo)
+            return self._json(200, {'ok': True, 'workorder': _LOCAL_WORKORDERS[wid], 'mode': 'local'})
+        return self._json(501, {'configured': False})
+
     def do_POST(self):
+        if self.path.startswith('/api/access') or self.path.startswith('/api/store'):
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+                if length > 2_000_000:
+                    return self._json(413, {'error': 'zahtevek prevelik'})
+                body = json.loads(self.rfile.read(length) or b'{}')
+            except (ValueError, OSError):
+                return self._json(400, {'error': 'neveljaven JSON'})
+            if self.path.startswith('/api/access'):
+                return self._handle_access_post(body)
+            return self._handle_store_post(body)
         # združljivostna pot: /api/kado/... -> provider kado
         if self.path.startswith('/api/kado/'):
             provider = 'kado'

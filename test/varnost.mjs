@@ -272,5 +272,72 @@ console.log('7) Merilnik dnevne porabe AI + proračun + 24h predpomnilnik pregle
   ok(h1 !== h2 && h1 === AX.hashFacts('PODATKI A'), '24h predpomnilnik: deterministični FNV-1a odtis podatkov projekta');
 }
 
-console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VARNOSTI: vseh ${checks} kontrol uspešnih (AI vizija/allowlist/Origin · shema · sličice · napake · PDF/A · prodajni tok + UPNQR · AI proračun)`);
+// ================= 8. Ločeni dostopi (api/access.js) & strogo odstranjevanje cen za monterje =================
+console.log('8) Ločeni dostopi (Pisarna / Monter) + stripFinancials za delovne naloge');
+{
+  const { readFileSync: readFs } = await import('fs');
+  const { createRequire } = await import('module');
+  const reqCjs = createRequire(import.meta.url);
+  const accessSrc = readFs('api/access.js', 'utf8');
+  ok(accessSrc.includes('crypto.timingSafeEqual') && accessSrc.includes('createHmac'), 'api/access.js: konstantno-časovna primerjava gesel/PIN-ov + HMAC podpis žetona');
+  const accessHandler = reqCjs('../api/access.js');
+  const callAccess = async (method, body = null, headers = { host: 'localhost:8000' }) => {
+    let code = 200, payload = null;
+    const req = { method, headers, body, socket: { remoteAddress: '127.0.0.1' } };
+    const res = {
+      setHeader() {},
+      status(c) { code = c; return this; },
+      json(p) { payload = p; return this; },
+      end() { return this; },
+    };
+    await accessHandler(req, res);
+    return { code, payload };
+  };
+  const rEvil = await callAccess('POST', { action: 'login.office', password: 'roksal-kranj' }, { origin: 'https://evil.example', host: 'roksal.vercel.app' });
+  ok(rEvil.code === 403, 'api/access.js: tuj Origin zavrnjen s 403');
+  const rRoster = await callAccess('GET');
+  ok(rRoster.code === 200 && Array.isArray(rRoster.payload?.installers) && !JSON.stringify(rRoster.payload).includes('1010'), 'api/access.js: GET vrne imena monterjev BREZ razkritja PIN kod');
+  const rBadPin = await callAccess('POST', { action: 'login.installer', pin: '9999' });
+  ok(rBadPin.code === 401, 'api/access.js: napačen PIN monterja zavrnjen s 401');
+  const rGoodPin = await callAccess('POST', { action: 'login.installer', pin: '1010' });
+  ok(rGoodPin.code === 200 && rGoodPin.payload?.session?.role === 'monter' && rGoodPin.payload?.session?.name === 'Igor Lozar', 'api/access.js: veljaven PIN 1010 vrne vlogo monter (Igor Lozar)');
+  const rGoodOff = await callAccess('POST', { action: 'login.office', password: 'roksal-kranj', name: 'Irena' });
+  ok(rGoodOff.code === 200 && rGoodOff.payload?.session?.role === 'pisarna' && !!rGoodOff.payload?.token, 'api/access.js: veljavno geslo pisarne vrne podpisan HMAC žeton');
+  const rVerify = await callAccess('POST', { action: 'verify', token: rGoodOff.payload.token });
+  ok(rVerify.code === 200 && rVerify.payload?.session?.role === 'pisarna', 'api/access.js: verify potrdi veljaven žeton in zavrne ponarejenega');
+  const rTamper = await callAccess('POST', { action: 'verify', token: rGoodOff.payload.token + 'x' });
+  ok(rTamper.code === 401, 'api/access.js: spremenjen HMAC žeton zavrnjen s 401');
+
+  const storeHandler = reqCjs('../api/store.js');
+  ok(typeof storeHandler.stripFinancials === 'function', 'api/store.js: izvozi stripFinancials');
+  const dirtyWo = {
+    id: 'DN-TEST-1',
+    installer: 'Igor Lozar',
+    cena: 999,
+    total: 4200,
+    offer: { net: 3500, ddv: 770, total: 4270 },
+    arabaCfg: { iban: 'SI56 0201', stripeUrl: 'https://buy.stripe.com/secret' },
+    bom: [{ code: 'WC-KLASIK-4000', name: 'WoodCore KLASIK', qty: 24, cena: 12.9, total: 1238.4 }],
+    snapshot: {
+      project: { name: 'Terasa Kranj', sov: [{ total: 5000 }], quoteFlow: { arabaEur: 1200 } },
+      catalog: [{ id: 'wc-klasik-4000', cena: 12.9 }],
+    },
+  };
+  const cleanWo = storeHandler.stripFinancials(dirtyWo);
+  const serialized = JSON.stringify(cleanWo);
+  ok(
+    !serialized.includes('"cena"') &&
+    !serialized.includes('"total"') &&
+    !serialized.includes('"offer"') &&
+    !serialized.includes('"iban"') &&
+    !serialized.includes('"stripeUrl"') &&
+    !serialized.includes('"sov"') &&
+    !serialized.includes('"quoteFlow"') &&
+    cleanWo.bom[0].qty === 24 &&
+    cleanWo.bom[0].code === 'WC-KLASIK-4000',
+    'stripFinancials: popolnoma odstrani vse cene, ponudbe, IBAN in arabo, ohrani pa tehnične količine in kode'
+  );
+}
+
+console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VARNOSTI: vseh ${checks} kontrol uspešnih (AI vizija/allowlist/Origin · shema · sličice · napake · PDF/A · prodajni tok + UPNQR · AI proračun · 3-portalna varnost)`);
 process.exit(failed ? 1 : 0);

@@ -3,6 +3,20 @@
 Vse pomembnejše spremembe projekta. Format sledi [Keep a Changelog](https://keepachangelog.com/sl/1.1.0/),
 številčenje izdaj pa [SemVer](https://semver.org/lang/sl/).
 
+## [1.2.0] – 2026-12-06
+
+### Dodano
+- **3 ločeni portali dostopa (`js/portals.js`, `api/access.js`, `api/store.js`, `server.py`):**
+  - **Pisarna Kranj (`?portal=pisarna` / geslo `OFFICE_PASSWORD`):** strežniško preverjanje z varno primerjavo v konstantnem času (`crypto.timingSafeEqual`) in HMAC-SHA256 žetoni, nabiralnik spletnih povpraševanj strank z 1-kliknim prenosom v CAD model ter izdaja delovnih nalogov monterjem (`#nalog=DN-...`).
+  - **Monter (`?portal=monter` / osebni PIN `INSTALLER_PINS` ali povezava `#nalog=...`):** zaklenjena vloga in **strogo odstranjene vse cene, marže, ponudbe in TRR podatki** tako na strežniku (`stripFinancials`) kot v DOM/CSS; prikaz dodeljenega naloga, terenskih meritev, kosovnice količin, razreza z QR nalepkami, WoodCore kontrolnega lista ter oddaja podpisanega primopredajnega zapisnika in fotografije nazaj v Pisarno.
+  - **Stranka (`?portal=stranka` / `#share=...`):** samostojen javni WoodCore® konfigurator za hitro povpraševanje (terasa, vodoravna/pokončna ograja, pregradna stena nadstreška, fasada, napušč; izbira profila, barvnega odtenka in možnosti *obstoječih stebričkov*) ter vstop v osebno ponudbo s podpisom in UPN QR / Stripe plačilom arabe, popolnoma ločen od pisarniškega CAD vmesnika.
+- **Sistem Roksal `WoodCore®` in 15-letna garancijska pravila:**
+  - Katalog 14 realnih `WoodCore®` profilov (`KLASIK 150×25` in `RUSTIC 150×25` v kombinaciji `4000 + 2200 mm`, WPC podložna letev `40×30×2200`, Alu podložna cev `40×20×6000` za nizke terase `45 mm`, zaključna letev `45×55`, `ROMB 67×26×5800` z obvezno notranjo ALU cevjo, `POLNA DESKA-100 100×12×5800` samo pokončno, `POLNA DESKA-128 128×16×2200`, ročaj `92×45×5800`, `KUBO 80×42×5800` z ALU jedrom, macesnov moral `40×60`, vmesna kovinska ojačitev) ter 8 WoodCore barvnih odtenkov (*Amazon Wood*, *Rustic Walnut*, *Teak*, *Natural Oak*, *Anthracite*, *Light Grey*, *Red Cedar*, *Dark Chocolate*).
+  - Način ograje **»Obstoječi stebrički stranke (samo menjava desk)«** brez obračuna novih stebrov/temeljev in s samodejno vertikalno kovinsko ojačitvijo pri širokih poljih (`> 1500 mm`), mešana optimizacija razreza `4,0 m + 2,2 m` ter 5 novih vgrajenih `WoodCore®` predlog (vključno s pregradno steno nadstreška in napuščem).
+  - Garancijska kontrola `runWoodCoreChecks()` v `js/kontrola.js` (prepoved vodoravne vgradnje `POLNA-100` na ograjah, padec terase `≥ 1 %`, čelni rez `5°` in drenažne luknje `Ø 4,2 mm` `50 mm` od roba, predvrtanje `Ø 4,2–4,5 mm` in vgradna globina fasade `71 / 75 mm`).
+
+---
+
 ## [1.1.0] – 2026-12-06
 
 ### Dodano

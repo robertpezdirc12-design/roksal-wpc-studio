@@ -8,10 +8,40 @@ export const bus = {
   emit(ev, data) { (listeners[ev] || []).forEach(fn => { try { fn(data); } catch (e) { console.error(ev, e); } }); },
 };
 
+// ---- Barvni odtenki WoodCore® (60 % bambusova vlakna + 30 % recikliran HDPE + 10 % aditivi) ----
+export const WOODCORE_COLORS = [
+  { id: 'amazon-wood', name: 'Amazon Wood', hex: '#8b5a34', grain: '#6e4424', note: 'Topel naravni lesni ton (terase, Romb, Kubo 5,0 m)' },
+  { id: 'rustic-walnut', name: 'Rustic Walnut', hex: '#5c3c28', grain: '#42291a', note: 'Temni oreh z naravno strukturo (Klasik, Rustic, Romb, Kubo 5,0 m)' },
+  { id: 'teak', name: 'Teak', hex: '#a66b38', grain: '#7f4f26', note: 'Zlato-rjav tikov odtenek (terase Klasik, Romb, Polna)' },
+  { id: 'oak', name: 'Natural Oak', hex: '#b68952', grain: '#8e6738', note: 'Svetli hrast (terase, ograje, napušči)' },
+  { id: 'anthracite', name: 'Anthracite', hex: '#3e434a', grain: '#2b2f35', note: 'Sodobna antracitno siva (Klasik, Romb, Polna, Kubo 5,8 m)' },
+  { id: 'light-grey', name: 'Light Grey', hex: '#888f96', grain: '#6a7178', note: 'Svetlo siva srebrna patina (terase in fasade)' },
+  { id: 'cedar', name: 'Red Cedar', hex: '#985336', grain: '#733c25', note: 'Rdečkasta cedra (ograje Romb in Polna-100)' },
+  { id: 'chocolate', name: 'Dark Chocolate', hex: '#493327', grain: '#332219', note: 'Temno rjava čokoladna (terase in ograje)' },
+];
+export function woodcoreColorById(id) {
+  return WOODCORE_COLORS.find(c => c.id === id) || WOODCORE_COLORS[0];
+}
+
 // ---- Katalog profilov / materialov (code = koda profila, kgPerM = masa na meter, kgPerPc = masa kosa) ----
 export const PROFILES = [
   { id: 'wpc-deska-21x140', name: 'WPC deska 21×140', spec: '21×140', stock: 5800, unit: 'kos', kind: 'board', code: 'WPC-D21-140', kgPerM: 3.38, note: 'WPC kompozit, rebrasta' , cena: 6.9},
   { id: 'wpc-deska-21x146', name: 'WPC deska 21×146 (click)', spec: '21×146', stock: 5800, unit: 'kos', kind: 'board', code: 'WPC-D21-146', kgPerM: 3.53 , cena: 7.4},
+  // Pravi Roksal WoodCore® profili (15-letna garancija, Savska Loka 21, Kranj)
+  { id: 'wc-klasik-4000', name: 'WoodCore KLASIK 150×25 (4,0/2,2 m)', spec: '25×150', boardWidth: 150, boardThick: 25, altStocks: [4000, 2200], stock: 4000, unit: 'kos', kind: 'board', code: 'WC-KLA-150', kgPerM: 3.45, note: 'WoodCore terasa obojestranski utori (kombinacija 4,0 m + 2,2 m)', cena: 8.9 },
+  { id: 'wc-klasik-2200', name: 'WoodCore KLASIK 150×25 (palica 2,2 m)', spec: '25×150', boardWidth: 150, boardThick: 25, stock: 2200, unit: 'kos', kind: 'board', code: 'WC-KLA-220', kgPerM: 3.45, note: 'WoodCore terasa 2,2 m za optimalen razrez brez odpada', cena: 8.9 },
+  { id: 'wc-rustic-4000', name: 'WoodCore RUSTIC 150×25 (4,0/2,2 m)', spec: '25×150', boardWidth: 150, boardThick: 25, altStocks: [4000, 2200], stock: 4000, unit: 'kos', kind: 'board', code: 'WC-RUS-150', kgPerM: 3.50, note: 'WoodCore terasa gladka / ozki utor (kombinacija 4,0 m + 2,2 m)', cena: 9.4 },
+  { id: 'wc-romb-67x26', name: 'WoodCore ROMB 67×26 (z ALU cevjo)', spec: '26×67', boardWidth: 67, boardThick: 26, hasAluCore: true, stock: 5800, unit: 'kos', kind: 'board', code: 'WC-ROMB-67', kgPerM: 1.95, note: 'Prečna ograja / fasada – obvezna notranja ALU ojačitev vključena', cena: 7.8 },
+  { id: 'wc-polna-100', name: 'WoodCore POLNA DESKA-100 (100×12)', spec: '12×100', boardWidth: 100, boardThick: 12, verticalOnlyFence: true, stock: 5800, unit: 'kos', kind: 'board', code: 'WC-POL-100', kgPerM: 1.56, note: 'SAMO pokončne ograje, fasade in napušči (ni za vodoravne ograje)', cena: 5.6 },
+  { id: 'wc-polna-128', name: 'WoodCore POLNA DESKA-128 (128×16)', spec: '16×128', boardWidth: 128, boardThick: 16, stock: 2200, unit: 'kos', kind: 'board', code: 'WC-POL-128', kgPerM: 2.52, note: 'Masivna polna deska za vodoravne ali pokončne ograje (2,2 m)', cena: 7.9 },
+  { id: 'wc-kubo-80x42', name: 'WoodCore KUBO 80×42 (z ALU jedrom)', spec: '42×80', boardWidth: 80, boardThick: 42, hasAluCore: true, stock: 5800, unit: 'kos', kind: 'board', code: 'WC-KUBO-80', kgPerM: 2.65, note: '3D fasadni in pregradni profil z notranjo ALU cevjo (5,8 m / 5,0 m)', cena: 11.8 },
+  { id: 'wc-podlozna-40x30', name: 'WoodCore WPC podložna letev 40×30', spec: '40×30', stock: 2200, unit: 'kos', kind: 'rail', code: 'WC-POD-4030', kgPerM: 1.48, note: 'Podkonstrukcija terase (skupna višina 55 ali 65 mm)', cena: 3.9 },
+  { id: 'wc-alu-cev-6000', name: 'Alu podložna cev 40×20 (nizka terasa 45 mm)', spec: '40×20×2', stock: 6000, unit: 'kos', kind: 'rail', code: 'WC-ALU-T20', kgPerM: 0.62, note: 'Za nizko vgradno višino terase min. 45 mm', cena: 5.4 },
+  { id: 'wc-zakljucna-45x55', name: 'WoodCore zaključna letev 45×55', spec: '45×55', altStocks: [4000, 2200], stock: 4000, unit: 'kos', kind: 'trim', code: 'WC-ZAK-4555', kgPerM: 1.15, note: 'Kotna obrobna letev terase WoodCore', cena: 4.6 },
+  { id: 'wc-rocaj-92x45', name: 'WoodCore ročaj ograje 92×45', spec: '92×45', stock: 5800, unit: 'kos', kind: 'rail', code: 'WC-ROC-92', kgPerM: 2.35, note: 'Zgornji pokrivni ročaj ograje (notranji utor 53×30 mm)', cena: 9.8 },
+  { id: 'wc-alu-steber-60', name: 'Alu steber prašno barvan 60×60', spec: '60×60×2', stock: 6000, unit: 'kos', kind: 'post', code: 'WC-STE-A60', kgPerM: 1.28, note: 'Prašno barvan ALU steber s prirobnico ali za vbetoniranje', cena: 14.5 },
+  { id: 'wc-ojacitev-vmesna', name: 'Kovinska vmesna vertikalna ojačitev', spec: '30×15×2', stock: 6000, unit: 'kos', kind: 'rail', code: 'WC-OJA-V', kgPerM: 1.12, note: 'Proti upogibu desk pri večjem razmiku obstoječih stebrov', cena: 4.8 },
+  { id: 'wc-macesen-40x60', name: 'Macesnov moral 40×60 (fasada / napušč)', spec: '40×60', stock: 4000, unit: 'kos', kind: 'rail', code: 'WC-MAC-4060', kgPerM: 1.35, note: 'Lesena podkonstrukcija za WoodCore Romb / Polna-100', cena: 3.4 },
   { id: 'wpc-letev-40x60', name: 'WPC letev 40×60', spec: '40×60', stock: 5800, unit: 'kos', kind: 'rail', code: 'WPC-L40-60', kgPerM: 2.76 , cena: 4.2},
   { id: 'wpc-profil-50x50', name: 'WPC profil 50×50', spec: '50×50', stock: 5800, unit: 'kos', kind: 'post', code: 'WPC-P50-50', kgPerM: 2.88 , cena: 4.5},
   { id: 'wpc-konec-21x140', name: 'WPC zaključna letev 10×60', spec: '10×60', stock: 3000, unit: 'kos', kind: 'trim', code: 'WPC-K10-60', kgPerM: 0.69 , cena: 2.2},

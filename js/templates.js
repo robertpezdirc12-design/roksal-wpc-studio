@@ -57,6 +57,32 @@ export const BUILTIN_TEMPLATES = [
     desc: 'Vodoravne deske · prezračevanje 30 mm · 2 okni',
     params: { name: 'Fasada 8×6', length: 8000, height: 6000, zoneWidth: 5000, boardDir: 'horizontal', boardProfile: 'wpc-deska-21x140', gap: 5, battenProfile: 'wpc-letev-40x60', battenSpacing: 500, counter: true, counterProfile: 'jeklo-40x40', counterSpacing: 600, vent: 30, substrate: 'beton', anchorSpacing: 500, corner: false, cornerReturn: 300, starter: true, finish: true, mesh: true, openings: [{ x: 1200, y: 900, w: 1200, h: 1200, label: 'okno', type: 'okno' }, { x: 5200, y: 900, w: 1200, h: 1200, label: 'okno', type: 'okno' }], obstacles: [] },
   },
+  // ---- Prave Roksal WoodCore® predloge (terasa 4,0+2,2m, menjava desk, pokončna Polna-100, nadstrešek, napušč) ----
+  {
+    id: 'tpl-wc-deck', builtin: true, kind: 'deck', name: 'WoodCore KLASIK terasa (4,0 + 2,2 m)',
+    desc: '6.200 × 3.800 mm · KLASIK 150×25 · kombinirani razrez 4,0 m + 2,2 m · padec 1,5 %',
+    params: { name: 'Terasa WoodCore KLASIK', mode: 'rect', length: 6200, width: 3800, boardDir: 'length', boardProfile: 'wc-klasik-4000', wpcColor: 'amazon-wood', gap: 5, stock: 4000, joistProfile: 'wc-podlozna-40x30', joistSpacing: 350, supportSpacing: 500, height: 65, heightMax: 65, fascia: true, slopePct: 1.5, slopeDir: 'x+', wallGap: 12, poly: [], obstacles: [] },
+  },
+  {
+    id: 'tpl-wc-fence-existing', builtin: true, kind: 'wpcfence', name: 'Menjava desk na obstoječih stebričkih (ROMB)',
+    desc: 'Balkonska/dvoriščna menjava desk · WoodCore ROMB 67×26 z ALU cevjo · obstoječi stebrički',
+    params: { name: 'Menjava desk – WoodCore ROMB', segments: [{ length: 7200, angle: 0, slope: 0 }], height: 1100, existingPosts: true, postProfile: 'wc-alu-steber-60', postSpacingMax: 1800, boardProfile: 'wc-romb-67x26', wpcColor: 'rustic-walnut', gap: 5, boardDir: 'horizontal', handrail: true, handrailHeight: 1100, handrailPos: 'zgoraj', handrailProfile: 'wc-rocaj-92x45', carriers: true, carrierCount: 2, mount: 'slab', substrate: 'beton', gates: [], finishProfiles: true, cornerElements: false },
+  },
+  {
+    id: 'tpl-wc-fence-vert', builtin: true, kind: 'wpcfence', name: 'Pokončna ograja WoodCore POLNA-100',
+    desc: '8,0 m · pokončne deske POLNA-100 (100×12 mm) · prašno barvani ALU stebri',
+    params: { name: 'Pokončna ograja POLNA-100', segments: [{ length: 8000, angle: 0, slope: 0 }], height: 1500, existingPosts: false, postProfile: 'wc-alu-steber-60', postSpacingMax: 2000, boardProfile: 'wc-polna-100', wpcColor: 'anthracite', gap: 5, boardDir: 'vertical', handrail: true, handrailHeight: 1500, handrailPos: 'zgoraj', handrailProfile: 'wc-rocaj-92x45', carriers: true, carrierCount: 2, mount: 'ground', substrate: 'beton', gates: [], finishProfiles: true, cornerElements: true },
+  },
+  {
+    id: 'tpl-wc-carport', builtin: true, kind: 'wpcfence', name: 'Pregradna stena / zapiranje nadstreška (KUBO)',
+    desc: 'Zapiranje nadstreška ali letne kuhinje · WoodCore KUBO 80×42 z ALU jedrom · višina 2.200 mm',
+    params: { name: 'Zapiranje nadstreška – KUBO', segments: [{ length: 4200, angle: 0, slope: 0 }], height: 2200, existingPosts: true, postProfile: 'wc-alu-steber-60', postSpacingMax: 2100, boardProfile: 'wc-kubo-80x42', wpcColor: 'amazon-wood', gap: 15, boardDir: 'vertical', handrail: false, handrailHeight: 900, handrailPos: 'zgoraj', handrailProfile: 'al-40x40', carriers: true, carrierCount: 3, mount: 'slab', substrate: 'beton', gates: [], finishProfiles: true, cornerElements: false },
+  },
+  {
+    id: 'tpl-wc-soffit', builtin: true, kind: 'facade', name: 'WPC napušč / strop (POLNA-100)',
+    desc: 'Stropna / napuščna obloga WoodCore POLNA-100 na macesnovih moralih @ ≤ 500 mm',
+    params: { name: 'WPC napušč POLNA-100', length: 9000, height: 1200, zoneWidth: 5800, boardDir: 'horizontal', boardProfile: 'wc-polna-100', wpcColor: 'oak', gap: 4, battenProfile: 'wc-macesen-40x60', battenSpacing: 450, counter: true, counterProfile: 'wc-macesen-40x60', counterSpacing: 700, vent: 25, substrate: 'les', anchorSpacing: 450, corner: false, cornerReturn: 200, starter: true, finish: true, mesh: true, openings: [], obstacles: [] },
+  },
 ];
 
 // ---- shramba uporabniških predlog ----

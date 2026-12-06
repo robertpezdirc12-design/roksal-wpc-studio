@@ -70,6 +70,13 @@ body.theme-dark #welcome-overlay .w-cta:not(.primary){background:#20293c;border-
 #welcome-overlay .w-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
   padding:12px 30px 22px;font-size:11.5px;opacity:.78}
 #welcome-overlay .w-skip{background:none;border:none;color:inherit;cursor:pointer;font-size:12.5px;text-decoration:underline;opacity:.9}
+#welcome-overlay .w-portals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:10px 30px 4px}
+#welcome-overlay .w-portal-btn{border:1.5px solid var(--v2-line,#e4e8f0);background:var(--v2-surface-2,#f8fafc);border-radius:12px;padding:10px 12px;text-align:left;cursor:pointer;color:inherit;transition:.15s}
+body.theme-dark #welcome-overlay .w-portal-btn{background:#20293c;border-color:#354258;color:#f1f5f9}
+#welcome-overlay .w-portal-btn:hover{border-color:#2563eb;transform:translateY(-2px);box-shadow:0 8px 20px rgba(37,99,235,.15)}
+#welcome-overlay .w-portal-btn b{display:block;font-size:13px;margin-bottom:2px}
+#welcome-overlay .w-portal-btn span{display:block;font-size:11px;opacity:.8;line-height:1.35}
+@media (max-width:640px){#welcome-overlay .w-portals{grid-template-columns:1fr;padding-left:18px;padding-right:18px}}
 @media (max-width:640px){#welcome-overlay h1{font-size:20px}#welcome-overlay .w-head{padding:20px 54px 8px 18px}
   #welcome-overlay .w-vals,#welcome-overlay .w-ctas,#welcome-overlay .w-foot{padding-left:18px;padding-right:18px}
   #welcome-overlay .w-close{width:44px;height:44px;top:10px;right:10px}}
@@ -96,9 +103,23 @@ export function showWelcome(force = false) {
       izračuna kosovnico in razrez ter pripravi dokumentacijo, ponudbo in BIM izvoz – vse v brskalniku.</p>
     </div>
     <div class="w-vals">
-      <div class="w-val">${ICONS.cube}<div><b>En model, vsi izhodi</b>2D risbe, 3D, kosovnica in razrez se posodobijo skupaj.</div></div>
+      <div class="w-val">${ICONS.cube}<div><b>En model, vsi izhodi</b>2D risbe, 3D, kosovnica in razrez (WoodCore® 4,0 + 2,2 m / 5,8 m) se posodobijo skupaj.</div></div>
       <div class="w-val">${ICONS.doc}<div><b>Ponudba s podpisom & arabo</b>Povezava na telefon: sestav po plasteh, podpis kupca in UPN QR / Stripe.</div></div>
       <div class="w-val">${ICONS.spark}<div><b>AI asistent SOMA</b>Predlaga parametre, izvaja ukaze v vmesniku in pojasnjuje.</div></div>
+    </div>
+    <div class="w-portals" aria-label="Ločeni dostopi za Stranko, Monterja in Pisarno">
+      <button type="button" class="w-portal-btn" data-portal-entry="stranka">
+        <b>🏠 Vstop za stranko</b>
+        <span>Hitri izris WoodCore® povpraševanja ali ogled in podpis osebne ponudbe</span>
+      </button>
+      <button type="button" class="w-portal-btn" data-portal-entry="monter">
+        <b>🔧 Vstop za monterja (PIN)</b>
+        <span>Dodeljeni nalogi, meritve, razrez z QR nalepkami in primopredaja (brez cen)</span>
+      </button>
+      <button type="button" class="w-portal-btn" data-portal-entry="pisarna">
+        <b>🏢 Pisarna Kranj (geslo)</b>
+        <span>Cenik, nabiralnik povpraševanj strank, ponudbe in dodeljevanje monterjev</span>
+      </button>
     </div>
     <div class="w-photo-strip">
       <div class="w-photo-label">Kaj želite načrtovati? (kliknite sliko za neposreden začetek)</div>
@@ -130,6 +151,16 @@ export function showWelcome(force = false) {
 
   const close = () => { markSeen(); wrap.remove(); bus.emit('welcome-closed'); };
   wrap.addEventListener('click', (ev) => {
+    const portalBtn = ev.target.closest('[data-portal-entry]');
+    if (portalBtn) {
+      const target = portalBtn.dataset.portalEntry;
+      close();
+      import('./portals.js').then(({ enterCustomerPortal, openPortalAuthModal }) => {
+        if (target === 'stranka') enterCustomerPortal('');
+        else openPortalAuthModal(target);
+      });
+      return;
+    }
     const kindBtn = ev.target.closest('[data-w-kind]');
     if (kindBtn) {
       const sub = kindBtn.dataset.wKind;
@@ -175,7 +206,13 @@ export function showWelcome(force = false) {
 
 export function initWelcome() {
   if (typeof document === 'undefined') return;
-  // prvi obisk: zaslon se pokaže za tekom nalaganja (aplikacija je vidna za njim)
-  if (!welcomeSeen()) setTimeout(() => showWelcome(false), 650);
+  const skipForDirectLink = typeof location !== 'undefined' && (
+    (location.hash || '').startsWith('#share=') ||
+    (location.hash || '').startsWith('#nalog=') ||
+    (location.hash || '').startsWith('#portal=') ||
+    /[?&](portal|share|nalog)=/.test(location.search || '')
+  );
+  // prvi obisk: zaslon se pokaže za tekom nalaganja (razen ob neposredni povezavi za stranko/monterja)
+  if (!welcomeSeen() && !skipForDirectLink) setTimeout(() => showWelcome(false), 650);
   document.getElementById('btn-welcome')?.addEventListener('click', () => showWelcome(true));
 }

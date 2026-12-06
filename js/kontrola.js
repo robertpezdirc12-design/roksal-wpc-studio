@@ -194,7 +194,7 @@ function checkFasteners() {
 const screwRound = (v) => round(v, 0);
 
 function checkGaps() {
-  // 8) dilatacijski razmiki upoštevani
+  // 8) dilatacijski razmiki + pravila WoodCore® 15-letne garancije
   const bad = [];
   const g = (mod, key, min, max, label) => {
     const p = state.generators?.[mod]?.params;
@@ -207,8 +207,69 @@ function checkGaps() {
   g('deck', 'wallGap', 10, 60, 'dilatacija ob steni');
   g('facade', 'gap', 4, 6, 'reža med deskami');
   g('stairs', 'gap', 3, 6, 'reža med deskami');
+  const fp = state.generators?.wpcfence?.params || state.generators?.fence?.params;
+  if (fp && fp.boardProfile === 'wc-polna-100' && fp.boardDir !== 'vertical') {
+    bad.push('wpcfence: WoodCore POLNA-100 je dovoljena SAMO za pokončne ograje (ni za vodoravno montažo)');
+  }
+  const dp = state.generators?.deck?.params;
+  if (dp && dp.slopePct != null && +dp.slopePct < 1.0) {
+    bad.push(`deck: padec terase ${dp.slopePct} % < 1,0 % (15-letna garancija WoodCore zahteva vsaj 1 cm/m)`);
+  }
   return bad.length ? { status: 'pregled', detail: bad[0] }
-    : { status: 'ok', detail: 'dilatacijski razmiki v priporočenih mejah (desk 4–6 mm, ob steni ≥ 10 mm)' };
+    : { status: 'ok', detail: 'dilatacijski razmiki in WoodCore garancijska pravila v mejah (deske 4–6 mm, stena ≥ 10 mm, padec ≥ 1 %)' };
+}
+
+export function runWoodCoreChecks() {
+  const out = [];
+  const fp = state.generators?.wpcfence?.params || state.generators?.fence?.params;
+  const dp = state.generators?.deck?.params;
+  const fap = state.generators?.facade?.params;
+  if (dp) {
+    const slopeOk = dp.slopePct == null || +dp.slopePct >= 1.0;
+    const alongLength = dp.boardDir !== 'width';
+    const sd = dp.slopeDir || 'x+';
+    const perp = (alongLength && (sd === 'y+' || sd === 'y-')) || (!alongLength && (sd === 'x+' || sd === 'x-'));
+    out.push({
+      ok: slopeOk,
+      title: 'Terasa WoodCore – padec ≥ 1 % (1 cm/m) & drenaža prekatov',
+      detail: !slopeOk
+        ? `Trenutni padec ${dp.slopePct} % je prenizek – nastavite vsaj 1,0–1,5 %, sicer led pozimi poškoduje votle komore.`
+        : (perp
+          ? `Padec ${dp.slopePct ?? '1,5'} % OK · POZOR MONTER: deske so pravokotno na padec → obvezen čelni rez 5° + spodnje izvrtine Ø 4,2 mm (50 mm od roba v vsak prekat)!`
+          : `Padec ${dp.slopePct ?? '1,5'} % vzdolž desk · raztezanje 12 mm / 4 m · kombinirani razrez palic 4,0 m + 2,2 m.`),
+    });
+  }
+  if (fp) {
+    const polnaErr = fp.boardProfile === 'wc-polna-100' && fp.boardDir !== 'vertical';
+    out.push({
+      ok: !polnaErr,
+      title: 'Ograja WoodCore – smer desk, ALU jedro in obstoječi stebrički',
+      detail: polnaErr
+        ? 'KRŠITEV GARANCIJE: profil POLNA DESKA-100 (100×12 mm) ni dovoljen pri vodoravnih ograjah! Preklopite na navpično smer ali izberite ROMB 67×26 z ALU cevjo.'
+        : (fp.existingPosts
+          ? 'Menjava desk na obstoječih stebričkih: novi stebri niso zaračunani; na širokih razponih je vključena vmesna vertikalna kovinska ojačitev.'
+          : (fp.boardProfile === 'wc-romb-67x26'
+            ? 'Profil ROMB 67×26 z obvezno notranjo ALU cevjo · predvrtanje v WPC Ø 4,2–4,5 mm za RF vijak 3,9 mm.'
+            : 'Smer desk in pritrditve ustrezajo pravilom sistema.')),
+    });
+  }
+  if (fap) {
+    const ventOk = fap.counter !== false && (+fap.vent || 30) >= 20;
+    const recess = fap.boardProfile === 'wc-romb-67x26' ? 'debelina sistema 71 mm → izolacijo stanjšati za ≥ 75 mm + črna podlaga'
+      : fap.boardProfile === 'wc-polna-100' ? 'izolacijo stanjšati za ≥ 60 mm + macesnovi morali'
+      : 'prezračevani sloj ≥ 20–30 mm obvezen (brez zaprtih WPC panelov)';
+    out.push({
+      ok: ventOk,
+      title: 'Fasada / napušč WoodCore – prezračevanje in odmik izolacije',
+      detail: `${ventOk ? 'Prezračevanje OK' : 'MANJKA PREZRAČEVANJE (prečne letve obvezne!)'} · ${recess}.`,
+    });
+  }
+  out.push({
+    ok: true,
+    title: 'Splošni pogoji 15-letne garancije Roksal WoodCore®',
+    detail: 'Montaža dovoljena le pri ≥ +5 °C · suho skladiščenje na ravni podlagi · čiščenje do 60 bar · naravna posvetlitev 5–10 % v 1. letu.',
+  });
+  return out;
 }
 
 function checkFeasibleCuts() {
@@ -347,8 +408,16 @@ export const FIX_ACTIONS = {
     set('wf-gap', 4); set('d-gap', 5); set('fa-gap', 5); set('s-gap', 5);
     const wall = document.getElementById('d-wallgap');
     if (wall && +wall.value < 10) { wall.value = '10'; wall.dispatchEvent(new window.Event('change', { bubbles: true })); }
+    const slope = document.getElementById('d-slope');
+    if (slope && slope.value !== '' && +slope.value < 1.0) { slope.value = '1.5'; slope.dispatchEvent(new window.Event('change', { bubbles: true })); }
+    const wfBoard = document.getElementById('wf-board');
+    const wfDir = document.getElementById('wf-dir');
+    if (wfBoard && wfBoard.value === 'wc-polna-100' && wfDir && wfDir.value !== 'vertical') {
+      wfDir.value = 'vertical';
+      wfDir.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }
     const n = regenActiveModules();
-    return `Razmiki nastavljeni na priporočene vrednosti (deske 4–6 mm, ob steni ≥ 10 mm) – regeneriranih modulov: ${n}`;
+    return `Razmiki in WoodCore garancijska pravila usklajeni (reže 4–6 mm, stena ≥ 10 mm, padec ≥ 1,5 %, smer desk) – regeneriranih modulov: ${n}`;
   },
   bom3d: () => {
     const n = regenActiveModules();
@@ -480,12 +549,25 @@ const STATUS_LABEL = { ok: 'PREVERJENO', ocenjeno: 'OCENJENO', pregled: 'PREGLED
 
 export function kontrolaHTML() {
   const results = runChecks();
+  const wcChecks = runWoodCoreChecks();
   const counts = { ok: 0, ocenjeno: 0, pregled: 0 };
   results.forEach(r => counts[r.status]++);
   return `
     <div class="warn-box ${counts.pregled ? 'red' : 'green'}">
       <b>Kontrola pred izdajo risbe:</b> preverjeno <b>${counts.ok}</b> · ocenjeno <b>${counts.ocenjeno}</b> ·
       potrebuje pregled projektanta/statika <b>${counts.pregled}</b>.
+    </div>
+    <div class="wc-warranty-box" id="wc-warranty-box">
+      <div class="wc-warranty-head">
+        <b>🛡 Roksal WoodCore® – 15-letni garancijski in montažni kontrolni list</b>
+        <span class="muted">Savska Loka 21, Kranj · obvezno za monterja in samograditelja</span>
+      </div>
+      <div class="wc-warranty-grid">
+        ${wcChecks.map(w => `<div class="wc-warranty-item ${w.ok ? 'ok' : 'err'}">
+          <div class="wc-w-top"><span class="wc-status-pill ${w.ok ? 'ok' : 'err'}">${w.ok ? 'USTREZA' : 'POZOR'}</span> <b>${w.title}</b></div>
+          <div class="muted">${w.detail}</div>
+        </div>`).join('')}
+      </div>
     </div>
     <table class="data">
       <thead><tr><th style="width:22%">Kontrola</th><th style="width:10%">Status</th><th style="width:34%">Ugotovitev</th><th style="width:34%">Priporočeni ukrep</th></tr></thead>

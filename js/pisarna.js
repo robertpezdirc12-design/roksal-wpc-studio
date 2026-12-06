@@ -11,6 +11,10 @@ import { DISCLAIMER } from './norms.js';
 import { GEN_FN } from './templates.js';
 import { kontrolaHTML, runChecks } from './kontrola.js';
 import { getArabaConfig, getQuoteFlow, copyShareLink, markQuotePaid, syncQuoteFlowFromServer } from './share.js';
+import {
+  ROKSAL_INSTALLERS, issueInstallerWorkOrder, listOfficeInquiries,
+  loadInquiryIntoStudio, fetchWorkOrdersForInstaller,
+} from './portals.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -260,6 +264,37 @@ function renderPisarna() {
     </div>` : `<div class="muted" style="font-size:12px;margin-top:6px">Araba ob potrditvi (${arabaCfg.pct} %): <b>${String(arabaEur).replace('.', ',')} € z DDV</b> · Pošljite povezavo stranki za ogled po plasteh, e-podpis in UPN QR / Stripe plačilo.</div>`}
   </div>
 
+  <div class="grid-2" style="margin-bottom:12px">
+    <div class="office-portal-card" id="office-inquiries-box">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
+        <h4 style="margin:0">🏠 Povpraševanja strank (WoodCore portal)</h4>
+        <button type="button" class="btn small" id="ord-refresh-inquiries">🔄 Osveži nabiralnik</button>
+      </div>
+      <div id="office-inquiries-list" class="muted">Nalagam povpraševanja strank …</div>
+    </div>
+    <div class="office-portal-card" id="office-workorders-box">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
+        <h4 style="margin:0">🔧 Monterji & delovni nalogi (strogo brez cen)</h4>
+        <button type="button" class="btn small" id="ord-refresh-wo">🔄 Osveži teren</button>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <label class="grow">Monter
+          <select id="ord-wo-installer">
+            ${ROKSAL_INSTALLERS.map((nm) => `<option value="${esc(nm)}" ${(o.installer || '') === nm ? 'selected' : ''}>${esc(nm)}</option>`).join('')}
+          </select>
+        </label>
+        <label>Termin montaže <input id="ord-wo-date" type="date" value="${esc(o.plannedDate || '')}"></label>
+      </div>
+      <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap;align-items:flex-end">
+        <label class="grow">Navodilo monterju (brez cen)
+          <input id="ord-wo-note" value="${esc(o.woNote || '')}" placeholder="npr. Ključ pri sosedu, deske pravokotno na padec – čelni rez 5°!">
+        </label>
+        <button type="button" class="btn small" id="ord-issue-wo">📤 Izdaj nalog monterju</button>
+      </div>
+      <div id="office-wo-list" class="muted" style="margin-top:8px">Preverjam aktivne delovne naloge …</div>
+    </div>
+  </div>
+
   <h4>1–5 · Potek naročila (enoten sistem Roksal)</h4>
   <div class="office-flow">
     ${phases.map(f => `
@@ -450,6 +485,101 @@ function renderPisarna() {
   }));
   el('ord-workshop')?.addEventListener('change', (ev) => { state.order.workshop = ev.target.value; commit(); });
   el('ord-assembly')?.addEventListener('change', (ev) => { state.order.assembly = ev.target.value; commit(); });
+
+  el('ord-issue-wo')?.addEventListener('click', async () => {
+    saveOrder();
+    const installer = el('ord-wo-installer')?.value || ROKSAL_INSTALLERS[0];
+    const plannedDate = el('ord-wo-date')?.value || '';
+    const note = el('ord-wo-note')?.value || '';
+    state.order.plannedDate = plannedDate;
+    state.order.woNote = note;
+    const wo = await issueInstallerWorkOrder({ installer, plannedDate, note });
+    const base = typeof location !== 'undefined' ? location.href.split('#')[0].split('?')[0] : '';
+    const link = `${base}#nalog=${encodeURIComponent(wo.id)}`;
+    try { await navigator.clipboard?.writeText(link); } catch (e) { /* tiho */ }
+    toast(`Izdani delovni nalog ${wo.id} za monterja ${wo.installer} (brez cen) – povezava kopirana!`);
+    renderOfficePortalBoxes(true);
+  });
+  el('ord-refresh-inquiries')?.addEventListener('click', () => renderOfficePortalBoxes(true));
+  el('ord-refresh-wo')?.addEventListener('click', () => renderOfficePortalBoxes(true));
+  renderOfficePortalBoxes(false);
+}
+
+let _cachedInquiries = [];
+let _cachedWorkorders = [];
+let _lastPortalFetchAt = 0;
+
+function paintOfficePortalDom(inquiries, workorders) {
+  const inqHost = el('office-inquiries-list');
+  const woHost = el('office-wo-list');
+  if (inqHost) {
+    if (!inquiries.length) {
+      inqHost.innerHTML = '<div class="muted" style="font-size:12.5px">Ni še novih spletnih povpraševanj. Ko stranka odda izris v <b>Portalu za stranko</b>, se takoj pojavi tukaj.</div>';
+    } else {
+      inqHost.innerHTML = inquiries.slice(0, 8).map((q) => `
+        <div class="office-inq-row">
+          <div>
+            <b>${esc(q.customerName)}</b> · <code>${esc(q.id)}</code> · <span class="wc-status-pill ${q.status === 'novo' ? 'warn' : 'ok'}">${esc(q.status || 'novo')}</span>
+            <div class="muted">${esc(q.categoryLabel || q.category)} · ${Math.round(q.lengthMm)}×${Math.round(q.widthOrHeightMm)} mm · odtenek: <b>${esc(q.wpcColor)}</b>${q.existingPosts ? ' · obstoječi stebrički' : ''}</div>
+            <div class="muted">📞 ${esc(q.phone)} ${q.location ? `· 📍 ${esc(q.location)}` : ''} ${q.note ? `· »${esc(q.note)}«` : ''}</div>
+          </div>
+          <button type="button" class="btn small" data-load-inq="${esc(q.id)}">Prenesi v model →</button>
+        </div>
+      `).join('');
+      inqHost.querySelectorAll('[data-load-inq]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const hit = inquiries.find((x) => x.id === b.dataset.loadInq);
+          if (hit) loadInquiryIntoStudio(hit);
+        });
+      });
+    }
+  }
+  if (woHost) {
+    if (!workorders.length) {
+      woHost.innerHTML = '<div class="muted" style="font-size:12.5px">Ni aktivnih delovnih nalogov. Izberite monterja in kliknite <b>Izdaj nalog monterju</b>.</div>';
+    } else {
+      woHost.innerHTML = workorders.slice(0, 6).map((w) => `
+        <div class="office-inq-row">
+          <div>
+            <b><code class="wo-code-id">${esc(w.id)}</code> · ${esc(w.installer)}</b> · <span class="wc-status-pill ${w.status === 'zaključeno' ? 'ok' : 'warn'}">${esc(w.status || 'dodeljen')}</span>
+            <div class="muted">${esc(w.customer || w.projectName || 'Projekt')} ${w.location ? `· ${esc(w.location)}` : ''} ${w.plannedDate ? `· rok: ${esc(w.plannedDate)}` : ''}</div>
+            ${w.handover ? `<div class="ok-txt" style="font-size:12px;margin-top:2px">✓ Primopredaja podpisana: <b>${esc(w.handover.signerName)}</b> (${esc((w.handover.checklist || []).length)}/5 garancijskih točk)${w.handover.note ? ` · »${esc(w.handover.note)}«` : ''}</div>` : ''}
+          </div>
+          <button type="button" class="btn small" data-copy-wo="${esc(w.id)}" title="Kopiraj povezavo za monterja (#nalog=...)">🔗 Povezava</button>
+        </div>
+      `).join('');
+      woHost.querySelectorAll('[data-copy-wo]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const base = typeof location !== 'undefined' ? location.href.split('#')[0].split('?')[0] : '';
+          const url = `${base}#nalog=${encodeURIComponent(b.dataset.copyWo)}`;
+          try { await navigator.clipboard?.writeText(url); } catch (e) { /* tiho */ }
+          toast(`Povezava za monterja kopirana: ${url}`);
+        });
+      });
+    }
+  }
+}
+
+async function renderOfficePortalBoxes(forceFetch = false) {
+  const inqHost = el('office-inquiries-list');
+  const woHost = el('office-wo-list');
+  if (!inqHost && !woHost) return;
+  if (_cachedInquiries.length || _cachedWorkorders.length) {
+    paintOfficePortalDom(_cachedInquiries, _cachedWorkorders);
+  }
+  if (!forceFetch && _lastPortalFetchAt && (Date.now() - _lastPortalFetchAt < 4000)) {
+    return;
+  }
+  _lastPortalFetchAt = Date.now();
+  try {
+    const [inquiries, workorders] = await Promise.all([
+      listOfficeInquiries(),
+      fetchWorkOrdersForInstaller('vsi'),
+    ]);
+    _cachedInquiries = inquiries;
+    _cachedWorkorders = workorders;
+    paintOfficePortalDom(inquiries, workorders);
+  } catch (e) { /* tiho */ }
 }
 
 function PROFILES_SEL() {
@@ -463,6 +593,7 @@ export function initPisarna() {
     state.order = { number: 'NR-' + new Date().getFullYear() + '-001', customer: '', object: '', productType: 'WPC ograja', date: new Date().toISOString().slice(0, 10), status: 'v pripravi', confirmed: {}, offer: { status: 'ni izdelana' }, procurement: { status: 'ni izdelan' }, workshop: 'ni začeto', assembly: 'ni začeta' };
   }
   renderPisarna();
+  bus.on('portal-data-change', () => renderOfficePortalBoxes(false));
   let offTimer = null;
   bus.on('change', () => {
     const host = el('office-container');

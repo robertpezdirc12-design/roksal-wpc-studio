@@ -38,6 +38,10 @@ import { initSymbols } from './symbols.js';
 import { genPreviewSVG } from './draw.js';
 import { initProjects } from './projects.js';
 import { initSettings, cycleTheme, playSound } from './settings.js';
+import {
+  initPortals, setCustomerQuoteOpener, isLockedCustomerSession,
+  enterCustomerPortal, openPortalAuthModal,
+} from './portals.js';
 import { phaseStatus, computeOffer } from './pisarna.js';
 import { runChecks } from './kontrola.js';
 import { computeCut, initOutput, refreshOutputs, printElement, computeBOM } from './output.js';
@@ -114,7 +118,10 @@ function boot() {
   wireKeysHelp();
   wireContextBar();
   el('btn-customer')?.addEventListener('click', () => openCustomerView(null));
+  el('btn-portal-menu')?.addEventListener('click', () => openPortalAuthModal('pisarna'));
   el('cv-close')?.addEventListener('click', () => closeCustomerView());
+  setCustomerQuoteOpener((snap) => openCustomerView(snap));
+  initPortals();
   initShareUrlOnBoot();
   document.addEventListener('click', (ev) => {
     const gen = ev.target.closest && ev.target.closest('#wf-generate, #d-generate, #s-generate, #fa-generate');
@@ -127,8 +134,15 @@ function boot() {
   }
   initWizard();
 
-  // prvi zagon: naloži demo projekt (ograja + terasa)
-  if (!loadLocal()) {
+  // prvi zagon: naloži demo projekt (ograja + terasa) – razen ob neposredni povezavi za stranko ali delovnem nalogu monterja
+  const isDirectExternalLink = typeof location !== 'undefined' && (
+    (location.hash || '').startsWith('#share=') ||
+    (location.hash || '').startsWith('#nalog=') ||
+    (location.hash || '').startsWith('#portal=stranka') ||
+    /[?&](share|nalog)=/.test(location.search || '') ||
+    /[?&]portal=stranka\b/i.test(location.search || '')
+  );
+  if (!isDirectExternalLink && !loadLocal()) {
     buildDemo();
     setTimeout(() => toast('Naložen demo projekt: WPC ograja + terasa. Raziščite zavihke 1–4.'), 400);
   }
@@ -558,6 +572,8 @@ function openCustomerView(sharedSnap = null) {
   renderCustomerView(sharedSnap);
   const cv = el('customer-view');
   if (!cv) return;
+  const copyBtn = el('cv-copy-link');
+  if (copyBtn) copyBtn.hidden = !!(sharedSnap && isLockedCustomerSession());
   cv.hidden = false;
   document.querySelector('.topbar')?.setAttribute('inert', '');
   document.querySelector('main')?.setAttribute('inert', '');
@@ -568,11 +584,17 @@ function closeCustomerView() {
   clearCvTimers();
   const cv = el('customer-view');
   if (cv) cv.hidden = true;
-  document.querySelector('.topbar')?.removeAttribute('inert');
-  document.querySelector('main')?.removeAttribute('inert');
-  if (typeof history !== 'undefined' && history.replaceState && typeof location !== 'undefined' && location.hash.startsWith('#share=')) {
+  const wasSharedUrl = typeof location !== 'undefined' && location.hash.startsWith('#share=');
+  if (typeof history !== 'undefined' && history.replaceState && wasSharedUrl) {
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* tiho */ }
   }
+  // Če je stranka v zaklenjenem portalu (ali prišla prek #share=), je NE spustimo v pisarniški CAD studio!
+  if (isLockedCustomerSession() || (_activeSharedSnap && wasSharedUrl)) {
+    enterCustomerPortal('');
+    return;
+  }
+  document.querySelector('.topbar')?.removeAttribute('inert');
+  document.querySelector('main')?.removeAttribute('inert');
   (_lastCvTrigger || el('btn-customer'))?.focus?.();
 }
 
@@ -1993,8 +2015,8 @@ function initTopbarFit() {
     topbar.classList.remove('tb-compact');
     if (moreBtn) moreBtn.hidden = true;
 
-    // 2) če je širina tesna, najprej zlagamo sekundarne elemente (#sync-chip, .tb-role, #btn-field …)
-    const SECONDARY = ['#sync-chip', '#btn-install', '.tb-role', '#btn-field', '#btn-settings', '#btn-help', '#btn-quick-tpl'];
+    // 2) če je širina tesna, najprej zlagamo sekundarne elemente (#btn-portal-switch, #sync-chip, .tb-role …)
+    const SECONDARY = ['#btn-portal-switch', '#sync-chip', '#btn-install', '.tb-role', '#btn-field', '#btn-settings', '#btn-help', '#btn-quick-tpl'];
     for (const sel of SECONDARY) {
       if (!overflowed()) break;
       const node = pick(sel);
@@ -2056,7 +2078,9 @@ const SWATCH_COLORS = { wpc: '#7d9b76', jeklo: '#6b7d99', aluminij: '#a8b4c2', b
 function profileSwatchColor(pid) {
   const p = profileById(pid) || {};
   const id = p.id || pid || '';
-  if (id.startsWith('wpc')) return SWATCH_COLORS.wpc;
+  if (id.startsWith('wc-alu') || id.startsWith('wc-ste') || id.startsWith('wc-ojacitev')) return SWATCH_COLORS.aluminij;
+  if (id.startsWith('wc-macesen')) return SWATCH_COLORS.les;
+  if (id.startsWith('wpc') || id.startsWith('wc-')) return '#8b5a34';
   if (id.startsWith('jeklo')) return SWATCH_COLORS.jeklo;
   if (id.startsWith('al-')) return SWATCH_COLORS.aluminij;
   if (id.startsWith('beton')) return SWATCH_COLORS.beton;

@@ -1,0 +1,249 @@
+// Preizkus sistema WoodCore® (profili, barve, mešane dolžine 4,0+2,2 m, obstoječi stebrički,
+// 15-letna garancijska pravila, predloge) in 3 ločenih portalov (Pisarna / Monter / Stranka).
+
+const store = {};
+global.localStorage = {
+  getItem: (k) => (k in store ? store[k] : null),
+  setItem: (k, v) => { store[k] = String(v); },
+  removeItem: (k) => { delete store[k]; },
+};
+global.sessionStorage = {
+  getItem: (k) => (k in store ? store[k] : null),
+  setItem: (k, v) => { store[k] = String(v); },
+  removeItem: (k) => { delete store[k]; },
+};
+
+let passed = 0, failed = 0;
+function ok(cond, msg) {
+  if (cond) { passed++; console.log('  ✓', msg); }
+  else { failed++; console.error('  ✗ NAPAKA:', msg); }
+}
+
+const { state, WOODCORE_COLORS, profileById, newState, setState, applyGenerated } = await import('../js/state.js');
+const { wpcFenceGeometry } = await import('../js/wpcfence.js');
+const { deckGeometry } = await import('../js/deck.js');
+const { facadeGeometry } = await import('../js/facade.js');
+const { computeCut } = await import('../js/output.js');
+const { runChecks, runWoodCoreChecks, FIX_ACTIONS } = await import('../js/kontrola.js');
+const { listTemplates } = await import('../js/templates.js');
+const { createRequire } = await import('module');
+const storeHandler = createRequire(import.meta.url)('../api/store.js');
+
+console.log('1) Katalog WoodCore® profilov in barvnih odtenkov');
+{
+  const wcIds = [
+    'wc-klasik-4000', 'wc-klasik-2200', 'wc-rustic-4000', 'wc-podlozna-40x30',
+    'wc-alu-cev-6000', 'wc-zakljucna-45x55', 'wc-romb-67x26', 'wc-polna-100',
+    'wc-polna-128', 'wc-rocaj-92x45', 'wc-kubo-80x42', 'wc-macesen-40x60',
+    'wc-alu-steber-60', 'wc-ojacitev-vmesna',
+  ];
+  ok(wcIds.every((id) => !!profileById(id)), `vseh ${wcIds.length} WoodCore® profilov registriranih v PROFILES`);
+  ok(WOODCORE_COLORS.length >= 8 && WOODCORE_COLORS.some((c) => c.id === 'amazon-wood'), 'WoodCore® barvna lestvica vsebuje 8 odtenkov (vključno z Amazon Wood)');
+  const polna100 = profileById('wc-polna-100');
+  ok(polna100.verticalOnlyFence === true && polna100.stock === 5800, 'POLNA DESKA-100 ima oznako verticalOnlyFence in palico 5800 mm');
+  const romb = profileById('wc-romb-67x26');
+  ok(romb.hasAluCore === true && romb.stock === 5800, 'ROMB 67×26 zahteva notranjo ALU cev (hasAluCore) in palico 5800 mm');
+}
+
+console.log('2) Mešana optimizacija palic WoodCore® 4000 mm + 2200 mm');
+{
+  setState(newState());
+  applyGenerated(deckGeometry({
+    shape: 'rect',
+    length: 2100,
+    width: 3000,
+    boardDir: 'length',
+    boardProfile: 'wc-klasik-4000',
+    joistProfile: 'wc-podlozna-40x30',
+    joistSpacing: 400,
+    slopePct: 1.5,
+    gap: 5,
+    stock: 4000,
+    wpcColor: 'amazon-wood',
+  }));
+  const cuts = computeCut();
+  const klasikCut = cuts.groups.find((c) => c.code === 'WC-KLA-150' || String(c.profile).includes('KLASIK'));
+  ok(!!klasikCut, 'razrez najde profil WoodCore KLASIK 150×25');
+  ok(klasikCut.bars.every((b) => (b.stockLen || b.len || b.stock) === 2200), 'za deske dolžine ~2100 mm optimizator samodejno izbere palice 2200 mm namesto potratnih 4000 mm');
+  ok(klasikCut.wastePct < 10, `odpad pri 2,1 m terasi iz 2,2 m palic je minimalen (${klasikCut.wastePct.toFixed(1)} % < 10 %)`);
+}
+
+console.log('3) Ograja na obstoječe stebričke stranke + vmesna kovinska ojačitev + ROMB ALU jedro');
+{
+  setState(newState());
+  const geo = wpcFenceGeometry({
+    segmentsText: '4000,0,0',
+    height: 1600,
+    postSpacing: 2000,
+    existingPosts: true,
+    boardProfile: 'wc-romb-67x26',
+    boardDir: 'horizontal',
+    gap: 8,
+    wpcColor: 'rustic-walnut',
+  });
+  ok(geo.params?.existingPosts === true, 'geometrija prepozna način existingPosts');
+  ok(!geo.components.some((c) => c.name.includes('Steber ograje')), 'pri obstoječih stebričkih se novi stebri NE obračunajo v kosovnici');
+  ok(!geo.components.some((c) => c.name.includes('Temelj stebra')), 'pri obstoječih stebričkih se temelji NE obračunajo v kosovnici');
+  ok(geo.components.some((c) => c.profileId === 'wc-ojacitev-vmesna'), 'pri razponu 2000 mm (> 1500 mm) se samodejno doda vertikalna kovinska ojačitev desk');
+  ok(geo.warnings.some((w) => w.includes('ALU cevjo')), 'profil ROMB 67×26 vključi garancijsko zahtevo za notranjo aluminijasto cev');
+}
+
+console.log('4) 15-letna garancijska pravila WoodCore® v kontroli kakovosti');
+{
+  setState(newState());
+  applyGenerated(wpcFenceGeometry({
+    segmentsText: '4000,0,0',
+    height: 1500,
+    postSpacing: 1500,
+    boardProfile: 'wc-polna-100',
+    boardDir: 'horizontal',
+    gap: 5,
+  }));
+  const qcMain = runChecks();
+  const wc1 = runWoodCoreChecks();
+  ok(qcMain.length === 13, 'število glavnih kontrolnih značk ostane natanko 13');
+  ok(qcMain.some((c) => c.status === 'pregled' && String(c.detail).includes('POLNA')), 'vodoravna vgradnja POLNA-100 sproži status PREGLED v glavni kontroli');
+  ok(wc1.some((w) => !w.ok && w.detail.includes('POLNA DESKA-100')), 'WoodCore garancijski kontrolni list označi kršitev za vodoravno POLNA-100');
+
+  setState(newState());
+  applyGenerated(wpcFenceGeometry({
+    segmentsText: '4000,0,0',
+    height: 1500,
+    postSpacing: 1500,
+    boardProfile: 'wc-polna-100',
+    boardDir: 'vertical',
+    gap: 5,
+  }));
+  const wc2 = runWoodCoreChecks();
+  ok(wc2.every((w) => w.ok), 'pokončna vgradnja POLNA-100 ustreza vsem WoodCore garancijskim pogojem');
+
+  // Terasa z 0 % padcem + pravokotno na padec
+  setState(newState());
+  applyGenerated(deckGeometry({
+    shape: 'rect',
+    length: 4000,
+    width: 3000,
+    boardDir: 'length',
+    slopeDir: 'y+',
+    boardProfile: 'wc-klasik-4000',
+    joistProfile: 'wc-podlozna-40x30',
+    joistSpacing: 400,
+    slopePct: 0,
+    gap: 5,
+  }));
+  const wcDeck0 = runWoodCoreChecks();
+  ok(wcDeck0.some((w) => !w.ok && w.detail.includes('led')), 'terasa brez padca (0 %) opozori na nevarnost ledu v votlih komorah');
+
+  setState(newState());
+  applyGenerated(deckGeometry({
+    shape: 'rect',
+    length: 4000,
+    width: 3000,
+    boardDir: 'length',
+    slopeDir: 'y+',
+    boardProfile: 'wc-klasik-4000',
+    joistProfile: 'wc-podlozna-40x30',
+    joistSpacing: 400,
+    slopePct: 1.5,
+    gap: 5,
+  }));
+  const wcDeckPerp = runWoodCoreChecks();
+  ok(wcDeckPerp.some((w) => w.ok && w.detail.includes('5°') && w.detail.includes('4,2 mm')), 'terasa pravokotno na padec izpiše obvezen čelni rez 5° in luknje Ø 4,2 mm (50 mm od roba)');
+
+  // Fasada ROMB brez prezračevanja + podatek o 71 mm / 75 mm
+  setState(newState());
+  applyGenerated(facadeGeometry({
+    length: 5000,
+    height: 2600,
+    boardProfile: 'wc-romb-67x26',
+    battenProfile: 'wc-macesen-40x60',
+    counter: false,
+    vent: 10,
+    gap: 8,
+  }));
+  const wcFac = runWoodCoreChecks();
+  ok(wcFac.some((w) => !w.ok && w.detail.includes('71 mm') && w.detail.includes('75 mm')), 'fasada ROMB brez zračnega sloja opozori na prezračevanje in debelino sistema 71 mm / 75 mm');
+}
+
+console.log('5) Predloge WoodCore® (terasa, Romb obstoječi stebrički, Polna-100, pregradna stena / nadstrešek, napušč)');
+{
+  const tpls = listTemplates();
+  ok(tpls.some((t) => t.id === 'tpl-wc-carport'), 'predloga Pregradna stena / zapiranje nadstreška (KUBO) prisotna');
+  ok(tpls.some((t) => t.id === 'tpl-wc-soffit'), 'predloga WPC napušč / strop (POLNA-100) prisotna');
+  ok(tpls.some((t) => t.id === 'tpl-wc-fence-existing'), 'predloga Menjava desk na obstoječih stebričkih (ROMB) prisotna');
+  ok(tpls.some((t) => t.id === 'tpl-fence-6'), 'izvorna predloga tpl-fence-6 ohranjena za povratno združljivost');
+}
+
+console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda nalog → Monter zaključi primopredajo brez cen');
+{
+  const callStore = async (method, query = {}, body = null) => {
+    let code = 200, payload = null;
+    const req = { method, query, body, headers: { host: 'localhost:8000' } };
+    const res = {
+      setHeader() {},
+      status(c) { code = c; return this; },
+      json(p) { payload = p; return this; },
+      end() { return this; },
+    };
+    await storeHandler(req, res);
+    return { code, payload };
+  };
+
+  const rInq = await callStore('POST', {}, {
+    action: 'inquiry.submit',
+    inquiry: {
+      id: 'POV-TEST-99',
+      customerName: 'Maja Kovač',
+      phone: '041 555 888',
+      email: 'maja@example.si',
+      location: 'Škofja Loka',
+      category: 'fence_h',
+      categoryLabel: 'WPC ograja (vodoravna)',
+      profileId: 'wc-romb-67x26',
+      wpcColor: 'amazon-wood',
+      lengthMm: 7500,
+      widthOrHeightMm: 1600,
+      existingPosts: true,
+      note: 'Stebrički 60x60 so že zabetonirani',
+    },
+  });
+  ok(rInq.code === 200 && rInq.payload?.inquiry?.id === 'POV-TEST-99', 'stranka odda WoodCore povpraševanje v /api/store');
+
+  const rInqList = await callStore('POST', {}, { action: 'inquiry.list' });
+  ok(rInqList.code === 200 && rInqList.payload?.inquiries?.some((x) => x.id === 'POV-TEST-99' && x.existingPosts === true), 'pisarna prebere povpraševanje v nabiralniku');
+
+  const rWoSave = await callStore('POST', {}, {
+    action: 'workorder.save',
+    workorder: {
+      id: 'DN-TEST-99',
+      installer: 'Igor Lozar',
+      customer: 'Maja Kovač',
+      location: 'Škofja Loka',
+      cena: 9999,
+      offer: { total: 4800 },
+      bom: [{ pos: 1, code: 'WC-ROMB-67', name: 'WoodCore ROMB', qty: 30, cena: 7.8, total: 1200 }],
+      cuts: [{ code: 'WC-ROMB-67', name: 'WoodCore ROMB', barsCount: 15, stock: 5800 }],
+    },
+  });
+  ok(rWoSave.code === 200 && rWoSave.payload?.workorder?.cena === undefined && rWoSave.payload?.workorder?.offer === undefined, 'izdani delovni nalog ob shranjevanju odstrani vse finančne podatke');
+
+  const rWoGet = await callStore('GET', { nalog: 'DN-TEST-99' }, null);
+  const woJson = JSON.stringify(rWoGet.payload);
+  ok(rWoGet.code === 200 && !woJson.includes('9999') && !woJson.includes('4800') && !woJson.includes('"cena"') && rWoGet.payload.workorder.bom[0].qty === 30, 'monter prek GET ?nalog=DN-TEST-99 prejme količine in razrez popolnoma BREZ cen');
+
+  const rWoDone = await callStore('POST', {}, {
+    action: 'workorder.complete',
+    id: 'DN-TEST-99',
+    handover: {
+      signerName: 'Maja Kovač',
+      installer: 'Igor Lozar',
+      checklist: ['slope', 'endcut', 'predrill', 'alucore', 'clean'],
+      note: 'Montaža zaključena brez pripomb',
+      sigData: 'data:image/png;base64,iVBORw0KGgo=',
+    },
+  });
+  ok(rWoDone.code === 200 && rWoDone.payload?.workorder?.status === 'zaključeno' && rWoDone.payload?.workorder?.handover?.signerName === 'Maja Kovač', 'monter odda podpisan primopredajni zapisnik nazaj v Pisarno');
+}
+
+console.log(`\nWOODCORE & 3-PORTALI: ${passed} uspelih, ${failed} padlih.`);
+process.exit(failed ? 1 : 0);

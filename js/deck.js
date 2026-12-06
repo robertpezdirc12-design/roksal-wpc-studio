@@ -115,10 +115,13 @@ export function deckGeometry(o) {
   const area = Math.abs(polyArea(poly));
   const perim = polyLen(poly, true);
 
-  const boardW = o.boardProfile === 'wpc-deska-21x146' ? 146 : 140;
+  const boardProfObj = profileById(o.boardProfile) || {};
+  const boardW = boardProfObj.boardWidth || (o.boardProfile === 'wpc-deska-21x146' ? 146 : 140);
+  const boardThick = boardProfObj.boardThick || 21;
+  const wpcColor = o.wpcColor || 'amazon-wood';
   const num = (v, d) => (v != null && v !== '' && isFinite(+v) ? +v : d);
   const gap = num(o.gap, 5);
-  const stock = +o.stock || (profileById(o.boardProfile) || {}).stock || 5800;
+  const stock = +o.stock || boardProfObj.stock || 5800;
   const joistSpacing = clamp(+o.joistSpacing || 350, 150, 800);
   const supportSpacing = clamp(+o.supportSpacing || 500, 200, 1500);
   const H = +o.height || 150;
@@ -132,8 +135,18 @@ export function deckGeometry(o) {
   const obstacles = (o.obstacles || []).filter(ob => isFinite(+ob.x) && isFinite(+ob.w));
 
   // ---- normativna preverjanja ----
-  const warnings = checkDeck({ joistSpacing, supportSpacing, gap, height: H, slopePct, boardThickness: 21 });
+  const warnings = checkDeck({ joistSpacing, supportSpacing, gap, height: H, slopePct, boardThickness: boardThick });
   warnings.unshift(...clampNotes);
+  const perpToSlope = (alongLength && (slopeDir === 'y+' || slopeDir === 'y-')) || (!alongLength && (slopeDir === 'x+' || slopeDir === 'x-'));
+  if (slopePct != null && slopePct < 1.0) {
+    warnings.push(`GARANCIJA WOODCORE (15 let): naklon ${dn(slopePct, 1)} % je manjši od obveznega minimuma 1 % (1 cm/m) – nevarnost zastajanja vode in zmrzali v prekatih!`);
+  }
+  if (perpToSlope) {
+    warnings.push('OBVEZNO ZA MONTERJA (deske pravokotno na padec – garancija WoodCore): čelni rez desk pod kotom 5° + spodnje drenažne izvrtine Ø 4,2 mm na 50 mm od roba v vsak prekat!');
+  }
+  if (String(o.boardProfile || '').startsWith('wc-')) {
+    warnings.push('WoodCore 4,0 m + 2,2 m optimizacija: razrez samodejno kombinira obe dolžini palic. Raztezanje 12 mm / 4 m (-30 °C do +40 °C); montaža dovoljena le nad +5 °C; posvetlitev 5–10 % v 1. letu.');
+  }
   if (slopePct == null) warnings.push('Ni nastavljenega nagiba za odvodnjavanje – priporočamo 1–2 % v smeri odvodnjavanja.');
   if (Hmax - H > 40) warnings.push(`Višinska razlika ${round(Hmax - H)} mm med točkami terase – preverite razpon nastavljivih podnožij (običajno 60–100 mm) ali uporabite podložke.`);
   if (poly.length > 4) warnings.push(`Nepravilna oblika s ${poly.length} vogali – preverite križišča letev in dilatacije pri notranjih vogalih.`);
@@ -464,6 +477,7 @@ export function deckParamsFromForm() {
     width: parseFloat(val('d-w')) || 4000,
     boardDir: val('d-board-dir') || 'length',
     boardProfile: val('d-board-profile') || 'wpc-deska-21x140',
+    wpcColor: val('d-color') || 'amazon-wood',
     gap: parseFloat(val('d-gap')) || 5,
     stock: parseFloat(val('d-stock')) || 5800,
     joistProfile: val('d-joist-profile') || 'wpc-letev-40x60',
@@ -492,7 +506,7 @@ function showGen(gen, previewId, warnId, notesId) {
 
 export function initDeck() {
   const refresh = () => showGen(deckGeometry(deckParamsFromForm()), 'd-preview', 'd-warnings', 'd-notes');
-  for (const id of ['d-name', 'd-shape', 'd-poly', 'd-obstacles', 'd-l', 'd-w', 'd-board-dir', 'd-board-profile', 'd-gap', 'd-stock', 'd-joist-profile', 'd-joist-spacing', 'd-support-spacing', 'd-height', 'd-hmax', 'd-fascia', 'd-slope', 'd-slope-dir', 'd-wallgap']) {
+  for (const id of ['d-name', 'd-shape', 'd-poly', 'd-obstacles', 'd-l', 'd-w', 'd-board-dir', 'd-board-profile', 'd-color', 'd-gap', 'd-stock', 'd-joist-profile', 'd-joist-spacing', 'd-support-spacing', 'd-height', 'd-hmax', 'd-fascia', 'd-slope', 'd-slope-dir', 'd-wallgap']) {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }

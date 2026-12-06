@@ -65,6 +65,7 @@
       <button id="btn-export" class="tb-item" role="menuitem">Izvozi JSON</button>
       <button id="btn-print" class="tb-item" role="menuitem">Tiskaj / PDF</button>
       <button id="btn-customer" class="tb-item" role="menuitem">Pogled za stranko (poenostavljen)</button>
+      <button id="btn-portal-menu" class="tb-item" role="menuitem">🔑 Dostopi: Pisarna / Monter / Stranka</button>
       <div class="tb-sep"></div>
       <label class="tb-item tb-row">Enote
         <select id="unit-select">
@@ -89,6 +90,7 @@
     <button id="btn-theme" class="btn tb-ghost" data-more-label="Preklopi temo" title="Preklop teme: sistemsko → svetlo → temno" aria-label="Preklop teme"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" stroke="none"/></svg></button>
     <button id="btn-settings" class="btn tb-ghost" data-more-label="Nastavitve" title="Nastavitve: tema, zvok, gibanje" aria-label="Nastavitve"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
     <button id="btn-install" class="btn tb-ghost" hidden title="Namesti aplikacijo na napravo (deluje tudi brez povezave)">Namesti</button>
+    <button type="button" id="btn-portal-switch" class="btn tb-ghost portal-chip" data-more-label="Dostopi (Pisarna / Monter / Stranka)" title="Ločeni dostopi za Pisarno, Monterje in Stranke">🔑 Dostopi (3)</button>
     <label class="tb-role" for="role-select" title="Vloga uporabnika (pravice)">
       <select id="role-select" aria-label="Vloga uporabnika">
         <option value="upravitelj">Upravitelj</option>
@@ -491,6 +493,7 @@
             <label class="grow">Profil stebra
               <select id="wf-post-profile">
                 <option value="jeklo-60x60">Jekleni steber 60×60</option>
+                <option value="wc-alu-steber-60">WoodCore ALU steber prašno barvan 60×60</option>
                 <option value="jeklo-80x80">Jekleni steber 80×80</option>
                 <option value="wpc-profil-50x50">WPC profil 50×50</option>
               </select>
@@ -511,11 +514,34 @@
             </label>
           </div>
           <div class="row">
+            <label class="grow chk-inline" title="Stranka že ima kovinske ali betonske stebričke – obračunajo se samo deske, nosilci in morebitna vmesna kovinska ojačitev"><input type="checkbox" id="wf-existing-posts"> Obstoječi stebrički stranke (samo menjava desk)</label>
+            <label class="grow">Odtenek WoodCore®
+              <select id="wf-color">
+                <option value="amazon-wood">Amazon Wood</option>
+                <option value="rustic-walnut">Rustic Walnut</option>
+                <option value="teak">Teak</option>
+                <option value="oak">Natural Oak</option>
+                <option value="anthracite">Anthracite</option>
+                <option value="light-grey">Light Grey</option>
+                <option value="cedar">Red Cedar</option>
+                <option value="chocolate">Dark Chocolate</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
             <label class="grow">Smer desk
               <select id="wf-dir"><option value="horizontal">Vodoravne deske</option><option value="vertical">Navpične deske</option></select>
             </label>
             <label class="grow">Profil desk
-              <select id="wf-board"><option value="wpc-deska-21x140">WPC deska 21×140</option><option value="wpc-deska-21x146">WPC deska 21×146</option></select>
+              <select id="wf-board">
+                <option value="wpc-deska-21x140">WPC deska 21×140</option>
+                <option value="wpc-deska-21x146">WPC deska 21×146</option>
+                <option value="wc-romb-67x26">WoodCore ROMB 67×26 (z ALU cevjo)</option>
+                <option value="wc-polna-100">WoodCore POLNA-100 (100×12 · samo pokončno)</option>
+                <option value="wc-polna-128">WoodCore POLNA-128 (128×16 · 2,2 m)</option>
+                <option value="wc-kubo-80x42">WoodCore KUBO 80×42 (z ALU jedrom)</option>
+                <option value="wc-klasik-4000">WoodCore KLASIK 150×25</option>
+              </select>
             </label>
             <label class="grow">Razmik med deskami (mm) <input id="wf-gap" data-min="3" data-max="5" value="5"></label>
             <div class="field-err" id="wf-gap-err"></div>
@@ -537,7 +563,11 @@
                   <select id="wf-handrail-pos"><option value="zgoraj">Zgoraj (na vrhu stebra)</option><option value="spredaj">Spredaj (na višini ročaja)</option></select>
                 </label>
                 <label class="grow">Profil ročaja
-                  <select id="wf-handrail-profile"><option value="al-40x40">Aluminij 40×40</option><option value="wpc-letev-40x60">WPC letev 40×60</option></select>
+                  <select id="wf-handrail-profile">
+                    <option value="al-40x40">Aluminij 40×40</option>
+                    <option value="wc-rocaj-92x45">WoodCore ročaj 92×45 (5,8 m)</option>
+                    <option value="wpc-letev-40x60">WPC letev 40×60</option>
+                  </select>
                 </label>
               </div>
               <label>Vrata / prehodi – en na vrstico: <code>odsek,pozicija od začetka (mm),širina (mm)</code>
@@ -584,7 +614,24 @@
               <select id="d-board-dir"><option value="length">Vzdolž dolžine</option><option value="width">Vzdolž širine</option></select>
             </label>
             <label class="grow">Profil deske
-              <select id="d-board-profile"><option value="wpc-deska-21x140">WPC deska 21×140</option><option value="wpc-deska-21x146">WPC deska 21×146</option></select>
+              <select id="d-board-profile">
+                <option value="wpc-deska-21x140">WPC deska 21×140</option>
+                <option value="wpc-deska-21x146">WPC deska 21×146</option>
+                <option value="wc-klasik-4000">WoodCore KLASIK 150×25 (4,0 + 2,2 m)</option>
+                <option value="wc-klasik-2200">WoodCore KLASIK 150×25 (2,2 m)</option>
+                <option value="wc-rustic-4000">WoodCore RUSTIC 150×25 (4,0 + 2,2 m)</option>
+              </select>
+            </label>
+            <label class="grow">Odtenek WoodCore®
+              <select id="d-color">
+                <option value="amazon-wood">Amazon Wood</option>
+                <option value="rustic-walnut">Rustic Walnut</option>
+                <option value="teak">Teak</option>
+                <option value="oak">Natural Oak</option>
+                <option value="anthracite">Anthracite</option>
+                <option value="light-grey">Light Grey</option>
+                <option value="chocolate">Dark Chocolate</option>
+              </select>
             </label>
           </div>
           <div class="row">
@@ -594,7 +641,12 @@
           </div>
           <div class="row">
             <label class="grow">Profil podporne letvi
-              <select id="d-joist-profile"><option value="wpc-letev-40x60">WPC letev 40×60</option><option value="jeklo-40x40">Jekleni nosilec 40×40</option></select>
+              <select id="d-joist-profile">
+                <option value="wpc-letev-40x60">WPC letev 40×60</option>
+                <option value="wc-podlozna-40x30">WoodCore WPC podložna letev 40×30 (2,2 m)</option>
+                <option value="wc-alu-cev-6000">Alu cev 40×20 (nizka terasa 45 mm · 6,0 m)</option>
+                <option value="jeklo-40x40">Jekleni nosilec 40×40</option>
+              </select>
             </label>
             <label class="grow">Razmik letev (mm) <input id="d-joist-spacing" data-min="150" data-max="600" value="350"></label>
           </div>
@@ -734,13 +786,33 @@
               <select id="fa-dir"><option value="horizontal">Vodoravne deske</option><option value="vertical">Navpične deske</option></select>
             </label>
             <label class="grow">Profil desk
-              <select id="fa-board"><option value="wpc-deska-21x140">WPC deska 21×140</option><option value="wpc-deska-21x146">WPC deska 21×146</option></select>
+              <select id="fa-board">
+                <option value="wpc-deska-21x140">WPC deska 21×140</option>
+                <option value="wpc-deska-21x146">WPC deska 21×146</option>
+                <option value="wc-romb-67x26">WoodCore ROMB 67×26 (z ALU cevjo · 71 mm)</option>
+                <option value="wc-polna-100">WoodCore POLNA-100 (fasada / napušč)</option>
+                <option value="wc-kubo-80x42">WoodCore KUBO 80×42 (z ALU jedrom)</option>
+              </select>
+            </label>
+            <label class="grow">Odtenek WoodCore®
+              <select id="fa-color">
+                <option value="amazon-wood">Amazon Wood</option>
+                <option value="rustic-walnut">Rustic Walnut</option>
+                <option value="teak">Teak</option>
+                <option value="oak">Natural Oak</option>
+                <option value="anthracite">Anthracite</option>
+                <option value="light-grey">Light Grey</option>
+              </select>
             </label>
             <label class="grow">Dilatacijska reža (mm) <input id="fa-gap" value="5"></label>
           </div>
           <div class="row">
             <label class="grow">Profil nosilnih letev
-              <select id="fa-batten"><option value="wpc-letev-40x60">WPC letev 40×60</option><option value="jeklo-40x40">Jekleni nosilec 40×40</option></select>
+              <select id="fa-batten">
+                <option value="wpc-letev-40x60">WPC letev 40×60</option>
+                <option value="wc-macesen-40x60">Macesnov moral 40×60 (WoodCore)</option>
+                <option value="jeklo-40x40">Jekleni nosilec 40×40</option>
+              </select>
             </label>
             <label class="grow">Razmik nosilnih letev (mm) <input id="fa-batten-spacing" data-min="150" data-max="900" value="500"></label>
           </div>
@@ -858,8 +930,8 @@
       </div>
       <div id="bom-summary" class="muted"></div>
       <div id="sel-sync-bar" class="sel-sync-bar" hidden aria-live="polite"></div>
-      <table class="data">
-        <thead><tr><th>Št</th><th>Koda</th><th>Naziv materiala</th><th>Prerez</th><th>Sloj sistema</th><th>Dolžina kosa (mm)</th><th>Št. kosov</th><th>Enota</th><th>Skupna dolžina</th><th>Palic</th><th>Masa</th><th>Odpad</th><th class="num">Cena/ena</th><th class="num">Vrednost</th><th>Opomba</th></tr></thead>
+      <table class="data" id="bom-table">
+        <thead><tr><th>Št</th><th>Koda</th><th>Naziv materiala</th><th>Prerez</th><th>Sloj sistema</th><th>Dolžina kosa (mm)</th><th>Št. kosov</th><th>Enota</th><th>Skupna dolžina</th><th>Palic</th><th>Masa</th><th>Odpad</th><th class="num col-price">Cena/ena</th><th class="num col-price">Vrednost</th><th>Opomba</th></tr></thead>
         <tbody id="bom-tbody"></tbody>
       </table>
       <p class="hint">Kosovnica se izračuna iz modela: elementi z dodeljenim profilom, kosi generiranih konstrukcij in količine pritrditev (formule: npr. vijaki = deske × 2). <b>Sprememba dolžine elementa v risbi takoj posodobi količine.</b></p>
@@ -1427,6 +1499,34 @@
   <div class="cv-body" id="cv-body"></div>
   <div class="cv-foot">Predlog je informativen – končna ponudba in statična potrditev sledita po ogledu in potrditvi meritev.</div>
 </div>
+
+<!-- Modal: prijava in preklop med 3 ločenimi dostopi (Pisarna / Monter / Stranka) -->
+<div class="modal" role="dialog" aria-modal="true" id="modal-portal-auth" aria-label="Izbira dostopa: Pisarna, Monter ali Stranka">
+  <div class="modal-box" style="max-width:620px">
+    <div class="row bar" style="margin-bottom:8px">
+      <h3 class="grow" style="margin:0">Ločeni dostopi Roksal · WoodCore®</h3>
+      <button type="button" class="btn small" id="pa-close-btn" aria-label="Zapri">✕</button>
+    </div>
+    <div id="portal-auth-body"></div>
+  </div>
+</div>
+
+<!-- Modal: primopredajni zapisnik monterja s podpisom stranke in garancijsko kontrolo WoodCore -->
+<div class="modal" role="dialog" aria-modal="true" id="modal-handover" aria-label="Primopredajni zapisnik montaže WoodCore">
+  <div class="modal-box wide" style="max-width:680px">
+    <div class="row bar" style="margin-bottom:8px">
+      <h3 class="grow" style="margin:0">✅ Primopredajni zapisnik montaže WoodCore®</h3>
+      <button type="button" class="btn small" id="ho-close-btn" aria-label="Zapri">✕</button>
+    </div>
+    <div id="handover-body"></div>
+    <div class="row right" style="margin-top:12px;gap:8px">
+      <button type="button" class="btn primary" id="ho-submit-btn">Potrdi prevzem & pošlji v Pisarno</button>
+    </div>
+  </div>
+</div>
+
+<!-- Samostojen portal za stranko (WoodCore hitri konfigurator povpraševanja + osebni portal ponudbe) -->
+<div class="customer-portal" id="customer-portal" role="dialog" aria-modal="true" aria-label="Roksal WoodCore portal za stranke" hidden></div>
 
 <script type="module" src="js/app.bundle.js"></script>
 </body>
