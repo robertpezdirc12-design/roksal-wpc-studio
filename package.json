@@ -8,7 +8,7 @@
     "start": "python3 -m http.server 8000 --bind 0.0.0.0",
     "test": "npm run check",
     "check:js": "for f in js/*.js; do node --check \"$f\"; done",
-    "build": "esbuild js/main.js --bundle --format=esm --minify --charset=utf8 --outfile=js/app.bundle.js"
+    "build": "esbuild js/main.js --bundle --format=esm --minify --charset=utf8 --outfile=js/app.bundle.js && mkdir -p public/docs && cp -r css js public/ && cp -r docs/icons public/docs/ && cp index.html manifest.webmanifest sw.js robots.txt sitemap.xml public/"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1",
@@ -20,5 +20,9 @@
   },
   "dependencies": {
     "pg": "^8.23.1"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "puppeteer": false
   }
 }

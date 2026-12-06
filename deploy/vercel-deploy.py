@@ -37,7 +37,7 @@ def call(method, path, token, body=None):
 def collect_files():
     import subprocess, shutil
     if shutil.which('npx'):
-        try: subprocess.run(['npx', 'esbuild', 'js/main.js', '--bundle', '--format=esm', '--minify', '--charset=utf8', '--outfile=js/app.bundle.js'], check=False)
+        try: subprocess.run(['npx', '--yes', 'esbuild', 'js/main.js', '--bundle', '--format=esm', '--minify', '--charset=utf8', '--outfile=js/app.bundle.js'], cwd=ROOT, check=False)
         except Exception: pass
     files = []
 
@@ -64,7 +64,7 @@ def collect_files():
         add(icon)
     for root, _, names in os.walk(os.path.join(ROOT, 'api')):
         for n in sorted(names):
-            if n.endswith('.js'):
+            if n.endswith('.js') or n == 'package.json':
                 add(os.path.relpath(os.path.join(root, n), ROOT))
     return files
 
@@ -78,12 +78,21 @@ def main():
     files = collect_files()
     print(f'  {len(files)} datotek')
 
+    with open(os.path.join(ROOT, 'vercel.json'), encoding='utf-8') as vf:
+        vcfg = json.load(vf)
+    project_settings = {
+        'framework': None,
+        'installCommand': vcfg.get('installCommand'),
+        'buildCommand': vcfg.get('buildCommand'),
+        'outputDirectory': vcfg.get('outputDirectory', 'public'),
+    }
+
     print('Objavljam deployment …')
     try:
-        # projectSettings namerno izpuščeni – velja vercel.json (outputDirectory: public)
         d = call('POST', '/v13/deployments', token, {
             'name': PROJECT,
             'files': files,
+            'projectSettings': project_settings,
             'target': 'production',
         })
     except urllib.error.HTTPError as e:

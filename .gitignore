@@ -1,6 +1,9 @@
 # Odvisnosti
 node_modules/
 
+# Izhod gradnje (ustvari npm run build / vercel.json buildCommand)
+public/
+
 # SKRIVNOSTI – API ključi nikoli ne gredo v repo!
 server/
 .env
