@@ -1,4 +1,4 @@
-// AI dodatki: strokovni pregled projekta, pojasnilo kontrole in besedilo za stranko.
+// AI dodatki: strokovni pregled projekta (z 24-urnim predpomnilnikom), pojasnilo kontrole in besedilo za stranko.
 // Vzorec iz prakse (2026): AI predlaga in opozarja, človek preveri in potrdi –
 // zato so vsi izhodi označeni kot predlogi in jih je treba pred uporabo preveriti.
 import { state } from './state.js';
@@ -10,12 +10,65 @@ import { DISCLAIMER } from './norms.js';
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
+const REVIEW_CACHE_KEY = 'roksal-ai-review-cache-v1';
+const REVIEW_TTL_MS = 24 * 60 * 60 * 1000;
+
 function toast(m) {
   const t = el('toast');
   if (!t) return;
   t.textContent = m;
   t.classList.add('show');
   setTimeout(() => t.classList.remove('show'), 3600);
+}
+
+export function hashFacts(str) {
+  let h = 2166136261 >>> 0;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return 'fnv1a_' + h.toString(16) + '_' + s.length;
+}
+
+function readReviewCacheMap() {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const parsed = JSON.parse(localStorage.getItem(REVIEW_CACHE_KEY) || '{}');
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (e) { return {}; }
+}
+
+function writeReviewCacheMap(map) {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(REVIEW_CACHE_KEY, JSON.stringify(map));
+  } catch (e) { /* tiho */ }
+}
+
+export function getCachedAiReview(facts) {
+  const key = hashFacts(facts);
+  const map = readReviewCacheMap();
+  const hit = map[key];
+  if (!hit || typeof hit !== 'object') return null;
+  if (Date.now() - (hit.ts || 0) > REVIEW_TTL_MS) return null;
+  return hit;
+}
+
+function setCachedAiReview(facts, json, source) {
+  const key = hashFacts(facts);
+  const map = readReviewCacheMap();
+  const now = Date.now();
+  for (const [k, v] of Object.entries(map)) {
+    if (!v || now - (v.ts || 0) > REVIEW_TTL_MS) delete map[k];
+  }
+  const keys = Object.keys(map);
+  if (keys.length >= 12) delete map[keys[0]];
+  map[key] = { ts: now, json, source };
+  writeReviewCacheMap(map);
+}
+
+export function clearAiReviewCache() {
+  writeReviewCacheMap({});
 }
 
 // povzetek projekta BREZ osebnih podatkov strank (le geometrija in količine)
@@ -47,32 +100,50 @@ export function projectFacts() {
   ].filter(Boolean).join('\n');
 }
 
-// ---- 1) AI pregled projekta ----
-export async function aiReview() {
+function renderReviewBox(box, j, sourceLabel, fromCache = false) {
+  if (!box) return;
+  box.innerHTML = `
+    <div class="ai-review">
+      <div class="ai-review-head" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <b>✦ AI pregled projekta</b>
+        <span class="muted">vir: ${esc(sourceLabel)}${fromCache ? ' · predpomnilnik 24h' : ''} <button type="button" class="mini" id="btn-ai-review-refresh" title="Ponovno zaženi svež AI pregled">↻ Osveži</button></span>
+      </div>
+      <div class="ai-verdict">${esc(j.verdict || '')}</div>
+      ${(j.strengths || []).length ? `<h4>Prednosti</h4><ul>${j.strengths.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
+      ${(j.risks || []).length ? `<h4>Tveganja</h4>${j.risks.map(k => `
+        <div class="ai-risk sev-${esc((k.severity || 'nizka').toLowerCase())}">
+          <b>${esc(k.title)}</b> <span class="ai-sev">${esc(k.severity || '')}</span><br>${esc(k.detail || '')}
+        </div>`).join('')}` : ''}
+      ${(j.suggestions || []).length ? `<h4>Predlogi</h4><ul>${j.suggestions.map(s => `<li><b>${esc(s.title)}</b> – ${esc(s.detail)}</li>`).join('')}</ul>` : ''}
+      ${(j.questions || []).length ? `<h4>Vprašanja za nadaljevanje</h4><ul>${j.questions.map(q => `<li>${esc(q)}</li>`).join('')}</ul>` : ''}
+      <p class="hint">AI pregled je <b>predlog</b> – vsako trditev preverite; končno presojo in nosilnost potrdi pooblaščeni statik/inženir.</p>
+    </div>`;
+  el('btn-ai-review-refresh')?.addEventListener('click', () => aiReview({ force: true }));
+}
+
+// ---- 1) AI pregled projekta (z 24-urnim predpomnilnikom po projectFacts) ----
+export async function aiReview(opts = {}) {
   const box = el('ai-review-box');
   if (!cloudEnabled()) {
     toast('Vklopite AI (izbirnik v SOMA pomočniku) za strokovni pregled projekta');
     return;
   }
+  const force = !!(opts && opts.force === true);
+  const facts = projectFacts();
+  if (!force) {
+    const cached = getCachedAiReview(facts);
+    if (cached && cached.json) {
+      renderReviewBox(box, cached.json, cached.source || 'predpomnilnik', true);
+      toast('AI pregled projekta naložen iz predpomnilnika (24 h)');
+      return;
+    }
+  }
   if (box) box.innerHTML = '<div class="empty-box">AI pregleduje projekt … (običajno nekaj sekund)</div>';
   try {
-    const r = await aiComplete('review', projectFacts(), { json: true, maxTokens: 1600 });
+    const r = await aiComplete('review', facts, { json: true, maxTokens: 1600 });
     const j = r.json || {};
-    if (box) {
-      box.innerHTML = `
-        <div class="ai-review">
-          <div class="ai-review-head"><b>✦ AI pregled projekta</b><span class="muted">vir: ${esc(r.source)}</span></div>
-          <div class="ai-verdict">${esc(j.verdict || '')}</div>
-          ${(j.strengths || []).length ? `<h4>Prednosti</h4><ul>${j.strengths.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
-          ${(j.risks || []).length ? `<h4>Tveganja</h4>${j.risks.map(k => `
-            <div class="ai-risk sev-${esc((k.severity || 'nizka').toLowerCase())}">
-              <b>${esc(k.title)}</b> <span class="ai-sev">${esc(k.severity || '')}</span><br>${esc(k.detail || '')}
-            </div>`).join('')}` : ''}
-          ${(j.suggestions || []).length ? `<h4>Predlogi</h4><ul>${j.suggestions.map(s => `<li><b>${esc(s.title)}</b> – ${esc(s.detail)}</li>`).join('')}</ul>` : ''}
-          ${(j.questions || []).length ? `<h4>Vprašanja za nadaljevanje</h4><ul>${j.questions.map(q => `<li>${esc(q)}</li>`).join('')}</ul>` : ''}
-          <p class="hint">AI pregled je <b>predlog</b> – vsako trditev preverite; končno presojo in nosilnost potrdi pooblaščeni statik/inženir.</p>
-        </div>`;
-    }
+    setCachedAiReview(facts, j, r.source);
+    renderReviewBox(box, j, r.source, false);
     toast('AI pregled projekta pripravljen');
   } catch (e) {
     if (box) box.innerHTML = '<div class="empty-box">Pregled ni uspel (AI ni dosegljiv). Poskusite znova ali preklopite model v SOMA pomočniku.</div>';
@@ -145,7 +216,7 @@ export async function aiCustomerText() {
 // ---- zagon: gumbi in delegirani kliki ----
 export function initAiExtras() {
   if (typeof document === 'undefined') return;
-  el('btn-ai-review')?.addEventListener('click', aiReview);
+  el('btn-ai-review')?.addEventListener('click', () => aiReview());
   el('ex-ai-text')?.addEventListener('click', aiCustomerText);
   // delegirano: gumbi »AI pojasnilo« v kontroli (deluje tudi po ponovnem izrisu)
   document.addEventListener('click', (ev) => {

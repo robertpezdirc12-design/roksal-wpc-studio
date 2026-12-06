@@ -803,6 +803,80 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   );
 }
 
+// ================= 18. AI revizija: 800 px pomanjšava skice, 24h predpomnilnik pregleda, merilnik v Nastavitvah =================
+{
+  const aiAuditCheck = await page.evaluate(async () => {
+    // 1) Pomanjšava slike 1600×1200 -> 800×600 JPEG base64 (< 80 kB)
+    const { downscaleImageElement } = await import('/js/copilot.js');
+    const srcCv = document.createElement('canvas');
+    srcCv.width = 1600;
+    srcCv.height = 1200;
+    const sctx = srcCv.getContext('2d');
+    sctx.fillStyle = '#f8fafc';
+    sctx.fillRect(0, 0, 1600, 1200);
+    sctx.strokeStyle = '#1e293b';
+    sctx.lineWidth = 8;
+    sctx.strokeRect(120, 180, 1360, 840);
+    const dataUrl = downscaleImageElement(srcCv, 800, 0.6);
+
+    // 2) 24-urni predpomnilnik aiReview + števec porabe v Nastavitvah
+    localStorage.removeItem('roksal-ai-review-cache-v1');
+    localStorage.removeItem('roksal-ai-usage-v1');
+    localStorage.setItem('roksal-copilot-cloud', 'on');
+    let reviewNetworkCalls = 0;
+    const realFetch = window.fetch.bind(window);
+    window.fetch = async (url, opts) => {
+      if (String(url).includes('/api/ai/chat')) {
+        reviewNetworkCalls += 1;
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({
+            verdict: 'Projekt je geometrijsko skladen.',
+            strengths: ['Pravilni razmiki'],
+            risks: [{ title: 'Terenski izmer', detail: 'Preverite ravnost podlage.', severity: 'nizka' }],
+            suggestions: [{ title: 'Sidra', detail: 'Uporabite inox A4. Nosilnost potrdi statik.' }],
+            questions: ['Kakšna je podlaga?'],
+          }) } }],
+          _model: 'nemotron-3.5-bolt-e4b:free',
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return realFetch(url, opts);
+    };
+    try {
+      document.querySelector('.tab-btn[data-tab="out"]')?.click();
+      document.querySelector('.osub[data-o="qc"]')?.click();
+      document.getElementById('btn-ai-review')?.click();
+      await new Promise(r => setTimeout(r, 120));
+      const firstCalls = reviewNetworkCalls;
+      // Drugi klik z enakimi podatki projekta mora vrniti iz 24h predpomnilnika BREZ omrežnega klica!
+      document.getElementById('btn-ai-review')?.click();
+      await new Promise(r => setTimeout(r, 80));
+      const secondCalls = reviewNetworkCalls;
+      const boxHtml = document.getElementById('ai-review-box')?.innerHTML || '';
+
+      // Preveri merilnik v Nastavitvah
+      document.getElementById('btn-settings')?.click();
+      await new Promise(r => setTimeout(r, 50));
+      const meterTxt = document.getElementById('set-ai-meter')?.textContent || '';
+      const hasLimitInp = !!document.getElementById('set-ai-limit');
+      document.getElementById('set-close')?.click();
+      localStorage.setItem('roksal-copilot-cloud', 'off');
+
+      return {
+        jpegOk: dataUrl.startsWith('data:image/jpeg;base64,') && dataUrl.length < 90000,
+        firstCalls,
+        secondCalls,
+        cachedBadge: boxHtml.includes('predpomnilnik 24h') && !!document.getElementById('btn-ai-review-refresh'),
+        meterOk: /AI:\s*1\s*klicev danes/.test(meterTxt) && hasLimitInp,
+      };
+    } finally {
+      window.fetch = realFetch;
+    }
+  });
+  ok(aiAuditCheck.jpegOk, 'AI vizija: pomanjšava skice 1600×1200 → 800 px JPEG (< 90 kB base64)');
+  ok(aiAuditCheck.firstCalls === 1 && aiAuditCheck.secondCalls === 1 && aiAuditCheck.cachedBadge, 'AI pregled: 24-urni predpomnilnik prepreči dvojni klic za isti projekt');
+  ok(aiAuditCheck.meterOk, 'Nastavitve: števec dnevne AI porabe („AI: 1 klicev danes“) in polje proračuna');
+}
+
 // ================= Povzetek =================
 console.log(`\nE2E povzetek (${BASE}): ${passed} uspelih, ${failed} padlih`);
 if (jsErrors.length) console.log('JS napake v brskalniku:', jsErrors.slice(0, 5));

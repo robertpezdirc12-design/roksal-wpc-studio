@@ -4,7 +4,7 @@
 // Večtočkovni pogovor: »in vrata 1200« se nanaša na nazadnje obravnavani modul.
 // Geometrija in količine ostajajo v pristojnosti programa, nosilnost statika.
 import { toast } from './measure.js';
-import { playSound } from './settings.js';
+import { playSound, getAiUsage, canUseAiCall, recordAiCall } from './settings.js';
 import { OPERATIONS, runOperations, listWorkflows, saveWorkflow, renderOpLog } from './operations.js';
 import { state, commit, pushUndo, bus } from './state.js';
 import { parseLen } from './geometry.js';
@@ -338,20 +338,20 @@ export function cloudToProposal(out, text) {
 const AI_PROVIDER_KEY = 'roksal-copilot-provider';
 const PROVIDER_LABELS = { kado: 'Kado oblak', crow: 'CrowLLM' };
 const PROVIDERS_DEFAULT = { kado: 'kado', crow: 'nemotron-3.5-bolt-e4b:free' };
-// Usmerjanje nalog na najbolj odzivne modele (benchmark 4. 12. 2026,
-// benchmark/ai-benchmark.py – ocene: bolt 0,93 · kado-overflow 0,92 · kado 0,88 ·
-// ultra-550b 0,88 (počasen) · minimax/mistral 0,60 · super-vl 0,32 (pušča razmislek)).
+// Usmerjanje nalog izključno na dovoljene in v benchmarku potrjene modele:
+// bolt-e4b (0,93 · 2,1–3,5 s), kado-overflow (0,92 · 2,6–4,2 s), kado (0,88 · 5,7 s).
+// Vizualni model nemotron-3.5-super-vl se NIKOLI ne uporablja za besedilne naloge!
 export const TASK_ROUTES = {
-  intent: ['crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'kado:kado', 'crow:nemotron-3-ultra-550b-a55b:free'],
-  explain: ['kado:kado-overflow', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado', 'crow:nemotron-3-ultra-550b-a55b:free'],
-  customer: ['kado:kado-overflow', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado', 'crow:nemotron-3-ultra-550b-a55b:free'],
-  review: ['crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'kado:kado', 'crow:nemotron-3-ultra-550b-a55b:free'],
+  intent: ['crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'kado:kado'],
+  explain: ['kado:kado-overflow', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado'],
+  customer: ['kado:kado-overflow', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado'],
+  review: ['crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'kado:kado'],
+  vision: ['crow:nemotron-3.5-super-vl:free'],
 };
 const CHAIN_AUTO = [
-  { provider: 'kado', model: 'kado' },
-  { provider: 'crow', model: 'nemotron-3.5-super-vl:free' },
-  { provider: 'crow', model: 'nemotron-3.5-lightning-30b-a3b:free' },
+  { provider: 'crow', model: 'nemotron-3.5-bolt-e4b:free' },
   { provider: 'kado', model: 'kado-overflow' },
+  { provider: 'kado', model: 'kado' },
 ];
 
 function selectedProvider() {
@@ -362,6 +362,10 @@ function setSelectedProvider(v) {
 }
 
 async function fetchAi(provider, model, text, promptId = 'intent', wantJson = true, maxTokens = 1200, contentArg = null) {
+  if (!canUseAiCall()) {
+    const u = getAiUsage();
+    throw new Error(`Dosežen dnevni proračun AI (${u.calls}/${u.limit} klicev)`);
+  }
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), 45000) : null;
   try {
@@ -377,9 +381,10 @@ async function fetchAi(provider, model, text, promptId = 'intent', wantJson = tr
     });
     const data = await resp.json().catch(() => null);
     if (!resp.ok || data?.error) throw new Error('AI napaka');
+    recordAiCall(promptId);
     const content = data?.choices?.[0]?.message?.content || '';
     return { text: content, out: wantJson ? extractJSON(content) : null,
-             provider, model: data?.model || model };
+             provider, model: data?._model || data?.model || model };
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -387,21 +392,34 @@ async function fetchAi(provider, model, text, promptId = 'intent', wantJson = tr
 
 // splošni AI klic prek verige ponudnikov (za pregled, pojasnila, besedila)
 function buildChain(promptId) {
+  if (promptId === 'vision') return [{ provider: 'crow', model: 'nemotron-3.5-super-vl:free' }];
   const sel = selectedProvider();
   const parse = (s) => { const [p2, m2] = s.split(':'); return { provider: p2, model: m2 }; };
   const dedupe = (list) => {
     const seen = new Set();
-    return list.filter(c => { const k = c.provider + ':' + c.model; if (seen.has(k)) return false; seen.add(k); return true; });
+    return list.filter(c => {
+      if (c.model === 'nemotron-3.5-super-vl:free') return false; // nikoli za besedilo
+      const k = c.provider + ':' + c.model;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
   };
   const route = (TASK_ROUTES[promptId] || TASK_ROUTES.intent).map(parse);
   if (sel === 'auto') return dedupe([...route, ...CHAIN_AUTO]);
   const chosen = parse(sel);
-  if (!chosen.model) chosen.model = PROVIDERS_DEFAULT[chosen.provider] || 'kado';
+  if (!chosen.model || chosen.model === 'nemotron-3.5-super-vl:free') {
+    chosen.model = PROVIDERS_DEFAULT[chosen.provider] || 'kado';
+  }
   return dedupe([chosen, ...route, ...CHAIN_AUTO]);
 }
 
 // pretakanje odgovora po delih (SSE) – živ prikaz med oblikovanjem odgovora
 export async function aiStream(promptId, userText, onDelta) {
+  if (!canUseAiCall()) {
+    const u = getAiUsage();
+    throw new Error(`Dosežen dnevni proračun AI (${u.calls}/${u.limit} klicev)`);
+  }
   const chain = buildChain(promptId);
   let lastErr = null;
   for (const step of chain) {
@@ -411,7 +429,7 @@ export async function aiStream(promptId, userText, onDelta) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider: step.provider, model: step.model, safety_id: installId(),
-          max_tokens: 1200, prompt_id: promptId, stream: true,
+          max_tokens: promptId === 'review' ? 1600 : 1200, prompt_id: promptId, stream: true,
           response_format: { type: 'json_object' },
           messages: [{ role: 'user', content: userText }],
         }),
@@ -442,6 +460,7 @@ export async function aiStream(promptId, userText, onDelta) {
         }
       }
       if (!full) throw new Error('prazen tok');
+      recordAiCall(promptId);
       const source = `${PROVIDER_LABELS[step.provider] || step.provider} · ${step.model}`;
       onDelta && onDelta(sanitizeKado(full), true, source);
       return { text: sanitizeKado(full), json: extractJSON(full), source };
@@ -801,6 +820,17 @@ export function interpret(text) {
 
 // skica/slika -> parametri (vzorec: tekst/skica → parametrični predlog);
 // vizija poteka le ob izrecnem vklopu AI in izbiri slike (zasebnost!)
+export function downscaleImageElement(img, maxDim = 800, quality = 0.6) {
+  const w = Math.max(1, img.naturalWidth || img.width || 800);
+  const h = Math.max(1, img.naturalHeight || img.height || 600);
+  const scale = Math.min(1, maxDim / Math.max(w, h));
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(w * scale));
+  cv.height = Math.max(1, Math.round(h * scale));
+  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  return cv.toDataURL('image/jpeg', quality);
+}
+
 export async function visionInterpret(dataUrl, userText) {
   const prompt = userText || 'Preberi mere s te skice ali fotografije WPC konstrukcije. ' +
     'Prepoznaj vrsto (ograja/terasa/stopnice/fasada) in ključne mere v mm. ' +
@@ -810,18 +840,14 @@ export async function visionInterpret(dataUrl, userText) {
     { type: 'text', text: prompt },
     { type: 'image_url', image_url: { url: dataUrl } },
   ];
+  // Vizijo podpira izključno večmodalni model (ne padamo na besedilne modele!)
   const chain = [
-    { provider: 'crow', model: 'nemotron-3.5-super-vl:free' },   // vizualni model
-    ...buildChain('vision'),
+    { provider: 'crow', model: 'nemotron-3.5-super-vl:free' },
   ];
-  const seen = new Set();
   let lastErr = null;
   for (const step of chain) {
-    const key = step.provider + ':' + step.model;
-    if (seen.has(key)) continue;
-    seen.add(key);
     try {
-      const r = await fetchAi(step.provider, step.model, prompt, 'intent', true, 1200, content);
+      const r = await fetchAi(step.provider, step.model, prompt, 'vision', true, 1200, content);
       const proposal = r.out ? cloudToProposal(r.out, 'skica') : null;
       if (proposal) {
         proposal.source = `${PROVIDER_LABELS[step.provider] || step.provider} · ${step.model}`;
@@ -1190,8 +1216,8 @@ function initModelSelect() {
       </optgroup>`;
     sel.value = [...sel.options].some(o => o.value === cur) ? cur : 'auto';
   };
-  fill(['nemotron-3.5-bolt-e4b:free', 'nemotron-3.5-super-vl:free', 'nemotron-3-ultra-550b-a55b:free', 'minimax-m3.1-flash:free']);
-  // osveži sezname modelov prek posrednika (če je na voljo)
+  fill(['nemotron-3.5-bolt-e4b:free', 'nemotron-3.5-super-vl:free']);
+  // osveži sezname dovoljenih modelov prek posrednika (če je na voljo)
   if (typeof fetch === 'function') {
     fetch('/api/ai/models').then(r => r.ok ? r.json() : null).then(d => {
       if (d && Array.isArray(d.crow) && d.crow.length) fill([...new Set([...d.crow])]);
@@ -1306,13 +1332,8 @@ export function initCopilot() {
     rd.onload = () => {
       const img = new Image();
       img.onload = () => {
-        // pomanjšamo na največ 1024 px (varčno in zasebno prijazno)
-        const scale = Math.min(1, 1024 / Math.max(img.width, img.height));
-        const cv = document.createElement('canvas');
-        cv.width = Math.round(img.width * scale);
-        cv.height = Math.round(img.height * scale);
-        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-        sendImage(cv.toDataURL('image/jpeg', 0.82));
+        // pomanjšamo na največ 800 px / JPEG 0.60 (~40–90 KB base64 za zanesljivo vizijo)
+        sendImage(downscaleImageElement(img, 800, 0.6));
       };
       img.src = String(rd.result);
     };

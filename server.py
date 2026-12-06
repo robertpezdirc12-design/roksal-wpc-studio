@@ -46,9 +46,15 @@ PROVIDERS = {
         'base': 'https://crowllm.com/v1',
         'key': load_key('CROW_API_KEY', 'crow_key.txt'),
         'needs_sid': False,
-        'default_model': 'nemotron-3.5-super-vl:free',
+        'default_model': 'nemotron-3.5-bolt-e4b:free',
     },
 }
+
+MODEL_ALLOWLIST = {
+    'kado': ['kado', 'kado-overflow'],
+    'crow': ['nemotron-3.5-bolt-e4b:free', 'nemotron-3.5-super-vl:free'],
+}
+IMAGE_DATA_URL_RE = re.compile(r'^data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=\r\n]+$')
 
 # ---- sanitizacija odgovorov ----
 AD_BLOCK = re.compile(r'<kado_ad_context[^>]*>.*?</kado_ad_context>', re.S | re.I)
@@ -122,8 +128,22 @@ SYSTEM_PROMPT = (
     'Ne navajaj znamk in ne omenjaj sponzorjev. Vedno dodaj, da nosilnost potrdi statik.'
 )
 
+VISION_PROMPT = (
+    'Ti si inženirski bralnik skic in fotografij za WPC konstrukcije v programu Roksal WPC Studio. '
+    'Iz priložene skice ali fotografije preberi vrsto konstrukcije (wpcfence, deck, stairs ali facade) '
+    'in vse razvidne mere ter jih pretvori v milimetre (npr. 6 m -> 6000, 180 cm -> 1800). '
+    'Vrni SAMO veljaven JSON brez dodatnega besedila: '
+    '{"module": "wpcfence" | "deck" | "stairs" | "facade" | null, '
+    '"title": "kratek naslov predloga iz skice", '
+    '"params": {}, "questions": [{"question": "...", "options": ["...", "..."]}], '
+    '"explain": "kratko pojasnilo prebranih mer v slovenščini"}. '
+    'Če kakšna ključna mera na sliki ni čitljiva, je NE ugibaj, ampak jo uvrsti v "questions". '
+    'Vedno dodaj, da so mere iz slike ocenjene in da nosilnost potrdi pooblaščeni statik.'
+)
+
 PROMPTS = {
     'intent': SYSTEM_PROMPT,
+    'vision': VISION_PROMPT,
     'review': REVIEW_PROMPT,
     'explain': EXPLAIN_PROMPT,
     'customer': CUSTOMER_PROMPT,
@@ -193,8 +213,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path.startswith('/api/ai/models'):
             self._json(200, {
-                'kado': fetch_models('kado') or [PROVIDERS['kado']['default_model']],
-                'crow': fetch_models('crow') or [PROVIDERS['crow']['default_model']],
+                'kado': MODEL_ALLOWLIST['kado'],
+                'crow': MODEL_ALLOWLIST['crow'],
+                'allowlist': True,
             })
             return
         if self.path.startswith('/api/kado/health'):
@@ -237,20 +258,53 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
         # varnostni pogoj: ne-PII oznaka uporabnika
         sid = str(payload.pop('safety_id', '') or '').strip()
-        if not re.fullmatch(r'[A-Za-z0-9_-]{8,128}', sid):
+        if not re.fullmatch(r'[A-Za-z0-9_.-]{8,128}', sid):
             self._json(400, {'error': 'manjka veljaven safety_id (ne-PII oznaka uporabnika)'})
+            return
+        prompt_id = str(payload.pop('prompt_id', 'intent') or 'intent')
+        max_body = 480_000 if prompt_id == 'vision' else 60_000
+        if length > max_body:
+            self._json(413, {'error': 'telo zahteve preveliko'})
             return
         if p['needs_sid']:
             payload['safety_identifier'] = sid
-        payload.setdefault('model', p['default_model'])
-        prompt_id = str(payload.pop('prompt_id', 'intent') or 'intent')
+        req_model = str(payload.get('model') or '')
+        model = req_model if req_model in MODEL_ALLOWLIST.get(provider, []) else p['default_model']
+        if prompt_id == 'vision' and provider == 'crow':
+            model = 'nemotron-3.5-super-vl:free'
+        elif prompt_id != 'vision' and model == 'nemotron-3.5-super-vl:free':
+            model = 'nemotron-3.5-bolt-e4b:free'
+        payload['model'] = model
+        token_cap = 1800 if prompt_id == 'review' else 1200
+        try:
+            payload['max_tokens'] = min(token_cap, max(1, int(payload.get('max_tokens') or 800)))
+        except (TypeError, ValueError):
+            payload['max_tokens'] = 800
         system_prompt = PROMPTS.get(prompt_id, PROMPTS['intent'])
         if isinstance(payload.get('messages'), list):
-            clean_msgs = [
-                {**m, 'content': sanitize_text(m.get('content', ''))}
-                if isinstance(m, dict) else m
-                for m in payload['messages']
-            ]
+            clean_msgs = []
+            for m in payload['messages'][:20]:
+                if not isinstance(m, dict):
+                    continue
+                c = m.get('content', '')
+                if prompt_id == 'vision' and isinstance(c, list):
+                    parts = []
+                    imgs = 0
+                    for part in c[:4]:
+                        if not isinstance(part, dict):
+                            continue
+                        if part.get('type') == 'text':
+                            parts.append({'type': 'text', 'text': sanitize_text(str(part.get('text', '')))[:8000]})
+                        elif part.get('type') == 'image_url' and isinstance(part.get('image_url'), dict):
+                            u = str(part['image_url'].get('url', '')).strip()
+                            if imgs >= 1 or len(u) > 420_000 or not IMAGE_DATA_URL_RE.match(u):
+                                self._json(400, {'error': 'neveljavna ali prevelika slika'})
+                                return
+                            imgs += 1
+                            parts.append({'type': 'image_url', 'image_url': {'url': u}})
+                    clean_msgs.append({'role': 'assistant' if m.get('role') == 'assistant' else 'user', 'content': parts})
+                else:
+                    clean_msgs.append({'role': 'assistant' if m.get('role') == 'assistant' else 'user', 'content': sanitize_text(str(c))[:8000]})
             payload['messages'] = [{'role': 'system', 'content': system_prompt}] + clean_msgs
 
         target = p['base'] + '/' + suffix

@@ -1,7 +1,7 @@
 // Vercel serverless funkcija: poenoten AI posrednik (Kado + CrowLLM).
 // Ključa sta izključno v okoljskih spremenljivkah (KADO_API_KEY, CROW_API_KEY)
 // in se nikoli ne vrneta odjemalcu. Vsi odgovori so sanitizirani.
-// Enaka logika kot lokalni server.py – odjemalec deluje v obeh okoljih.
+const crypto = require('crypto');
 
 const PROVIDERS = {
   kado: {
@@ -14,56 +14,124 @@ const PROVIDERS = {
     base: 'https://crowllm.com/v1',
     key: process.env.CROW_API_KEY || '',
     needsSid: false,
-    defaultModel: 'nemotron-3.5-super-vl:free',
+    defaultModel: 'nemotron-3.5-bolt-e4b:free',
   },
 };
 
 const AD_BLOCK = /<kado_ad_context[^>]*>[\s\S]*?<\/kado_ad_context>/gi;
 const DROP_KEYS = new Set(['tool_calls', 'prompt_filter_results', 'reasoning', 'reasoning_content']);
 
-// ---- varnostni tlak (P0): dovoljeni izvori, dovoljeni modeli, omejitve, hitrostna vrata ----
-const ALLOWED_ORIGIN_RE = /^https:\/\/(roksal-wpc-studio|[a-z0-9-]+-robertpezdirc12-designs-projects)\.vercel\.app$|^https:\/\/(www\.)?roksal\.(si|com|eu)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+// ---- varnostni tlak (P0): obvezen dovoljen izvor (Origin), dovoljeni modeli, kvote ----
+const PROD_ORIGIN_RE = /^https:\/\/(roksal-wpc-studio|[a-z0-9-]+-robertpezdirc12-designs-projects)\.vercel\.app$|^https:\/\/(www\.)?roksal\.(si|com|eu)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+const PREVIEW_ORIGIN_RE = /^https:\/\/[a-z0-9-]+-[a-z0-9]+\.e2b\.app$/;
+
 function originAllowed(origin) {
-  if (!origin) return true; // curl/strežniški klic ni podvržen CORS
-  return ALLOWED_ORIGIN_RE.test(origin) || origin === (process.env.APP_ORIGIN || '');
+  if (!origin || typeof origin !== 'string') return false;
+  if (PROD_ORIGIN_RE.test(origin)) return true;
+  if (!process.env.VERCEL && PREVIEW_ORIGIN_RE.test(origin)) return true;
+  const appOrigin = (process.env.APP_ORIGIN || '').trim();
+  return !!appOrigin && origin === appOrigin;
 }
+
 const MODEL_ALLOWLIST = {
-  kado: new Set(['kado']),
-  crow: new Set(['nemotron-3.5-super-vl:free', 'nemotron-3.5-bolt-e4b:free']),
+  kado: new Set(['kado', 'kado-overflow']),
+  crow: new Set(['nemotron-3.5-bolt-e4b:free', 'nemotron-3.5-super-vl:free']),
 };
+
 const MAX_TOKENS_CAP = 1200;
+const MAX_REVIEW_TOKENS_CAP = 1800;
 const MAX_MESSAGES = 20;
 const MAX_MSG_CHARS = 8000;
 const MAX_BODY_CHARS = 60000;
+const MAX_VISION_BODY_CHARS = 480000;
+const MAX_IMAGE_DATA_URL_CHARS = 420000;
+const IMAGE_DATA_URL_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=\r\n]+$/;
+const DAILY_LIMIT = Math.max(10, parseInt(process.env.AI_DAILY_LIMIT || '300', 10) || 300);
+const MINUTE_LIMIT = Math.max(5, parseInt(process.env.AI_MINUTE_LIMIT || '20', 10) || 20);
+
 const _buckets = new Map();
-function rateLimited(ip) {
+const _daily = new Map();
+
+function rateLimitedMemory(ip) {
   const now = Date.now();
   const win = 60000;
   const recent = (_buckets.get(ip) || []).filter((t) => now - t < win);
-  const limited = recent.length >= 20;
+  const limited = recent.length >= MINUTE_LIMIT;
   recent.push(now);
   _buckets.set(ip, recent);
   if (_buckets.size > 5000) _buckets.clear();
   return limited;
 }
-// dnevni stroškovni limit po IP (spomnilo instance; deluje kot varnostna meja)
-const _daily = new Map();
-function dailyLimited(ip) {
+
+function dailyLimitedMemory(ip) {
   const day = Math.floor(Date.now() / 86400000);
   const rec = _daily.get(ip);
-  if (!rec || rec.day !== day) { _daily.set(ip, { day, n: 1 }); return false; }
-  rec.n += 1;
-  return rec.n > 300;
-}
-function applyCors(req, res) {
-  const origin = req.headers && req.headers.origin;
-  if (origin) {
-    if (!originAllowed(origin)) return false;
-    res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'content-type');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  if (!rec || rec.day !== day) {
+    _daily.set(ip, { day, n: 1 });
+    return { limited: false, used: 1 };
   }
+  rec.n += 1;
+  return { limited: rec.n > DAILY_LIMIT, used: rec.n };
+}
+
+// Trajne kvote prek Vercel KV / Upstash REST (če je nastavljen) ali Postgresa (DATABASE_URL),
+// sicer varen padec na pomnilnik instance.
+async function checkPersistentQuotas(ip) {
+  if (rateLimitedMemory(ip)) return { status: 429, message: 'Preveč zahtevkov – poskusite čez minuto.', remaining: 0 };
+
+  const dayKey = new Date().toISOString().slice(0, 10);
+  const kvUrl = (process.env.KV_REST_API_URL || '').replace(/\/+$/, '');
+  const kvToken = process.env.KV_REST_API_TOKEN || '';
+  if (kvUrl && kvToken && typeof fetch === 'function') {
+    try {
+      const k = `roksal:ai:day:${dayKey}:${ip}`;
+      const r = await fetch(`${kvUrl}/pipeline`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${kvToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify([['INCR', k], ['EXPIRE', k, 90000]]),
+        signal: AbortSignal.timeout(2500),
+      });
+      if (r.ok) {
+        const j = await r.json();
+        const used = Number(j && j[0] && j[0].result) || 1;
+        if (used > DAILY_LIMIT) return { status: 429, message: 'Dnevna omejitev zahtevkov je dosežena.', remaining: 0 };
+        return { status: 200, remaining: Math.max(0, DAILY_LIMIT - used) };
+      }
+    } catch (e) { /* nadaljuj na Postgres / pomnilnik */ }
+  }
+
+  if (process.env.DATABASE_URL) {
+    try {
+      const { Pool } = require('pg');
+      global.__roksalAiPool = global.__roksalAiPool || new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+      await global.__roksalAiPool.query(
+        'CREATE TABLE IF NOT EXISTS roksal_ai_quotas (day TEXT NOT NULL, ip TEXT NOT NULL, used INT NOT NULL DEFAULT 0, PRIMARY KEY (day, ip))'
+      );
+      const q = await global.__roksalAiPool.query(
+        'INSERT INTO roksal_ai_quotas (day, ip, used) VALUES ($1, $2, 1) ON CONFLICT (day, ip) DO UPDATE SET used = roksal_ai_quotas.used + 1 RETURNING used',
+        [dayKey, ip]
+      );
+      const used = Number(q.rows && q.rows[0] && q.rows[0].used) || 1;
+      if (used > DAILY_LIMIT) return { status: 429, message: 'Dnevna omejitev zahtevkov je dosežena.', remaining: 0 };
+      return { status: 200, remaining: Math.max(0, DAILY_LIMIT - used) };
+    } catch (e) { /* nadaljuj na pomnilnik */ }
+  }
+
+  const mem = dailyLimitedMemory(ip);
+  if (mem.limited) return { status: 429, message: 'Dnevna omejitev zahtevkov je dosežena.', remaining: 0 };
+  return { status: 200, remaining: Math.max(0, DAILY_LIMIT - mem.used) };
+}
+
+function applyCors(req, res) {
+  const headers = (req && req.headers) || {};
+  const origin = headers.origin;
+  const sfs = String(headers['sec-fetch-site'] || '').toLowerCase();
+  if (sfs === 'cross-site') return false;
+  if (!originAllowed(origin)) return false;
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('Access-Control-Allow-Headers', 'content-type');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   return true;
 }
 
@@ -73,6 +141,38 @@ function sanitizeText(s) {
     .replace(AD_BLOCK, '')
     .replace(/<[^<>]*>/g, (t) => (/^<\/?\s*(b|i|br|strong|em)\s*\/?>$/i.test(t) ? t : ''))
     .trim();
+}
+
+// Ohrani večmodalni seznam (text + image_url) za prompt_id === 'vision',
+// besedilo pa vedno očisti in omeji.
+function normalizeMessageContent(content, promptId) {
+  if (promptId === 'vision' && Array.isArray(content)) {
+    const out = [];
+    let images = 0;
+    for (const part of content.slice(0, 4)) {
+      if (!part || typeof part !== 'object') continue;
+      if (part.type === 'text') {
+        out.push({ type: 'text', text: sanitizeText(String(part.text || '')).slice(0, MAX_MSG_CHARS) });
+      } else if (part.type === 'image_url' && part.image_url && typeof part.image_url.url === 'string') {
+        const url = part.image_url.url.trim();
+        if (images >= 1 || url.length > MAX_IMAGE_DATA_URL_CHARS || !IMAGE_DATA_URL_RE.test(url)) {
+          return { error: 'neveljavna ali prevelika slika (dovoljen JPEG/PNG/WebP base64 do ~300 KB)' };
+        }
+        images += 1;
+        out.push({ type: 'image_url', image_url: { url } });
+      }
+    }
+    if (!out.length) return { error: 'prazna večmodalna vsebina' };
+    return { content: out };
+  }
+  if (Array.isArray(content)) {
+    const joined = content
+      .map((p) => (p && typeof p === 'object' && typeof p.text === 'string' ? p.text : ''))
+      .filter(Boolean)
+      .join('\n');
+    return { content: sanitizeText(joined).slice(0, MAX_MSG_CHARS) };
+  }
+  return { content: sanitizeText(String(content || '')).slice(0, MAX_MSG_CHARS) };
 }
 
 function sanitizePayload(obj) {
@@ -88,12 +188,20 @@ function sanitizePayload(obj) {
   return obj;
 }
 
+function deriveSafetyId(ip, clientSid) {
+  const secret = process.env.AI_TOKEN_SECRET || process.env.KADO_API_KEY || process.env.CROW_API_KEY || 'roksal-sid-salt';
+  return 'rk_' + crypto.createHmac('sha256', secret).update(`${ip}|${clientSid}`).digest('hex').slice(0, 32);
+}
+
 const SYSTEM_PROMPT = `Ti si pomočnik za WPC konstrukcije v programu Roksal WPC Studio. Uporabnikove ukaze v slovenščini pretvori v strukturiran predlog. Vrni SAMO veljaven JSON brez dodatnega besedila v obliki: {"module": "wpcfence" | "deck" | "stairs" | "facade" | null, "title": "kratek naslov predloga", "params": {samo spremenjeni parametri modula}, "explain": "kratek odgovor ali pojasnilo v slovenščini", "actions": [{"op": "navigate|generate|run_check|export_pdf|export_xlsx|export_dxf|export_zip|create_revision|save_project|toggle_field_mode|open_help", "tab": "...", "sub": "...", "module": "..."}] – operacije vmesnika, ki jih sistem IZVEDE po uporabnikovi potrditvi (primeri: {"op":"run_check"} za kontrolo, {"op":"navigate","tab":"out","sub":"bom"} za kosovnico, {"op":"export_xlsx"} za Excel, {"op":"create_revision"} za revizijo). Uporabi jih, kadar uporabnik želi DEJANJE v programu, ne le pojasnila. Če ukaz zajema več korakov (npr. »pripravi za izdajo«), vrni več operaciji v pravem vrstnem redu (run_check, create_revision, export_pdf). } KLJUČI PARAMETROV MORAJO BITI NATANČNO (brez sufiksov mm/cm): wpcfence: height, postSpacingMax, gap, handrailHeight, boardDir (horizontal/vertical), segments ([{length, angle, slope}]), gates ([{segment, pos, width}]); deck: length, width, gap, joistSpacing, height, wallGap, slopePct, boardDir; stairs: totalHeight, width, gap, overhang; facade: length, height, gap, battenSpacing, vent, anchorSpacing, boardDir. Vrednosti so števila v mm (npr. ograja 8 m -> segments [{length: 8000, angle: 0, slope: 0}]). Če gre za vprašanje brez sprememb, naj bo params prazen objekt in module null. Če za ukaz manjkajo nujne mere, NE ugibaj, ampak vrni še polje "questions": [{"question": "vprašanje", "options": ["možnost 1", "možnost 2"]}] (največ 2 vprašanji, po 3 možnosti). Ne navajaj znamk in ne omenjaj sponzorjev. Vedno dodaj, da nosilnost potrdi statik.`;
+const VISION_PROMPT = `Ti si inženirski bralnik skic in fotografij za WPC konstrukcije v programu Roksal WPC Studio. Iz priložene skice ali fotografije preberi vrsto konstrukcije (wpcfence, deck, stairs ali facade) in vse razvidne mere ter jih pretvori v milimetre (npr. 6 m -> 6000, 180 cm -> 1800). Vrni SAMO veljaven JSON brez dodatnega besedila: {"module": "wpcfence" | "deck" | "stairs" | "facade" | null, "title": "kratek naslov predloga iz skice", "params": {samo prebrane mere po shemi: wpcfence -> height, gap, postSpacingMax, boardDir, segments:[{length,angle,slope}], gates:[{segment,pos,width}]; deck -> length, width, gap, joistSpacing, height; stairs -> totalHeight, width, gap, overhang; facade -> length, height, gap, battenSpacing, vent}, "questions": [{"question": "...", "options": ["...", "..."]}], "explain": "kratko pojasnilo prebranih mer v slovenščini"}. Če kakšna ključna mera na sliki ni čitljiva, je NE ugibaj, ampak jo uvrsti v "questions". Vedno dodaj, da so mere iz slike ocenjene in da nosilnost potrdi pooblaščeni statik.`;
 const REVIEW_PROMPT = `Ti si izkušen projektant WPC konstrukcij s 20 leti prakse. Preglej podatke projekta (konstrukcije, dimenzije, količine, rezultate kontrole) in pripravi strokovni pregled. Vrni SAMO veljaven JSON: {"verdict": "en stavek skupne ocene", "strengths": ["močne točke projekta"], "risks": [{"title": "...", "detail": "...", "severity": "visoka|srednja|nizka"}], "suggestions": [{"title": "...", "detail": "..."}], "questions": ["vprašanja za naročnika/projektanta"]}. STROGA KONCIZNOST: največ 3 tveganja, 3 predlogi, 2 vprašanji; vsak opis največ 15 besed; strengths največ 3 kratke točke. Preveri: smiselnost dimenzij in razmerij, razmake in dilatacije, odvodnjavanje, pritrditev in sidranje, razrez in odpad. Ne izmišljaj si podatkov, ki jih ni v prilogi. Vsak predlog naj bo izvedljiv. Vedno dodaj, da končno presojo in nosilnost potrdi pooblaščeni statik/inženir.`;
 const EXPLAIN_PROMPT = `Ti si učitelj gradbeništva. Uporabniku jasno in jedrnato pojasni problem, ki ga je zaznala samodejna kontrola kakovosti pri WPC konstrukciji, zakaj je pomemben in kako ga odpraviti (2-3 konkretni ukrepi). Odgovarjaj v slovenščini, največ 120 besed, brez seznama. Omeni, da geometrijo preverja program, nosilnost pa potrdi statik.`;
 const CUSTOMER_PROMPT = `Ti si svetovalec pri podjetju Roksal, ki pripravi WPC konstrukcije. Na podlagi priloženih podatkov projekta napiši kratko profesionalno sporočilo stranki v slovenščini (4-6 stavkov): kaj bomo izdelali, zakaj je rešitev dobra, okvirno vrednost materiala in naslednji korak (potrditev meritev/ogled). Prijazen, jasen jezik, brez tehničnih kratic. Ne obljubljaj rokov ali cene, ki jih ni v podatkih. Na koncu dodaj, da končno ponudbo in statično potrditev pripravimo po potrditvi meritev.`;
+
 const PROMPTS = {
   intent: SYSTEM_PROMPT,
+  vision: VISION_PROMPT,
   review: REVIEW_PROMPT,
   explain: EXPLAIN_PROMPT,
   customer: CUSTOMER_PROMPT,
@@ -142,16 +250,36 @@ async function streamUpstream(upstream, res) {
 }
 
 module.exports = async function handler(req, res) {
-  if (!applyCors(req, res)) return res.status(403).json({ error: 'nedovoljen izvor' });
+  if (!applyCors(req, res)) return res.status(403).json({ error: 'nedovoljen ali manjkajoč izvor (Origin)' });
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'samo POST' });
 
-  const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
-  if (rawBody.length > MAX_BODY_CHARS) return res.status(413).json({ error: 'telo zahteve preveliko' });
-  const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  let rawBody = '';
+  let body = {};
+  if (typeof req.body === 'string') {
+    rawBody = req.body;
+    if (rawBody.length > MAX_VISION_BODY_CHARS) return res.status(413).json({ error: 'telo zahteve preveliko' });
+    try {
+      body = JSON.parse(rawBody || '{}');
+    } catch (e) {
+      return res.status(400).json({ error: 'neveljaven JSON v telesu zahteve' });
+    }
+  } else if (req.body && typeof req.body === 'object') {
+    body = req.body;
+    rawBody = JSON.stringify(body);
+    if (rawBody.length > MAX_VISION_BODY_CHARS) return res.status(413).json({ error: 'telo zahteve preveliko' });
+  } else {
+    return res.status(400).json({ error: 'prazno ali neveljavno telo zahteve' });
+  }
+
+  const promptId = String(body.prompt_id || 'intent');
+  const maxBody = promptId === 'vision' ? MAX_VISION_BODY_CHARS : MAX_BODY_CHARS;
+  if (rawBody.length > maxBody) return res.status(413).json({ error: 'telo zahteve preveliko' });
+
   const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || (req.headers && req.headers['x-real-ip']) || 'anon');
-  if (rateLimited(ip)) return res.status(429).json({ error: { message: 'Preveč zahtevkov – poskusite čez minuto.' } });
-  if (dailyLimited(ip)) return res.status(429).json({ error: { message: 'Dnevna omejitev zahtevkov je dosežena.' } });
+  const quota = await checkPersistentQuotas(ip);
+  if (typeof quota.remaining === 'number') res.setHeader('X-AI-Remaining-Day', String(quota.remaining));
+  if (quota.status !== 200) return res.status(quota.status).json({ error: { message: quota.message } });
 
   const provider = String(body.provider || 'kado');
   const p = PROVIDERS[provider];
@@ -159,27 +287,42 @@ module.exports = async function handler(req, res) {
   if (!p.key) return res.status(503).json({ error: { message: 'Ponudnik ' + provider + ' nima nastavljenega ključa' } });
 
   const sid = String(body.safety_id || '').trim();
-  if (!/^[A-Za-z0-9_-]{8,128}$/.test(sid)) {
+  if (!/^[A-Za-z0-9_.-]{8,128}$/.test(sid)) {
     return res.status(400).json({ error: 'manjka veljaven safety_id (ne-PII oznaka uporabnika)' });
   }
 
-  const promptId = String(body.prompt_id || 'intent');
-  // model: LE dovoljeni (allowlist) – klicatelj ne more izbrati dražjega modela
+  // model: LE dovoljeni (allowlist) + zaščita naloge (super-vl nikoli za besedilo!)
   const requestedModel = String(body.model || '');
-  const model = (MODEL_ALLOWLIST[provider] && MODEL_ALLOWLIST[provider].has(requestedModel)) ? requestedModel : p.defaultModel;
-  const maxTokens = Math.min(MAX_TOKENS_CAP, Math.max(1, parseInt(body.max_tokens, 10) || 800));
+  let model = (MODEL_ALLOWLIST[provider] && MODEL_ALLOWLIST[provider].has(requestedModel))
+    ? requestedModel
+    : p.defaultModel;
+  if (promptId === 'vision') {
+    if (provider === 'crow') model = 'nemotron-3.5-super-vl:free';
+  } else if (model === 'nemotron-3.5-super-vl:free') {
+    model = 'nemotron-3.5-bolt-e4b:free';
+  }
+
+  const tokenCap = promptId === 'review' ? MAX_REVIEW_TOKENS_CAP : MAX_TOKENS_CAP;
+  const maxTokens = Math.min(tokenCap, Math.max(1, parseInt(body.max_tokens, 10) || 800));
+
+  const cleanMessages = [{ role: 'system', content: PROMPTS[promptId] || PROMPTS.intent }];
+  if (Array.isArray(body.messages)) {
+    for (const m of body.messages.slice(0, MAX_MESSAGES)) {
+      if (!m || typeof m !== 'object') continue;
+      const role = m.role === 'assistant' ? 'assistant' : 'user';
+      const norm = normalizeMessageContent(m.content, promptId);
+      if (norm.error) return res.status(400).json({ error: norm.error });
+      cleanMessages.push({ role, content: norm.content });
+    }
+  }
+
   const payload = {
     model,
-    messages: [
-      { role: 'system', content: PROMPTS[promptId] || PROMPTS.intent },
-      ...(Array.isArray(body.messages)
-        ? body.messages.slice(0, MAX_MESSAGES).map((m) => ({ ...m, content: sanitizeText(String(m.content || '')).slice(0, MAX_MSG_CHARS) }))
-        : []),
-    ],
+    messages: cleanMessages,
     max_tokens: maxTokens,
   };
   if (body.response_format) payload.response_format = body.response_format;
-  if (p.needsSid) payload.safety_identifier = sid;
+  if (p.needsSid) payload.safety_identifier = deriveSafetyId(ip, sid);
 
   const wantStream = !!body.stream;
   if (wantStream) payload.stream = true;
@@ -201,6 +344,7 @@ module.exports = async function handler(req, res) {
     }
     const out = sanitizePayload(data);
     out._provider = provider;
+    out._model = model;
     return res.status(200).json(out);
   } catch (e) {
     return res.status(502).json({ error: { message: 'Povezava s ponudnikom ni uspela: ' + String(e).slice(0, 200), provider } });
