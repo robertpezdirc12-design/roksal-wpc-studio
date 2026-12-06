@@ -3,6 +3,17 @@
 Vse pomembnejše spremembe projekta. Format sledi [Keep a Changelog](https://keepachangelog.com/sl/1.1.0/),
 številčenje izdaj pa [SemVer](https://semver.org/lang/sl/).
 
+## [1.3.0] – 2026-12-06
+
+### Dodano
+- **Hibridna strežniška prijava Google OAuth 2.0 + PKCE (`S256`) + `HttpOnly` sejni piškotek (`api/access.js`, `api/store.js`, `server.py`, `js/portals.js`):**
+  - **Pametna samodejna prepoznava vloge (`target=auto`):** en gumb *Prijava z Googlom* na strežniku preveri `email_verified === true` in samodejno usmeri uporabnika v **Pisarno** (`GOOGLE_OFFICE_EMAILS`, z osebno revizijsko sledjo), v zaklenjeni portal **Monterja** (`GOOGLE_INSTALLER_EMAILS`, strogo `0 €` vidnih cen + 30-dnevna seja na telefonu) ali v **Portal za stranko**.
+  - **Dvojni dostop za delavnico in nujne primere:** ohranjen hitri 4-mestni **PIN monterja** (`INSTALLER_PINS`) in povezava `#nalog=DN-...` za skupno tablico pri žagi ter rezervno pisarniško geslo (`OFFICE_PASSWORD`).
+  - **Ničelno trenje za stranke + 1-klik Google izpolnjevanje in preverjen e-podpis:** konfigurator `?portal=stranka` in ponudba `#share=...` ostaneta takoj dostopna brez obvezne prijave; ob želji stranka z 1 klikom predizpolni ime in preverjen e-naslov, strežnik ob podpisu ponudbe (`share.sign`) kriptografsko pripne `verifiedEmail` + `verifiedSub` iz `HttpOnly` seje, zavihek **»📁 Moji projekti«** (`customer.my_items`) pa stranki prikaže izključno njena povpraševanja in ponudbe.
+  - **Brez oslabitve `CSP` v `vercel.json`:** celoten OAuth tok teče strežniško prek `302` preusmeritve z dvojno CSRF zaščito (HMAC `state` + `roksal_oauth_tx` piškotek), brez zunanjih `<script>` sledilnikov.
+
+---
+
 ## [1.2.0] – 2026-12-06
 
 ### Dodano

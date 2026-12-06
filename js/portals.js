@@ -19,9 +19,57 @@ const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const SESS_KEY = 'roksal-portal-session-v1';
+const CP_DRAFT_KEY = 'roksal-cp-draft-v1';
 const INQ_LS_KEY = 'roksal-inquiries-v1';
 const WO_LS_KEY = 'roksal-workorders-v1';
 const SHARE_LS_KEY = 'roksal-shares-local-v1';
+
+const GOOGLE_G_SVG = `<svg class="g-ico" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.55-5.17 3.55-8.97z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.24A7.2 7.2 0 0 1 4.9 12c0-.78.14-1.54.38-2.24V6.62H1.29A11.99 11.99 0 0 0 0 12c0 1.93.46 3.77 1.29 5.38l3.99-3.14z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/></svg>`;
+
+let _googleConfigured = false;
+let _myItemsCache = { loaded: false, inquiries: [], quotes: [] };
+
+export function getVerifiedGoogleIdentity() {
+  const s = getPortalSession();
+  if (s && s.provider === 'google' && s.email) {
+    return { name: s.name || '', email: s.email, sub: s.sub || '', role: s.portal || s.role || 'stranka' };
+  }
+  return null;
+}
+
+export function startGoogleOAuth(target = 'auto', customReturnTo = '') {
+  if (typeof window === 'undefined' || typeof location === 'undefined') return;
+  saveCustomerDraft();
+  let ret = customReturnTo;
+  if (!ret) {
+    const u = new URL(location.href);
+    u.searchParams.delete('oauth_ok');
+    u.searchParams.delete('oauth_err');
+    u.searchParams.delete('oauth_email');
+    ret = u.pathname + u.search + u.hash;
+  }
+  const url = `/api/access?oauth=google_start&target=${encodeURIComponent(target)}&return_to=${encodeURIComponent(ret || '/')}`;
+  window.location.href = url;
+}
+
+export async function logoutPortalSession() {
+  savePortalSession(null);
+  _myItemsCache = { loaded: false, inquiries: [], quotes: [] };
+  try {
+    await fetch('/api/access', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    });
+  } catch (e) { /* tiho */ }
+  state.user = { role: 'upravitelj', name: 'Projektant' };
+  closeCustomerPortalUI();
+  syncRoleBodyClasses();
+  applyPermissions();
+  closePortalAuthModal();
+  toast('Odjavljeni iz portala.');
+}
 
 export const ROKSAL_INSTALLERS = ['Igor Lozar', 'Marko', 'Matej', 'Tilen', 'Viktor'];
 
@@ -140,14 +188,15 @@ export function syncRoleBodyClasses() {
   // Posodobi značko aktivnega dostopa v glavi
   const pBtn = el('btn-portal-switch');
   if (pBtn) {
+    const gBadge = sess?.provider === 'google' ? ' ✓' : '';
     if (sess?.portal === 'monter') {
-      pBtn.textContent = `🔧 Monter: ${sess.name || 'Teren'}`;
+      pBtn.textContent = `🔧 Monter: ${sess.name || 'Teren'}${gBadge}`;
       pBtn.className = 'btn tb-ghost portal-chip monter';
     } else if (sess?.portal === 'pisarna') {
-      pBtn.textContent = `🏢 ${sess.name || 'Pisarna Kranj'}`;
+      pBtn.textContent = `🏢 ${sess.name || 'Pisarna Kranj'}${gBadge}`;
       pBtn.className = 'btn tb-ghost portal-chip pisarna';
     } else if (sess?.portal === 'stranka') {
-      pBtn.textContent = '🏠 Portal stranke';
+      pBtn.textContent = sess.email ? `🏠 ${sess.name || sess.email}${gBadge}` : '🏠 Portal stranke';
       pBtn.className = 'btn tb-ghost portal-chip stranka';
     } else {
       pBtn.textContent = '🔑 Dostopi (3)';
@@ -194,20 +243,31 @@ function renderPortalAuthBody() {
     </div>
 
     ${sess ? `<div class="pa-active-banner">
-      <span>Trenutno prijavljeni: <b>${esc(sess.portal.toUpperCase())} – ${esc(sess.name || '')}</b></span>
-      ${sess.portal === 'pisarna' ? `<button type="button" class="btn small" id="pa-logout-btn">Odjava</button>` : ''}
+      <span>Trenutno prijavljeni: <b>${esc((sess.portal || '').toUpperCase())} – ${esc(sess.name || '')}</b>${sess.email ? ` <span class="muted">(${esc(sess.email)})</span>` : ''}</span>
+      <button type="button" class="btn small" id="pa-logout-btn">Odjava</button>
     </div>` : ''}
+
+    <div class="pa-sso-bar">
+      <button type="button" class="btn google-sso-btn" id="pa-google-auto" data-google-target="${esc(_authTarget === 'stranka' ? 'stranka' : (_authTarget === 'monter' ? 'monter' : 'auto'))}">
+        ${GOOGLE_G_SVG}
+        <span>${_authTarget === 'stranka' ? 'Prijava stranke z Googlom (1-klik podatki & Moji projekti)' : (_authTarget === 'monter' ? 'Prijava monterja z Googlom na telefonu (30-dnevna seja)' : 'Prijava z Googlom · samodejna prepoznava (Pisarna / Monter / Stranka)')}</span>
+      </button>
+      <div class="muted" style="font-size:11.5px;margin-top:4px">
+        Strežniški OAuth 2.0 + PKCE · ${_googleConfigured ? '<b>Google SSO aktiven</b>' : 'v produkciji nastavite <code>GOOGLE_CLIENT_ID</code> in <code>GOOGLE_CLIENT_SECRET</code>'}
+      </div>
+    </div>
 
     ${_authTarget === 'stranka' ? `
       <div class="pa-pane">
-        <p style="margin:0 0 10px">Dobrodošli pri <b>Roksal d.o.o. – WoodCore® WPC</b> (15-letna garancija, salon Savska Loka 21, Kranj). Za dostop ne potrebujete registracije:</p>
+        <p style="margin:0 0 10px">Dobrodošli pri <b>Roksal d.o.o. – WoodCore® WPC</b> (15-letna garancija, salon Savska Loka 21, Kranj). <b>Konfigurator deluje takoj brez obvezne prijave:</b></p>
         <div class="pa-stranka-cards">
           <div class="pa-scard">
-            <b>✨ Novo povpraševanje (30 sekund)</b>
+            <b>✨ Novo povpraševanje (brez registracije)</b>
             <p class="muted">Izrišite svojo WoodCore teraso, ograjo, pregradno steno ali napušč, izberite barvo in pošljite povpraševanje v salon Kranj.</p>
           </div>
           <div class="pa-scard">
             <b>📄 Že imate kodo ponudbe?</b>
+            <label for="pa-quote-code" class="sr-only">Koda ponudbe</label>
             <input id="pa-quote-code" placeholder="Vpišite kodo ponudbe (npr. sh-...) ali pustite prazno" aria-label="Koda ponudbe">
           </div>
         </div>
@@ -219,16 +279,16 @@ function renderPortalAuthBody() {
       </div>
     ` : _authTarget === 'monter' ? `
       <div class="pa-pane">
-        <p style="margin:0 0 10px">Vnesite svoj <b>osebni PIN monterja</b> ali <b>številko delovnega naloga</b> (v pogledu monterja so vse cene, popusti in ponudbe skrite):</p>
+        <p style="margin:0 0 10px">Na lastnem telefonu uporabite <b>Google prijavo zgoraj</b>, na skupni tablici v delavnici pa vnesite <b>4-mestni PIN</b> ali <b>št. delovnega naloga</b> (vse cene in ponudbe so strogo skrite):</p>
         <div class="row" style="gap:10px;flex-wrap:wrap">
-          <label class="grow">PIN monterja
+          <label class="grow">PIN monterja (delavnica / teren)
             <input id="pa-secret-input" type="password" inputmode="numeric" autocomplete="off" placeholder="npr. 1010 (Igor), 2020 (Marko) …">
           </label>
           <label class="grow">Št. delovnega naloga (izbirno)
             <input id="pa-wo-code" placeholder="npr. DN-...">
           </label>
         </div>
-        <p class="hint" style="margin:6px 0 0">Ekipa Roksal: Igor Lozar, Marko, Matej, Tilen, Viktor (v demo načinu PIN <code>1010</code>–<code>5050</code>, v produkciji nastavljeno prek <code>INSTALLER_PINS</code>).</p>
+        <p class="hint" style="margin:6px 0 0">Ekipa Roksal: Igor Lozar, Marko, Matej, Tilen, Viktor (PIN <code>INSTALLER_PINS</code> ali osebni Gmail <code>GOOGLE_INSTALLER_EMAILS</code>).</p>
         <div class="pa-err" id="pa-err" hidden></div>
         <div class="row right" style="margin-top:12px;gap:8px">
           <button type="button" class="btn" id="pa-cancel-btn">Prekliči</button>
@@ -237,16 +297,16 @@ function renderPortalAuthBody() {
       </div>
     ` : `
       <div class="pa-pane">
-        <p style="margin:0 0 10px">Vnesite <b>geslo Pisarne Roksal</b> za dostop do cenika, marž, nabiralnika povpraševanj strank, ponudb in izdaje delovnih nalogov:</p>
+        <p style="margin:0 0 10px">Za osebno revizijsko sled uporabite <b>Google SSO prijavo zgoraj</b> (<code>GOOGLE_OFFICE_EMAILS</code>), ali vnesite rezervno <b>geslo Pisarne Roksal</b>:</p>
         <div class="row" style="gap:10px;flex-wrap:wrap">
           <label class="grow">Ime referenta / projektanta
             <input id="pa-office-name" value="${esc(sess?.portal === 'pisarna' ? sess.name : 'Irena – Pisarna Kranj')}">
           </label>
-          <label class="grow">Geslo pisarne
+          <label class="grow">Rezervno geslo pisarne
             <input id="pa-secret-input" type="password" autocomplete="current-password" placeholder="Vnesite geslo pisarne">
           </label>
         </div>
-        <p class="hint" style="margin:6px 0 0">V produkciji določeno z <code>OFFICE_PASSWORD</code> v Vercelu (privzeto za preizkus: <code>roksal-kranj</code>).</p>
+        <p class="hint" style="margin:6px 0 0">Dovoljeni Google računi: <code>GOOGLE_OFFICE_EMAILS</code> · rezervno geslo: <code>OFFICE_PASSWORD</code> (demo: <code>roksal-kranj</code>).</p>
         <div class="pa-err" id="pa-err" hidden></div>
         <div class="row right" style="margin-top:12px;gap:8px">
           <button type="button" class="btn" id="pa-cancel-btn">Prekliči</button>
@@ -262,13 +322,10 @@ function renderPortalAuthBody() {
     });
   });
   el('pa-cancel-btn')?.addEventListener('click', closePortalAuthModal);
-  el('pa-logout-btn')?.addEventListener('click', () => {
-    savePortalSession(null);
-    state.user.role = 'upravitelj';
-    syncRoleBodyClasses();
-    applyPermissions();
-    closePortalAuthModal();
-    toast('Odjavljeni iz portala.');
+  el('pa-logout-btn')?.addEventListener('click', () => logoutPortalSession());
+  el('pa-google-auto')?.addEventListener('click', (ev) => {
+    const tgt = ev.currentTarget?.dataset?.googleTarget || 'auto';
+    startGoogleOAuth(tgt);
   });
   el('pa-secret-input')?.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') el('portal-auth-submit')?.click();
@@ -379,16 +436,16 @@ async function handlePortalSubmit() {
 }
 
 // ==================== 2. VSTOP V PISARNO ====================
-export function enterOfficePortal({ name = 'Pisarna Kranj', token = '' } = {}) {
-  savePortalSession({ portal: 'pisarna', name, token, exp: Date.now() + 12 * 3600 * 1000 });
+export function enterOfficePortal({ name = 'Pisarna Kranj', email = '', sub = '', provider = 'password', token = '' } = {}) {
+  savePortalSession({ portal: 'pisarna', role: 'pisarna', name, email, sub, provider, token, exp: Date.now() + 30 * 24 * 3600 * 1000 });
   closeCustomerPortalUI();
-  state.user = { role: 'upravitelj', name };
+  state.user = { role: 'upravitelj', name, ...(email ? { email, provider } : {}) };
   document.body.classList.remove('field-mode');
   syncRoleBodyClasses();
   applyPermissions();
   commit();
   document.querySelector('.tab-btn[data-tab="office"]')?.click();
-  toast(`Prijavljeni v Pisarno (${name})`);
+  toast(`Prijavljeni v Pisarno (${name}${email ? ` · ${email}` : ''})`);
 }
 
 // ==================== 3. PORTAL MONTERJA (BREZ CEN + DELOVNI NALOGI + PRIMOPREDAJA) ====================
@@ -448,10 +505,10 @@ export async function loadWorkOrderById(woId) {
   return wo;
 }
 
-export async function enterInstallerPortal({ name = 'Igor Lozar', token = '', woCode = '' } = {}) {
-  savePortalSession({ portal: 'monter', name, token, exp: Date.now() + 12 * 3600 * 1000 });
+export async function enterInstallerPortal({ name = 'Igor Lozar', email = '', sub = '', provider = 'pin', token = '', woCode = '' } = {}) {
+  savePortalSession({ portal: 'monter', role: 'monter', name, email, sub, provider, token, exp: Date.now() + 30 * 24 * 3600 * 1000 });
   closeCustomerPortalUI();
-  state.user = { role: 'monter', name, sessionLocked: true };
+  state.user = { role: 'monter', name, ...(email ? { email, provider } : {}), sessionLocked: true };
   await fetchWorkOrdersForInstaller(name);
   if (woCode && _activeWorkOrder?.id !== woCode) {
     await loadWorkOrderById(woCode);
@@ -459,7 +516,7 @@ export async function enterInstallerPortal({ name = 'Igor Lozar', token = '', wo
     await loadWorkOrderById(_monterOrders[0].id);
   }
   const resolvedName = _activeWorkOrder?.installer || name;
-  state.user = { role: 'monter', name: resolvedName, sessionLocked: true };
+  state.user = { role: 'monter', name: resolvedName, ...(email ? { email, provider } : {}), sessionLocked: true };
   syncRoleBodyClasses();
   applyPermissions();
   document.querySelector('.tab-btn[data-tab="out"]')?.click();
@@ -722,6 +779,7 @@ export async function loadInquiryIntoStudio(inq) {
   if (!inq) return;
   state.project.name = `${inq.categoryLabel || 'WPC'} – ${inq.customerName}`;
   state.project.client = inq.customerName || '';
+  state.project.clientEmail = inq.verifiedEmail || inq.email || '';
   state.project.location = inq.location || '';
   state.order = state.order || {};
   state.order.number = state.order.number || ('NAR-' + inq.id.replace(/^POV-/, ''));
@@ -798,7 +856,7 @@ const CP_CATEGORIES = [
 ];
 
 let _cpState = {
-  tab: 'config', // 'config' | 'quote'
+  tab: 'config', // 'config' | 'quote' | 'my'
   category: 'deck',
   profileId: 'wc-klasik-4000',
   wpcColor: 'amazon-wood',
@@ -808,21 +866,97 @@ let _cpState = {
   wantMontage: true,
   quoteCode: '',
   submittedInquiry: null,
+  draftName: '',
+  draftPhone: '',
+  draftEmail: '',
+  draftLoc: '',
+  draftNote: '',
 };
+
+function saveCustomerDraft() {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    if (el('cp-name')) _cpState.draftName = el('cp-name').value || _cpState.draftName;
+    if (el('cp-phone')) _cpState.draftPhone = el('cp-phone').value || _cpState.draftPhone;
+    if (el('cp-email')) _cpState.draftEmail = el('cp-email').value || _cpState.draftEmail;
+    if (el('cp-loc')) _cpState.draftLoc = el('cp-loc').value || _cpState.draftLoc;
+    if (el('cp-note')) _cpState.draftNote = el('cp-note').value || _cpState.draftNote;
+    sessionStorage.setItem(CP_DRAFT_KEY, JSON.stringify(_cpState));
+  } catch (e) { /* tiho */ }
+}
+
+function restoreCustomerDraft() {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    const raw = sessionStorage.getItem(CP_DRAFT_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      Object.assign(_cpState, parsed);
+    }
+  } catch (e) { /* tiho */ }
+}
+
+async function fetchMyCustomerItems() {
+  const gIdent = getVerifiedGoogleIdentity();
+  if (!gIdent?.email) return { inquiries: [], quotes: [] };
+  const emailLower = gIdent.email.toLowerCase();
+  let srvInq = [];
+  let srvQuotes = [];
+  try {
+    const r = await fetch('/api/store', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'customer.my_items' }),
+    });
+    if (r.ok) {
+      const j = await r.json();
+      if (Array.isArray(j.inquiries)) srvInq = j.inquiries;
+      if (Array.isArray(j.quotes)) srvQuotes = j.quotes;
+    }
+  } catch (e) { /* lokalni predpomnilnik */ }
+  const locInq = readLsList(INQ_LS_KEY).filter((x) => String(x?.verifiedEmail || x?.email || '').toLowerCase() === emailLower);
+  const inqMap = new Map();
+  for (const x of [...locInq, ...srvInq]) if (x && x.id) inqMap.set(x.id, x);
+  _myItemsCache = { loaded: true, inquiries: [...inqMap.values()], quotes: srvQuotes };
+  return _myItemsCache;
+}
 
 let _openSharedQuoteCb = null;
 export function setCustomerQuoteOpener(fn) { _openSharedQuoteCb = fn; }
 
-export function enterCustomerPortal(quoteCode = '') {
-  savePortalSession({ portal: 'stranka', name: 'Stranka', exp: Date.now() + 12 * 3600 * 1000 });
+export function enterCustomerPortal(quoteCode = '', { name = '', email = '', sub = '', provider = '' } = {}) {
+  restoreCustomerDraft();
+  const prev = getPortalSession();
+  const resolvedEmail = email || (prev?.portal === 'stranka' ? prev.email : '') || '';
+  const resolvedName = name || (prev?.portal === 'stranka' ? prev.name : '') || 'Stranka';
+  const resolvedProvider = provider || (prev?.portal === 'stranka' ? prev.provider : '') || '';
+  const resolvedSub = sub || (prev?.portal === 'stranka' ? prev.sub : '') || '';
+  savePortalSession({
+    portal: 'stranka',
+    role: 'stranka',
+    name: resolvedName,
+    email: resolvedEmail,
+    sub: resolvedSub,
+    provider: resolvedProvider,
+    exp: Date.now() + 30 * 24 * 3600 * 1000,
+  });
+  if (resolvedEmail) {
+    if (!_cpState.draftName) _cpState.draftName = resolvedName !== 'Stranka' ? resolvedName : '';
+    if (!_cpState.draftEmail) _cpState.draftEmail = resolvedEmail;
+  }
   if (quoteCode) {
     _cpState.tab = 'quote';
     _cpState.quoteCode = quoteCode;
-  } else {
+  } else if (!_cpState.tab) {
     _cpState.tab = 'config';
   }
   syncRoleBodyClasses();
   openCustomerPortalUI();
+  if (resolvedEmail) {
+    fetchMyCustomerItems().then(() => { if (_cpState.tab === 'my') renderCustomerPortal(); });
+  }
   if (quoteCode) {
     openQuoteByCodeOrToken(quoteCode);
   }
@@ -966,6 +1100,9 @@ function renderCustomerPortal() {
   if (!cat.profiles.includes(_cpState.profileId)) _cpState.profileId = cat.profiles[0];
   const est = estimateCustomerPreview(_cpState);
   const col = woodcoreColorById(_cpState.wpcColor);
+  const gIdent = getVerifiedGoogleIdentity();
+  const prefillName = _cpState.draftName || gIdent?.name || '';
+  const prefillEmail = gIdent?.email || _cpState.draftEmail || '';
 
   host.innerHTML = `
     <div class="cp-shell">
@@ -980,6 +1117,13 @@ function renderCustomerPortal() {
         <div class="cp-nav">
           <button type="button" class="cp-tab ${_cpState.tab === 'config' ? 'active' : ''}" data-cp-tab="config">✨ Izris & povpraševanje</button>
           <button type="button" class="cp-tab ${_cpState.tab === 'quote' ? 'active' : ''}" data-cp-tab="quote">📄 Moja ponudba (koda)</button>
+          <button type="button" class="cp-tab ${_cpState.tab === 'my' ? 'active' : ''}" data-cp-tab="my">📁 Moji projekti${gIdent?.email ? ' ✓' : ''}</button>
+          ${gIdent?.email ? `
+            <span class="google-verified-pill" id="cp-header-user" title="Prijavljeni z Googlom">✓ ${esc(gIdent.email)}</span>
+            <button type="button" class="btn small" id="cp-logout-btn">Odjava</button>
+          ` : `
+            <button type="button" class="btn small google-sso-btn" id="cp-header-google">${GOOGLE_G_SVG} <span>Prijava</span></button>
+          `}
           <button type="button" class="btn small" id="cp-staff-login" title="Dostop za Pisarno ali Monterja">🔒 Osebje / Monter</button>
         </div>
       </header>
@@ -990,7 +1134,8 @@ function renderCustomerPortal() {
             <h2>Odprite svojo osebno ponudbo in 3D prikaz</h2>
             <p class="muted">Vpišite kodo ponudbe ali prilepite povezavo, ki vam jo je poslala Pisarna Roksal Kranj. V pogledu lahko pregledate sestavo po plasteh, podpišete naročilo in poravnate arabo prek UPN QR ali Stripe.</p>
             <div class="row" style="gap:8px;max-width:560px;margin-top:12px">
-              <input id="cp-quote-input" class="grow" value="${esc(_cpState.quoteCode)}" placeholder="Koda ponudbe (npr. sh-...) ali povezava #share=...">
+              <label for="cp-quote-input" class="sr-only">Koda ponudbe ali povezava</label>
+              <input id="cp-quote-input" class="grow" value="${esc(_cpState.quoteCode)}" placeholder="Koda ponudbe (npr. sh-...) ali povezava #share=..." aria-label="Koda ponudbe">
               <button type="button" class="btn primary" id="cp-open-quote-btn">Odpri ponudbo →</button>
             </div>
             <div class="pa-err" id="cp-quote-err" hidden style="max-width:560px;margin-top:10px"></div>
@@ -999,6 +1144,37 @@ function renderCustomerPortal() {
               <span>📞 Ograje & fasade (Irena): <a href="tel:064123030">064 123 030</a></span>
               <span>✉ <a href="mailto:info@roksal.com">info@roksal.com</a></span>
             </div>
+          </div>
+        ` : _cpState.tab === 'my' ? `
+          <div class="cp-quote-box" id="cp-my-box">
+            <h2>Moja povpraševanja, ponudbe in 15-letna garancija WoodCore®</h2>
+            ${!gIdent?.email ? `
+              <p class="muted">Za pregled vseh svojih oddanih povpraševanj, aktivnih ponudb in podpisanih naročil se prijavite z istim Google računom, s katerim ste oddali povpraševanje ali podpisali ponudbo.</p>
+              <div style="margin-top:14px">
+                <button type="button" class="btn google-sso-btn" id="cp-my-google-btn">${GOOGLE_G_SVG} <span>Prijava z Googlom za ogled mojih projektov</span></button>
+              </div>
+            ` : `
+              <p class="muted">Prikazani so projekti, povezani z vašim preverjenim računom <b>${esc(gIdent.email)}</b>.</p>
+              <h3 style="margin:14px 0 6px;font-size:15px">📄 Moje osebne ponudbe (${_myItemsCache.quotes.length})</h3>
+              ${_myItemsCache.quotes.length ? _myItemsCache.quotes.map((q) => `
+                <div class="office-inq-row" style="margin-bottom:8px">
+                  <div>
+                    <b>${esc(q.projectName)}</b> · <code>${esc(q.shareId)}</code> · <span class="wc-status-pill ${q.status === 'paid' || q.status === 'signed' ? 'ok' : 'warn'}">${esc(q.status)}</span>
+                  </div>
+                  <button type="button" class="btn small" data-open-my-quote="${esc(q.shareId)}">Odpri ponudbo →</button>
+                </div>
+              `).join('') : '<div class="muted" style="font-size:13px">Ni še povezanih ponudb za ta e-naslov.</div>'}
+
+              <h3 style="margin:18px 0 6px;font-size:15px">📩 Oddana povpraševanja (${_myItemsCache.inquiries.length})</h3>
+              ${_myItemsCache.inquiries.length ? _myItemsCache.inquiries.map((inq) => `
+                <div class="office-inq-row" style="margin-bottom:8px">
+                  <div>
+                    <b><code>${esc(inq.id)}</code> · ${esc(inq.categoryLabel || inq.category)}</b> · <span class="wc-status-pill ${inq.status === 'novo' ? 'warn' : 'ok'}">${esc(inq.status || 'novo')}</span>
+                    <div class="muted">${Math.round(inq.lengthMm)} × ${Math.round(inq.widthOrHeightMm)} mm · barva: <b>${esc(inq.wpcColor)}</b></div>
+                  </div>
+                </div>
+              `).join('') : '<div class="muted" style="font-size:13px">Še nimate oddanih povpraševanj.</div>'}
+            `}
           </div>
         ` : `
           <div class="cp-grid">
@@ -1045,16 +1221,22 @@ function renderCustomerPortal() {
               </div>
 
               <hr style="border:none;border-top:1px solid var(--v2-line,#e2e8f0);margin:14px 0">
+              <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap">
+                <b style="font-size:13px">Kam vam pošljemo uradno ponudbo?</b>
+                ${gIdent?.email
+                  ? `<span class="google-verified-pill" id="cp-google-pill">✓ Preverjen Google račun: <b>${esc(gIdent.email)}</b></span>`
+                  : `<button type="button" class="btn small google-sso-btn" id="cp-google-fill">${GOOGLE_G_SVG} <span>Izpolni z Googlom (1 klik)</span></button>`}
+              </div>
               <div class="row" style="gap:10px;flex-wrap:wrap">
-                <label class="grow">Ime in priimek * <input id="cp-name" placeholder="npr. Maja Novak"></label>
-                <label class="grow">Telefon * <input id="cp-phone" type="tel" placeholder="npr. 041 123 456"></label>
+                <label class="grow">Ime in priimek * <input id="cp-name" value="${esc(prefillName)}" placeholder="npr. Maja Novak"></label>
+                <label class="grow">Telefon * <input id="cp-phone" type="tel" value="${esc(_cpState.draftPhone)}" placeholder="npr. 041 123 456"></label>
               </div>
               <div class="row" style="gap:10px;margin-top:8px;flex-wrap:wrap">
-                <label class="grow">E-pošta <input id="cp-email" type="email" placeholder="ime@primer.si"></label>
-                <label class="grow">Kraj objekta <input id="cp-loc" placeholder="npr. Kranj / Ljubljana"></label>
+                <label class="grow">E-pošta <input id="cp-email" type="email" value="${esc(prefillEmail)}" ${gIdent?.email ? 'readonly' : ''} placeholder="ime@primer.si"></label>
+                <label class="grow">Kraj objekta <input id="cp-loc" value="${esc(_cpState.draftLoc)}" placeholder="npr. Kranj / Ljubljana"></label>
               </div>
               <label style="display:block;margin-top:8px">Opomba ali želje (izbirno)
-                <textarea id="cp-note" rows="2" placeholder="npr. Podlaga je betonska plošča, dostop z dvorišča ..."></textarea>
+                <textarea id="cp-note" rows="2" placeholder="npr. Podlaga je betonska plošča, dostop z dvorišča ...">${esc(_cpState.draftNote)}</textarea>
               </label>
               <div class="pa-err" id="cp-err" hidden style="margin-top:8px"></div>
               <div class="row" style="margin-top:12px;justify-content:flex-end">
@@ -1086,11 +1268,30 @@ function renderCustomerPortal() {
     </div>`;
 
   // Vezava dogodkov
-  host.querySelectorAll('[data-cp-tab]').forEach((b) => b.addEventListener('click', () => { _cpState.tab = b.dataset.cpTab; renderCustomerPortal(); }));
+  host.querySelectorAll('[data-cp-tab]').forEach((b) => b.addEventListener('click', () => {
+    saveCustomerDraft();
+    _cpState.tab = b.dataset.cpTab;
+    if (_cpState.tab === 'my' && gIdent?.email) {
+      fetchMyCustomerItems().then(() => renderCustomerPortal());
+    }
+    renderCustomerPortal();
+  }));
   el('cp-staff-login')?.addEventListener('click', () => openPortalAuthModal('pisarna'));
+  el('cp-logout-btn')?.addEventListener('click', () => logoutPortalSession());
+  el('cp-header-google')?.addEventListener('click', () => startGoogleOAuth('stranka', '/?portal=stranka'));
+  el('cp-google-fill')?.addEventListener('click', () => startGoogleOAuth('stranka', '/?portal=stranka'));
+  el('cp-my-google-btn')?.addEventListener('click', () => {
+    _cpState.tab = 'my';
+    saveCustomerDraft();
+    startGoogleOAuth('stranka', '/?portal=stranka');
+  });
+  host.querySelectorAll('[data-open-my-quote]').forEach((b) => b.addEventListener('click', () => {
+    openQuoteByCodeOrToken(b.dataset.openMyQuote);
+  }));
   el('cp-open-quote-btn')?.addEventListener('click', () => openQuoteByCodeOrToken(el('cp-quote-input')?.value || ''));
 
   host.querySelectorAll('[data-cp-cat]').forEach((b) => b.addEventListener('click', () => {
+    saveCustomerDraft();
     const next = CP_CATEGORIES.find((c) => c.id === b.dataset.cpCat);
     if (!next) return;
     _cpState.category = next.id;
@@ -1100,14 +1301,15 @@ function renderCustomerPortal() {
     renderCustomerPortal();
   }));
   host.querySelectorAll('[data-cp-col]').forEach((b) => b.addEventListener('click', () => {
+    saveCustomerDraft();
     _cpState.wpcColor = b.dataset.cpCol;
     renderCustomerPortal();
   }));
-  el('cp-len')?.addEventListener('change', (e) => { _cpState.lengthMm = Math.max(500, +e.target.value || 5000); renderCustomerPortal(); });
-  el('cp-dim2')?.addEventListener('change', (e) => { _cpState.widthOrHeightMm = Math.max(300, +e.target.value || 1500); renderCustomerPortal(); });
-  el('cp-profile')?.addEventListener('change', (e) => { _cpState.profileId = e.target.value; renderCustomerPortal(); });
-  el('cp-existing-posts')?.addEventListener('change', (e) => { _cpState.existingPosts = !!e.target.checked; renderCustomerPortal(); });
-  el('cp-want-montage')?.addEventListener('change', (e) => { _cpState.wantMontage = !!e.target.checked; });
+  el('cp-len')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.lengthMm = Math.max(500, +e.target.value || 5000); renderCustomerPortal(); });
+  el('cp-dim2')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.widthOrHeightMm = Math.max(300, +e.target.value || 1500); renderCustomerPortal(); });
+  el('cp-profile')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.profileId = e.target.value; renderCustomerPortal(); });
+  el('cp-existing-posts')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.existingPosts = !!e.target.checked; renderCustomerPortal(); });
+  el('cp-want-montage')?.addEventListener('change', (e) => { _cpState.wantMontage = !!e.target.checked; saveCustomerDraft(); });
 
   el('cp-submit-inq')?.addEventListener('click', async () => {
     const customerName = (el('cp-name')?.value || '').trim();
@@ -1118,13 +1320,16 @@ function renderCustomerPortal() {
       return;
     }
     if (errEl) errEl.hidden = true;
+    saveCustomerDraft();
     const inquiry = {
       id: 'POV-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
       createdAt: new Date().toISOString(),
       status: 'novo',
       customerName,
       phone,
-      email: (el('cp-email')?.value || '').trim(),
+      email: gIdent?.email || (el('cp-email')?.value || '').trim(),
+      verifiedEmail: gIdent?.email || '',
+      authProvider: gIdent?.email ? 'google' : '',
       location: (el('cp-loc')?.value || '').trim(),
       note: (el('cp-note')?.value || '').trim(),
       category: _cpState.category,
@@ -1142,6 +1347,7 @@ function renderCustomerPortal() {
     try {
       const r = await fetch('/api/store', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'inquiry.submit', inquiry }),
       });
@@ -1151,9 +1357,86 @@ function renderCustomerPortal() {
       }
     } catch (e) { /* shranjeno lokalno */ }
     _cpState.submittedInquiry = inquiry;
+    if (gIdent?.email) fetchMyCustomerItems();
     bus.emit('portal-data-change');
     renderCustomerPortal();
   });
+}
+
+const OAUTH_ERR_MESSAGES = {
+  google_not_configured: 'Google OAuth v okolju še ni nastavljen (vpišite GOOGLE_CLIENT_ID in GOOGLE_CLIENT_SECRET v .env / Vercel). Uporabite PIN ali geslo.',
+  office_not_authorized: 'Ta Google račun ni uvrščen na seznam pooblaščenih e-naslovov Pisarne (GOOGLE_OFFICE_EMAILS).',
+  installer_not_authorized: 'Ta Google račun ni uvrščen na seznam monterjev (GOOGLE_INSTALLER_EMAILS). Uporabite svoj 4-mestni PIN.',
+  unverified_email: 'Google račun nima potrjenega e-poštnega naslova.',
+  invalid_state: 'Seja prijave je potekla – poskusite znova.',
+  access_denied: 'Prijava z Googlom je bila preklicana ali pa račun ni med Test users.',
+};
+
+async function syncServerAccessSession({ oauthOk = '', oauthErr = '', oauthEmail = '' } = {}) {
+  if (typeof fetch === 'undefined') return;
+  try {
+    const r = await fetch('/api/access', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const j = await r.json().catch(() => ({}));
+    _googleConfigured = !!j.googleConfigured;
+
+    if (oauthErr) {
+      const msg = OAUTH_ERR_MESSAGES[oauthErr] || `Prijava z Googlom ni uspela (${oauthErr}).`;
+      const fullMsg = oauthEmail ? `${msg} (${oauthEmail})` : msg;
+      toast(fullMsg);
+      const errBox = el('pa-err');
+      if (errBox) { errBox.textContent = fullMsg; errBox.hidden = false; }
+    }
+
+    const srvSess = j.session;
+    if (!srvSess || !srvSess.role) return;
+
+    const hash = typeof location !== 'undefined' ? (location.hash || '') : '';
+    if (hash.startsWith('#share=')) {
+      savePortalSession({
+        portal: srvSess.portal || srvSess.role,
+        role: srvSess.role,
+        name: srvSess.name || '',
+        email: srvSess.email || '',
+        sub: srvSess.sub || '',
+        provider: srvSess.provider || '',
+        exp: srvSess.exp || (Date.now() + 12 * 3600 * 1000),
+      });
+      bus.emit('google-identity-ready', srvSess);
+      if (oauthOk) toast(`✓ Identiteta potrjena z Googlom (${srvSess.email || srvSess.name})`);
+      return;
+    }
+
+    if (srvSess.role === 'monter') {
+      document.getElementById('welcome-overlay')?.remove();
+      await enterInstallerPortal({
+        name: srvSess.name || 'Monter',
+        email: srvSess.email || '',
+        sub: srvSess.sub || '',
+        provider: srvSess.provider || 'google',
+      });
+      return;
+    }
+    if (srvSess.role === 'pisarna' && (oauthOk === 'pisarna' || srvSess.provider === 'google')) {
+      document.getElementById('welcome-overlay')?.remove();
+      enterOfficePortal({
+        name: srvSess.name || 'Pisarna Kranj',
+        email: srvSess.email || '',
+        sub: srvSess.sub || '',
+        provider: srvSess.provider || 'google',
+      });
+      return;
+    }
+    if (srvSess.role === 'stranka') {
+      document.getElementById('welcome-overlay')?.remove();
+      enterCustomerPortal('', {
+        name: srvSess.name || 'Stranka',
+        email: srvSess.email || '',
+        sub: srvSess.sub || '',
+        provider: srvSess.provider || 'google',
+      });
+    }
+  } catch (e) { /* lokalno brez strežnika */ }
 }
 
 // ==================== 5. ZAGON IN URL USMERJANJE ====================
@@ -1173,12 +1456,39 @@ export function initPortals() {
 
   bus.on('change', () => syncRoleBodyClasses());
 
-  // Preveri neposredne vstopne URL-je (?portal=stranka|monter|pisarna ali #nalog=DN-...)
+  let oauthOk = '';
+  let oauthErr = '';
+  let oauthEmail = '';
+
+  // Preveri neposredne vstopne URL-je (?portal=stranka|monter|pisarna, ?oauth_ok=..., ali #nalog=DN-...)
   if (typeof location !== 'undefined') {
     const sp = typeof URLSearchParams !== 'undefined' ? new URLSearchParams(location.search || '') : null;
     const portalParam = sp ? (sp.get('portal') || '').toLowerCase() : '';
     const nalogParam = sp ? (sp.get('nalog') || '') : '';
+    oauthOk = sp ? (sp.get('oauth_ok') || '').toLowerCase() : '';
+    oauthErr = sp ? (sp.get('oauth_err') || '') : '';
+    oauthEmail = sp ? (sp.get('oauth_email') || '') : '';
     const hash = location.hash || '';
+
+    // Počisti enkratne oauth_* parametre iz naslovne vrstice
+    if ((oauthOk || oauthErr) && typeof history !== 'undefined' && history.replaceState) {
+      try {
+        const cleanU = new URL(location.href);
+        cleanU.searchParams.delete('oauth_ok');
+        cleanU.searchParams.delete('oauth_err');
+        cleanU.searchParams.delete('oauth_email');
+        history.replaceState(null, '', cleanU.pathname + cleanU.search + cleanU.hash);
+      } catch (e) { /* tiho */ }
+    }
+
+    // 0 ms zaklep vloge monterja že pred povratkom omrežja
+    if (oauthOk === 'monter') {
+      document.getElementById('welcome-overlay')?.remove();
+      savePortalSession({ portal: 'monter', role: 'monter', name: 'Monter', provider: 'google', exp: Date.now() + 12 * 3600 * 1000 });
+      state.user = { role: 'monter', name: 'Monter', sessionLocked: true };
+      syncRoleBodyClasses();
+      applyPermissions();
+    }
 
     if (hash.startsWith('#nalog=') || nalogParam) {
       const woCode = nalogParam || decodeURIComponent(hash.slice('#nalog='.length));
@@ -1191,21 +1501,25 @@ export function initPortals() {
       loadWorkOrderById(woCode).then((wo) => {
         enterInstallerPortal({ name: wo?.installer || 'Monter', woCode });
       });
+      syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
       return;
     }
-    if (portalParam === 'stranka' || hash === '#portal=stranka') {
+    if (portalParam === 'stranka' || hash === '#portal=stranka' || oauthOk === 'stranka') {
       document.getElementById('welcome-overlay')?.remove();
       enterCustomerPortal('');
+      syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
       return;
     }
     if (portalParam === 'monter' || hash === '#portal=monter') {
       document.getElementById('welcome-overlay')?.remove();
       openPortalAuthModal('monter');
+      syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
       return;
     }
     if (portalParam === 'pisarna' || hash === '#portal=pisarna') {
       document.getElementById('welcome-overlay')?.remove();
       openPortalAuthModal('pisarna');
+      syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
       return;
     }
   }
@@ -1219,4 +1533,5 @@ export function initPortals() {
     fetchWorkOrdersForInstaller(existing.name || '').then(() => syncRoleBodyClasses());
   }
   syncRoleBodyClasses();
+  syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
 }

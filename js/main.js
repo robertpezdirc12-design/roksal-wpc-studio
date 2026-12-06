@@ -40,7 +40,7 @@ import { initProjects } from './projects.js';
 import { initSettings, cycleTheme, playSound } from './settings.js';
 import {
   initPortals, setCustomerQuoteOpener, isLockedCustomerSession,
-  enterCustomerPortal, openPortalAuthModal,
+  enterCustomerPortal, openPortalAuthModal, getVerifiedGoogleIdentity, startGoogleOAuth,
 } from './portals.js';
 import { phaseStatus, computeOffer } from './pisarna.js';
 import { runChecks } from './kontrola.js';
@@ -140,7 +140,8 @@ function boot() {
     (location.hash || '').startsWith('#nalog=') ||
     (location.hash || '').startsWith('#portal=stranka') ||
     /[?&](share|nalog)=/.test(location.search || '') ||
-    /[?&]portal=stranka\b/i.test(location.search || '')
+    /[?&]portal=stranka\b/i.test(location.search || '') ||
+    /[?&]oauth_ok=(stranka|monter)\b/i.test(location.search || '')
   );
   if (!isDirectExternalLink && !loadLocal()) {
     buildDemo();
@@ -560,6 +561,11 @@ function wireContextBar() {
 let _activeSharedSnap = null;
 let _lastCvTrigger = null;
 let _cvPlayTimers = [];
+bus.on('google-identity-ready', () => {
+  if (typeof document !== 'undefined' && el('customer-view')?.hidden === false) {
+    renderCustomerView(_activeSharedSnap);
+  }
+});
 
 function clearCvTimers() {
   while (_cvPlayTimers.length) clearTimeout(_cvPlayTimers.pop());
@@ -801,11 +807,19 @@ function renderCustomerView(sharedSnap = null) {
       </div>
     </div>` : ''}
     <div class="cv-card cv-feedback" id="cv-feedback-card">
-      <h3>Potrditev ponudbe, lastnoročni podpis in plačilo arabe</h3>
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+        <h3 style="margin:0">Potrditev ponudbe, lastnoročni podpis in plačilo arabe</h3>
+        ${(() => {
+          const gId = getVerifiedGoogleIdentity();
+          return gId?.email
+            ? `<span class="google-verified-pill" id="cv-google-pill">✓ Identiteta potrjena z Googlom: <b>${escC(gId.email)}</b></span>`
+            : `<button type="button" class="btn small google-sso-btn" id="cv-google-verify" title="Neobvezna potrditev identitete z Googlom ob e-podpisu">G · Potrdi identiteto z Googlom</button>`;
+        })()}
+      </div>
       <p class="hint" style="margin-top:0">Spodaj vpišite svoje podatke, se podpišite s prstom ali miško in poravnajte arabo prek mobilne banke (UPN QR)${arabaCfg.stripeUrl ? ' ali kartice (Stripe)' : ''}.</p>
       <div class="row" style="gap:10px;flex-wrap:wrap">
         <label style="min-width:220px;flex:1" for="cv-client-name">Ime in priimek / naziv naročnika
-          <input id="cv-client-name" value="${escC(p.client || '')}" placeholder="npr. Janez Novak">
+          <input id="cv-client-name" value="${escC(p.client || getVerifiedGoogleIdentity()?.name || '')}" placeholder="npr. Janez Novak">
         </label>
         <label style="min-width:260px;flex:2" for="cv-client-comment">Komentar ali opomba k izvedbi (izbirno)
           <input id="cv-client-comment" placeholder="npr. Barva antracit, montaža po 15. maju">
@@ -952,18 +966,22 @@ function renderCustomerView(sharedSnap = null) {
     } catch (e) {
       sigData = buildFallbackSignatureSvgDataUrl(signerName);
     }
+    const gId = getVerifiedGoogleIdentity();
     const { snap: updated, quoteFlow } = recordQuoteSignature({
       signerName, comment, sigData,
       arabaPct: arabaCfg.pct, arabaEur,
       arabaMethod: usedStripe ? 'stripe' : 'upn',
       paidNow: false,
+      verifiedEmail: gId?.email || '',
+      verifiedSub: gId?.sub || '',
+      authProvider: gId?.email ? 'google' : '',
     }, _activeSharedSnap || snap);
     if (_activeSharedSnap) _activeSharedSnap = updated;
     if (el('cv-client-comment')) el('cv-client-comment').value = '';
     refreshPipelineUI(quoteFlow);
     const rec = el('cv-sign-receipt');
     if (rec) {
-      rec.innerHTML = `<div class="gs-gen-ok">✓ Hvala, <b>${escC(signerName)}</b>! Ponudba je podpisana (${escC(new Date().toLocaleTimeString('sl-SI'))}). Za začetek izdelave nakažite arabo <b>${fmtMoneySl(arabaEur)} €</b> s skeniranjem UPN QR kode${arabaCfg.stripeUrl ? ' ali prek Stripe' : ''}.</div>`;
+      rec.innerHTML = `<div class="gs-gen-ok">✓ Hvala, <b>${escC(signerName)}</b>${gId?.email ? ` <span class="google-verified-pill">✓ ${escC(gId.email)}</span>` : ''}! Ponudba je podpisana (${escC(new Date().toLocaleTimeString('sl-SI'))}). Za začetek izdelave nakažite arabo <b>${fmtMoneySl(arabaEur)} €</b> s skeniranjem UPN QR kode${arabaCfg.stripeUrl ? ' ali prek Stripe' : ''}.</div>`;
     }
     const logHost = el('cv-feedback-log');
     if (logHost) logHost.innerHTML = renderFbRows(updated.feedback || []);
@@ -1003,6 +1021,7 @@ function renderCustomerView(sharedSnap = null) {
   };
   el('cv-approve-btn')?.addEventListener('click', () => submitFb('approved'));
   el('cv-comment-btn')?.addEventListener('click', () => submitFb('comment'));
+  el('cv-google-verify')?.addEventListener('click', () => startGoogleOAuth('stranka'));
 }
 function escC(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 

@@ -895,9 +895,12 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     const cp = document.getElementById('customer-portal');
     const mainInert = document.querySelector('main')?.hasAttribute('inert');
     const roleDisabled = document.getElementById('role-select')?.disabled;
-    return cp && !cp.hidden && mainInert && roleDisabled;
+    const hasGoogleFill = !!document.getElementById('cp-google-fill');
+    const hasMyProjectsTab = !!document.querySelector('[data-cp-tab="my"]');
+    const primaryCount = cp ? cp.querySelectorAll('.btn.primary').length : 99;
+    return cp && !cp.hidden && mainInert && roleDisabled && hasGoogleFill && hasMyProjectsTab && primaryCount <= 1;
   });
-  ok(custIsolated, 'portal Stranka (?portal=stranka): ločen WoodCore konfigurator zaklene CAD studio z inert in zaklene vlogo');
+  ok(custIsolated, 'portal Stranka (?portal=stranka): ločen WoodCore konfigurator (inert, 1-klik Google, zavihek Moji projekti, ≤1 primary CTA)');
   await custPortalPage.evaluate(() => {
     document.getElementById('cp-name').value = 'Janez Kranjski';
     document.getElementById('cp-phone').value = '040 123 456';

@@ -337,6 +337,172 @@ console.log('8) Ločeni dostopi (Pisarna / Monter) + stripFinancials za delovne 
     cleanWo.bom[0].code === 'WC-KLASIK-4000',
     'stripFinancials: popolnoma odstrani vse cene, ponudbe, IBAN in arabo, ohrani pa tehnične količine in kode'
   );
+
+  // ================= 9. Google OAuth 2.0 + PKCE (S256) + HttpOnly piškotek + pametno usmerjanje vlog =================
+  console.log('9) Google OAuth 2.0 + PKCE (S256) + CSRF zaščita + pisarna/monter/stranka izolacija');
+  const http = await import('http');
+  let mockProfile = { sub: 'google-sub-123', email: 'irena@roksal.com', email_verified: true, name: 'Irena Kranj' };
+  let lastPkceVerifier = '';
+  const mockGoogleSrv = http.createServer((req, res) => {
+    if (req.url === '/token' && req.method === 'POST') {
+      let raw = '';
+      req.on('data', (c) => { raw += c; });
+      req.on('end', () => {
+        const p = new URLSearchParams(raw);
+        lastPkceVerifier = p.get('code_verifier') || '';
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ access_token: 'mock-acc-tok', token_type: 'Bearer' }));
+      });
+      return;
+    }
+    if (req.url === '/userinfo') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(mockProfile));
+      return;
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => mockGoogleSrv.listen(0, '127.0.0.1', r));
+  const gPort = mockGoogleSrv.address().port;
+
+  const prevEnv = {
+    GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+    GOOGLE_OFFICE_EMAILS: process.env.GOOGLE_OFFICE_EMAILS,
+    GOOGLE_INSTALLER_EMAILS: process.env.GOOGLE_INSTALLER_EMAILS,
+    GOOGLE_OAUTH_TOKEN_URL: process.env.GOOGLE_OAUTH_TOKEN_URL,
+    GOOGLE_OAUTH_USERINFO_URL: process.env.GOOGLE_OAUTH_USERINFO_URL,
+  };
+  process.env.GOOGLE_CLIENT_ID = 'test-client-id.apps.googleusercontent.com';
+  process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret';
+  process.env.GOOGLE_OFFICE_EMAILS = '@roksal.com,vodja@roksal.si';
+  process.env.GOOGLE_INSTALLER_EMAILS = 'igor.teren@gmail.com:Igor Lozar';
+  process.env.GOOGLE_OAUTH_TOKEN_URL = `http://127.0.0.1:${gPort}/token`;
+  process.env.GOOGLE_OAUTH_USERINFO_URL = `http://127.0.0.1:${gPort}/userinfo`;
+
+  try {
+    const callOAuth = async (method, urlPath, { body = null, cookie = '' } = {}) => {
+      const hdrs = { host: 'localhost:8000', ...(cookie ? { cookie } : {}) };
+      const resHeaders = {};
+      let statusCode = 200;
+      let jsonOut = null;
+      const u = new URL(urlPath, 'http://localhost:8000');
+      const req = {
+        method,
+        url: urlPath,
+        query: Object.fromEntries(u.searchParams.entries()),
+        headers: hdrs,
+        body,
+        socket: { remoteAddress: '127.0.0.1' },
+      };
+      const res = {
+        get statusCode() { return statusCode; },
+        set statusCode(v) { statusCode = v; },
+        getHeader(k) { return resHeaders[k.toLowerCase()]; },
+        setHeader(k, v) { resHeaders[k.toLowerCase()] = v; },
+        status(c) { statusCode = c; return this; },
+        json(p) { jsonOut = p; return this; },
+        end() { return this; },
+      };
+      await accessHandler(req, res);
+      return { statusCode, headers: resHeaders, payload: jsonOut };
+    };
+
+    // 9.1 Start OAuth -> PKCE S256 + HttpOnly tx piškotek
+    const rStart = await callOAuth('GET', '/api/access?oauth=google_start&target=auto&return_to=%2F');
+    const locUrl = new URL(rStart.headers.location);
+    const txSetCookie = (rStart.headers['set-cookie'] || [])[0] || '';
+    const txPair = txSetCookie.split(';')[0];
+    const stateParam = locUrl.searchParams.get('state');
+    const challengeParam = locUrl.searchParams.get('code_challenge');
+    ok(
+      rStart.statusCode === 302 &&
+      locUrl.searchParams.get('code_challenge_method') === 'S256' &&
+      challengeParam && challengeParam.length >= 40 &&
+      txSetCookie.includes('HttpOnly') && txSetCookie.includes('SameSite=Lax'),
+      'Google OAuth start: izda PKCE S256 izziv in HttpOnly SameSite=Lax transakcijski piškotek'
+    );
+
+    // 9.2 CSRF napad (brez ujemajočega roksal_oauth_tx piškotka) -> zavrnjen z invalid_state
+    const rCsrf = await callOAuth('GET', `/api/access?code=auth123&state=${encodeURIComponent(stateParam)}`);
+    ok(rCsrf.statusCode === 302 && String(rCsrf.headers.location || '').includes('oauth_err=invalid_state'), 'Google OAuth callback: brez ujemajočega CSRF piškotka zavrne s ?oauth_err=invalid_state');
+
+    // 9.3 Nepooblaščen zunanji Gmail poskusi target=pisarna -> zavrnjen z office_not_authorized
+    const rStartOff = await callOAuth('GET', '/api/access?oauth=google_start&target=pisarna&return_to=%2F');
+    const offState = new URL(rStartOff.headers.location).searchParams.get('state');
+    const offTx = ((rStartOff.headers['set-cookie'] || [])[0] || '').split(';')[0];
+    mockProfile = { sub: 'ext-999', email: 'vsiljivec@gmail.com', email_verified: true, name: 'Nepooblaščen' };
+    const rDenyOff = await callOAuth('GET', `/api/access?code=auth456&state=${encodeURIComponent(offState)}`, { cookie: offTx });
+    ok(rDenyOff.statusCode === 302 && String(rDenyOff.headers.location || '').includes('oauth_err=office_not_authorized'), 'Google OAuth Pisarna: zunanji Gmail strogo zavrnjen z office_not_authorized');
+
+    // 9.4 Pametno usmerjanje (target=auto): @roksal.com -> pisarna, monter Gmail -> monter, zunanji -> stranka
+    mockProfile = { sub: 'off-1', email: 'irena@roksal.com', email_verified: true, name: 'Irena Kranj' };
+    const rCbOffice = await callOAuth('GET', `/api/access?code=auth789&state=${encodeURIComponent(stateParam)}`, { cookie: txPair });
+    const sessSetCookie = (rCbOffice.headers['set-cookie'] || []).find((c) => c.startsWith('roksal_portal_sess=')) || '';
+    const cryptoNode = await import('crypto');
+    const expectedChallenge = cryptoNode.createHash('sha256').update(lastPkceVerifier).digest('base64url');
+    ok(
+      rCbOffice.statusCode === 302 &&
+      expectedChallenge === challengeParam &&
+      String(rCbOffice.headers.location || '').includes('oauth_ok=pisarna') &&
+      sessSetCookie.includes('HttpOnly'),
+      'Google OAuth PKCE izmenjava: code_verifier ustreza S256 izzivu in @roksal.com dobi HttpOnly sejo Pisarne'
+    );
+
+    // Monter auto-role
+    const rStartM = await callOAuth('GET', '/api/access?oauth=google_start&target=auto&return_to=%2F');
+    mockProfile = { sub: 'mon-1', email: 'igor.teren@gmail.com', email_verified: true, name: 'Igor Gmail' };
+    const rCbMonter = await callOAuth(
+      'GET',
+      `/api/access?code=authM&state=${encodeURIComponent(new URL(rStartM.headers.location).searchParams.get('state'))}`,
+      { cookie: ((rStartM.headers['set-cookie'] || [])[0] || '').split(';')[0] }
+    );
+    ok(String(rCbMonter.headers.location || '').includes('oauth_ok=monter'), 'Google OAuth auto-role: monterjev e-naslov samodejno usmerjen v zaklenjeno vlogo monter');
+
+    // Stranka auto-role + preverjen podpis ponudbe + izolacija customer.my_items
+    const rStartC = await callOAuth('GET', '/api/access?oauth=google_start&target=auto&return_to=%2F');
+    mockProfile = { sub: 'cust-77', email: 'maja.novak@gmail.com', email_verified: true, name: 'Maja Novak' };
+    const rCbCust = await callOAuth(
+      'GET',
+      `/api/access?code=authC&state=${encodeURIComponent(new URL(rStartC.headers.location).searchParams.get('state'))}`,
+      { cookie: ((rStartC.headers['set-cookie'] || [])[0] || '').split(';')[0] }
+    );
+    const custCookie = ((rCbCust.headers['set-cookie'] || []).find((c) => c.startsWith('roksal_portal_sess=')) || '').split(';')[0];
+    ok(String(rCbCust.headers.location || '').includes('oauth_ok=stranka') && !!custCookie, 'Google OAuth auto-role: zunanji e-naslov samodejno usmerjen v Portal za stranko');
+
+    const callStore = async (body, cookie = '') => {
+      let sc = 200, pl = null;
+      const req = { method: 'POST', query: {}, headers: { host: 'localhost:8000', ...(cookie ? { cookie } : {}) }, body, socket: { remoteAddress: '127.0.0.1' } };
+      const res = { setHeader() {}, status(c) { sc = c; return this; }, json(p) { pl = p; return this; }, end() { return this; } };
+      await storeHandler(req, res);
+      return { statusCode: sc, payload: pl };
+    };
+    await callStore({ action: 'inquiry.submit', inquiry: { id: 'POV-MAJA1', customerName: 'Maja Novak', phone: '041111222', lengthMm: 5000, widthOrHeightMm: 3000 } }, custCookie);
+    await callStore({ action: 'inquiry.submit', inquiry: { id: 'POV-DRUGI', customerName: 'Drug Kupec', phone: '041999888', email: 'drug@primer.si', lengthMm: 4000, widthOrHeightMm: 2000 } }, '');
+    await callStore({ action: 'share.save', shareId: 'sh-maja-1', snapshot: { project: { name: 'Terasa Maja' } } });
+    const rSigned = await callStore({ action: 'share.sign', shareId: 'sh-maja-1', signature: { signerName: 'Maja Novak', arabaEur: 950 } }, custCookie);
+    ok(
+      rSigned.payload?.quoteFlow?.signature?.verifiedEmail === 'maja.novak@gmail.com' &&
+      rSigned.payload?.quoteFlow?.signature?.verifiedSub === 'cust-77',
+      'api/store.js share.sign: strežnik iz HttpOnly seje kriptografsko pripne verifiedEmail in verifiedSub k e-podpisu'
+    );
+    const rUnauthMy = await callStore({ action: 'customer.my_items' }, '');
+    const rMajaMy = await callStore({ action: 'customer.my_items' }, custCookie);
+    ok(
+      rUnauthMy.statusCode === 401 &&
+      rMajaMy.statusCode === 200 &&
+      rMajaMy.payload?.inquiries?.length === 1 &&
+      rMajaMy.payload?.inquiries[0]?.id === 'POV-MAJA1' &&
+      rMajaMy.payload?.quotes?.some((q) => q.shareId === 'sh-maja-1'),
+      'api/store.js customer.my_items: stranka vidi izključno svoje povpraševanje in podpisano ponudbo (brez tujih podatkov)'
+    );
+  } finally {
+    mockGoogleSrv.close();
+    for (const [k, v] of Object.entries(prevEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
 }
 
 console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VARNOSTI: vseh ${checks} kontrol uspešnih (AI vizija/allowlist/Origin · shema · sličice · napake · PDF/A · prodajni tok + UPNQR · AI proračun · 3-portalna varnost)`);

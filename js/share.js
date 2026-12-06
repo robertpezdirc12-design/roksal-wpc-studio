@@ -442,6 +442,7 @@ export function buildShareSnapshot() {
       number: p.number || '',
       orderNumber: o.number || '',
       client: p.client || o.customer || '',
+      clientEmail: p.clientEmail || o.email || '',
       objekt: p.objekt || o.object || '',
       rev: p.rev || 'A',
       author: p.author || 'Roksal',
@@ -552,7 +553,10 @@ export function recordShareViewed(activeSnap = null) {
   return qf;
 }
 
-export function recordQuoteSignature({ signerName, comment = '', sigData = '', arabaPct = 30, arabaEur = 0, arabaMethod = 'upn', paidNow = false } = {}, activeSnap = null) {
+export function recordQuoteSignature({
+  signerName, comment = '', sigData = '', arabaPct = 30, arabaEur = 0, arabaMethod = 'upn', paidNow = false,
+  verifiedEmail = '', verifiedSub = '', authProvider = '',
+} = {}, activeSnap = null) {
   const nowIso = new Date().toISOString();
   const author = String(signerName || state.project?.client || 'Stranka').trim() || 'Stranka';
   const qf = getQuoteFlow();
@@ -571,6 +575,7 @@ export function recordQuoteSignature({ signerName, comment = '', sigData = '', a
     arabaEur: Number(arabaEur || 0),
     arabaMethod: arabaMethod === 'stripe' ? 'stripe' : 'upn',
     signedAt: nowIso,
+    ...(verifiedEmail ? { verifiedEmail: String(verifiedEmail).trim().toLowerCase(), verifiedSub: String(verifiedSub || ''), authProvider: String(authProvider || 'google') } : {}),
   };
   if (state.order) {
     state.order.status = paidNow ? 'potrjeno – araba plačana' : 'podpisana ponudba';
@@ -586,6 +591,7 @@ export function recordQuoteSignature({ signerName, comment = '', sigData = '', a
   if (typeof fetch !== 'undefined' && snap.shareId) {
     fetch('/api/store', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'share.sign', shareId: snap.shareId, signature: qf.signature }),
     }).catch(() => {});

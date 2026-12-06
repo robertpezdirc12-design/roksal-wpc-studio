@@ -1,6 +1,8 @@
 // Vercel funkcija: strežniška hramba projektov in deljivih povezav za stranke.
 // Če DATABASE_URL ni nastavljen, projekti vrnejo 501 (aplikacija deluje lokalno v IndexedDB),
 // medtem ko deljive povezave (#share=...) delujejo samostojno prek URL žetona in toplega predpomnilnika.
+const { getSessionFromReq } = require('./access.js');
+
 const ALLOWED_ORIGIN_RE = /^https:\/\/(roksal-wpc-studio|[a-z0-9-]+-robertpezdirc12-designs-projects)\.vercel\.app$|^https:\/\/(www\.)?roksal\.(si|com|eu)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 function originAllowed(origin) {
   if (!origin) return true;
@@ -53,7 +55,8 @@ module.exports = async function handler(req, res) {
   if (origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'content-type');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   }
   if (req.method === 'OPTIONS') return res.status(204).end();
@@ -79,6 +82,34 @@ module.exports = async function handler(req, res) {
     }
   }
   const action = req.method === 'POST' ? String(body.action || 'project.upsert') : '';
+  const callerSess = getSessionFromReq(req);
+
+  // ---- Osebni projekti preverjene stranke (Google OAuth HttpOnly seja) ----
+  if (req.method === 'POST' && action === 'customer.my_items') {
+    const verifiedEmail = callerSess && callerSess.email ? String(callerSess.email).trim().toLowerCase() : '';
+    if (!verifiedEmail) {
+      return res.status(401).json({ ok: false, error: 'Prijavite se z Googlom za pregled svojih projektov.' });
+    }
+    const myInquiries = [..._inquiries.values()]
+      .filter((inq) => String(inq.verifiedEmail || inq.email || '').trim().toLowerCase() === verifiedEmail)
+      .reverse();
+    const myQuotes = [..._shares.values()]
+      .filter((sh) => {
+        const sigEmail = String(sh?.quoteFlow?.signature?.verifiedEmail || '').trim().toLowerCase();
+        const projEmail = String(sh?.project?.clientEmail || '').trim().toLowerCase();
+        return sigEmail === verifiedEmail || projEmail === verifiedEmail;
+      })
+      .map((sh) => ({
+        shareId: sh.shareId,
+        projectName: sh?.project?.name || 'Ponudba Roksal WoodCore®',
+        status: sh?.quoteFlow?.status || 'sent',
+        signedAt: sh?.quoteFlow?.signedAt || null,
+        paidAt: sh?.quoteFlow?.paidAt || null,
+        updatedAt: sh.updatedAt || null,
+      }))
+      .reverse();
+    return res.status(200).json({ ok: true, email: verifiedEmail, inquiries: myInquiries, quotes: myQuotes });
+  }
 
   // ---- Povpraševanja strank (Stranka -> Pisarna) ----
   const INQUIRY_ACTIONS = ['inquiry.submit', 'inquiry.list', 'inquiry.status'];
@@ -92,13 +123,16 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: 'Vpišite ime in telefonsko številko za kontakt.' });
       }
       const inquiryId = String(inqIn.id || ('POV-' + Math.random().toString(36).slice(2, 6).toUpperCase() + '-' + Date.now().toString(36).slice(-3).toUpperCase())).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+      const verifiedEmail = callerSess && callerSess.email ? String(callerSess.email).trim().toLowerCase() : '';
       const record = {
         id: inquiryId,
         createdAt: nowIso,
         status: 'novo',
         customerName,
         phone,
-        email: String(inqIn.email || '').trim().slice(0, 120),
+        email: String(verifiedEmail || inqIn.email || '').trim().slice(0, 120),
+        verifiedEmail: verifiedEmail || '',
+        authProvider: verifiedEmail ? String(callerSess.provider || 'google') : '',
         location: String(inqIn.location || '').trim().slice(0, 160),
         category: String(inqIn.category || 'deck').slice(0, 32),
         categoryLabel: String(inqIn.categoryLabel || 'Terasa').slice(0, 80),
@@ -243,7 +277,18 @@ module.exports = async function handler(req, res) {
       qf.status = paidNow ? 'paid' : 'signed';
       qf.signedAt = nowIso;
       if (paidNow) qf.paidAt = nowIso;
-      qf.signature = { signerName, comment, sigData, arabaEur, arabaPct, arabaMethod, signedAt: nowIso };
+      const verifiedEmail = callerSess && callerSess.email ? String(callerSess.email).trim().toLowerCase() : '';
+      const verifiedSub = callerSess && callerSess.sub ? String(callerSess.sub).slice(0, 64) : '';
+      qf.signature = {
+        signerName,
+        comment,
+        sigData,
+        arabaEur,
+        arabaPct,
+        arabaMethod,
+        signedAt: nowIso,
+        ...(verifiedEmail ? { verifiedEmail, verifiedSub, authProvider: String(callerSess.provider || 'google') } : {}),
+      };
       prev.quoteFlow = qf;
       const fbEntry = {
         author: signerName,

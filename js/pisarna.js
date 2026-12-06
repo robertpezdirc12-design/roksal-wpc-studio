@@ -257,6 +257,7 @@ function renderPisarna() {
     ${qf.signature ? `<div class="office-sig-receipt" id="office-sig-receipt">
       <div>
         <b>✓ Elektronsko podpisana ponudba: ${esc(qf.signature.signerName)}</b>
+        ${qf.signature.verifiedEmail ? ` <span class="google-verified-pill">✓ Google preverjen: ${esc(qf.signature.verifiedEmail)}</span>` : ''}
         <div class="muted">Čas podpisa: ${fmtIso(qf.signature.signedAt)} · Potrjena araba (${qf.signature.arabaPct}%): <b>${String(qf.signature.arabaEur || arabaEur).replace('.', ',')} €</b> (${qf.signature.arabaMethod === 'stripe' ? 'Stripe' : 'UPN QR'})</div>
         ${qf.signature.comment ? `<div style="margin-top:3px">Opomba kupca: <i>${esc(qf.signature.comment)}</i></div>` : ''}
       </div>
@@ -520,8 +521,9 @@ function paintOfficePortalDom(inquiries, workorders) {
         <div class="office-inq-row">
           <div>
             <b>${esc(q.customerName)}</b> · <code>${esc(q.id)}</code> · <span class="wc-status-pill ${q.status === 'novo' ? 'warn' : 'ok'}">${esc(q.status || 'novo')}</span>
+            ${q.verifiedEmail ? `<span class="google-verified-pill">✓ Google: ${esc(q.verifiedEmail)}</span>` : ''}
             <div class="muted">${esc(q.categoryLabel || q.category)} · ${Math.round(q.lengthMm)}×${Math.round(q.widthOrHeightMm)} mm · odtenek: <b>${esc(q.wpcColor)}</b>${q.existingPosts ? ' · obstoječi stebrički' : ''}</div>
-            <div class="muted">📞 ${esc(q.phone)} ${q.location ? `· 📍 ${esc(q.location)}` : ''} ${q.note ? `· »${esc(q.note)}«` : ''}</div>
+            <div class="muted">📞 ${esc(q.phone)} ${q.email && !q.verifiedEmail ? `· ✉ ${esc(q.email)} ` : ''}${q.location ? `· 📍 ${esc(q.location)}` : ''} ${q.note ? `· »${esc(q.note)}«` : ''}</div>
           </div>
           <button type="button" class="btn small" data-load-inq="${esc(q.id)}">Prenesi v model →</button>
         </div>

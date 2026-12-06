@@ -19,6 +19,7 @@ import http.server
 import json
 import os
 import re
+import secrets
 import socketserver
 import time
 import urllib.parse
@@ -203,6 +204,10 @@ def _strip_financials(val):
     return val
 
 
+SESSION_COOKIE = 'roksal_portal_sess'
+OAUTH_TX_COOKIE = 'roksal_oauth_tx'
+
+
 def _portal_secret():
     return (os.environ.get('ACCESS_SECRET') or os.environ.get('AI_TOKEN_SECRET')
             or os.environ.get('AI_SAFETY_SECRET') or 'roksal-woodcore-portal-secret-v1').encode('utf-8')
@@ -221,9 +226,68 @@ def _parse_installers():
     return out
 
 
+def _parse_office_emails():
+    raw = os.environ.get('GOOGLE_OFFICE_EMAILS', '')
+    return [s.strip().lower() for s in raw.split(',') if s.strip()]
+
+
+def _parse_installer_emails():
+    raw = os.environ.get('GOOGLE_INSTALLER_EMAILS', '')
+    out = []
+    for part in raw.split(','):
+        t = part.strip()
+        if not t:
+            continue
+        if ':' in t:
+            em, nm = t.split(':', 1)
+            em, nm = em.strip().lower(), nm.strip()
+            if em:
+                out.append({'email': em, 'name': nm or em})
+        else:
+            out.append({'email': t.lower(), 'name': t.split('@')[0]})
+    return out
+
+
+def _matches_email_rule(email, rules):
+    clean = str(email or '').strip().lower()
+    if not clean or '@' not in clean:
+        return False
+    dom = '@' + clean.rsplit('@', 1)[-1]
+    return any((r == dom if r.startswith('@') else r == clean) for r in rules)
+
+
+def _resolve_google_role(email, display_name, target='auto'):
+    clean = str(email or '').strip().lower()
+    office_rules = _parse_office_emails()
+    inst_rules = _parse_installer_emails()
+    is_office = _matches_email_rule(clean, office_rules)
+    dom = '@' + clean.rsplit('@', 1)[-1] if '@' in clean else ''
+    inst_hit = next((x for x in inst_rules if (x['email'] == dom if x['email'].startswith('@') else x['email'] == clean)), None)
+
+    if target == 'pisarna':
+        if not is_office:
+            return {'error': 'office_not_authorized'}
+        return {'role': 'pisarna', 'name': display_name or clean}
+    if target == 'monter':
+        if not inst_hit:
+            return {'error': 'installer_not_authorized'}
+        return {'role': 'monter', 'name': inst_hit['name'] or display_name or 'Monter'}
+    if target == 'stranka':
+        return {'role': 'stranka', 'name': display_name or clean.split('@')[0] or 'Stranka'}
+    if is_office:
+        return {'role': 'pisarna', 'name': display_name or clean}
+    if inst_hit:
+        return {'role': 'monter', 'name': inst_hit['name'] or display_name or 'Monter'}
+    return {'role': 'stranka', 'name': display_name or clean.split('@')[0] or 'Stranka'}
+
+
+def _b64url(b):
+    return base64.urlsafe_b64encode(b).decode('ascii').rstrip('=')
+
+
 def _sign_token(payload):
-    body = base64.urlsafe_b64encode(json.dumps(payload, separators=(',', ':')).encode('utf-8')).decode('ascii').rstrip('=')
-    sig = base64.urlsafe_b64encode(hmac.new(_portal_secret(), body.encode('ascii'), hashlib.sha256).digest()).decode('ascii').rstrip('=')
+    body = _b64url(json.dumps(payload, separators=(',', ':')).encode('utf-8'))
+    sig = _b64url(hmac.new(_portal_secret(), body.encode('ascii'), hashlib.sha256).digest())
     return f'{body}.{sig}'
 
 
@@ -231,7 +295,7 @@ def _verify_token(token):
     if not token or '.' not in token:
         return None
     body, sig = token.split('.', 1)
-    exp_sig = base64.urlsafe_b64encode(hmac.new(_portal_secret(), body.encode('ascii'), hashlib.sha256).digest()).decode('ascii').rstrip('=')
+    exp_sig = _b64url(hmac.new(_portal_secret(), body.encode('ascii'), hashlib.sha256).digest())
     if not hmac.compare_digest(sig, exp_sig):
         return None
     try:
@@ -242,6 +306,33 @@ def _verify_token(token):
         return p
     except Exception:
         return None
+
+
+def _sanitize_return_to(raw):
+    s = str(raw or '').strip()
+    if not s or not s.startswith('/') or s.startswith('//') or '\r' in s or '\n' in s or '\\' in s:
+        return '/'
+    return s[:400]
+
+
+def _append_status_url(return_to, params):
+    clean = _sanitize_return_to(return_to)
+    if '#' in clean:
+        pq, h = clean.split('#', 1)
+        h = '#' + h
+    else:
+        pq, h = clean, ''
+    parsed = urllib.parse.urlparse(pq or '/')
+    qdict = dict(urllib.parse.parse_qsl(parsed.query, keep_blank_values=True))
+    for k, v in (params or {}).items():
+        if v is not None and v != '':
+            qdict[k] = str(v)
+    new_q = urllib.parse.urlencode(qdict)
+    return (parsed.path or '/') + (('?' + new_q) if new_q else '') + h
+
+
+def _google_configured():
+    return bool(os.environ.get('GOOGLE_CLIENT_ID') and os.environ.get('GOOGLE_CLIENT_SECRET'))
 
 
 def fetch_models(provider):
@@ -279,14 +370,182 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return os.path.join(ROOT, '__zasciteno__', 'ne-obstaja')
         return p
 
-    def _json(self, code, obj):
+    def _cookies(self):
+        raw = self.headers.get('Cookie') or ''
+        out = {}
+        for part in raw.split(';'):
+            if '=' not in part:
+                continue
+            k, v = part.split('=', 1)
+            k, v = k.strip(), v.strip()
+            if k:
+                out[k] = urllib.parse.unquote(v)
+        return out
+
+    def _caller_session(self):
+        ck = self._cookies()
+        if SESSION_COOKIE in ck:
+            s = _verify_token(ck[SESSION_COOKIE])
+            if s:
+                return s
+        auth = self.headers.get('Authorization') or ''
+        if auth.startswith('Bearer '):
+            return _verify_token(auth[7:].strip())
+        return None
+
+    def _cookie_hdr(self, name, value, max_age=0, path='/'):
+        host = (self.headers.get('Host') or 'localhost')
+        secure = not (host.startswith('localhost') or host.startswith('127.0.0.1'))
+        parts = [f'{name}={urllib.parse.quote(value or "")}', f'Path={path}', 'HttpOnly', 'SameSite=Lax', f'Max-Age={max(0, int(max_age))}']
+        if secure:
+            parts.append('Secure')
+        return '; '.join(parts)
+
+    def _redirect(self, location, cookies=None):
+        self.send_response(302)
+        self.send_header('Location', location)
+        self.send_header('Cache-Control', 'no-store')
+        for c in (cookies or []):
+            self.send_header('Set-Cookie', c)
+        self.send_header('Content-Length', '0')
+        self.end_headers()
+
+    def _json(self, code, obj, cookies=None):
         body = json.dumps(obj, ensure_ascii=False).encode('utf-8')
         self.send_response(code)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
+        for c in (cookies or []):
+            self.send_header('Set-Cookie', c)
         self.end_headers()
         self.wfile.write(body)
+
+    def _base_origin(self):
+        app_orig = os.environ.get('APP_ORIGIN', '').strip()
+        if app_orig.startswith('http://') or app_orig.startswith('https://'):
+            return app_orig.rstrip('/')
+        host = re.sub(r'[^a-zA-Z0-9.:-]', '', self.headers.get('Host') or f'localhost:{PORT}')
+        proto = 'http' if (host.startswith('localhost') or host.startswith('127.0.0.1')) else 'https'
+        return f'{proto}://{host}'
+
+    def _handle_access_get(self):
+        parsed = urllib.parse.urlparse(self.path)
+        qs = urllib.parse.parse_qs(parsed.query)
+        oauth = (qs.get('oauth') or [''])[0]
+        code = (qs.get('code') or [''])[0]
+        err = (qs.get('error') or [''])[0]
+        state_raw = (qs.get('state') or [''])[0]
+
+        if oauth == 'google_start':
+            target = (qs.get('target') or ['auto'])[0]
+            if target not in ('auto', 'pisarna', 'monter', 'stranka'):
+                target = 'auto'
+            return_to = _sanitize_return_to((qs.get('return_to') or ['/'])[0])
+            if not _google_configured():
+                return self._redirect(_append_status_url(return_to, {'oauth_err': 'google_not_configured'}))
+            nonce = _b64url(secrets.token_bytes(18))
+            verifier = _b64url(secrets.token_bytes(32))
+            challenge = _b64url(hashlib.sha256(verifier.encode('ascii')).digest())
+            exp = int(time.time() * 1000) + 10 * 60 * 1000
+            tx_tok = _sign_token({'typ': 'oauth_tx', 'nonce': nonce, 'codeVerifier': verifier, 'target': target, 'returnTo': return_to, 'exp': exp})
+            st_tok = _sign_token({'typ': 'oauth_state', 'nonce': nonce, 'target': target, 'returnTo': return_to, 'exp': exp})
+            redirect_uri = f'{self._base_origin()}/api/access'
+            auth_base = os.environ.get('GOOGLE_OAUTH_AUTH_URL', 'https://accounts.google.com/o/oauth2/v2/auth')
+            params = urllib.parse.urlencode({
+                'client_id': os.environ.get('GOOGLE_CLIENT_ID', ''),
+                'redirect_uri': redirect_uri,
+                'response_type': 'code',
+                'scope': 'openid email profile',
+                'state': st_tok,
+                'code_challenge': challenge,
+                'code_challenge_method': 'S256',
+                'prompt': 'select_account',
+            })
+            sep = '&' if '?' in auth_base else '?'
+            return self._redirect(f'{auth_base}{sep}{params}', cookies=[self._cookie_hdr(OAUTH_TX_COOKIE, tx_tok, max_age=600, path='/api/access')])
+
+        if code or err or state_raw:
+            st_payload = _verify_token(state_raw)
+            return_to = _sanitize_return_to((st_payload or {}).get('returnTo') or '/')
+            clear_tx = self._cookie_hdr(OAUTH_TX_COOKIE, '', max_age=0, path='/api/access')
+            if err:
+                return self._redirect(_append_status_url(return_to, {'oauth_err': err[:48]}), cookies=[clear_tx])
+            tx_payload = _verify_token(self._cookies().get(OAUTH_TX_COOKIE, ''))
+            if (not st_payload or st_payload.get('typ') != 'oauth_state'
+                    or not tx_payload or tx_payload.get('typ') != 'oauth_tx'
+                    or not hmac.compare_digest(str(st_payload.get('nonce', '')), str(tx_payload.get('nonce', '')))):
+                return self._redirect(_append_status_url(return_to, {'oauth_err': 'invalid_state'}), cookies=[clear_tx])
+            if not _google_configured() or not code:
+                return self._redirect(_append_status_url(return_to, {'oauth_err': 'missing_code'}), cookies=[clear_tx])
+            try:
+                redirect_uri = f'{self._base_origin()}/api/access'
+                token_url = os.environ.get('GOOGLE_OAUTH_TOKEN_URL', 'https://oauth2.googleapis.com/token')
+                form_bytes = urllib.parse.urlencode({
+                    'code': code,
+                    'client_id': os.environ.get('GOOGLE_CLIENT_ID', ''),
+                    'client_secret': os.environ.get('GOOGLE_CLIENT_SECRET', ''),
+                    'redirect_uri': redirect_uri,
+                    'grant_type': 'authorization_code',
+                    'code_verifier': tx_payload.get('codeVerifier', ''),
+                }).encode('utf-8')
+                treq = urllib.request.Request(token_url, data=form_bytes, headers={
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'Accept': 'application/json',
+                    'User-Agent': HTTP_HEADERS['User-Agent'],
+                })
+                with urllib.request.urlopen(treq, timeout=12) as tresp:
+                    tok_json = json.loads(tresp.read().decode('utf-8'))
+                acc_tok = tok_json.get('access_token')
+                if not acc_tok:
+                    return self._redirect(_append_status_url(return_to, {'oauth_err': 'token_exchange_failed'}), cookies=[clear_tx])
+
+                uinfo_url = os.environ.get('GOOGLE_OAUTH_USERINFO_URL', 'https://openidconnect.googleapis.com/v1/userinfo')
+                ureq = urllib.request.Request(uinfo_url, headers={
+                    'Authorization': f'Bearer {acc_tok}',
+                    'Accept': 'application/json',
+                    'User-Agent': HTTP_HEADERS['User-Agent'],
+                })
+                with urllib.request.urlopen(ureq, timeout=12) as uresp:
+                    prof = json.loads(uresp.read().decode('utf-8'))
+                email = str(prof.get('email') or '').strip().lower()
+                email_verified = prof.get('email_verified') is True or str(prof.get('email_verified')).lower() == 'true'
+                if not email or not email_verified:
+                    return self._redirect(_append_status_url(return_to, {'oauth_err': 'unverified_email'}), cookies=[clear_tx])
+
+                disp = str(prof.get('name') or prof.get('given_name') or email.split('@')[0])[:80]
+                resolved = _resolve_google_role(email, disp, st_payload.get('target') or 'auto')
+                if resolved.get('error'):
+                    return self._redirect(_append_status_url(return_to, {'oauth_err': resolved['error'], 'oauth_email': email}), cookies=[clear_tx])
+
+                max_age = 30 * 24 * 3600
+                sess = {
+                    'role': resolved['role'],
+                    'portal': resolved['role'],
+                    'name': resolved['name'],
+                    'email': email,
+                    'sub': str(prof.get('sub') or '')[:64],
+                    'provider': 'google',
+                    'exp': int(time.time() * 1000) + max_age * 1000,
+                }
+                sess_tok = _sign_token(sess)
+                sess_cookie = self._cookie_hdr(SESSION_COOKIE, sess_tok, max_age=max_age, path='/')
+                dest_params = {'oauth_ok': resolved['role']}
+                if resolved['role'] == 'stranka' and '#share=' not in return_to and 'portal=stranka' not in return_to:
+                    dest_params['portal'] = 'stranka'
+                return self._redirect(_append_status_url(return_to, dest_params), cookies=[clear_tx, sess_cookie])
+            except Exception:
+                return self._redirect(_append_status_url(return_to, {'oauth_err': 'oauth_network_error'}), cookies=[clear_tx])
+
+        inst = _parse_installers()
+        return self._json(200, {
+            'ok': True,
+            'googleConfigured': _google_configured(),
+            'session': self._caller_session(),
+            'installers': [i['name'] for i in inst],
+            'customOfficePassword': bool(os.environ.get('OFFICE_PASSWORD')),
+            'customInstallerPins': bool(os.environ.get('INSTALLER_PINS')),
+        })
 
     def do_GET(self):
         if self.path.startswith('/api/ai/health'):
@@ -308,13 +567,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                              'sanitize': True, 'proxy': PROVIDERS['kado']['base']})
             return
         if self.path.startswith('/api/access'):
-            inst = _parse_installers()
-            self._json(200, {
-                'ok': True,
-                'installers': [i['name'] for i in inst],
-                'customOfficePassword': bool(os.environ.get('OFFICE_PASSWORD')),
-                'customInstallerPins': bool(os.environ.get('INSTALLER_PINS')),
-            })
+            self._handle_access_get()
             return
         if self.path.startswith('/api/store'):
             parsed = urllib.parse.urlparse(self.path)
@@ -334,8 +587,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def _handle_access_post(self, body):
         action = str(body.get('action') or '')
         inst = _parse_installers()
+        if action == 'logout':
+            return self._json(200, {'ok': True}, cookies=[self._cookie_hdr(SESSION_COOKIE, '', max_age=0, path='/')])
         if action == 'verify':
-            sess = _verify_token(str(body.get('token') or ''))
+            sess = _verify_token(str(body.get('token') or '')) or self._caller_session()
             if not sess:
                 return self._json(401, {'ok': False, 'error': 'seja je potekla ali ni veljavna'})
             return self._json(200, {'ok': True, 'session': sess})
@@ -344,20 +599,50 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             cand = str(body.get('password') or '').strip()
             if not cand or not hmac.compare_digest(cand.encode('utf-8'), office_pass.encode('utf-8')):
                 return self._json(401, {'ok': False, 'error': 'Napačno geslo pisarne.'})
-            sess = {'role': 'pisarna', 'name': str(body.get('name') or 'Pisarna Kranj')[:60], 'exp': int(time.time() * 1000) + 12 * 3600 * 1000}
-            return self._json(200, {'ok': True, 'session': sess, 'token': _sign_token(sess)})
+            max_age = 12 * 3600
+            sess = {'role': 'pisarna', 'portal': 'pisarna', 'name': str(body.get('name') or 'Pisarna Kranj')[:60], 'provider': 'password', 'exp': int(time.time() * 1000) + max_age * 1000}
+            tok = _sign_token(sess)
+            return self._json(200, {'ok': True, 'session': sess, 'token': tok}, cookies=[self._cookie_hdr(SESSION_COOKIE, tok, max_age=max_age, path='/')])
         if action == 'login.installer':
             pin = str(body.get('pin') or '').strip()
             hit = next((i for i in inst if pin and hmac.compare_digest(pin.encode('utf-8'), i['pin'].encode('utf-8'))), None)
             if not hit:
                 return self._json(401, {'ok': False, 'error': 'Neveljaven PIN monterja.'})
-            sess = {'role': 'monter', 'name': hit['name'], 'exp': int(time.time() * 1000) + 12 * 3600 * 1000}
-            return self._json(200, {'ok': True, 'session': sess, 'token': _sign_token(sess)})
+            max_age = 12 * 3600
+            sess = {'role': 'monter', 'portal': 'monter', 'name': hit['name'], 'provider': 'pin', 'exp': int(time.time() * 1000) + max_age * 1000}
+            tok = _sign_token(sess)
+            return self._json(200, {'ok': True, 'session': sess, 'token': tok}, cookies=[self._cookie_hdr(SESSION_COOKIE, tok, max_age=max_age, path='/')])
         return self._json(400, {'error': 'neznan action'})
 
     def _handle_store_post(self, body):
         action = str(body.get('action') or 'project.upsert')
         now_iso = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+        caller_sess = self._caller_session()
+        verified_email = str((caller_sess or {}).get('email') or '').strip().lower()
+        verified_sub = str((caller_sess or {}).get('sub') or '')[:64]
+
+        if action == 'customer.my_items':
+            if not verified_email:
+                return self._json(401, {'ok': False, 'error': 'Prijavite se z Googlom za pregled svojih projektov.'})
+            my_inq = [
+                inq for inq in reversed(list(_LOCAL_INQUIRIES.values()))
+                if str(inq.get('verifiedEmail') or inq.get('email') or '').strip().lower() == verified_email
+            ]
+            my_quotes = []
+            for sh in reversed(list(_LOCAL_SHARES.values())):
+                sig_em = str(((sh.get('quoteFlow') or {}).get('signature') or {}).get('verifiedEmail') or '').strip().lower()
+                prj_em = str((sh.get('project') or {}).get('clientEmail') or '').strip().lower()
+                if sig_em == verified_email or prj_em == verified_email:
+                    qf_cur = sh.get('quoteFlow') or {}
+                    my_quotes.append({
+                        'shareId': sh.get('shareId'),
+                        'projectName': (sh.get('project') or {}).get('name') or 'Ponudba Roksal WoodCore®',
+                        'status': qf_cur.get('status') or 'sent',
+                        'signedAt': qf_cur.get('signedAt'),
+                        'paidAt': qf_cur.get('paidAt'),
+                        'updatedAt': sh.get('updatedAt'),
+                    })
+            return self._json(200, {'ok': True, 'email': verified_email, 'inquiries': my_inq, 'quotes': my_quotes})
         if action in ('share.save', 'share.viewed', 'share.sign', 'share.paid', 'share.feedback'):
             sid = re.sub(r'[^a-zA-Z0-9_-]', '', str(body.get('shareId') or ''))[:64]
             if not sid:
@@ -391,6 +676,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     'arabaPct': float(sig_in.get('arabaPct') or 30),
                     'arabaMethod': 'stripe' if sig_in.get('arabaMethod') == 'stripe' else 'upn',
                     'signedAt': now_iso,
+                    **({'verifiedEmail': verified_email, 'verifiedSub': verified_sub, 'authProvider': str((caller_sess or {}).get('provider') or 'google')} if verified_email else {}),
                 }
                 prev['quoteFlow'] = qf
             elif action == 'share.paid':
@@ -422,7 +708,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             rec = {
                 'id': iid, 'createdAt': now_iso, 'status': 'novo',
                 'customerName': cname, 'phone': phone,
-                'email': str(inq.get('email') or '').strip()[:120],
+                'email': str(verified_email or inq.get('email') or '').strip()[:120],
+                'verifiedEmail': verified_email or '',
+                'authProvider': str((caller_sess or {}).get('provider') or 'google') if verified_email else '',
                 'location': str(inq.get('location') or '').strip()[:160],
                 'category': str(inq.get('category') or 'deck')[:32],
                 'categoryLabel': str(inq.get('categoryLabel') or 'Terasa')[:80],

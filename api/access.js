@@ -1,5 +1,7 @@
-// Vercel funkcija: ločeno preverjanje dostopa za Pisarno (geslo) in Monterje (osebni PIN)
-// z varno primerjavo v konstantnem času in HMAC-SHA256 sejnimi žetoni (brez razkritja skrivnosti odjemalcu).
+// Vercel funkcija: hibridno preverjanje dostopa za 3 portale (Pisarna / Monter / Stranka):
+//   - Google OAuth 2.0 Authorization Code + PKCE (S256) + podpisani state + HttpOnly sejni piškotek
+//   - Pametno samodejno usmerjanje po vlogi (Pisarna allowlist / Monter allowlist brez cen / Stranka preverjena identiteta)
+//   - Rezervno geslo Pisarne (OFFICE_PASSWORD) in hitri 4-mestni PIN za delavnico (INSTALLER_PINS)
 const crypto = require('crypto');
 
 const ALLOWED_ORIGIN_RE = /^https:\/\/(roksal-wpc-studio|[a-z0-9-]+-robertpezdirc12-designs-projects)\.vercel\.app$|^https:\/\/(www\.)?roksal\.(si|com|eu)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
@@ -10,8 +12,11 @@ function originAllowed(origin) {
   return extra.includes(origin);
 }
 
+const SESSION_COOKIE = 'roksal_portal_sess';
+const OAUTH_TX_COOKIE = 'roksal_oauth_tx';
+
 const _attempts = new Map();
-function rateLimited(ip, max = 18) {
+function rateLimited(ip, max = 24) {
   const now = Date.now();
   const recent = (_attempts.get(ip) || []).filter((t) => now - t < 60000);
   const limited = recent.length >= max;
@@ -45,6 +50,60 @@ function parseInstallers() {
   return out;
 }
 
+function parseOfficeEmails() {
+  const raw = String(process.env.GOOGLE_OFFICE_EMAILS || '');
+  return raw.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+}
+
+function parseInstallerEmails() {
+  const raw = String(process.env.GOOGLE_INSTALLER_EMAILS || '');
+  const out = [];
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const idx = trimmed.indexOf(':');
+    if (idx > 0) {
+      const email = trimmed.slice(0, idx).trim().toLowerCase();
+      const name = trimmed.slice(idx + 1).trim();
+      if (email) out.push({ email, name: name || email });
+    } else {
+      out.push({ email: trimmed.toLowerCase(), name: trimmed.split('@')[0] });
+    }
+  }
+  return out;
+}
+
+function matchesEmailRule(email, rules) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean || !clean.includes('@')) return false;
+  const domain = '@' + clean.split('@').pop();
+  return rules.some((r) => (r.startsWith('@') ? r === domain : r === clean));
+}
+
+function resolveGoogleRole(email, displayName, requestedTarget = 'auto') {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const officeRules = parseOfficeEmails();
+  const installerRules = parseInstallerEmails();
+  const isOffice = matchesEmailRule(cleanEmail, officeRules);
+  const instHit = installerRules.find((x) => (x.email.startsWith('@') ? ('@' + cleanEmail.split('@').pop()) === x.email : x.email === cleanEmail));
+
+  if (requestedTarget === 'pisarna') {
+    if (!isOffice) return { error: 'office_not_authorized' };
+    return { role: 'pisarna', name: displayName || cleanEmail };
+  }
+  if (requestedTarget === 'monter') {
+    if (!instHit) return { error: 'installer_not_authorized' };
+    return { role: 'monter', name: instHit.name || displayName || 'Monter' };
+  }
+  if (requestedTarget === 'stranka') {
+    return { role: 'stranka', name: displayName || cleanEmail.split('@')[0] || 'Stranka' };
+  }
+  // 'auto': Pisarna -> Monter -> Stranka
+  if (isOffice) return { role: 'pisarna', name: displayName || cleanEmail };
+  if (instHit) return { role: 'monter', name: instHit.name || displayName || 'Monter' };
+  return { role: 'stranka', name: displayName || cleanEmail.split('@')[0] || 'Stranka' };
+}
+
 function signPortalToken(payload) {
   const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', getSecret()).update(body).digest('base64url');
@@ -65,21 +124,253 @@ function verifyPortalToken(token) {
   }
 }
 
+function parseCookies(req) {
+  const raw = String((req && req.headers && req.headers.cookie) || '');
+  const out = {};
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) {
+      try { out[k] = decodeURIComponent(v); } catch (e) { out[k] = v; }
+    }
+  }
+  return out;
+}
+
+function isSecureReq(req) {
+  const proto = String((req && req.headers && req.headers['x-forwarded-proto']) || '').split(',')[0].trim();
+  if (proto === 'https') return true;
+  const host = String((req && req.headers && req.headers.host) || '');
+  return !host.startsWith('localhost') && !host.startsWith('127.0.0.1');
+}
+
+function buildCookieHeader(name, value, { maxAge = 0, path = '/', secure = false } = {}) {
+  const parts = [
+    `${name}=${encodeURIComponent(value || '')}`,
+    `Path=${path}`,
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${Math.max(0, Math.floor(maxAge))}`,
+  ];
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
+}
+
+function appendSetCookie(res, cookieStr) {
+  const prev = res.getHeader ? res.getHeader('Set-Cookie') : undefined;
+  if (!prev) {
+    res.setHeader('Set-Cookie', [cookieStr]);
+  } else if (Array.isArray(prev)) {
+    res.setHeader('Set-Cookie', [...prev, cookieStr]);
+  } else {
+    res.setHeader('Set-Cookie', [String(prev), cookieStr]);
+  }
+}
+
+function getSessionFromReq(req) {
+  const cookies = parseCookies(req);
+  if (cookies[SESSION_COOKIE]) {
+    const verified = verifyPortalToken(cookies[SESSION_COOKIE]);
+    if (verified) return verified;
+  }
+  const auth = String((req && req.headers && req.headers.authorization) || '');
+  if (auth.startsWith('Bearer ')) {
+    return verifyPortalToken(auth.slice(7).trim());
+  }
+  return null;
+}
+
+function sanitizeReturnTo(raw) {
+  const s = String(raw || '').trim();
+  if (!s || !s.startsWith('/') || s.startsWith('//') || /[\r\n\\]/.test(s)) return '/';
+  return s.slice(0, 400);
+}
+
+function getBaseOrigin(req) {
+  if (process.env.APP_ORIGIN && /^https?:\/\//.test(process.env.APP_ORIGIN)) {
+    return process.env.APP_ORIGIN.replace(/\/+$/, '');
+  }
+  const proto = isSecureReq(req) ? 'https' : 'http';
+  const host = String((req && req.headers && req.headers.host) || 'localhost:8000').replace(/[^a-zA-Z0-9.:-]/g, '');
+  return `${proto}://${host}`;
+}
+
+function appendStatusToReturnUrl(returnTo, paramsObj) {
+  const clean = sanitizeReturnTo(returnTo);
+  const hashIdx = clean.indexOf('#');
+  const pathAndQuery = hashIdx >= 0 ? clean.slice(0, hashIdx) : clean;
+  const hash = hashIdx >= 0 ? clean.slice(hashIdx) : '';
+  const u = new URL(pathAndQuery || '/', 'http://local.roksal');
+  for (const [k, v] of Object.entries(paramsObj || {})) {
+    if (v !== undefined && v !== null && v !== '') u.searchParams.set(k, String(v));
+  }
+  return u.pathname + u.search + hash;
+}
+
+function isGoogleConfigured() {
+  return !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+}
+
 module.exports = async function handler(req, res) {
   const origin = req.headers && req.headers.origin;
   if (origin && !originAllowed(origin)) return res.status(403).json({ error: 'nedovoljen izvor' });
   if (origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   }
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(204).end();
 
+  const secure = isSecureReq(req);
   const installers = parseInstallers();
+
+  // ---- GET: OAuth 2.0 začetek, OAuth 2.0 povratni klic ali stanje aktivne seje ----
   if (req.method === 'GET') {
+    const q = (req.query && typeof req.query === 'object')
+      ? req.query
+      : Object.fromEntries(new URL(req.url || '/api/access', 'http://localhost').searchParams.entries());
+
+    // 1) Začetek Google OAuth 2.0 + PKCE (S256)
+    if (q.oauth === 'google_start') {
+      const target = ['auto', 'pisarna', 'monter', 'stranka'].includes(String(q.target || '')) ? String(q.target) : 'auto';
+      const returnTo = sanitizeReturnTo(q.return_to || '/');
+      if (!isGoogleConfigured()) {
+        res.statusCode = 302;
+        res.setHeader('Location', appendStatusToReturnUrl(returnTo, { oauth_err: 'google_not_configured' }));
+        return res.end();
+      }
+      const nonce = crypto.randomBytes(18).toString('base64url');
+      const codeVerifier = crypto.randomBytes(32).toString('base64url');
+      const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+      const exp = Date.now() + 10 * 60 * 1000;
+
+      const txToken = signPortalToken({ typ: 'oauth_tx', nonce, codeVerifier, target, returnTo, exp });
+      const stateToken = signPortalToken({ typ: 'oauth_state', nonce, target, returnTo, exp });
+      appendSetCookie(res, buildCookieHeader(OAUTH_TX_COOKIE, txToken, { maxAge: 600, path: '/api/access', secure }));
+
+      const redirectUri = `${getBaseOrigin(req)}/api/access`;
+      const authBase = process.env.GOOGLE_OAUTH_AUTH_URL || 'https://accounts.google.com/o/oauth2/v2/auth';
+      const authUrl = new URL(authBase);
+      authUrl.searchParams.set('client_id', process.env.GOOGLE_CLIENT_ID);
+      authUrl.searchParams.set('redirect_uri', redirectUri);
+      authUrl.searchParams.set('response_type', 'code');
+      authUrl.searchParams.set('scope', 'openid email profile');
+      authUrl.searchParams.set('state', stateToken);
+      authUrl.searchParams.set('code_challenge', codeChallenge);
+      authUrl.searchParams.set('code_challenge_method', 'S256');
+      authUrl.searchParams.set('prompt', 'select_account');
+
+      res.statusCode = 302;
+      res.setHeader('Location', authUrl.toString());
+      return res.end();
+    }
+
+    // 2) Povratni klic iz Googla (?code=...&state=... ali ?error=...)
+    if (q.code || q.error || q.state) {
+      const statePayload = verifyPortalToken(String(q.state || ''));
+      const returnTo = sanitizeReturnTo(statePayload?.returnTo || '/');
+      appendSetCookie(res, buildCookieHeader(OAUTH_TX_COOKIE, '', { maxAge: 0, path: '/api/access', secure }));
+
+      if (q.error) {
+        res.statusCode = 302;
+        res.setHeader('Location', appendStatusToReturnUrl(returnTo, { oauth_err: String(q.error).slice(0, 48) }));
+        return res.end();
+      }
+      const cookies = parseCookies(req);
+      const txPayload = verifyPortalToken(cookies[OAUTH_TX_COOKIE] || '');
+      if (!statePayload || statePayload.typ !== 'oauth_state' || !txPayload || txPayload.typ !== 'oauth_tx' || !safeEqual(statePayload.nonce, txPayload.nonce)) {
+        res.statusCode = 302;
+        res.setHeader('Location', appendStatusToReturnUrl(returnTo, { oauth_err: 'invalid_state' }));
+        return res.end();
+      }
+      if (!isGoogleConfigured() || !q.code) {
+        res.statusCode = 302;
+        res.setHeader('Location', appendStatusToReturnUrl(returnTo, { oauth_err: 'missing_code' }));
+        return res.end();
+      }
+
+      try {
+        const redirectUri = `${getBaseOrigin(req)}/api/access`;
+        const tokenUrl = process.env.GOOGLE_OAUTH_TOKEN_URL || 'https://oauth2.googleapis.com/token';
+        const form = new URLSearchParams({
+          code: String(q.code),
+          client_id: process.env.GOOGLE_CLIENT_ID,
+          client_secret: process.env.GOOGLE_CLIENT_SECRET,
+          redirect_uri: redirectUri,
+          grant_type: 'authorization_code',
+          code_verifier: txPayload.codeVerifier,
+        });
+        const tokResp = await fetch(tokenUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+          body: form.toString(),
+        });
+        const tokJson = await tokResp.json().catch(() => ({}));
+        if (!tokResp.ok || !tokJson.access_token) {
+          res.statusCode = 302;
+          res.setHeader('Location', appendStatusToReturnUrl(returnTo, { oauth_err: 'token_exchange_failed' }));
+          return res.end();
+        }
+
+        const userInfoUrl = process.env.GOOGLE_OAUTH_USERINFO_URL || 'https://openidconnect.googleapis.com/v1/userinfo';
+        const uResp = await fetch(userInfoUrl, {
+          headers: { Authorization: `Bearer ${tokJson.access_token}`, Accept: 'application/json' },
+        });
+        const profile = await uResp.json().catch(() => ({}));
+        const email = String(profile.email || '').trim().toLowerCase();
+        const emailVerified = profile.email_verified === true || profile.email_verified === 'true';
+        if (!uResp.ok || !email || !emailVerified) {
+          res.statusCode = 302;
+          res.setHeader('Location', appendStatusToReturnUrl(returnTo, { oauth_err: 'unverified_email' }));
+          return res.end();
+        }
+
+        const displayName = String(profile.name || profile.given_name || email.split('@')[0]).slice(0, 80);
+        const resolved = resolveGoogleRole(email, displayName, statePayload.target || 'auto');
+        if (resolved.error) {
+          res.statusCode = 302;
+          res.setHeader('Location', appendStatusToReturnUrl(returnTo, { oauth_err: resolved.error, oauth_email: email }));
+          return res.end();
+        }
+
+        const maxAgeSec = 30 * 24 * 3600; // 30-dnevna Google seja na lastni napravi
+        const session = {
+          role: resolved.role,
+          portal: resolved.role,
+          name: resolved.name,
+          email,
+          sub: String(profile.sub || '').slice(0, 64),
+          provider: 'google',
+          exp: Date.now() + maxAgeSec * 1000,
+        };
+        const sessTok = signPortalToken(session);
+        appendSetCookie(res, buildCookieHeader(SESSION_COOKIE, sessTok, { maxAge: maxAgeSec, path: '/', secure }));
+
+        const destParams = { oauth_ok: resolved.role };
+        if (resolved.role === 'stranka' && !returnTo.includes('#share=') && !returnTo.includes('portal=stranka')) {
+          destParams.portal = 'stranka';
+        }
+        res.statusCode = 302;
+        res.setHeader('Location', appendStatusToReturnUrl(returnTo, destParams));
+        return res.end();
+      } catch (e) {
+        res.statusCode = 302;
+        res.setHeader('Location', appendStatusToReturnUrl(returnTo, { oauth_err: 'oauth_network_error' }));
+        return res.end();
+      }
+    }
+
+    // 3) Običajen GET /api/access -> vrne konfiguracijo in morebitno aktivno HttpOnly sejo
+    const activeSession = getSessionFromReq(req);
     return res.status(200).json({
       ok: true,
+      googleConfigured: isGoogleConfigured(),
+      session: activeSession || null,
       installers: installers.map((i) => i.name),
       customOfficePassword: !!process.env.OFFICE_PASSWORD,
       customInstallerPins: !!process.env.INSTALLER_PINS,
@@ -98,8 +389,13 @@ module.exports = async function handler(req, res) {
   }
 
   const action = String(body.action || '');
+  if (action === 'logout') {
+    appendSetCookie(res, buildCookieHeader(SESSION_COOKIE, '', { maxAge: 0, path: '/', secure }));
+    return res.status(200).json({ ok: true });
+  }
+
   if (action === 'verify') {
-    const verified = verifyPortalToken(String(body.token || ''));
+    const verified = verifyPortalToken(String(body.token || '')) || getSessionFromReq(req);
     if (!verified) return res.status(401).json({ ok: false, error: 'seja je potekla ali ni veljavna' });
     return res.status(200).json({ ok: true, session: verified });
   }
@@ -110,9 +406,12 @@ module.exports = async function handler(req, res) {
     if (!safeEqual(candidate, officePass)) {
       return res.status(401).json({ ok: false, error: 'Napačno geslo pisarne.' });
     }
-    const exp = Date.now() + 12 * 3600 * 1000;
-    const session = { role: 'pisarna', name: String(body.name || 'Pisarna Kranj').slice(0, 60), exp };
-    return res.status(200).json({ ok: true, session, token: signPortalToken(session) });
+    const maxAgeSec = 12 * 3600;
+    const exp = Date.now() + maxAgeSec * 1000;
+    const session = { role: 'pisarna', portal: 'pisarna', name: String(body.name || 'Pisarna Kranj').slice(0, 60), provider: 'password', exp };
+    const token = signPortalToken(session);
+    appendSetCookie(res, buildCookieHeader(SESSION_COOKIE, token, { maxAge: maxAgeSec, path: '/', secure }));
+    return res.status(200).json({ ok: true, session, token });
   }
 
   if (action === 'login.installer') {
@@ -121,11 +420,17 @@ module.exports = async function handler(req, res) {
     if (!hit) {
       return res.status(401).json({ ok: false, error: 'Neveljaven PIN monterja.' });
     }
-    const exp = Date.now() + 12 * 3600 * 1000;
-    const session = { role: 'monter', name: hit.name, exp };
-    return res.status(200).json({ ok: true, session, token: signPortalToken(session) });
+    const maxAgeSec = 12 * 3600;
+    const exp = Date.now() + maxAgeSec * 1000;
+    const session = { role: 'monter', portal: 'monter', name: hit.name, provider: 'pin', exp };
+    const token = signPortalToken(session);
+    appendSetCookie(res, buildCookieHeader(SESSION_COOKIE, token, { maxAge: maxAgeSec, path: '/', secure }));
+    return res.status(200).json({ ok: true, session, token });
   }
 
   return res.status(400).json({ error: 'neznan action' });
 };
+
 module.exports.verifyPortalToken = verifyPortalToken;
+module.exports.getSessionFromReq = getSessionFromReq;
+module.exports.resolveGoogleRole = resolveGoogleRole;
