@@ -483,12 +483,12 @@ export function kontrolaHTML() {
   const counts = { ok: 0, ocenjeno: 0, pregled: 0 };
   results.forEach(r => counts[r.status]++);
   return `
-    <div class="warn-box" style="border-color:${counts.pregled ? '#dc2626' : '#16a34a'};background:${counts.pregled ? '#fef2f2' : '#f0fdf4'};color:${counts.pregled ? '#7f1d1d' : '#14532d'}">
+    <div class="warn-box ${counts.pregled ? 'red' : 'green'}">
       <b>Kontrola pred izdajo risbe:</b> preverjeno <b>${counts.ok}</b> · ocenjeno <b>${counts.ocenjeno}</b> ·
       potrebuje pregled projektanta/statika <b>${counts.pregled}</b>.
     </div>
     <table class="data">
-      <thead><tr><th>Kontrola</th><th>Status</th><th>Ugotovitev</th><th>Priporočeni ukrep</th></tr></thead>
+      <thead><tr><th style="width:22%">Kontrola</th><th style="width:10%">Status</th><th style="width:34%">Ugotovitev</th><th style="width:34%">Priporočeni ukrep</th></tr></thead>
       <tbody>${results.map(r => `<tr>
         <td>${r.name}</td>
         <td><span class="badge ${r.status === 'ok' ? 'ok' : r.status === 'ocenjeno' ? 'warn' : 'err'}">${STATUS_LABEL[r.status]}</span></td>

@@ -794,12 +794,13 @@
       <div class="row bar">
         <h3 class="grow">Kosovnica</h3>
         <input id="bom-search" placeholder="išči po kosovnici …">
+        <label>Razvrsti <select id="bom-sort"><option value="pos">po številki</option><option value="value">po vrednosti</option><option value="mass">po masi</option><option value="name">po nazivu</option></select></label>
         <button id="bom-export" class="btn">Izvozi CSV</button>
         <button id="bom-print" class="btn primary">Natisni</button>
       </div>
       <div id="bom-summary" class="muted"></div>
       <table class="data">
-        <thead><tr><th>Št</th><th>Koda</th><th>Naziv materiala</th><th>Prerez</th><th>Sloj sistema</th><th>Dolžina kosa (mm)</th><th>Št. kosov</th><th>Enota</th><th>Skupna dolžina</th><th>Palic</th><th>Masa</th><th>Odpad</th><th>Opomba</th></tr></thead>
+        <thead><tr><th>Št</th><th>Koda</th><th>Naziv materiala</th><th>Prerez</th><th>Sloj sistema</th><th>Dolžina kosa (mm)</th><th>Št. kosov</th><th>Enota</th><th>Skupna dolžina</th><th>Palic</th><th>Masa</th><th>Odpad</th><th class="num">Cena/ena</th><th class="num">Vrednost</th><th>Opomba</th></tr></thead>
         <tbody id="bom-tbody"></tbody>
       </table>
       <p class="hint">Kosovnica se izračuna iz modela: elementi z dodeljenim profilom, kosi generiranih konstrukcij in količine pritrditev (formule: npr. vijaki = deske × 2). <b>Sprememba dolžine elementa v risbi takoj posodobi količine.</b></p>

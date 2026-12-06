@@ -418,7 +418,7 @@ function showGen(gen, previewId, warnId, notesId) {
   if (pv) pv.innerHTML = genPreviewSVG(gen, 'stair-side') + genPreviewSVG(gen, 'stair-plan');
   const w = document.getElementById(warnId);
   if (w) w.innerHTML = gen.warnings.map(x => `<div class="warn-box">${x.replace(/</g, '&lt;')}</div>`).join('') +
-    `<div class="warn-box" style="border-color:#dc2626;background:#fef2f2;color:#7f1d1d"><b>Konstrukcijska nosilnost in varnost:</b> ${DISCLAIMER.split('Statične nosilnosti')[1] ? 'programska geometrija NE potrjuje nosilnosti in skladnosti z gradbenimi predpisi.' : ''} Potrditev statika je obvezna.</div>`;
+    `<div class="warn-box red"><b>Konstrukcijska nosilnost in varnost:</b> ${DISCLAIMER.split('Statične nosilnosti')[1] ? 'programska geometrija NE potrjuje nosilnosti in skladnosti z gradbenimi predpisi.' : ''} Potrditev statika je obvezna.</div>`;
   const n = document.getElementById(notesId);
   if (n) {
     const s = gen.summary;

@@ -150,6 +150,41 @@ function boot() {
   window.addEventListener('roksal-fit', () => {
     import('./editor.js').then((m) => { if (m.fitView) m.fitView(); }).catch(() => { /* tiho */ });
   });
+  // tipkovnica v menijih (WAI-ARIA): Esc zapre, puščici premikajo po vnosih
+  document.addEventListener('keydown', (ev) => {
+    const open = document.querySelector('details.tb-menu[open]');
+    if (!open) return;
+    if (ev.key === 'Escape') {
+      open.removeAttribute('open');
+      open.querySelector('summary')?.focus();
+      ev.preventDefault();
+    } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      const items = [...open.querySelectorAll('button,[role="menuitem"],a')];
+      if (!items.length) return;
+      const idx = items.findIndex(n => n === document.activeElement);
+      const next = ev.key === 'ArrowDown' ? (idx + 1) % items.length : (idx <= 0 ? items.length - 1 : idx - 1);
+      items[next].focus();
+      ev.preventDefault();
+    }
+  }, true);
+  // sprostitev težkih vsebin ob zapustitvi zavihka (DOM ne raste v neskončnost)
+  const releaseHeavy = () => {
+    const active = document.querySelector('.osub-page.active');
+    for (const id of ['doc-pages', 'ws-labels']) {
+      const h = el(id);
+      if (h && !(active && active.contains(h)) && h.children.length > 3) {
+        h.innerHTML = '<p class="muted">Vsebina se naloži ob ponovnem odprtju zavihka.</p>';
+      }
+    }
+  };
+  document.addEventListener('click', (ev) => {
+    if (ev.target && ev.target.closest && ev.target.closest('.osub, .tab-btn')) setTimeout(releaseHeavy, 350);
+  }, true);
+  el('doc-panel')?.addEventListener('click', (ev) => {
+    if (ev.target && ev.target.closest && ev.target.closest('[data-o="ws"]')) {
+      setTimeout(() => { import('./workshop.js').then((w) => w.refreshWorkshop && w.refreshWorkshop()).catch(() => {}); }, 80);
+    }
+  });
   // dostopnost + stalni kazalec poti (modul › korak) v naslovu zavihka
   initA11yPolish();
   // zajem napak (lokalni dnevnik + prenos poročila za podporo)
@@ -335,7 +370,7 @@ function wireContextBar() {
   const buildNav = () => {
     const next = document.querySelector('#flow-strip .next-chip');
     navList.innerHTML =
-      (next ? `<button class="tb-item tb-go" id="nav-menu-next" role="menuitem">' + IC.go + ' ${next.textContent.trim().replace(/\s+/g, ' ')}</button><div class="tb-sep"></div>` : '') +
+      (next ? `<button class="tb-item tb-go" id="nav-menu-next" role="menuitem">${IC.go} ${next.textContent.trim().replace(/\s+/g, ' ')}</button><div class="tb-sep"></div>` : '') +
       tabBtns.map((b, i) => `<button class="tb-item ${b.classList.contains('active') ? 'on' : ''}" data-nav-idx="${i}" role="menuitem">${clean(b)}</button>`).join('');
     navList.querySelectorAll('[data-nav-idx]').forEach(x => x.addEventListener('click', () => {
       tabBtns[+x.dataset.navIdx]?.click();
@@ -383,7 +418,7 @@ function wireContextBar() {
     const steps = [...document.querySelectorAll('#flow-strip .flow-step')];
     const next = document.querySelector('#flow-strip .next-chip');
     flowList.innerHTML =
-      (next ? `<button class="tb-item tb-go" id="flow-menu-next" role="menuitem">' + IC.go + ' ${next.textContent.trim().replace(/\s+/g, ' ')}</button><div class="tb-sep"></div>` : '') +
+      (next ? `<button class="tb-item tb-go" id="flow-menu-next" role="menuitem">${IC.go} ${next.textContent.trim().replace(/\s+/g, ' ')}</button><div class="tb-sep"></div>` : '') +
       steps.map((s, i) => {
         const done = s.classList.contains('done');
         const cur = s.classList.contains('current');
@@ -398,7 +433,8 @@ function wireContextBar() {
       flowMenu?.removeAttribute('open');
     });
     const doneCount = steps.filter(s => s.classList.contains('done')).length;
-    if (flowLabel && steps.length) flowLabel.textContent = `Tok ${Math.min(doneCount + 1, steps.length)}/${steps.length}`;
+    if (flowLabel && steps.length) flowLabel.textContent = `Naročilo ${Math.min(doneCount + 1, steps.length)}/${steps.length}`;
+    flowLabel.title = 'Tok naročila: naročilo → meritve → konstrukcija → dokumentacija → kontrola (ločeno od korakov čarovnika v modulu)';
   };
   flowMenu?.addEventListener('toggle', () => { if (flowMenu.open) buildFlow(); });
 

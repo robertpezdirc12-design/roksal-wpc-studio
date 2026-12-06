@@ -410,7 +410,7 @@ export function renderWindReport() {
     </table>
     <p style="margin:10px 0"><b>Skupna sila na ograjo:</b> ${f(r.Fw / 1000, 2)} kN ·
       <b>na razpon stebra:</b> ${f(r.Fpost, 0)} N · <b>moment v podnožju:</b> ${f(r.Mpost, 0)} Nm</p>
-    <div class="warn-box" style="border-color:#d97706;background:#fffbeb;color:#92400e">${esc(WIND_DISCLAIMER)}</div>`;
+    <div class="warn-box amber">${esc(WIND_DISCLAIMER)}</div>`;
 
   const onCfg = () => {
     state.wind = {
@@ -475,7 +475,7 @@ export function renderSnowReport() {
     </table>
     <p style="margin:10px 0"><b>Strešna obtežba s = ${f(r.s, 3)} kN/m²</b> · skupna sila na teraso: <b>${f(r.F, 2)} kN</b> ·
       linearna obtežba na letev: <b>${f(r.qJoist, 3)} kN/m</b> · kombinacija: ψ0 = ${f(r.psi0, 1)}</p>
-    <div class="warn-box" style="border-color:#d97706;background:#fffbeb;color:#92400e">${esc(SNOW_DISCLAIMER)}</div>`;
+    <div class="warn-box amber">${esc(SNOW_DISCLAIMER)}</div>`;
 
   const onCfg = () => {
     state.snow = {
@@ -549,7 +549,7 @@ export function renderSpanReport() {
       <thead><tr><th>Korak (formula)</th><th>Vrednost</th><th>Podlaga</th></tr></thead>
       <tbody>${r.steps.map(s => `<tr><td>${esc(s.label)}</td><td><b>${esc(String(s.value).replace(/\./g, ','))}</b></td><td class="muted">${esc(s.ref)}</td></tr>`).join('')}</tbody>
     </table>
-    <div class="warn-box" style="border-color:#d97706;background:#fffbeb;color:#92400e">${esc(SPAN_DISCLAIMER)}</div>`;
+    <div class="warn-box amber">${esc(SPAN_DISCLAIMER)}</div>`;
 
   const onCfg = () => {
     state.spanProps = {

@@ -1265,6 +1265,7 @@ body.theme-dark .gp.warn{color:#fbbf24}
 .calc-status b{font-family:var(--mono);color:#7dd3fc}
 .calc-dot{width:7px;height:7px;border-radius:50%;background:#22c55e}
 .calc-status.fade{animation:calcFade 4.6s ease forwards}
+.calc-status[hidden]{display:none}
 @keyframes calcFade{0%,80%{opacity:1}100%{opacity:0}}
 .customer-view{position:fixed;inset:0;background:#f6f7f9;z-index:1000;overflow-y:auto;padding:0 0 40px}
 .cv-top{display:flex;justify-content:space-between;align-items:center;background:#fff;border-bottom:1px solid var(--line,#e4e8f0);padding:16px 28px;position:sticky;top:0;z-index:2}
@@ -1307,7 +1308,7 @@ body.theme-dark .chip-badge.val{background:#22304d;color:#b8c9f2;border-color:#3
 
 /* ---------- prilagoditev vrstice (nič odrezanega pri 1280–1660 px) ---------- */
 #tb-more{position:relative}
-#tb-more .tb-drop{position:absolute;right:0;top:100%;margin-top:6px;min-width:230px;z-index:70;background:var(--v2-surface,#fff);border:1px solid var(--v2-line,#e4e8f0);border-radius:10px;box-shadow:0 10px 30px rgba(16,24,40,.18);padding:6px}
+#tb-more .tb-drop{position:absolute;right:0;left:auto;top:100%;margin-top:6px;min-width:230px;z-index:70;background:var(--v2-surface,#fff);border:1px solid var(--v2-line,#e4e8f0);border-radius:10px;box-shadow:0 10px 30px rgba(16,24,40,.18);padding:6px}
 #tb-more-list > *{display:flex;width:100%;margin:2px 0;justify-content:flex-start}
 .topbar.tb-compact .pal-text{display:none}
 .topbar.tb-compact .qc-t{display:none}
@@ -1362,3 +1363,17 @@ label.grow{position:relative}
 label.grow > .mat-swatch{position:absolute;right:8px;top:50%;transform:translateY(-50%);margin:0}
 .field-err{flex-basis:100%}
 label.grow:has(.mat-swatch){padding-right:36px}
+
+/* ---------- tema: opozorila, mini gumbi, prazen statusni žeton ---------- */
+.warn-box.amber{background:#fffbeb;border-color:#fde68a;color:#92400e}
+body.theme-dark .warn-box{background:#2b2417;border-color:#6b4f1d;color:#f0d9a8}
+body.theme-dark .warn-box.amber{background:#2b2417;border-color:#6b4f1d;color:#f0d9a8}
+body.theme-dark .mini{background:#2a3242;color:#cfe0f5;border-color:#46526b}
+body.theme-dark .mini:hover{background:#37415a}
+.calc-status:empty{display:none}
+.warn-box.red{background:#fef2f2;border-color:#fecaca;color:#7f1d1d}
+.warn-box.blue{background:#ecfeff;border-color:#a5f3fc;color:#155e75}
+.warn-box.green{background:#f0fdf4;border-color:#bbf7d0;color:#14532d}
+body.theme-dark .warn-box.red{background:#2c1a1c;border-color:#7f2d2d;color:#f3b8b8}
+body.theme-dark .warn-box.blue{background:#122b30;border-color:#2b6670;color:#a8e2ec}
+body.theme-dark .warn-box.green{background:#15291d;border-color:#2f6b45;color:#b2e5c2}

@@ -121,16 +121,32 @@ function allViewsEntities() {
   return out;
 }
 
+function bomRowPrice(r) {
+  // cena posamezne pozicije iz cenika profila (isti vir kot ponudba)
+  try {
+    const prof = profileById(r.profile || '') || {};
+    const cena = +prof.cena || 0;
+    return r.unit === 'm' ? ((r.totalLen || 0) / 1000) * cena : (+r.qty || 0) * cena;
+  } catch (e) { return 0; }
+}
+let bomSort = 'pos';
 function renderBOM() {
   const tb = el('bom-tbody');
   if (!tb) return;
   const rows = computeBOM();
   const cut = computeCut();
   const cutBy = new Map(cut.groups.map(g => [g.profile, g]));
-  tb.innerHTML = rows.map(r => {
+  const val = (r) => bomRowPrice(r);
+  const sorted = [...rows].sort((a, b) => {
+    if (bomSort === 'value') return val(b) - val(a);
+    if (bomSort === 'mass') return (b.mass || 0) - (a.mass || 0);
+    if (bomSort === 'name') return String(a.name).localeCompare(String(b.name), 'sl');
+    return (a.pos || 0) - (b.pos || 0);
+  });
+  tb.innerHTML = sorted.map(r => {
     const g = cutBy.get(r.profile || r.name);
     return `<tr data-comp="${r.compId}" title="Klikni za ogled elementa v 3D modelu" style="cursor:pointer">
-    <td>${r.pos}</td><td><code>${esc(r.code)}</code></td><td>${esc(r.name)}</td><td>${esc(r.spec)}</td>
+    <td class="num">${r.pos}</td><td><code>${esc(r.code)}</code></td><td>${esc(r.name)}</td><td>${esc(r.spec)}</td>
     <td>${r.group ? `<span class="badge ok">${esc(GROUP_LABELS[r.group] || r.group)}</span>` : '—'}</td>
     <td class="num">${esc(r.pieceLenText)}</td>
     <td class="num"><b>${String(r.qty).replace('.', ',')}</b></td><td>${r.unit}</td>
@@ -138,14 +154,18 @@ function renderBOM() {
     <td class="num">${g ? g.barsCount : '—'}</td>
     <td class="num">${r.mass ? String(r.mass).replace('.', ',') + ' kg' : '—'}</td>
     <td class="num">${g ? g.wastePct + ' %' : '—'}</td>
-    <td class="muted">${esc(r.note)} <button class="mini" data-src="${r.compId}" title="Pokaži vir v risbi (sledljivost količine)">◫ vir</button></td></tr>`;
+    <td class="num">${(profileById(r.profile || '') || {}).cena ? String((profileById(r.profile).cena || 0)).replace('.', ',') + ' €' : '—'}</td>
+    <td class="num"><b>${val(r) ? String(round(val(r), 2)).replace('.', ',') + ' €' : '—'}</b></td>
+    <td class="muted">${esc(r.note)} <button class="mini" data-src="${r.compId}" title="Pokaži vir v risbi (sledljivost količine)">vir</button></td></tr>`;
   }).join('');
   const sum = el('bom-summary');
   if (sum) {
     const totalMass = rows.reduce((s, r) => s + (r.mass || 0), 0);
     const totalBars = cut.groups.reduce((s, g) => s + g.barsCount, 0);
     const totalWaste = cut.groups.length ? round(cut.groups.reduce((s, g) => s + g.wastePct, 0) / cut.groups.length, 1) : 0;
-    sum.innerHTML = `Pozicij: <b>${rows.length}</b> · skupna masa: <b>${round(totalMass, 1)} kg</b> · potrebnih palic: <b>${totalBars}</b> · povprečni odpad: <b>${totalWaste} %</b> · kosovnica se posodobi samodejno ob spremembi geometrije.`;
+    const totalVal = rows.reduce((s, r) => s + val(r), 0);
+    sum.innerHTML = `Pozicij: <b>${rows.length}</b> · skupna masa: <b>${round(totalMass, 1)} kg</b> · potrebnih palic: <b>${totalBars}</b> · povprečni odpad: <b>${totalWaste} %</b> · <span class="live-price">material: <b>${String(round(totalVal, 2)).replace('.', ',')} €</b> z DDV</span> · kosovnica se posodobi samodejno ob spremembi geometrije.`;
+    el('bom-sort')?.addEventListener('change', (ev) => { bomSort = ev.target.value; renderBOM(); });
   }
 }
 
@@ -263,7 +283,7 @@ function renderCut() {
       <span>Odpad: <b>${res.groups.length ? round(res.groups.reduce((s, g) => s + g.wastePct, 0) / res.groups.length, 1) : 0} %</b></span>
     </div>
     ${estCount ? `<div class="warn-box">POZOR: ${estCount} kosov izvira iz ocenjenih mer (fotografija). Pred razrezom obvezno preverite mere na objektu – fotografija ni podlaga za natančen razrez.</div>` : ''}
-    ${res.splitCount ? `<div class="warn-box" style="border-color:#0e7490;background:#ecfeff;color:#155e75">Opomba: ${res.splitCount} kosov je daljših od standardne dolžine in so bili razrezani na več delov (spoj se na mestu stika).</div>` : ''}
+    ${res.splitCount ? `<div class="warn-box blue">Opomba: ${res.splitCount} kosov je daljših od standardne dolžine in so bili razrezani na več delov (spoj se na mestu stika).</div>` : ''}
     <div class="hint">Strategija: <b>${res.strategy === 'bfd' ? 'BFD – najtesnejši prostor' : 'FFD – največji kosi prvi'}</b> · uporaba ostankov iz skladišča: <b>${res.useOffcuts ? 'da' : 'ne'}</b> · porabljenih ostankov: ${res.warehouseUsed} · kosov z oznako: ${res.groups.reduce((s, g) => s + g.cuts.length, 0)}</div>`;
   if (tb) {
     tb.innerHTML = res.groups.map(g => `
@@ -419,7 +439,7 @@ function renderSpec() {
     ` : '<p class="muted">Ni zabeleženih stikov desk (deske v tej konstrukciji nimajo stikov).</p>'}
     <h4>Opombe</h4>
     <ul>${(rep.notes || []).map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
-  }).join('') + `<div class="warn-box" style="border-color:#dc2626;background:#fef2f2;color:#7f1d1d">${esc(DISCLAIMER)}</div>`;
+  }).join('') + `<div class="warn-box red">${esc(DISCLAIMER)}</div>`;
 }
 
 // ================= MONTAŽA =================
@@ -448,7 +468,7 @@ function renderAssembly() {
         </div>
       </div>
     </div>`;
-  }).join('') + `<div class="warn-box" style="border-color:#dc2626;background:#fef2f2;color:#7f1d1d">${esc(DISCLAIMER)}</div>`;
+  }).join('') + `<div class="warn-box red">${esc(DISCLAIMER)}</div>`;
 }
 
 // ================= TEHNIČNE RISBE =================

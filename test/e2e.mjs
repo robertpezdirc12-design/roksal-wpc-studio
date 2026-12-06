@@ -124,7 +124,7 @@ await sleep(250);
 console.log('\nB) Tok dela in generiranje konstrukcij');
 ok(await count('#flow-strip .flow-step') === 5, 'tok dela: 5 korakov');
 ok((await txt('#nav-menu-label')).length > 0, 'meni prikaza kaže trenutni oddelek');
-ok((await txt('#flow-menu-label')).includes('Tok'), 'meni toka kaže napredek');
+ok((await txt('#flow-menu-label')).includes('Naročilo') && /\d\/\d/.test(await txt('#flow-menu-label')), 'meni toka kaže napredek (Naročilo x/y)');
 
 // ograja: nastavi mere in generiraj
 await click('.bsub[data-b="fence"]');
