@@ -204,17 +204,23 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
       phone: '041 555 888',
       email: 'maja@example.si',
       location: 'Škofja Loka',
-      category: 'fence_h',
-      categoryLabel: 'WPC ograja (vodoravna)',
+      category: 'fence-horiz',
+      categoryLabel: 'Prečna ograja',
       profileId: 'wc-romb-67x26',
       wpcColor: 'amazon-wood',
+      shape: 'L',
       lengthMm: 7500,
+      sideBMm: 3400,
       widthOrHeightMm: 1600,
+      hasGate: true,
+      gateWidthMm: 1050,
+      wantSample: true,
+      sampleAddress: 'Mestni trg 8, 4220 Škofja Loka',
       existingPosts: true,
       note: 'Stebrički 60x60 so že zabetonirani',
     },
   });
-  ok(rInq.code === 200 && rInq.payload?.inquiry?.id === 'POV-TEST-99', 'stranka odda WoodCore povpraševanje v /api/store');
+  ok(rInq.code === 200 && rInq.payload?.inquiry?.id === 'POV-TEST-99' && rInq.payload?.inquiry?.shape === 'L' && rInq.payload?.inquiry?.hasGate === true && rInq.payload?.inquiry?.wantSample === true, 'stranka odda WoodCore povpraševanje (L-oblika + vrata + brezplačen vzorec) v /api/store');
 
   const rInqUnauth = await callStore('POST', {}, { action: 'inquiry.list' });
   ok(rInqUnauth.code === 401, 'neavtenticiran klic inquiry.list je strogo zavrnjen s 401');

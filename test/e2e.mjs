@@ -925,9 +925,24 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     const hasGoogleFill = !!document.getElementById('cp-google-fill');
     const hasMyProjectsTab = !!document.querySelector('[data-cp-tab="my"]');
     const primaryCount = cp ? cp.querySelectorAll('.btn.primary').length : 99;
-    return cp && !cp.hidden && mainInert && roleDisabled && hasGoogleFill && hasMyProjectsTab && primaryCount <= 1;
+    const zeroPrices = cp ? !/€|\bEUR\b/.test(cp.textContent || '') : false;
+    const hasTrustProof = cp ? (cp.textContent || '').includes('443+') && (cp.textContent || '').includes('Sunrose 7') : false;
+    return cp && !cp.hidden && mainInert && roleDisabled && hasGoogleFill && hasMyProjectsTab && primaryCount <= 1 && zeroPrices && hasTrustProof;
   });
-  ok(custIsolated, 'portal Stranka (?portal=stranka): ločen WoodCore konfigurator (inert, 1-klik Google, zavihek Moji projekti, ≤1 primary CTA)');
+  ok(custIsolated, 'portal Stranka (?portal=stranka): PP ZÄUNE model BREZ javnih cen (0 €), inert, ≤1 primary CTA in Roksal social proof (443+, Sunrose 7)');
+  const lShapeGateNoPrice = await custPortalPage.evaluate(() => {
+    document.querySelector('[data-cp-cat="fence-horiz"]')?.click();
+    document.querySelector('[data-cp-shape="L"]')?.click();
+    const gateChk = document.getElementById('cp-has-gate');
+    if (gateChk) { gateChk.checked = true; gateChk.dispatchEvent(new Event('change')); }
+    const sampChk = document.getElementById('cp-want-sample');
+    if (sampChk) { sampChk.checked = true; sampChk.dispatchEvent(new Event('change')); }
+    const addr = document.getElementById('cp-sample-addr');
+    if (addr) { addr.value = 'Savska cesta 10, 4000 Kranj'; addr.dispatchEvent(new Event('change')); }
+    const cp = document.getElementById('customer-portal');
+    return !!document.getElementById('cp-side-b') && !!document.getElementById('cp-gate-width') && !/€|\bEUR\b/.test(cp?.textContent || '');
+  });
+  ok(lShapeGateNoPrice, 'portal Stranka: vizualna izbira L-oblike + prehodnih vrat + brezplačnega vzorca po pošti (0 €)');
   await custPortalPage.evaluate(() => {
     document.getElementById('cp-name').value = 'Janez Kranjski';
     document.getElementById('cp-phone').value = '040 123 456';
@@ -936,7 +951,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   });
   await custPortalPage.waitForSelector('#cp-success-box', { timeout: 10000 });
   const inqSent = await custPortalPage.evaluate(() => document.getElementById('cp-success-box')?.textContent || '');
-  ok(inqSent.includes('POV-') && inqSent.includes('oddano'), 'portal Stranka: oddaja WoodCore povpraševanja vrne kodo POV-... in potrditev');
+  ok(inqSent.includes('POV-') && inqSent.includes('oddano') && inqSent.includes('vzorec'), 'portal Stranka: oddaja povpraševanja z vzorcem vrne kodo POV-... in potrditev');
   await custCtx.close();
 
   // Pisarna prebere povpraševanje, prenese v model in izda nalog monterju Igorju
@@ -948,9 +963,11 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     const txt = document.getElementById('office-inquiries-list')?.textContent || '';
     const loadBtn = document.querySelector('#office-inquiries-list [data-load-inq]');
     if (loadBtn) loadBtn.click();
-    return txt.includes('Janez Kranjski');
+    const segVal = document.getElementById('wf-segments')?.value || '';
+    const gateVal = document.getElementById('wf-gates')?.value || '';
+    return txt.includes('Janez Kranjski') && txt.includes('VZOREC') && txt.includes('L-oblika') && segVal.includes(',90,') && gateVal.startsWith('1,');
   });
-  ok(officeInqLoaded, 'portal Pisarna: povpraševanje stranke vidno v nabiralniku in z 1 klikom preneseno v model');
+  ok(officeInqLoaded, 'portal Pisarna: L-oblika + vrata + VZOREC vidni v nabiralniku in z 1 klikom preneseni v 2-odsečni CAD model z vrati');
   await sleep(200);
   await click('.tab-btn[data-tab="office"]');
   await sleep(200);

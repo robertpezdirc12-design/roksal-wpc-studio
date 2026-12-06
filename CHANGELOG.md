@@ -3,6 +3,19 @@
 Vse pomembnejše spremembe projekta. Format sledi [Keep a Changelog](https://keepachangelog.com/sl/1.1.0/),
 številčenje izdaj pa [SemVer](https://semver.org/lang/sl/).
 
+## [1.5.0] – 2026-12-06
+
+### Komercialni portal za stranke (PP ZÄUNE model brez javnih cen), oblike I/L/U in brezplačni vzorci
+- **Javni konfigurator za stranke strogo brez javnih cen (`js/portals.js`, `css/app.css`):**
+  - Po prodajnem vzoru **PP ZÄUNE** javni Portal za stranko (`?portal=stranka` / `#portal=stranka`) ne prikazuje več pavšalnih spletnih € ocen (`0 €` v celem javnem konfiguratorju), temveč natančne inženirske količine (`m²`, število `WoodCore®` desk, število ALU stebrov oz. kombinacijo palic `4,0 + 2,2 m` / `5,8 m`). Točna cena z optimalnim razrezom se izda izključno v uradni ponudbi Pisarne (`#share=...`).
+  - Neposredno URL usmerjanje iz `roksal.com` podpira predizbiro kategorije (`?portal=stranka&cat=deck|fence-horiz|fence-vert|carport|soffit|facade`).
+- **Vizualna izbira oblike `Ravna (I) · L-oblika · U-oblika` + prehodna vrata (`js/portals.js`, `index.html`, `js/wpcfence.js`):**
+  - V Portalu za stranko kupec s klikom izbere `Ravna (I)`, `L-oblika (2 stranici)` ali `U-oblika (3 stranice)` ter po želji vključi **prehodna vrata** z izbrano širino — brez ročnega vpisovanja kotov; Pisarna ob kliku **»Prenesi v model →«** samodejno prejme večodsečni CAD model ograje z vrati.
+  - V CAD generatorju ograje (`index.html`, `js/wpcfence.js`) dodana vrstica hitrih oblik **`#wf-shape-presets` (`Ravna · L-oblika · U-oblika · 4 strani`)** nad `#wf-segments`.
+- **Vizualne kartice prerezov `WoodCore®`, lesna tekstura barv, naročilo brezplačnega vzorca in zaupanje Roksal (`js/portals.js`, `api/store.js`, `js/pisarna.js`, `js/main.js`, `js/welcome.js`):**
+  - Dodane SVG kartice prerezov in površin profilov (`KLASIK 150×25`, `RUSTIC 150×25`, `ROMB 67×26 z ALU ojačitvijo`, `POLNA 100/128×20`, `KUBO 80×42`), označeni barvni vzorci z lesno strukturo ter možnost **»📦 Želim brezplačen vzorec izbrane barve po pošti«** z naslovom za dostavo in značko **`📦 VZOREC`** v nabiralniku Pisarne.
+  - Vključen blok preverjenih referenc Roksal (`15 let garancije`, `443+ zadovoljnih strank`, `19.960+ desk`, `Salon Savska Loka 21, Kranj` ter mnenja naročnikov *Sunrose 7*, *Pizzeria Olivia*, *Družina Novak*), zaključni kontaktni blok v `#customer-view` in poudarjen vstop za stranke na uvodnem oknu.
+
 ## [1.4.1] – 2026-12-06
 
 ### Varnost, življenjski cikel ponudb in PDF/A-2b

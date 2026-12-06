@@ -750,6 +750,21 @@ export function initFence() {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }
+  document.querySelectorAll('#wf-shape-presets [data-wf-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const segInp = document.getElementById('wf-segments');
+      if (!segInp) return;
+      const firstLen = Math.max(1000, parseInt((segInp.value || '').split(/[,\n]/)[0], 10) || 5000);
+      const sideB = Math.max(1000, Math.round(firstLen * 0.7 / 100) * 100 || 3600);
+      const p = btn.dataset.wfPreset;
+      if (p === 'L') segInp.value = `${firstLen},90,0\n${sideB},0,0`;
+      else if (p === 'U') segInp.value = `${firstLen},90,0\n${sideB},90,0\n${firstLen},0,0`;
+      else if (p === 'O') segInp.value = `${firstLen},90,0\n${sideB},90,0\n${firstLen},90,0\n${sideB},0,0`;
+      else segInp.value = `${firstLen},0,0`;
+      document.querySelectorAll('#wf-shape-presets [data-wf-preset]').forEach((b) => b.classList.toggle('active', b === btn));
+      refresh();
+    });
+  });
   document.getElementById('wf-generate')?.addEventListener('click', () => {
     // NIČ lažnega uspeha: neveljaven vnos ustavi generiranje z razlogom
     const errs = validateFenceForm();

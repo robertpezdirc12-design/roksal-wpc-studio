@@ -526,9 +526,10 @@ function paintOfficePortalDom(inquiries, workorders) {
         <div class="office-inq-row">
           <div>
             <b>${esc(q.customerName)}</b> · <code>${esc(q.id)}</code> · <span class="wc-status-pill ${q.status === 'novo' ? 'warn' : 'ok'}">${esc(q.status || 'novo')}</span>
+            ${q.wantSample ? `<span class="wc-status-pill warn" title="Stranka prosi za pošiljanje brezplačnega vzorca">📦 VZOREC</span>` : ''}
             ${q.verifiedEmail ? `<span class="google-verified-pill">✓ Google: ${esc(q.verifiedEmail)}</span>` : ''}
-            <div class="muted">${esc(q.categoryLabel || q.category)} · ${Math.round(q.lengthMm)}×${Math.round(q.widthOrHeightMm)} mm · odtenek: <b>${esc(q.wpcColor)}</b>${q.existingPosts ? ' · obstoječi stebrički' : ''}</div>
-            <div class="muted">📞 ${esc(q.phone)} ${q.email && !q.verifiedEmail ? `· ✉ ${esc(q.email)} ` : ''}${q.location ? `· 📍 ${esc(q.location)}` : ''} ${q.note ? `· »${esc(q.note)}«` : ''}</div>
+            <div class="muted">${esc(q.categoryLabel || q.category)}${q.shape && q.shape !== 'I' ? ` · <b>${esc(q.shape)}-oblika</b> (${Math.round(q.lengthMm)}+${Math.round(q.sideBMm || 0)}${q.shape === 'U' ? '+' + Math.round(q.sideCMm || 0) : ''} mm)` : ` · ${Math.round(q.lengthMm)}×${Math.round(q.widthOrHeightMm)} mm`}${q.hasGate ? ` · 🚪 vrata ${Math.round(q.gateWidthMm || 1000)} mm` : ''} · odtenek: <b>${esc(q.wpcColor)}</b>${q.existingPosts ? ' · obstoječi stebrički' : ''}</div>
+            <div class="muted">📞 ${esc(q.phone)} ${q.email && !q.verifiedEmail ? `· ✉ ${esc(q.email)} ` : ''}${q.location ? `· 📍 ${esc(q.location)}` : ''}${q.wantSample && q.sampleAddress ? ` · 📦 vzorec na: <b>${esc(q.sampleAddress)}</b>` : ''} ${q.note ? `· »${esc(q.note)}«` : ''}</div>
           </div>
           <button type="button" class="btn small" data-load-inq="${esc(q.id)}">Prenesi v model →</button>
         </div>

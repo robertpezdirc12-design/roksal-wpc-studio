@@ -862,7 +862,19 @@ function renderCustomerView(sharedSnap = null) {
       </div>
       <div id="cv-sign-receipt" style="margin-top:10px">${qf?.signature ? `<div class="gs-gen-ok">✓ Ponudba podpisana: <b>${escC(qf.signature.signerName)}</b> (${escC(new Date(qf.signature.signedAt || Date.now()).toLocaleString('sl-SI'))}) · araba ${fmtMoneySl(qf.signature.arabaEur ?? arabaEur)} €</div>` : ''}</div>
       <div id="cv-feedback-log" style="margin-top:12px">${renderFbRows(fbList)}</div>
+    </div>
+    <div class="cv-card" id="cv-roksal-contact" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <b style="font-size:13.5px">Roksal d.o.o. · Salon WoodCore® Savska Loka 21, 4000 Kranj</b>
+        <div class="muted" style="font-size:12.5px;margin-top:2px">📞 Terase: <a href="tel:064123020">064 123 020</a> · 📞 Ograje/fasade: <a href="tel:064123030">064 123 030</a> · ✉ <a href="mailto:info@roksal.com">info@roksal.com</a></div>
+      </div>
+      <button type="button" class="btn small" id="cv-open-portal-inq">📦 Novo povpraševanje & brezplačen vzorec →</button>
     </div>`;
+
+  el('cv-open-portal-inq')?.addEventListener('click', () => {
+    closeCustomerView();
+    enterCustomerPortal('');
+  });
 
   // Vezava sestavljanja po plasteh in povečave za vsako kartico
   body.querySelectorAll('.cv-card[data-card-idx]').forEach(wireLayeredBuildCard);

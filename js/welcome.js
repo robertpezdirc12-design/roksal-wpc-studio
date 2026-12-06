@@ -72,7 +72,9 @@ body.theme-dark #welcome-overlay .w-cta:not(.primary){background:#20293c;border-
 #welcome-overlay .w-skip{background:none;border:none;color:inherit;cursor:pointer;font-size:12.5px;text-decoration:underline;opacity:.9}
 #welcome-overlay .w-portals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:10px 30px 4px}
 #welcome-overlay .w-portal-btn{border:1.5px solid var(--v2-line,#e4e8f0);background:var(--v2-surface-2,#f8fafc);border-radius:12px;padding:10px 12px;text-align:left;cursor:pointer;color:inherit;transition:.15s}
+#welcome-overlay .w-portal-btn.w-portal-hero{border:2px solid #b45309;background:#fffbeb;color:#0f172a}
 body.theme-dark #welcome-overlay .w-portal-btn{background:#20293c;border-color:#354258;color:#f1f5f9}
+body.theme-dark #welcome-overlay .w-portal-btn.w-portal-hero{background:#20293c;border-color:#f59e0b;color:#f8fafc}
 #welcome-overlay .w-portal-btn:hover{border-color:#2563eb;transform:translateY(-2px);box-shadow:0 8px 20px rgba(37,99,235,.15)}
 #welcome-overlay .w-portal-btn b{display:block;font-size:13px;margin-bottom:2px}
 #welcome-overlay .w-portal-btn span{display:block;font-size:11px;opacity:.8;line-height:1.35}
@@ -108,9 +110,9 @@ export function showWelcome(force = false) {
       <div class="w-val">${ICONS.spark}<div><b>AI asistent SOMA</b>Predlaga parametre, izvaja ukaze v vmesniku in pojasnjuje.</div></div>
     </div>
     <div class="w-portals" aria-label="Ločeni dostopi za Stranko, Monterja in Pisarno">
-      <button type="button" class="w-portal-btn" data-portal-entry="stranka">
-        <b>🏠 Vstop za stranko</b>
-        <span>Hitri izris WoodCore® povpraševanja ali ogled in podpis osebne ponudbe</span>
+      <button type="button" class="w-portal-btn w-portal-hero" data-portal-entry="stranka">
+        <b>🏠 Konfigurator za stranke · brezplačna ponudba & vzorec</b>
+        <span>4 koraki (L/U oblika, barva WoodCore®, vrata) · 15 let garancije · 443+ zadovoljnih strank</span>
       </button>
       <button type="button" class="w-portal-btn" data-portal-entry="monter">
         <b>🔧 Vstop za monterja (PIN)</b>

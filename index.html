@@ -479,6 +479,13 @@
         <h3>Meritve in parametri WPC ograje (lomljena ograja)</h3>
         <div class="form">
           <label for="wf-name">Ime ograje <input id="wf-name" value="WPC ograja" aria-label="Ime ograje"></label>
+          <div class="wf-shape-bar" id="wf-shape-presets" role="group" aria-label="Hitra izbira oblike ograje">
+            <span class="muted" style="font-size:12px">Hitra oblika:</span>
+            <button type="button" class="btn small" data-wf-preset="I">━ Ravna</button>
+            <button type="button" class="btn small" data-wf-preset="L">┗ L-oblika</button>
+            <button type="button" class="btn small" data-wf-preset="U">┗━┛ U-oblika</button>
+            <button type="button" class="btn small" data-wf-preset="O">▭ 4 strani</button>
+          </div>
           <label for="wf-segments">Odseki ograje – en na vrstico: <code>dolžina,kot naslednjega odseka (°),naklon (%)</code>
             <textarea id="wf-segments" rows="4" placeholder="5000,90,0&#10;4000,0,2" aria-label="Odseki ograje (dolžina, kot, naklon)"></textarea>
             <div class="field-err" id="wf-segments-err"></div>
