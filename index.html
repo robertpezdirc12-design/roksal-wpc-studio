@@ -228,6 +228,7 @@
             <button id="chain-add" class="btn primary">Dodaj odsek</button>
             <button id="chain-close" class="btn">Shrani verigo v meritve</button>
             <button id="chain-send" class="btn">Pošlji v risbo</button>
+            <button id="chain-to-gen" class="btn" title="Prenesi verigo odsekov neposredno v generator ograje ali terase (brez pretipkavanja)">→ Prenesi v konstrukcijo</button>
             <button id="chain-reset" class="btn danger">Počisti</button>
           </div>
         </div>
@@ -262,6 +263,7 @@
       </table>
       <div class="row">
         <button id="coord-send" class="btn">Pošlji točke v risbo</button>
+        <button id="coord-to-gen" class="btn" title="Prenesi poligon točk neposredno v generator terase ali ograje (brez pretipkavanja)">→ Prenesi v konstrukcijo</button>
         <button id="coord-export" class="btn">Izvozi CSV</button>
         <label class="btn file-btn">Uvozi CSV<input type="file" id="coord-import" accept=".csv,.txt" hidden></label>
       </div>
@@ -944,7 +946,7 @@
         <div>
           <h4>Izvoz</h4>
           <div class="row">
-            <button id="ex-pdf" class="btn primary">PDF (tisk / shrani)</button>
+            <button id="ex-pdf" class="btn">PDF (tisk / shrani)</button>
             <button id="ex-svg" class="btn">SVG (risba)</button>
             <button id="ex-dxf" class="btn">DXF (2D, mm)</button>
             <button id="ex-xlsx" class="btn">Excel (XLSX)</button>
@@ -963,7 +965,8 @@
           </div>
           <h4 style="margin-top:14px">Deljenje s stranko</h4>
           <div class="row">
-            <button id="ex-share" class="btn primary">Pogled za stranko (HTML)</button>
+            <button id="ex-share" class="btn">Pogled za stranko (HTML)</button>
+            <button id="ex-share-link" class="btn" title="Ustvari deljivo povezavo za stranko z možnostjo komentarja in potrditve">🔗 Kopiraj deljivo povezavo</button>
             <button id="ex-share-print" class="btn">Natisni ponudbo za stranko</button>
             <button id="ex-copy-summary" class="btn">Kopiraj povzetek projekta</button>
             <button id="ex-ai-text" class="btn" data-tip="AI sestavi prijazno sporočilo stranki na podlagi projekta. Pred pošiljanjem preverite vsebino.">✦ AI besedilo za stranko</button>
@@ -1207,7 +1210,7 @@
         <select id="set-lang"><option value="sl">SL</option><option value="en">EN</option><option value="hr">HR</option><option value="de">DE</option></select>
       </label>
       <button class="btn" id="btn-errlog" title="Prenesi poročilo o napakah za podporo">Poročilo o napakah</button>
-      <button class="btn primary" id="help-close">Razumem</button>
+      <button class="btn" id="help-close">Razumem</button>
     </div>
   </div>
 </div>
@@ -1246,11 +1249,19 @@
       <label>Velikost <input type="range" id="pv-scale" min="0.2" max="3" step="0.05" value="1" style="width:110px"></label>
       <label>Nagib <input type="range" id="pv-tilt" min="0.3" max="1.3" step="0.05" value="1" style="width:110px"></label>
       <label>Prosojnost <input type="range" id="pv-opacity" min="0.4" max="1" step="0.05" value="0.94" style="width:110px"></label>
+      <label>Položaj X (%) <input type="number" id="pv-x" min="-20" max="120" step="1" value="50" style="width:68px" aria-label="Vodoravni položaj konstrukcije v odstotkih"></label>
+      <label>Položaj Y (%) <input type="number" id="pv-y" min="-20" max="120" step="1" value="80" style="width:68px" aria-label="Navpični položaj konstrukcije v odstotkih"></label>
+      <span class="pv-nudge" role="group" aria-label="Premik položaja brez vlečenja">
+        <button type="button" class="btn small" id="pv-left" title="Premakni levo" aria-label="Premakni konstrukcijo levo">←</button>
+        <button type="button" class="btn small" id="pv-up" title="Premakni gor" aria-label="Premakni konstrukcijo gor">↑</button>
+        <button type="button" class="btn small" id="pv-down" title="Premakni dol" aria-label="Premakni konstrukcijo dol">↓</button>
+        <button type="button" class="btn small" id="pv-right" title="Premakni desno" aria-label="Premakni konstrukcijo desno">→</button>
+      </span>
       <button id="pv-reset" class="btn">Ponastavi</button>
       <button id="pv-snap" class="btn primary">Izvozi PNG</button>
       <button id="pv-close" class="btn">Zapri</button>
     </div>
-    <div style="margin-top:12px"><canvas id="pv-canvas" style="width:100%;border-radius:12px;cursor:grab;background:#0f172a" role="img" aria-label="Predogled konstrukcije na fotografiji"></canvas></div>
+    <div style="margin-top:12px"><canvas id="pv-canvas" tabindex="0" style="width:100%;border-radius:12px;cursor:grab;background:#0f172a" role="img" aria-label="Predogled konstrukcije na fotografiji – uporabite puščice ali polji X in Y za natančen premik"></canvas></div>
   </div>
 </div>
 
@@ -1280,7 +1291,7 @@
       <p>Za vprašanja zasebnosti, izbris podatkov ali licenčne pogoje se obrnite na Roksal.</p>
     </div>
     <div class="row" style="justify-content:flex-end">
-      <button class="btn primary" id="pravno-close">Razumem</button>
+      <button class="btn" id="pravno-close">Razumem</button>
     </div>
   </div>
 </div>
@@ -1320,7 +1331,7 @@
         <tr><td>Desni klik</td><td>Kontekstualni meni (tudi ✦ Vprašaj AI)</td></tr>
       </tbody>
     </table>
-    <div class="row right"><button class="btn primary" id="keys-close">Zapri</button></div>
+    <div class="row right"><button class="btn" id="keys-close">Zapri</button></div>
   </div>
 </div>
 
@@ -1329,7 +1340,7 @@
   <div class="modal-box">
     <h3>Nastavitve</h3>
     <div id="settings-body"></div>
-    <div class="row right"><button class="btn primary" id="set-close">Zapri</button></div>
+    <div class="row right"><button class="btn" id="set-close">Zapri</button></div>
   </div>
 </div>
 
@@ -1341,7 +1352,7 @@
       <button type="button" class="btn" id="cat-export-csv">Izvozi cenik (CSV)</button>
       <label class="btn file-btn">Uvozi CSV / JSON<input type="file" id="cat-import-file" accept=".csv,.json,.txt" hidden></label>
       <button type="button" class="btn" id="cat-reset-all" title="Povrni tovarniške cene in profile">Ponastavi cenik</button>
-      <button type="button" class="btn primary" id="cat-close">Zapri</button>
+      <button type="button" class="btn" id="cat-close">Zapri</button>
     </div>
     <p class="hint" id="catalog-stat">Uredite cene in standardne dolžine palic ali dodajte lastni profil – spremembe se takoj upoštevajo v kosovnici in ponudbi.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
@@ -1391,14 +1402,17 @@
   </div>
 </div>
 
-<!-- Pogled za stranko: poenostavljen 3-korakov prikaz -->
-<div class="customer-view" id="customer-view" hidden>
+<!-- Pogled za stranko: poenostavljen 3-korakov prikaz + deljiva povezava in odziv stranke -->
+<div class="customer-view" id="customer-view" role="dialog" aria-modal="true" aria-label="Pogled za stranko" hidden>
   <div class="cv-top">
     <div>
       <div class="cv-brand">Roksal <b>WPC Studio</b></div>
       <div class="cv-title" id="cv-title">Projekt</div>
     </div>
-    <button class="btn" id="cv-close">Zapri pogled</button>
+    <div class="row" style="gap:8px">
+      <button type="button" class="btn primary" id="cv-copy-link" aria-label="Kopiraj deljivo spletno povezavo za stranko">🔗 Kopiraj povezavo za stranko</button>
+      <button type="button" class="btn" id="cv-close" aria-label="Zapri pogled za stranko">Zapri pogled</button>
+    </div>
   </div>
   <div class="cv-body" id="cv-body"></div>
   <div class="cv-foot">Predlog je informativen – končna ponudba in statična potrditev sledita po ogledu in potrditvi meritev.</div>

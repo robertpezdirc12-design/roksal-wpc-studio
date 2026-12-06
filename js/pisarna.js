@@ -225,7 +225,7 @@ function renderPisarna() {
           ${f.key === 'design' ? '<button class="btn small" data-open-soma>Odpri SOMA</button>' : ''}
           ${f.key === 'measurements' ? '<button class="btn small" data-open-meas>Meritve</button>' : ''}
           ${f.key === 'docs' ? '<button class="btn small" data-open-docs>Risbe</button>' : ''}
-          <button class="btn small ${f.done ? 'primary' : ''}" data-confirm="${f.key}">Potrdi rezultat</button>
+          <button class="btn small" data-confirm="${f.key}">Potrdi rezultat</button>
         </div>
       </div>`).join('')}
   </div>
@@ -272,7 +272,7 @@ function renderPisarna() {
         <tbody>${proc.map(r => `<tr><td>${esc(r.profile)}</td><td class="num">${String(r.need).replace('.', ',')}</td>
           <td class="num">${String(r.inStock).replace('.', ',')}</td>
           <td class="num"><b>${String(r.order).replace('.', ',')}</b></td><td class="num">${r.bars}</td></tr>`).join('')}</tbody></table>
-      <button class="btn primary small" id="ord-make-proc">Izdelaj nabavni seznam</button>
+      <button class="btn small" id="ord-make-proc">Izdelaj nabavni seznam</button>
     </div>
     <div>
       <h4>Skladišče</h4>

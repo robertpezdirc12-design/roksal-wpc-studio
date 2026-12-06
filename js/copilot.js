@@ -14,6 +14,12 @@ import { runChecks } from './kontrola.js';
 import { DISCLAIMER } from './norms.js';
 import { snapshotVariant } from './variants.js';
 import { listTemplates, applyTemplate } from './templates.js';
+import { wpcFenceGeometry } from './wpcfence.js';
+import { deckGeometry } from './deck.js';
+import { stairsGeometry } from './stairs.js';
+import { facadeGeometry } from './facade.js';
+import { estimateGenPrice } from './output.js';
+import { profileById, undo } from './state.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -167,6 +173,92 @@ function normModule(m) {
   if (GEN_FORMS[k]) return k;
   return MODULE_ALIASES[k] || null;
 }
+// ---- deterministični suhi tek (dry-run delta: €, kg, kosi, opozorila) ----
+const PURE_GEN = {
+  wpcfence: wpcFenceGeometry,
+  fence: wpcFenceGeometry,
+  deck: deckGeometry,
+  stairs: stairsGeometry,
+  facade: facadeGeometry,
+};
+
+function summarizePureGen(res) {
+  if (!res) return null;
+  let price = 0;
+  try { price = estimateGenPrice(res)?.total || 0; } catch (e) { price = 0; }
+  const modelEls = res.model || [];
+  let massKg = 0, pieces = 0;
+  for (const c of (res.components || [])) {
+    const prof = profileById(c.profileId || c.profile) || {};
+    if (c.mode === 'fixed') {
+      const qty = +(c.qty || 0);
+      pieces += qty;
+      const meters = (c.pieceLen || 0) > 50 ? qty * c.pieceLen / 1000 : 0;
+      massKg += meters ? meters * (prof.kgPerM ?? prof.mass ?? 0) : qty * (prof.kgPerPc ?? prof.mass ?? 0);
+    } else {
+      const els = modelEls.filter(e => e.compId === c.id);
+      pieces += els.length || +(c.qty || 0);
+      const meters = els.reduce((s, e) => s + (e.pieceLen ?? Math.max(e.L || 0, e.W || 0, e.H || 0)), 0) / 1000;
+      massKg += meters * (prof.kgPerM ?? prof.mass ?? 0);
+    }
+  }
+  return {
+    price: Math.round(price * 100) / 100,
+    massKg: Math.round(massKg * 10) / 10,
+    pieces: Math.round(pieces),
+    warnings: (res.warnings || []).length,
+    summary: res.summary || {},
+  };
+}
+
+export function computeDryRunDelta(kind, nextParams) {
+  const fn = PURE_GEN[kind];
+  if (!fn || !nextParams) return null;
+  try {
+    const baseParams = lastParams(kind) || {};
+    const mergedNext = { ...baseParams, ...nextParams };
+    const hasPrev = !!(state.generators?.[kind]?.summary || state.generators?.[kind === 'wpcfence' ? 'fence' : kind]?.summary);
+    const before = hasPrev ? summarizePureGen(fn(baseParams)) : null;
+    const after = summarizePureGen(fn(mergedNext));
+    if (!after) return null;
+    return {
+      before,
+      after,
+      deltaPrice: before ? Math.round((after.price - before.price) * 100) / 100 : after.price,
+      deltaMassKg: before ? Math.round((after.massKg - before.massKg) * 10) / 10 : after.massKg,
+      deltaPieces: before ? (after.pieces - before.pieces) : after.pieces,
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+export function executeProposal(res) {
+  if (!res) return false;
+  pushUndo();
+  try {
+    if (res.module && res.params) {
+      applyParamsToForm(res.module, { ...(lastParams(res.module) || {}), ...res.params });
+      openModule(res.module);
+      generateFromForm(res.module);
+    } else if (typeof res.apply === 'function') {
+      res.apply();
+    }
+    if (res.actions && res.actions.length) {
+      res.opsLog = runOperations(res.actions);
+    }
+    commit();
+    bumpStat('applied');
+    playSound('ok');
+    if (typeof document !== 'undefined') document.getElementById('soma-drawer')?.classList.remove('open');
+    toast(`Predlog uveljavljen: ${res.title || 'Agentni ukaz izveden'}`, { label: 'Razveljavi', fn: () => { undo(); commit(); } });
+    return true;
+  } catch (e) {
+    toast('Ukrep ni uspel: ' + e.message);
+    return false;
+  }
+}
+
 export function cloudToProposal(out, text) {
   if (!out || typeof out !== 'object') return null;
   const moduleKey = out.module ? normModule(out.module) : null;
@@ -226,12 +318,15 @@ export function cloudToProposal(out, text) {
       evidence: ['Vir: AI (preverite pred uporabo)', 'Odgovorite s klikom ali vpišite svojo vrednost'],
     };
   }
+  const dryRun = moduleKey && diff.length ? computeDryRunDelta(moduleKey, params) : null;
   return {
     title: sanitizeKado(String(out.title || 'Predlog (Kado)')),
     answer: answer ? sanitizeKado(String(answer)) : '',
     module: moduleKey,
     params,
     diff: diff.length ? diff : undefined,
+    dryRun,
+    actions: actions.length ? actions : undefined,
     evidence: ['Vir: Kado oblak (AI predlog – preverite pred uporabo)', 'Omejitev: geometrijsko pravilnost preverja program; nosilnost potrdi pooblaščeni statik'],
     apply: moduleKey && diff.length ? () => {
       applyParamsToForm(moduleKey, { ...(lastParams(moduleKey) || {}), ...params });
@@ -413,15 +508,23 @@ export function interpret(text) {
     };
     if (kind === 'wpcfence') {
       const len = firstWithUnit(nums, ['m', '']);
-      const h = matchAfter(lower, nums, t, /(visok|višina|visoko)/i);
-      const gate = matchAfter(lower, nums, t, /(vrat|prehod)/i);
+      const h = matchAfter(lower, nums, t, /(visok\w*|višin\w*)/i);
+      const hasGateWord = /(vrat\w*|prehod\w*)/i.test(lower);
+      const gateExplicit = matchAfter(lower, nums, t, /(vrat\w*|prehod\w*)/i);
+      const gate = gateExplicit ?? (hasGateWord ? 1000 : null);
       if (len != null) {
         set('segments', [{ length: len, angle: 0, slope: 0 }], 'Dolžina ograje', len);
         evidence.push(`Razlaga: en odsek dolžine ${len} mm`);
       }
       set('height', h, 'Višina ograje');
       if (gate != null) {
-        set('gates', [{ segment: 0, pos: Math.max(500, Math.round((params.segments?.[0]?.length || 6000) / 2) - Math.round(gate / 2)), width: gate }], 'Vrata', gate);
+        const segLen = params.segments?.[0]?.length || 6000;
+        const centered = /(sredin|centr)/i.test(lower);
+        const pos = centered
+          ? Math.max(100, Math.round((segLen - gate) / 2))
+          : Math.max(500, Math.round(segLen / 2) - Math.round(gate / 2));
+        set('gates', [{ segment: 0, pos, width: gate }], 'Vrata', gate);
+        evidence.push(`Odmik vrat od začetka odseka: ${pos} mm`);
       }
     } else if (kind === 'deck') {
       const pair = matchPair(t);
@@ -465,11 +568,17 @@ export function interpret(text) {
       };
     }
     lastContext.kind = kind;
+    const chained = [];
+    if (/(zaženi|preveri).*kontrol/i.test(lower)) chained.push({ op: 'run_check' });
+    if (/shrani.*revizij/i.test(lower)) chained.push({ op: 'create_revision', args: { note: 'Agentni ukaz' } });
+    const dryRun = computeDryRunDelta(kind, params);
     return {
       title: `${GEN_FORMS[kind].title}: predlagane spremembe`,
       module: kind,
       params,
       diff,
+      dryRun,
+      actions: chained.length ? chained : undefined,
       evidence: ['Vir: ukaz v naravnem jeziku', ...evidence, 'Omejitev: geometrija se preračuna samodejno; nosilnost potrdi statik'],
       apply: () => {
         applyParamsToForm(kind, params);
@@ -745,7 +854,8 @@ function matchAfter(lower, nums, text, re) {
   const m = lower.match(re);
   if (!m) return null;
   const tail = lower.slice(m.index + m[0].length);
-  const n = tail.match(/(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?/i);
+  const clause = tail.split(/[,;]|\b(?:višin|visok|širin|širok|dolžin|rež|razmik|vrat|prehod|naklon|prezrač|ročaj)\w*/i)[0] || '';
+  const n = clause.match(/(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?/i);
   return n ? toMm(n[1] + (n[2] || '')) : null;
 }
 function matchPair(text) {
@@ -833,9 +943,25 @@ function panelHTML() {
       <label class="voice-btn" title="Naložite skico ali fotografijo – AI prebere mere (vizija deluje le ob vklopljenem AI)" aria-label="Naloži skico za AI">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8z"/><circle cx="12" cy="13" r="3.5"/></svg><input type="file" id="soma-img" accept="image/*" hidden>
       </label>
-      <button class="btn primary" id="soma-send">Pošlji</button>
+      <button class="btn" id="soma-send">Pošlji</button>
     </div>
     <div class="soma-foot">Geometrija in količine: program · nosilnost in varnost: pooblaščeni statik</div>`;
+}
+
+function fmtDeltaBadge(dr) {
+  if (!dr || !dr.after) return '';
+  const sign = (v) => (v > 0 ? '+' : '') + String(v).replace('.', ',');
+  const priceStr = dr.before
+    ? `<b>${String(dr.before.price).replace('.', ',')} € → ${String(dr.after.price).replace('.', ',')} €</b> (${sign(dr.deltaPrice)} €)`
+    : `<b>${String(dr.after.price).replace('.', ',')} €</b> z DDV`;
+  const massStr = dr.before
+    ? `Masa: ${sign(dr.deltaMassKg)} kg (skupaj ${String(dr.after.massKg).replace('.', ',')} kg)`
+    : `Masa: ${String(dr.after.massKg).replace('.', ',')} kg`;
+  const pcsStr = dr.before
+    ? `Kosi: ${sign(dr.deltaPieces)} (${dr.after.pieces})`
+    : `Kosi: ${dr.after.pieces}`;
+  const warnStr = dr.after.warnings ? `<span class="badge warn">⚠ ${dr.after.warnings} opozoril</span>` : '<span class="badge ok">✓ brez opozoril</span>';
+  return `<div class="soma-delta"><span>⚡ Suhi tek: ${priceStr}</span><span>${massStr}</span><span>${pcsStr}</span>${warnStr}</div>`;
 }
 
 function cardHTML(res) {
@@ -852,6 +978,7 @@ function cardHTML(res) {
             ? `<input class="soma-edit" data-edit-key="${esc(d.key)}" value="${String(d.to).replace('.', ',')}" aria-label="${esc(d.label)} – uredljiva vrednost">`
             : `<b>${d.to === undefined || d.to === null || d.to === '' ? '—' : esc(fmtVal(d.to))}</b>`
         }</td></tr>`).join('')}</table>` : ''}
+      ${fmtDeltaBadge(res.dryRun)}
       ${res.source ? `<div class="soma-src-tag">Vir razlage: <b>${esc(res.source)}</b></div>` : ''}
       ${res.evidence?.length ? `<div class="soma-evidence"><b>Dokazi:</b><br>${res.evidence.map(e => '• ' + esc(e)).join('<br>')}</div>` : ''}
       ${res.questions && res.questions.length ? `<div class="soma-ask">${res.questions.map((q, qi) => `
@@ -865,7 +992,7 @@ function cardHTML(res) {
       ${res.actions && res.actions.length ? `<div class="soma-ops"><b>⚙ Operacije v vmesniku (izvedem po potrditvi)</b>${res.actions.map(a => `<span class="soma-op">${esc((OPERATIONS[a.op] && OPERATIONS[a.op].label) || a.op)}</span>`).join('')}</div>` : ''}
       <div class="soma-btns">
         ${res.apply || (res.actions && res.actions.length) ? `<button class="btn primary small" data-soma="apply">${res.actions && res.actions.length && !res.apply ? 'Izvedi operacije' : 'Potrdi in uporabi'}</button>` : ''}
-        ${res.nav ? `<button class="btn primary small" data-soma="nav">${esc(res.navLabel || 'Odpri')}</button>` : ''}
+        ${res.nav ? `<button class="btn ${res.apply || (res.actions && res.actions.length) ? '' : 'primary '}small" data-soma="nav">${esc(res.navLabel || 'Odpri')}</button>` : ''}
         ${res.diff ? `<button class="btn small" data-soma="edit">Uredi parametre</button>` : ''}
         ${res.actions && res.actions.length ? `<button class="btn small" data-soma="save-wf">Shrani kot tok</button>` : ''}
         <button class="btn small" data-soma="dismiss">Zavrni</button>

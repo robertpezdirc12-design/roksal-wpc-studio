@@ -25,7 +25,7 @@ import { initVariants } from './variants.js';
 import { initWizard } from './wizard.js';
 import { initSync, syncStatus } from './sync.js';
 import { applyParamsToForm } from './formmap.js';
-import { initShare, viewSVG } from './share.js';
+import { initShare, viewSVG, buildShareSnapshot, decodeSharePayload, recordClientFeedback } from './share.js';
 import { initCopilot } from './copilot.js';
 import { initContextMenu } from './contextmenu.js';
 import { initKpis } from './kpis.js';
@@ -105,14 +105,13 @@ function boot() {
   bus.on('storage-full', () => toast('Pomnilnik brskalnika je poln – delo ostane v tekoči seji. Projekt izvozite (ZIP/JSON) ali odstranite stare projekte.'));
   wireEditorPanels();
   wireModals();
+  wireFocusTrap();
   wireShortcuts();
   wireKeysHelp();
   wireContextBar();
-  el('btn-customer')?.addEventListener('click', () => {
-    renderCustomerView();
-    el('customer-view').hidden = false;
-  });
-  el('cv-close')?.addEventListener('click', () => { el('customer-view').hidden = true; });
+  el('btn-customer')?.addEventListener('click', () => openCustomerView(null));
+  el('cv-close')?.addEventListener('click', () => closeCustomerView());
+  initShareUrlOnBoot();
   document.addEventListener('click', (ev) => {
     const gen = ev.target.closest && ev.target.closest('#wf-generate, #d-generate, #s-generate, #fa-generate');
     if (gen) flashSuccess(gen);
@@ -292,7 +291,9 @@ function wireTabs() {
         el('tab-' + tab).classList.add('active');
       };
       if (document.startViewTransition && !document.body.classList.contains('motion-reduced')) {
-        document.startViewTransition(swap);
+        const vt = document.startViewTransition(swap);
+        vt?.ready?.catch?.(() => {});
+        vt?.finished?.catch?.(() => {});
       } else {
         swap();
       }
@@ -531,41 +532,118 @@ function wireContextBar() {
   });
 }
 
-// ---------------- pogled za stranko (poenostavljen 3-korakov prikaz) ----------------
-function renderCustomerView() {
+// ---------------- pogled za stranko (3-koračni prikaz + deljiva povezava + potrditev stranke) ----------------
+let _activeSharedSnap = null;
+let _lastCvTrigger = null;
+
+function openCustomerView(sharedSnap = null) {
+  _lastCvTrigger = typeof document !== 'undefined' ? document.activeElement : null;
+  _activeSharedSnap = sharedSnap || null;
+  renderCustomerView(sharedSnap);
+  const cv = el('customer-view');
+  if (!cv) return;
+  cv.hidden = false;
+  document.querySelector('.topbar')?.setAttribute('inert', '');
+  document.querySelector('main')?.setAttribute('inert', '');
+  (el('cv-client-name') || el('cv-close'))?.focus();
+}
+
+function closeCustomerView() {
+  const cv = el('customer-view');
+  if (cv) cv.hidden = true;
+  document.querySelector('.topbar')?.removeAttribute('inert');
+  document.querySelector('main')?.removeAttribute('inert');
+  if (typeof history !== 'undefined' && history.replaceState && typeof location !== 'undefined' && location.hash.startsWith('#share=')) {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* tiho */ }
+  }
+  (_lastCvTrigger || el('btn-customer'))?.focus?.();
+}
+
+function initShareUrlOnBoot() {
+  if (typeof location === 'undefined') return;
+  const h = location.hash || '';
+  if (h.startsWith('#share=')) {
+    const snap = decodeSharePayload(h.slice('#share='.length));
+    if (snap) {
+      openCustomerView(snap);
+      return;
+    }
+  }
+  const sp = typeof URLSearchParams !== 'undefined' ? new URLSearchParams(location.search || '') : null;
+  const shareId = sp ? sp.get('share') : '';
+  if (shareId && typeof fetch !== 'undefined') {
+    fetch('/api/store?share=' + encodeURIComponent(shareId))
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d && d.share) openCustomerView(d.share); })
+      .catch(() => {});
+  }
+}
+
+function renderCustomerView(sharedSnap = null) {
   const body = el('cv-body');
   if (!body) return;
-  const p = state.project || {};
+  const snap = sharedSnap || buildShareSnapshot();
+  const p = snap.project || {};
   el('cv-title').textContent = `${p.name || 'Projekt'} · ${p.number || ''} · rev. ${p.rev || 'A'}`;
-  const KINDS = [['wpcfence', 'Ograja'], ['deck', 'Terasa'], ['stairs', 'Stopnice'], ['facade', 'Fasada']];
-  const views = { wpcfence: 'wf-elev', deck: 'deck-plan', stairs: 'stair-side', facade: 'fac-elev' };
-  let cards = '';
-  for (const [kind, title] of KINDS) {
-    const key = kind === 'wpcfence' ? 'wpcfence' : kind;
-    const g = state.generators?.[key] || state.generators?.[kind];
-    if (!g || !g.summary) continue;
-    const v = state.views.find(v => v.id === views[kind]);
-    const svg = v ? viewSVG(v) : '';
-    const s = g.summary;
-    const nums = [];
-    if (s.length) nums.push(`dolžina ${Math.round(s.length)} mm`);
-    if (s.height) nums.push(`višina ${Math.round(s.height)} mm`);
-    if (s.area ?? s.areaM2) nums.push(`površina ${(s.area ?? s.areaM2).toFixed(1).replace('.', ',')} m²`);
-    if (s.steps) nums.push(`${s.steps} stopenj`);
-    if (s.posts) nums.push(`${s.posts} stebrov`);
-    if (s.boardPieces) nums.push(`${s.boardPieces} kosov desk`);
-    cards += `<div class="cv-card"><h3>${title}: ${escC(g.name || '')}</h3>
-      <div class="cv-svg">${svg}</div>
-      <div class="cv-nums">${nums.map(n => `<span>${n}</span>`).join('')}</div></div>`;
-  }
-  let offer = null;
-  try { offer = computeOffer(); } catch (e) { /* tiho */ }
+  const cardsHtml = (snap.cards || []).map(c => `<div class="cv-card"><h3>${escC(c.title)}: ${escC(c.name || '')}</h3>
+      <div class="cv-svg">${c.svg || ''}</div>
+      <div class="cv-nums">${(c.nums || []).map(n => `<span>${escC(n)}</span>`).join('')}</div></div>`).join('');
+  const offerTotal = snap.offer ? snap.offer.total : 0;
+  const offerItems = snap.offer ? snap.offer.itemCount : 0;
+  const fbList = Array.isArray(snap.feedback) ? snap.feedback : [];
+
+  const renderFbRows = (rows) => rows.length
+    ? rows.slice().reverse().map(f => `<div class="cv-fb-item ${f.status === 'approved' ? 'ok' : ''}">
+        <span class="badge ${f.status === 'approved' ? 'ok' : 'warn'}">${f.status === 'approved' ? '✓ Potrjeno' : '💬 Komentar'}</span>
+        <b>${escC(f.author || 'Stranka')}</b>
+        <span class="muted">· ${escC(new Date(f.iso || Date.now()).toLocaleString('sl-SI'))}</span>
+        ${f.comment ? `<div class="cv-fb-text">${escC(f.comment)}</div>` : ''}
+      </div>`).join('')
+    : '<div class="muted" style="font-size:12.5px">Še ni oddanih potrditev ali komentarjev stranke.</div>';
+
   body.innerHTML = `
-    <div class="cv-steps"><span class="on">1 Predlog konstrukcij</span><span>→</span><span class="on">2 Ključne mere</span><span>→</span><span class="on">3 Okvirna vrednost</span></div>
-    ${cards || '<div class="empty-box">Projekt še nima generiranih konstrukcij.</div>'}
-    ${offer ? `<div class="cv-card cv-price"><h3>Okvirna vrednost materiala</h3>
-      <div class="cv-total">${String(offer.total).replace('.', ',')} € <i>z DDV</i></div>
-      <div class="cv-nums"><span>${offer.items.length} postavk</span><span>material in pritrditev</span><span>montaža po dogovoru</span></div></div>` : ''}`;
+    <div class="cv-steps"><span class="on">1 Predlog konstrukcij</span><span>→</span><span class="on">2 Ključne mere</span><span>→</span><span class="on">3 Okvirna vrednost</span><span>→</span><span class="on">4 Potrditev stranke</span></div>
+    ${cardsHtml || '<div class="empty-box">Projekt še nima generiranih konstrukcij.</div>'}
+    ${offerItems > 0 ? `<div class="cv-card cv-price"><h3>Okvirna vrednost materiala</h3>
+      <div class="cv-total">${String(offerTotal).replace('.', ',')} € <i>z DDV</i></div>
+      <div class="cv-nums"><span>${offerItems} postavk</span><span>material in pritrditev</span><span>montaža po dogovoru</span></div></div>` : ''}
+    <div class="cv-card cv-feedback" id="cv-feedback-card">
+      <h3>Potrditev in komentar stranke</h3>
+      <p class="hint" style="margin-top:0">Potrdite predlagano zasnovo ali dopišite želene prilagoditve (npr. dimenzija prehoda, barva profila, smer odpiranja).</p>
+      <div class="row" style="gap:10px;flex-wrap:wrap">
+        <label style="min-width:220px;flex:1">Ime in priimek stranke
+          <input id="cv-client-name" value="${escC(p.client || '')}" placeholder="npr. Janez Novak">
+        </label>
+        <label style="min-width:280px;flex:2">Komentar ali opomba k zasnovi
+          <input id="cv-client-comment" placeholder="npr. Ustrezno – prosimo za barvo antracit in ogled v četrtek">
+        </label>
+      </div>
+      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="btn" id="cv-approve-btn">✓ Potrjujem zasnovo in okvirno ponudbo</button>
+        <button type="button" class="btn" id="cv-comment-btn">💬 Oddaj komentar projektantu</button>
+      </div>
+      <div id="cv-feedback-log" style="margin-top:12px">${renderFbRows(fbList)}</div>
+    </div>`;
+
+  const submitFb = (status) => {
+    const author = el('cv-client-name')?.value?.trim() || p.client || 'Stranka';
+    const comment = el('cv-client-comment')?.value?.trim() || '';
+    if (status === 'comment' && !comment) {
+      toast('Vnesite komentar ali kliknite Potrjujem zasnovo');
+      el('cv-client-comment')?.focus();
+      return;
+    }
+    const { snap: updated } = recordClientFeedback({ author, status, comment }, _activeSharedSnap || snap);
+    if (_activeSharedSnap) _activeSharedSnap = updated;
+    if (el('cv-client-comment')) el('cv-client-comment').value = '';
+    const logHost = el('cv-feedback-log');
+    if (logHost) logHost.innerHTML = renderFbRows(updated.feedback || []);
+    toast(status === 'approved'
+      ? `Hvala, ${author}! Zasnova je označena kot potrjena.`
+      : `Komentar stranke (${author}) je zabeležen.`);
+  };
+  el('cv-approve-btn')?.addEventListener('click', () => submitFb('approved'));
+  el('cv-comment-btn')?.addEventListener('click', () => submitFb('comment'));
 }
 function escC(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
@@ -699,14 +777,30 @@ function wireEditorPanels() {
   document.querySelectorAll('.ed-insp-tab').forEach(b => {
     b.addEventListener('click', () => setInspMode(b.dataset.insp));
   });
+  let lastDrawerTrigger = null;
   const setDrawerOpen = (open) => {
     const insp = el('ed-inspector');
     const bd = el('ed-drawer-backdrop');
     const btn = el('btn-ed-inspector');
     if (!insp) return;
+    if (open) lastDrawerTrigger = document.activeElement;
     insp.classList.toggle('drawer-open', !!open);
     if (bd) bd.hidden = !open;
     if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    // WCAG 2.4.11: ko je predal odprt kot prekrivni sloj, ozadje risalnika postane inert
+    const layout = insp.closest('.ed-wrap, .editor-layout');
+    if (layout) {
+      layout.querySelectorAll(':scope > :not(#ed-inspector):not(#ed-drawer-backdrop)').forEach(sib => {
+        if (open) sib.setAttribute('inert', '');
+        else sib.removeAttribute('inert');
+      });
+    }
+    if (open) {
+      (el('btn-ed-inspector-close') || insp.querySelector('button, input, select, [tabindex]:not([tabindex="-1"])'))?.focus?.();
+    } else if (lastDrawerTrigger) {
+      (lastDrawerTrigger || btn)?.focus?.();
+      lastDrawerTrigger = null;
+    }
   };
   el('btn-ed-inspector')?.addEventListener('click', () => {
     setDrawerOpen(!el('ed-inspector')?.classList.contains('drawer-open'));
@@ -1019,13 +1113,59 @@ function wireModals() {
   // dostopnost: Escape zapre odprto modalno okno in povrne fokus
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
-    for (const id of ['modal-help', 'modal-project', 'modal-templates', 'modal-projects']) {
-      const m = el(id);
-      if (m && m.classList.contains('open')) {
-        m.classList.remove('open');
-        el('btn-help')?.focus();
-        break;
-      }
+    const openModal = document.querySelector('.modal.open');
+    if (openModal) {
+      openModal.classList.remove('open');
+      (_lastModalTrigger || el('btn-help'))?.focus?.();
+      return;
+    }
+    const cv = el('customer-view');
+    if (cv && !cv.hidden) {
+      closeCustomerView();
+    }
+  });
+}
+
+let _lastModalTrigger = null;
+function wireFocusTrap() {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button, [role="button"]') : null;
+    if (btn && !btn.closest('.modal') && !btn.closest('#customer-view')) {
+      _lastModalTrigger = btn;
+    }
+  }, true);
+
+  const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  const getActiveTrap = () => {
+    const cv = el('customer-view');
+    if (cv && !cv.hidden) return cv;
+    const m = document.querySelector('.modal.open');
+    if (m) return m;
+    const insp = el('ed-inspector');
+    if (insp && insp.classList.contains('drawer-open')) return insp;
+    return null;
+  };
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Tab') return;
+    const trap = getActiveTrap();
+    if (!trap) return;
+    const nodes = [...trap.querySelectorAll(FOCUSABLE)].filter(n => !n.closest('[hidden]') && !n.closest('[inert]') && getComputedStyle(n).display !== 'none' && getComputedStyle(n).visibility !== 'hidden');
+    if (!nodes.length) return;
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    const cur = document.activeElement;
+    if (!trap.contains(cur)) {
+      ev.preventDefault();
+      (ev.shiftKey ? last : first).focus();
+      return;
+    }
+    if (ev.shiftKey && cur === first) {
+      ev.preventDefault();
+      last.focus();
+    } else if (!ev.shiftKey && cur === last) {
+      ev.preventDefault();
+      first.focus();
     }
   });
 }

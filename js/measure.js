@@ -131,6 +131,40 @@ export function initMeasure() {
     fitView();
     toast('Veriga poslana v risbo (pogled Tloris)');
   });
+  el('chain-to-gen')?.addEventListener('click', () => {
+    if (!chain.length) { toast('Najprej dodajte vsaj en odsek v verigo'); return; }
+    const activeGen = document.querySelector('.gsub.active')?.dataset?.g || 'wpcfence';
+    const pts = chainPoints(chain);
+    if (activeGen === 'deck' && pts.length >= 3) {
+      applyPolygonToDeck(pts);
+      return;
+    }
+    state.generators.wpcfence = state.generators.wpcfence || {};
+    state.generators.wpcfence.segments = chain.map((s, idx) => ({
+      length: Math.round(s.len),
+      angle: idx === 0 ? 0 : (s.angle || 0),
+      slope: 0,
+    }));
+    commit();
+    document.querySelector('.tab-btn[data-tab="gen"]')?.click();
+    document.querySelector('.gsub[data-g="wpcfence"]')?.click();
+    const wrap = el('wf-segments');
+    if (wrap) {
+      const inputs = wrap.querySelectorAll('.seg-row');
+      // če število vrstic ne ustreza, sprožimo klik na + Odsek ali posodobimo obstoječe
+      const addBtn = el('wf-add-seg');
+      while (addBtn && wrap.querySelectorAll('.seg-row').length < chain.length) addBtn.click();
+      wrap.querySelectorAll('.seg-row').forEach((row, idx) => {
+        const seg = state.generators.wpcfence.segments[idx];
+        if (!seg) return;
+        const lInp = row.querySelector('[data-k="length"]');
+        const aInp = row.querySelector('[data-k="angle"]');
+        if (lInp) { lInp.value = String(seg.length); lInp.dispatchEvent(new Event('input', { bubbles: true })); }
+        if (aInp) { aInp.value = String(seg.angle || 0); aInp.dispatchEvent(new Event('input', { bubbles: true })); }
+      });
+    }
+    toast(`Veriga (${chain.length} odsekov) prenesena v WPC ograjo brez pretipkavanja`);
+  });
   el('chain-reset')?.addEventListener('click', () => { chain = []; renderChain(); });
 
   // ---- koordinate ----
@@ -172,6 +206,22 @@ export function initMeasure() {
     addEntities(state.points.map(p => ({ type: 'point', layer: 'l-konstr', pts: [{ x: p.x, y: p.y }], name: p.name, meta: { source: 'manual', confidence: 'measured' } })));
     fitView();
     toast('Točke poslane v risbo');
+  });
+  el('coord-to-gen')?.addEventListener('click', () => {
+    if (state.points.length < 2) { toast('Dodajte vsaj 2 koordinatni točki za prenos v konstrukcijo'); return; }
+    const activeGen = document.querySelector('.gsub.active')?.dataset?.g || 'deck';
+    if (activeGen === 'wpcfence' || state.points.length === 2) {
+      const segs = [];
+      for (let i = 1; i < state.points.length; i++) {
+        const d = Math.round(dist(state.points[i - 1], state.points[i]));
+        if (d > 0) segs.push({ length: d, angle: 0, slope: 0 });
+      }
+      if (segs.length) {
+        applyMeasurementToGenerator(segs[0].length, { kind: 'wpcfence', segments: segs });
+        return;
+      }
+    }
+    applyPolygonToDeck(state.points);
   });
 
   // ---- laserski merilnik ----
@@ -285,7 +335,7 @@ export function renderMeasTable() {
         <div class="muted" style="margin:4px 0 8px">${hasFilter ? 'Počistite iskalni niz ali filter zanesljivosti.' : 'Začnite z vnosom prve izmerjene dolžine, kota ali višine.'}</div>
         ${hasFilter
           ? '<button type="button" class="btn small" id="meas-empty-reset" aria-label="Počisti filter meritev">Počisti filter</button>'
-          : '<button type="button" class="btn small primary" id="meas-empty-add" aria-label="Dodaj prvo meritev">＋ Dodaj prvo meritev</button>'}
+          : '<button type="button" class="btn small" id="meas-empty-add" aria-label="Dodaj prvo meritev">＋ Dodaj prvo meritev</button>'}
       </div>
     </td></tr>`;
     document.getElementById('meas-empty-reset')?.addEventListener('click', () => {
@@ -294,8 +344,8 @@ export function renderMeasTable() {
       renderMeasTable();
     });
     document.getElementById('meas-empty-add')?.addEventListener('click', () => {
-      const inp = document.getElementById('m-val') || document.getElementById('m-name');
-      if (inp) { inp.focus(); if (!inp.value && inp.id === 'm-val') inp.placeholder = 'npr. 5000 mm'; }
+      const inp = document.getElementById('meas-value') || document.getElementById('meas-name');
+      if (inp) { inp.focus(); if (!inp.value && inp.id === 'meas-value') inp.placeholder = 'npr. 5000 mm'; }
     });
   } else {
     tb.innerHTML = rows.map((m) => `<tr class="${m.confidence === 'estimated' ? 'est' : ''}">
@@ -308,11 +358,18 @@ export function renderMeasTable() {
       <td>${m.confidence === 'estimated' ? '<span class="badge warn">≈ ocenjeno</span>' : '<span class="badge ok">✓ merjeno</span>'}</td>
       <td class="muted">${esc(m.note || '')}</td>
       <td>
+        ${['mm', 'cm', 'm'].includes(m.unit) ? `<button class="mini" data-use-gen="${m.id}" aria-label="Prenesi meritev ${esc(m.name)} v konstrukcijo">→ konstr.</button>` : ''}
         <button class="mini" data-send="${m.id}" aria-label="Pošlji meritev ${esc(m.name)} v risbo">↗ risba</button>
         <button class="mini danger" data-del="${m.id}" aria-label="Izbriši meritev ${esc(m.name)}">×</button>
       </td></tr>`).join('');
   }
   tb.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => { removeMeasurement(b.dataset.del); renderMeasTable(); }));
+  tb.querySelectorAll('[data-use-gen]').forEach(b => b.addEventListener('click', () => {
+    const m = state.measurements.find(x => x.id === b.dataset.useGen);
+    if (!m) return;
+    const mm = m.unit === 'm' ? m.value * 1000 : m.unit === 'cm' ? m.value * 10 : m.value;
+    applyMeasurementToGenerator(mm, { type: m.type, name: m.name });
+  }));
   tb.querySelectorAll('[data-send]').forEach(b => b.addEventListener('click', () => {
     const m = state.measurements.find(x => x.id === b.dataset.send);
     if (!m) return;
@@ -362,6 +419,82 @@ function refreshMeasSources() {
   }
 }
 
+function applyPolygonToDeck(pts) {
+  const polyStr = pts.map(p => `${Math.round(p.x)},${Math.round(p.y)}`).join('\n');
+  state.generators.deck = state.generators.deck || {};
+  state.generators.deck.shape = 'poly';
+  state.generators.deck.poly = pts.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+  commit();
+  document.querySelector('.tab-btn[data-tab="gen"]')?.click();
+  document.querySelector('.gsub[data-g="deck"]')?.click();
+  const sh = document.getElementById('d-shape');
+  if (sh) { sh.value = 'poly'; sh.dispatchEvent(new Event('change', { bubbles: true })); }
+  const ta = document.getElementById('d-poly');
+  if (ta) { ta.value = polyStr; ta.dispatchEvent(new Event('input', { bubbles: true })); }
+  toast(`Poligon (${pts.length} oglišč) prenesen v WPC teraso brez pretipkavanja`);
+}
+
+// WCAG 3.3.7 (Redundant Entry): neposredni enoklikni prenos izmerjene vrednosti
+// iz zavihka Meritve v aktivni generator brez ročnega pretipkavanja.
+export function applyMeasurementToGenerator(mm, opts = {}) {
+  const val = Math.round(+mm || 0);
+  if (val <= 0) return false;
+  const activeKind = opts.kind || (typeof document !== 'undefined' && document.querySelector('.gsub.active')?.dataset?.g) || 'wpcfence';
+  const mType = opts.type || 'dolzina';
+  const nameLc = String(opts.name || '').toLowerCase();
+  const isHeight = mType === 'visina' || /vi[sš]in/.test(nameLc);
+  const isWidth = mType === 'sirina' || /[sš]irin|globin/.test(nameLc);
+
+  state.generators[activeKind] = state.generators[activeKind] || {};
+  let fieldId = null;
+
+  if (activeKind === 'wpcfence') {
+    if (isHeight) {
+      state.generators.wpcfence.height = val;
+      fieldId = 'wf-h';
+    } else {
+      const segs = Array.isArray(opts.segments) && opts.segments.length
+        ? opts.segments
+        : [{ length: val, angle: 0, slope: 0 }];
+      state.generators.wpcfence.segments = segs;
+      if (typeof document !== 'undefined') {
+        const wrap = document.getElementById('wf-segments');
+        const addBtn = document.getElementById('wf-add-seg');
+        while (addBtn && wrap && wrap.querySelectorAll('.seg-row').length < segs.length) addBtn.click();
+        const firstInput = wrap?.querySelector('.seg-row [data-k="length"]');
+        if (firstInput) {
+          firstInput.value = String(segs[0].length);
+          firstInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      }
+    }
+  } else if (activeKind === 'deck') {
+    if (isWidth) { state.generators.deck.width = val; fieldId = 'd-w'; }
+    else { state.generators.deck.length = val; fieldId = 'd-l'; }
+  } else if (activeKind === 'stairs') {
+    if (isWidth) { state.generators.stairs.width = val; fieldId = 's-w'; }
+    else { state.generators.stairs.totalHeight = val; fieldId = 's-h'; }
+  } else if (activeKind === 'facade') {
+    if (isHeight) { state.generators.facade.height = val; fieldId = 'fa-h'; }
+    else { state.generators.facade.length = val; fieldId = 'fa-len'; }
+  }
+
+  commit();
+  if (typeof document !== 'undefined') {
+    document.querySelector('.tab-btn[data-tab="gen"]')?.click();
+    document.querySelector(`.gsub[data-g="${activeKind}"]`)?.click();
+    if (fieldId) {
+      const inp = document.getElementById(fieldId);
+      if (inp) {
+        inp.value = String(val);
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
+    toast(`Meritev (${val} mm) prenesena v modul ${activeKind} brez pretipkavanja`);
+  }
+  return true;
+}
+
 export function renderCoords() {
   const tb = document.getElementById('coord-tbody');
   if (!tb) return;
@@ -409,6 +542,7 @@ export function toast(msg, action = null) {
   if (action && action.label) {
     const b = document.createElement('button');
     b.textContent = action.label;
+    b.setAttribute('aria-label', action.label);
     b.addEventListener('click', () => {
       action.fn && action.fn();
       item.remove();

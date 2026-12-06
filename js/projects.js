@@ -5,42 +5,93 @@
 import { toast } from './measure.js';
 import { state, setState, exportJSON, importJSON, commit, bus } from './state.js';
 import { computeOffer } from './pisarna.js';
+import { openLocalFirstDB, appendOpLog } from './sync.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const LIB_KEY = 'roksal-projects-v1';
 const DATA_KEY = (id) => 'roksal-project-data-' + id;
 let memLib = [];
-const memData = {}; // varnostni pomnilnik: projekti, ki se ne shranijo na disk (kvota)
+const memData = {}; // hitri predpomnilnik + IndexedDB primarna hramba za velike projekte
+
+async function idbSaveProject(entry, data) {
+  const db = await openLocalFirstDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction('projects', 'readwrite');
+      tx.objectStore('projects').put({ id: entry.id, meta: entry, data });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch (e) { resolve(false); }
+  });
+}
+
+async function idbDeleteProject(id) {
+  const db = await openLocalFirstDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction('projects', 'readwrite');
+      tx.objectStore('projects').delete(id);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch (e) { resolve(false); }
+  });
+}
+
+export async function hydrateProjectsFromIDB() {
+  const db = await openLocalFirstDB();
+  if (!db) return 0;
+  const rows = await new Promise((resolve) => {
+    try {
+      const tx = db.transaction('projects', 'readonly');
+      const req = tx.objectStore('projects').getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    } catch (e) { resolve([]); }
+  });
+  const knownIds = new Set(memLib.map(p => p.id));
+  for (const r of rows) {
+    if (r && r.id && r.data) memData[r.id] = r.data;
+    if (r && r.meta && !knownIds.has(r.id)) {
+      memLib.push(r.meta);
+      knownIds.add(r.id);
+    }
+  }
+  return rows.length;
+}
 
 function loadLib() {
   let disk = [];
   if (typeof localStorage !== 'undefined') {
     try { disk = JSON.parse(localStorage.getItem(LIB_KEY) || '[]') || []; } catch (e) { disk = []; }
   }
-  // združi disk + pomnilnik (projekti, ki se niso zapisali na disk)
   const ids = new Set(disk.map(p => p.id));
   return [...disk, ...memLib.filter(p => !ids.has(p.id))];
 }
 function saveLib(list) {
+  while (list.length > 60) {
+    const dropped = list.shift();
+    if (dropped) {
+      idbDeleteProject(dropped.id).catch(() => {});
+      try { if (typeof localStorage !== 'undefined') localStorage.removeItem(DATA_KEY(dropped.id)); } catch (e) { /* tiho */ }
+    }
+  }
   memLib = list;
   if (typeof localStorage === 'undefined') return;
   try {
-    // velikost je omejena – hranimo največ 12 projektov (najstarejši izpadejo)
-    while (list.length > 12) {
-      const dropped = list.shift();
-      if (dropped) { try { localStorage.removeItem(DATA_KEY(dropped.id)); } catch (e) { /* tiho */ } }
-    }
     localStorage.setItem(LIB_KEY, JSON.stringify(list));
-  } catch (e) { /* poln pomnilnik: knjižnica deluje v pomnilniku */ }
+  } catch (e) { /* IndexedDB in memLib obdržita vse vnose brez izgube */ }
 }
-// podatki projektov so ločeni od seznama – kvota se ne izpolni hitro in
-// veliki projekti delujejo vsaj v tekoči seji (memData)
-function saveData(id, data) {
+function saveData(id, data, entryMeta = null) {
   memData[id] = data;
+  if (entryMeta) idbSaveProject(entryMeta, data).catch(() => {});
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(DATA_KEY(id), data);
     return true;
-  } catch (e) { return false; }
+  } catch (e) {
+    return typeof indexedDB !== 'undefined';
+  }
 }
 function getData(id) {
   if (memData[id]) return memData[id];
@@ -123,12 +174,13 @@ export function saveProjectToLibrary(name) {
     meta: projectMeta(),
     data, // vrnemo ga za klicatelja; v knjižnici je shranjen ločeno
   };
-  entry.savedToDisk = saveData(id, data);
   const stored = { ...entry };
   delete stored.data; // seznam ostane majhen
+  entry.savedToDisk = saveData(id, data, stored);
   if (existing) Object.assign(existing, stored);
   else list.push(stored);
   saveLib(list);
+  appendOpLog('library.save', { id, name: key }).catch(() => {});
   return entry;
 }
 
@@ -148,13 +200,13 @@ export function duplicateProject(id) {
   const data = getData(id);
   if (!data) return null;
   const newId = 'prj-' + Math.random().toString(36).slice(2, 8);
-  saveData(newId, data);
   const copy = {
     ...p,
     id: newId,
     name: p.name + ' (kopija)',
     updated: new Date().toISOString().slice(0, 16).replace('T', ' '),
   };
+  saveData(newId, data, copy);
   list.push(copy);
   saveLib(list);
   return copy;
@@ -162,6 +214,7 @@ export function duplicateProject(id) {
 
 export function deleteProject(id) {
   memData[id] = null;
+  idbDeleteProject(id).catch(() => {});
   try { if (typeof localStorage !== 'undefined') localStorage.removeItem(DATA_KEY(id)); } catch (e) { /* tiho */ }
   saveLib(loadLib().filter(x => x.id !== id));
 }
@@ -234,6 +287,7 @@ export function safeThumb(thumb) {
 // ---- zagon ----
 export function initProjects() {
   if (typeof document === 'undefined') return;
+  hydrateProjectsFromIDB().catch(() => {});
   el('btn-projects')?.addEventListener('click', () => {
     renderLibrary();
     el('modal-projects')?.classList.add('open');

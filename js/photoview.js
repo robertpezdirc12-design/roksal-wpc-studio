@@ -196,8 +196,29 @@ export function loadCalibPhoto(cb) {
   return true;
 }
 
+export function syncPhotoPosInputs() {
+  if (typeof document === 'undefined') return;
+  const s = pv();
+  const ix = document.getElementById('pv-x');
+  const iy = document.getElementById('pv-y');
+  if (ix) ix.value = String(Math.round((s.x ?? 0.5) * 100));
+  if (iy) iy.value = String(Math.round((s.y ?? 0.8) * 100));
+}
+
+export function nudgePhotoOverlay(dx, dy) {
+  const s = pv();
+  s.x = Math.min(1.2, Math.max(-0.2, +((s.x ?? 0.5) + dx).toFixed(4)));
+  s.y = Math.min(1.2, Math.max(-0.2, +((s.y ?? 0.8) + dy).toFixed(4)));
+  s.fromCalib = false;
+  syncPhotoPosInputs();
+  commit();
+  drawPhotoView();
+  return { x: s.x, y: s.y };
+}
+
 export function initPhotoView() {
   if (typeof document === 'undefined') return;
+  canvas = document.getElementById('pv-canvas');
   const open = () => {
     const modal = document.getElementById('modal-photoview');
     if (!modal) return;
@@ -216,6 +237,7 @@ export function initPhotoView() {
       const el = document.getElementById(id);
       if (el) el.value = s[key] ?? el.value;
     }
+    syncPhotoPosInputs();
     drawPhotoView();
   };
   document.getElementById('btn-photoview')?.addEventListener('click', open);
@@ -256,8 +278,33 @@ export function initPhotoView() {
       const el = document.getElementById(id);
       if (el) el.value = s[key];
     }
+    syncPhotoPosInputs();
     commit();
     drawPhotoView();
+  });
+  // WCAG 2.5.7: ne-vlečne alternative (številski vnosi X/Y + smerni gumbi + tipkovnica)
+  for (const [id, key] of [['pv-x', 'x'], ['pv-y', 'y']]) {
+    const inp = document.getElementById(id);
+    inp?.addEventListener('input', () => {
+      const val = parseFloat(inp.value);
+      if (!isFinite(val)) return;
+      pv()[key] = Math.min(1.2, Math.max(-0.2, val / 100));
+      pv().fromCalib = false;
+      drawPhotoView();
+    });
+    inp?.addEventListener('change', () => commit());
+  }
+  document.getElementById('pv-left')?.addEventListener('click', () => nudgePhotoOverlay(-0.03, 0));
+  document.getElementById('pv-right')?.addEventListener('click', () => nudgePhotoOverlay(0.03, 0));
+  document.getElementById('pv-up')?.addEventListener('click', () => nudgePhotoOverlay(0, -0.03));
+  document.getElementById('pv-down')?.addEventListener('click', () => nudgePhotoOverlay(0, 0.03));
+  canvas?.addEventListener('keydown', (ev) => {
+    const step = ev.shiftKey ? 0.01 : 0.03;
+    const map = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    if (map[ev.key]) {
+      ev.preventDefault();
+      nudgePhotoOverlay(map[ev.key][0], map[ev.key][1]);
+    }
   });
   document.getElementById('pv-snap')?.addEventListener('click', () => {
     const dataUrl = photoviewSnapshot();
@@ -285,6 +332,7 @@ export function initPhotoView() {
     const py = ((ev.touches ? ev.touches[0].clientY : ev.clientY) - r.top) / r.height;
     pv().x = Math.min(1.2, Math.max(-0.2, px + dragging.dx));
     pv().y = Math.min(1.2, Math.max(-0.2, py + dragging.dy));
+    syncPhotoPosInputs();
     drawPhotoView();
     ev.preventDefault();
   };

@@ -2,6 +2,7 @@
 // in elementov. Vzorec: Linear/Notion/Figma – fuzzy ujemanje, skupine, bližnjice,
 // »zadnji in pogosti« (frecency), tipkovnična navigacija, aria-vloge.
 import { state, activeView, findEntity, bus } from './state.js';
+import { interpret, executeProposal } from './copilot.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 
@@ -121,13 +122,49 @@ function buildResults() {
   return groups;
 }
 
+function buildAgentItem(q) {
+  const trimmed = (q || '').trim();
+  if (trimmed.length < 4) return null;
+  // sproži agenta ob številkah/merah ali večbesednih naravnih ukazih
+  if (!/\d|\b(naredi|ustvari|postavi|spremeni|pripravi|shrani\s+variant|uporabi\s+predlog)/i.test(trimmed)) return null;
+  let prop = null;
+  try { prop = interpret(trimmed); } catch (e) { prop = null; }
+  if (!prop || !(prop.diff?.length || prop.apply || prop.actions?.length)) return null;
+  const diffTxt = (prop.diff || []).map(d => `${d.label}: ${d.from != null && d.from !== '' ? String(d.from) + ' → ' : ''}${d.to}`).join(' · ');
+  const dr = prop.dryRun;
+  let deltaTxt = '';
+  if (dr && dr.after) {
+    const sign = (v) => (v > 0 ? '+' : '') + String(v).replace('.', ',');
+    deltaTxt = dr.before
+      ? `${String(dr.before.price).replace('.', ',')} € → ${String(dr.after.price).replace('.', ',')} € (${sign(dr.deltaPrice)} €) · ${sign(dr.deltaMassKg)} kg · ${sign(dr.deltaPieces)} kos`
+      : `${String(dr.after.price).replace('.', ',')} € z DDV · ${String(dr.after.massKg).replace('.', ',')} kg · ${dr.after.pieces} kos`;
+  } else if (prop.actions?.length) {
+    deltaTxt = `${prop.actions.length} operacij po vrsti`;
+  }
+  return {
+    id: 'agent:exec',
+    icon: '⚡',
+    label: `${prop.title}${diffTxt ? ' — ' + diffTxt : ''}`,
+    hint: deltaTxt || 'Potrdi (Enter) · povrnljivo (Ctrl+Z)',
+    shortcut: 'Enter',
+    category: 'Agentni ukaz (suhi tek · Ctrl+Z razveljavi)',
+    isAgent: true,
+    proposal: prop,
+    action: () => executeProposal(prop),
+  };
+}
+
 function render() {
   const list = el('pal-list');
   if (!list) return;
   const groups = buildResults();
+  const agentCmd = buildAgentItem(query);
+  if (agentCmd) {
+    groups.unshift({ title: agentCmd.category, items: [{ cmd: agentCmd, score: 9999, marks: [] }] });
+  }
   flat = [];
   if (!groups.length) {
-    list.innerHTML = `<div class="pal-empty">Ni zadetkov za »${esc(query)}«.<br><span>Poskusite: <b>ograja</b>, <b>kosovnica</b>, <b>razrez</b>, <b>pogled</b>, <b>uloži</b> …</span></div>`;
+    list.innerHTML = `<div class="pal-empty">Ni zadetkov za »${esc(query)}«.<br><span>Poskusite: <b>ograja 6 m z vrati na sredini, višina 1100</b>, <b>kosovnica</b>, <b>razrez</b> …</span></div>`;
     return;
   }
   list.innerHTML = groups.map(g => `
@@ -135,7 +172,7 @@ function render() {
     ${g.items.map(s => {
       const idx = flat.length;
       flat.push(s.cmd);
-      return `<div class="pal-row ${idx === cursor ? 'active' : ''}" role="option" id="pal-opt-${idx}" data-idx="${idx}">
+      return `<div class="pal-row ${s.cmd.isAgent ? 'pal-agent' : ''} ${idx === cursor ? 'active' : ''}" role="option" id="pal-opt-${idx}" data-idx="${idx}">
         <span class="pal-ic">${s.cmd.icon || '▸'}</span>
         <span class="pal-label">${highlight(s.cmd.label, s.marks)}</span>
         ${s.cmd.hint ? `<span class="pal-hint">${esc(s.cmd.hint)}</span>` : ''}

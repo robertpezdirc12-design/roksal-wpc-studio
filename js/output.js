@@ -378,7 +378,7 @@ function renderCut() {
       oc.innerHTML = res.savedOffcuts.length
         ? `<h4>Uporabni ostanki (za skladišče)</h4><table class="data"><thead><tr><th>Oznaka</th><th>Dolžina (mm)</th><th>Izvor</th></tr></thead><tbody>
            ${res.savedOffcuts.map((s, i) => `<tr><td>OS-${String(i + 1).padStart(3, '0')}</td><td class="num">${round(s.len)}</td><td>${esc(s.from)}</td></tr>`).join('')}</tbody></table>
-           <button class="btn primary small" id="cut-save-offcuts">Shrani ${res.savedOffcuts.length} ostankov v skladišče</button>`
+           <button class="btn small" id="cut-save-offcuts">Shrani ${res.savedOffcuts.length} ostankov v skladišče</button>`
         : '<div class="muted">Ni uporabnih ostankov (vse pod mejo ${res.minOffcut} mm).</div>';
       el('cut-save-offcuts')?.addEventListener('click', () => {
         for (const s of res.savedOffcuts) {
@@ -767,7 +767,7 @@ function updateSelSyncBar(compId) {
   bar.hidden = false;
   bar.innerHTML = `<span>🎯 Izbran kos v fokusu: <b>${esc(label)}</b></span>
     <span class="row" style="gap:6px">
-      <button type="button" class="btn small primary" id="sel-sync-3d" aria-label="Pokaži izbrani kos v 3D modelu">🧊 Odpri v 3D</button>
+      <button type="button" class="btn small" id="sel-sync-3d" aria-label="Pokaži izbrani kos v 3D modelu">🧊 Odpri v 3D</button>
       <button type="button" class="btn small" id="sel-sync-2d" aria-label="Pokaži izvor kosa v 2D risbi">📐 Odpri v 2D</button>
       <button type="button" class="btn small" id="sel-sync-clear" aria-label="Počisti izbor kosa">✕ Počisti</button>
     </span>`;

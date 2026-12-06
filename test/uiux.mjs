@@ -1428,5 +1428,77 @@ console.log('35) Strukturna nadgradnja P0–P2: drawer, 8+18 orodja, inspector, 
   }
 }
 
+// ================= 36. NADGRADNJA 1–6 (AGENTNI CTRL+K, LOCAL-FIRST, WCAG 2.2, 1-CTA, @CONTAINER, #SHARE) =================
+console.log('36) Nadgradnje 1–6: agentni Ctrl+K dry-run, IndexedDB op-log, WCAG 2.2 (2.5.7/2.4.11/2.5.8/3.3.7), 1 .btn.primary, @container/light-dark, #share');
+{
+  const fs = await import('fs');
+  const cssTxt = fs.readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const Cop = await import('../js/copilot.js');
+  const Pal = await import('../js/palette.js');
+  const Syn = await import('../js/sync.js');
+  const Meas = await import('../js/measure.js');
+  const Pv = await import('../js/photoview.js');
+  const Sh = await import('../js/share.js');
+  const S = await import('../js/state.js');
+
+  // 1) Agentni Ctrl+K + deterministični dry-run delta (€, kg, kosi, kontrole) + Undo
+  const prop = Cop.interpret('naredi ograjo 6 m z vrati na sredini, višina 1100 in zaženi kontrolo');
+  ok(prop && prop.dryRun && prop.dryRun.after.price > 0 && prop.dryRun.after.massKg > 0 && prop.dryRun.after.pieces > 0,
+    `agentni SOMA dry-run: cena=${prop?.dryRun?.after?.price} €, masa=${prop?.dryRun?.after?.massKg} kg, kosi=${prop?.dryRun?.after?.pieces}`);
+  ok(prop.params.gates && prop.params.gates[0].pos === 2500 && prop.params.gates[0].width === 1000, 'agentni SOMA: vrata na sredini (odmik 2500 mm, širina 1000 mm)');
+  ok(Array.isArray(prop.actions) && prop.actions.some(a => a.op === 'run_check'), 'agentni SOMA: veriženje operacij (zaženi kontrolo)');
+  Pal.openPalette('naredi ograjo 6 m z vrati na sredini, višina 1100');
+  await sleep(30);
+  const agentRow = d.querySelector('#pal-list .pal-row.pal-agent');
+  ok(agentRow !== null && agentRow.textContent.includes('€') && agentRow.textContent.includes('kg'), 'Ctrl+K paleta: agentna vrstica s suhim tekom (€, kg, kosi)');
+  Pal.close();
+
+  // 2) Resnični Local-First (op-log + BroadcastChannel + ozadnja vrsta)
+  const opEntry = await Syn.appendOpLog('test.op', { note: 'preizkus' });
+  const opRows = await Syn.listOpLog(10);
+  ok(opEntry && opEntry.seq > 0 && opRows.some(r => r.op === 'test.op'), 'local-first: op-log zapisuje in vrača zaporedne operacije');
+  ok(typeof Syn.TAB_ID === 'string' && typeof Syn.flushCloudQueue === 'function', 'local-first: TAB_ID in flushCloudQueue pripravljena');
+
+  // 3) WCAG 2.2 (2.5.7 ne-vlečni premik fotografije, 2.4.11 inert/focus trap, 2.5.8 ≥24px, 3.3.7 prenos meritev)
+  const pvBefore = S.state.photoview?.x ?? 0.5;
+  const pvAfter = Pv.nudgePhotoOverlay(0.05, -0.02);
+  ok(Math.abs(pvAfter.x - (pvBefore + 0.05)) < 1e-3 && d.getElementById('pv-x') !== null && d.getElementById('pv-left') !== null,
+    'WCAG 2.5.7: ne-vlečni premik na fotografiji (polji X/Y + smerni gumbi)');
+  click(d.getElementById('btn-ed-inspector'));
+  const edTools = d.querySelector('.ed-wrap > .ed-tools');
+  ok(d.getElementById('ed-inspector').classList.contains('drawer-open') && edTools?.hasAttribute('inert'),
+    'WCAG 2.4.11: odprt predal inšpektorja nastavi inert na zakrite elemente risalnika');
+  click(d.getElementById('btn-ed-inspector-close'));
+  ok(!edTools?.hasAttribute('inert'), 'WCAG 2.4.11: zaprtje predala odstrani inert');
+  ok(/button\.help-q\{[^}]*width:24px;height:24px;min-width:24px;min-height:24px/.test(cssTxt) && /\.mini\s*\{[^}]*min-width:\s*24px;\s*min-height:\s*24px/.test(cssTxt),
+    'WCAG 2.5.8: gumbi .help-q in .mini imajo cilj ≥ 24×24 CSS px na vseh širinah');
+  const transferred = Meas.applyMeasurementToGenerator(5450, { kind: 'wpcfence', type: 'dolzina', name: 'Severna meja' });
+  ok(transferred && S.state.generators.wpcfence.segments[0].length === 5450, 'WCAG 3.3.7: enoklikni prenos meritve v generator brez pretipkavanja');
+
+  // 4) Strogo ≤ 1 .btn.primary na vsak viden panel ali modal
+  const multiPrimaryModals = [...d.querySelectorAll('.modal')].filter(m => m.querySelectorAll('.btn.primary').length > 1);
+  const multiPrimaryPanels = [...d.querySelectorAll('.osub-page, .msub-page, .gsub-page')].filter(p => p.querySelectorAll('.btn.primary').length > 1);
+  ok(multiPrimaryModals.length === 0 && multiPrimaryPanels.length === 0,
+    `hierarhija CTA: vsak modal (${multiPrimaryModals.length} kršitev) in podpanel (${multiPrimaryPanels.length} kršitev) ima ≤ 1 .btn.primary`);
+
+  // 5) Sodobni CSS (@container + light-dark() + oklch() + color-mix())
+  ok(cssTxt.includes('@container panel') && cssTxt.includes('container-type: inline-size') && cssTxt.includes('light-dark(') && cssTxt.includes('color-mix(in oklch'),
+    'sodobni CSS: @container poizvedbe + light-dark() + oklch()/color-mix() prisotni');
+
+  // 6) Deljiva spletna povezava za stranko (#share=...) + komentar in potrditev stranke
+  const snap = Sh.buildShareSnapshot();
+  const shareUrl = Sh.buildShareUrl('https://roksal-wpc-studio.vercel.app/', snap);
+  const tok = shareUrl.split('#share=')[1];
+  const decoded = Sh.decodeSharePayload(tok);
+  ok(decoded && decoded.v === 1 && decoded.project.name === snap.project.name, 'deljiva povezava: kodiranje in dekodiranje #share= žetona ohrani projekt');
+  click(d.getElementById('btn-customer'));
+  d.getElementById('cv-client-name').value = 'Maja Kovač';
+  d.getElementById('cv-client-comment').value = 'Potrjeno, barva antracit.';
+  click(d.getElementById('cv-approve-btn'));
+  ok(d.getElementById('cv-feedback-log').textContent.includes('Maja Kovač') && d.getElementById('cv-feedback-log').textContent.includes('Potrjeno'),
+    'pogled za stranko: oddaja potrditve in komentarja stranke z imenom in časovnim žigom');
+  click(d.getElementById('cv-close'));
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

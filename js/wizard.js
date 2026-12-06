@@ -91,7 +91,7 @@ function buildWizard(kind, formEl) {
       <button type="button" class="mini" data-gs="expand" title="Prikaži vsa polja na eni strani (napredni način)">Vsa polja</button>
       <button type="button" class="mini" data-gs="preview" title="Skrij ali prikaži desni stolpec s predogledom">Predogled</button>
     </span>
-    <button type="button" class="btn small primary" data-gs="next">Naprej →</button>`;
+    <button type="button" class="btn small" data-gs="next">Naprej →</button>`;
 
   formEl.insertBefore(rail, formEl.firstChild);
   const nav2 = nav.cloneNode(true);

@@ -125,7 +125,7 @@ export async function aiCustomerText() {
           <div class="ai-review-head"><b>✦ Besedilo za stranko</b><span class="muted">vir: ${esc(r.source)}</span></div>
           <textarea id="ai-customer-text" rows="7" style="width:100%">${esc(r.text)}</textarea>
           <div class="row" style="margin-top:8px">
-            <button class="btn small primary" id="ai-customer-copy">Kopiraj besedilo</button>
+            <button class="btn small" id="ai-customer-copy">Kopiraj besedilo</button>
             <span class="muted">Uredite po potrebi – pred pošiljanjem vedno preverite vsebino.</span>
           </div>
         </div>`;

@@ -172,7 +172,7 @@ export function initBackupUI() {
     host.innerHTML = `<h4>Varnostne kopije (${all.length})</h4>
       <p class="hint">Samodejne kopije (vsakih 5 minut) in ročne – zaščita pred izgubo podatkov. Shranjene lokalno (IndexedDB).</p>
       <div class="row" style="gap:8px;margin:8px 0">
-        <button class="btn primary small" id="bk-save">Nova varnostna kopija</button>
+        <button class="btn small" id="bk-save">Nova varnostna kopija</button>
         <button class="btn small" id="bk-download">Prenesi trenutni projekt (JSON)</button>
       </div>
       <table class="data"><thead><tr><th>Čas</th><th>Projekt</th><th>Razlog</th><th></th></tr></thead><tbody>

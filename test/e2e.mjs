@@ -484,6 +484,105 @@ console.log('\nI) Strukturna nadgradnja P0–P2 (mobilni drawer, 8+18, splitting
   ok(hoverWorked, 'prečna povezava: mouseover na vrstici kosovnice osvetli element');
 }
 
+// ================= 13. NADGRADNJA 1–6 (AGENTNI CTRL+K, LOCAL-FIRST IDB, WCAG 2.2, 1-CTA, @CONTAINER, #SHARE) =================
+console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2, 1-CTA, @container, #share)');
+{
+  // 1) Agentni Ctrl+K dry-run + Enter potrditev + Undo v pravem brskalniku
+  await page.keyboard.down('Control'); await page.keyboard.press('KeyK'); await page.keyboard.up('Control');
+  await sleep(150);
+  await page.evaluate(() => { const i = document.getElementById('pal-input'); i.value = ''; });
+  await page.type('#pal-input', 'naredi ograjo 6 m z vrati na sredini, višina 1100');
+  await sleep(200);
+  const agentTxt = await page.evaluate(() => document.querySelector('#pal-list .pal-row.pal-agent')?.textContent || '');
+  ok(agentTxt.includes('€') && agentTxt.includes('kg') && agentTxt.includes('kos'), 'agentni Ctrl+K: suhi tek prikaže Δ €, Δ kg in Δ kosov pred potrditvijo');
+  await page.keyboard.press('Enter');
+  await sleep(350);
+  const fenceAfterAgent = await page.evaluate(async () => {
+    const { state } = await import('./js/state.js').catch(() => ({ state: null }));
+    const hVal = document.getElementById('wf-h')?.value || document.getElementById('wf-height')?.value;
+    return { hVal, toast: document.getElementById('toast')?.textContent || '', hasState: !!state };
+  });
+  ok(fenceAfterAgent.toast.includes('Predlog uveljavljen') || fenceAfterAgent.hVal === '1100', 'agentni Ctrl+K: Enter izvede generiranje z možnostjo 1-klik Razveljavi');
+
+  // 2) Resnični IndexedDB ('roksal-localfirst') dnevnik operacij v brskalniku
+  await sleep(750);
+  const idbInfo = await page.evaluate(() => new Promise((resolve) => {
+    const req = indexedDB.open('roksal-localfirst', 1);
+    req.onsuccess = () => {
+      const db = req.result;
+      const stores = [...db.objectStoreNames];
+      if (!stores.includes('oplog')) return resolve({ stores, count: 0 });
+      const tx = db.transaction('oplog', 'readonly');
+      const countReq = tx.objectStore('oplog').count();
+      countReq.onsuccess = () => resolve({ stores, count: countReq.result });
+      countReq.onerror = () => resolve({ stores, count: 0 });
+    };
+    req.onerror = () => resolve({ stores: [], count: 0 });
+  }));
+  ok(idbInfo.stores.includes('oplog') && idbInfo.stores.includes('projects') && idbInfo.count > 0,
+    `Local-First IndexedDB: shrambi oplog+projects aktivni (${idbInfo.count} vnosov v dnevniku)`);
+
+  // 3) WCAG 2.2: 2.5.8 velikost vseh vidnih gumbov ≥ 24×24 px + 2.5.7 smerni gumbi na fotografiji
+  const targetAudit = await page.evaluate(() => {
+    const bad = [];
+    for (const b of document.querySelectorAll('button')) {
+      const cs = getComputedStyle(b);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || b.closest('[hidden]')) continue;
+      const r = b.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+      if (r.width < 23.5 || r.height < 23.5) bad.push(`${b.id || b.className}:${Math.round(r.width)}x${Math.round(r.height)}`);
+    }
+    return bad;
+  });
+  ok(targetAudit.length === 0, `WCAG 2.5.8: vsi vidni gumbi merijo ≥ 24×24 px (odstopanj: ${targetAudit.length})`);
+
+  // 4) Strogo ≤ 1 viden .btn.primary na aktivnem zaslonu
+  const visPrimaries = await page.evaluate(() => {
+    return [...document.querySelectorAll('.btn.primary')].filter(b => {
+      if (b.closest('[hidden]') || b.closest('.modal:not(.open)')) return false;
+      const r = b.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }).map(b => b.id || b.textContent.trim());
+  });
+  ok(visPrimaries.length <= 1, `hierarhija CTA: na zaslonu največ 1 viden .btn.primary (najdeni: ${visPrimaries.join(', ') || '0'})`);
+
+  // 5) Sodobni CSS v brskalniku (@container + light-dark podpora)
+  const modernCss = await page.evaluate(() => {
+    const p = document.querySelector('.panel');
+    const cType = p ? getComputedStyle(p).containerType : '';
+    const supportsLD = CSS.supports('color', 'light-dark(#fff, #000)');
+    return { cType, supportsLD };
+  });
+  ok(modernCss.cType === 'inline-size' && modernCss.supportsLD, `sodobni CSS v Chromiumu: containerType=${modernCss.cType}, light-dark=${modernCss.supportsLD}`);
+
+  // 6) Deljiva povezava #share=... samodejno odpre Pogled za stranko + potrditev stranke
+  await click('.tab-btn[data-tab="out"]');
+  await click('.osub[data-o="ex"]');
+  await sleep(150);
+  await click('#ex-share-link');
+  await sleep(250);
+  const shareHref = await page.evaluate(() => document.querySelector('#share-preview .share-url-inp')?.value || '');
+  ok(shareHref.includes('#share='), 'deljiva povezava: ustvarjen URL #share=...');
+
+  const clientPage = await browser.newPage();
+  await clientPage.setViewport({ width: 1280, height: 860 });
+  await clientPage.goto(shareHref, { waitUntil: 'networkidle2', timeout: 30000 });
+  await sleep(300);
+  const cvAutoOpened = await clientPage.evaluate(() => {
+    const cv = document.getElementById('customer-view');
+    const mainInert = document.querySelector('main')?.hasAttribute('inert');
+    return cv && !cv.hidden && mainInert;
+  });
+  ok(cvAutoOpened, 'deljiva povezava: odpiranje #share=... samodejno prikaže Pogled za stranko (in zaklene ozadje z inert)');
+  await clientPage.type('#cv-client-name', 'Janez Stranka');
+  await clientPage.type('#cv-client-comment', 'Vse dimenzije ustrezajo, naročamo.');
+  await clientPage.click('#cv-approve-btn');
+  await sleep(200);
+  const fbRecorded = await clientPage.evaluate(() => document.getElementById('cv-feedback-log')?.textContent || '');
+  ok(fbRecorded.includes('Janez Stranka') && fbRecorded.includes('Potrjeno'), 'pogled za stranko: stranka na deljivi povezavi odda potrditev in komentar');
+  await clientPage.close();
+}
+
 // ================= Povzetek =================
 console.log(`\nE2E povzetek (${BASE}): ${passed} uspelih, ${failed} padlih`);
 if (jsErrors.length) console.log('JS napake v brskalniku:', jsErrors.slice(0, 5));

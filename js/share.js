@@ -1,13 +1,14 @@
 // Deljenje s stranko: samostojen HTML pogled (projekt, povzetek konstrukcij,
 // ponudba, QR povezava do naročila, obvezni opombi o nosilnosti) in besedilni
 // povzetek za sporočila. Datoteka je prenosljiva in deluje brez povezave.
-import { state } from './state.js';
+import { state, commit } from './state.js';
 import { computeOffer } from './pisarna.js';
 import { estimateGenPrice } from './output.js';
 import { genPreviewSVG } from './draw.js';
 import { DISCLAIMER, DISCL_SHORT } from './norms.js';
 import { qrSVG } from './qr.js';
 import { buildGLBBytes, zipStoreAlignedBytes, buildUSDA } from './export.js';
+import { appendOpLog } from './sync.js';
 
 function b64(bytes) {
   let s = '';
@@ -229,9 +230,164 @@ export function buildShareText() {
   return lines.join('\n');
 }
 
+// ---- Spletna deljiva povezava (#share=...) + odziv in potrditev stranke ----
+function utf8ToB64Url(str) {
+  const bytes = typeof TextEncoder !== 'undefined'
+    ? new TextEncoder().encode(str)
+    : Buffer.from(str, 'utf8');
+  return b64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64UrlToUtf8(tok) {
+  const b64s = String(tok || '').replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(tok || '').length + 3) % 4);
+  if (typeof atob !== 'undefined' && typeof TextDecoder !== 'undefined') {
+    const bin = atob(b64s);
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(u8);
+  }
+  return Buffer.from(b64s, 'base64').toString('utf8');
+}
+
+export function encodeSharePayload(snap) {
+  return utf8ToB64Url(JSON.stringify(snap));
+}
+
+export function decodeSharePayload(token) {
+  try {
+    if (!token) return null;
+    const obj = JSON.parse(b64UrlToUtf8(token));
+    return obj && typeof obj === 'object' && obj.v ? obj : null;
+  } catch (e) { return null; }
+}
+
+export function buildShareSnapshot() {
+  const p = state.project || {};
+  const o = state.order || {};
+  let offer = { total: 0, items: [] };
+  try { offer = computeOffer(); } catch (e) { /* tiho */ }
+  const KINDS = [['wpcfence', 'Ograja'], ['deck', 'Terasa'], ['stairs', 'Stopnice'], ['facade', 'Fasada']];
+  const views = { wpcfence: 'wf-elev', deck: 'deck-plan', stairs: 'stair-side', facade: 'fac-elev' };
+  const cards = [];
+  for (const [kind, title] of KINDS) {
+    const g = state.generators?.[kind];
+    if (!g || !g.summary) continue;
+    const v = (state.views || []).find(vv => vv.id === views[kind]);
+    // kompaktnejši SVG (do 60 primitivov), da ostane URL kratek in takoj deljiv
+    const compactView = v ? { ...v, entities: (v.entities || []).slice(0, 60) } : null;
+    const s = g.summary;
+    const nums = [];
+    if (s.length) nums.push(`dolžina ${Math.round(s.length)} mm`);
+    if (s.height) nums.push(`višina ${Math.round(s.height)} mm`);
+    if (s.area ?? s.areaM2) nums.push(`površina ${(s.area ?? s.areaM2).toFixed(1).replace('.', ',')} m²`);
+    if (s.steps) nums.push(`${s.steps} stopenj`);
+    if (s.posts) nums.push(`${s.posts} stebrov`);
+    if (s.boardPieces) nums.push(`${s.boardPieces} kosov desk`);
+    cards.push({ kind, title, name: g.name || '', nums, svg: compactView ? viewSVG(compactView) : '' });
+  }
+  const shareId = p.shareId || ('sh-' + (p.number || 'prj').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12) + '-' + Date.now().toString(36).slice(-5));
+  if (state.project && !state.project.shareId) state.project.shareId = shareId;
+  return {
+    v: 1,
+    shareId,
+    createdAt: new Date().toISOString(),
+    project: {
+      name: p.name || 'Projekt',
+      number: p.number || '',
+      client: p.client || o.customer || '',
+      objekt: p.objekt || o.object || '',
+      rev: p.rev || 'A',
+      author: p.author || 'Roksal',
+    },
+    cards,
+    offer: {
+      total: offer.total || 0,
+      itemCount: (offer.items || []).length,
+    },
+    feedback: Array.isArray(p.clientFeedback) ? p.clientFeedback.slice(-15) : [],
+  };
+}
+
+export function buildShareUrl(baseHref = null, snapOverride = null) {
+  const snap = snapOverride || buildShareSnapshot();
+  const base = (baseHref || (typeof location !== 'undefined' ? location.href.split('#')[0].split('?')[0] : 'https://roksal-wpc-studio.vercel.app/'));
+  const tok = encodeSharePayload(snap);
+  return `${base}#share=${tok}`;
+}
+
+export async function copyShareLink() {
+  const snap = buildShareSnapshot();
+  const url = buildShareUrl(null, snap);
+  // Ozadnja objava na /api/store (če je na voljo)
+  if (typeof fetch !== 'undefined') {
+    fetch('/api/store', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'share.save', shareId: snap.shareId, snapshot: snap }),
+    }).catch(() => {});
+  }
+  let ok = false;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(url);
+      ok = true;
+    }
+  } catch (e) { /* fallback */ }
+  if (!ok && typeof document !== 'undefined') {
+    const ta = document.createElement('textarea');
+    ta.value = url;
+    document.body.appendChild(ta);
+    ta.select();
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+  }
+  const pv = el('share-preview');
+  if (pv) {
+    pv.innerHTML = `<div class="share-card"><b>Deljiva spletna povezava je pripravljena${ok ? ' in kopirana v odložišče' : ''}.</b><br>
+      <input class="share-url-inp" readonly value="${esc(url)}" aria-label="Deljiva povezava za stranko" style="width:100%;margin:6px 0;font-family:var(--mono,monospace);font-size:12px">
+      <span class="muted">Stranka na tej povezavi vidi čist 3-koračni predogled zasnove, okvirno vrednost ter odda komentar ali potrditev.</span></div>`;
+  }
+  const t = el('toast');
+  if (t) {
+    t.textContent = ok ? 'Deljiva povezava za stranko kopirana v odložišče' : 'Deljiva povezava pripravljena v predogledu';
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3200);
+  }
+  return { ok, url, snap };
+}
+
+export function recordClientFeedback({ author, status, comment }, activeSnap = null) {
+  const entry = {
+    author: String(author || state.project?.client || 'Stranka').trim() || 'Stranka',
+    status: status === 'approved' ? 'approved' : 'comment',
+    comment: String(comment || '').trim(),
+    iso: new Date().toISOString(),
+  };
+  state.project = state.project || {};
+  state.project.clientFeedback = Array.isArray(state.project.clientFeedback) ? state.project.clientFeedback : [];
+  state.project.clientFeedback.push(entry);
+  commit();
+  appendOpLog('client.feedback', entry).catch(() => {});
+
+  const snap = activeSnap || buildShareSnapshot();
+  snap.feedback = [...(snap.feedback || []), entry].slice(-15);
+  if (typeof history !== 'undefined' && history.replaceState && typeof location !== 'undefined' && location.hash.startsWith('#share=')) {
+    try { history.replaceState(null, '', '#share=' + encodeSharePayload(snap)); } catch (e) { /* tiho */ }
+  }
+  if (typeof fetch !== 'undefined' && snap.shareId) {
+    fetch('/api/store', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'share.feedback', shareId: snap.shareId, entry }),
+    }).catch(() => {});
+  }
+  return { entry, snap };
+}
+
 // ---- zagon ----
 export function initShare() {
   if (typeof document === 'undefined') return;
+  el('ex-share-link')?.addEventListener('click', () => copyShareLink());
+  el('cv-copy-link')?.addEventListener('click', () => copyShareLink());
   el('ex-share')?.addEventListener('click', () => {
     const html = buildShareHTML();
     try {
