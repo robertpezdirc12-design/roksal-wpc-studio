@@ -1498,6 +1498,29 @@ console.log('36) Nadgradnje 1–6: agentni Ctrl+K dry-run, IndexedDB op-log, WCA
   ok(d.getElementById('cv-feedback-log').textContent.includes('Maja Kovač') && d.getElementById('cv-feedback-log').textContent.includes('Potrjeno'),
     'pogled za stranko: oddaja potrditve in komentarja stranke z imenom in časovnim žigom');
   click(d.getElementById('cv-close'));
+
+  // 7) Usklajenost cen kosovnice (BOM) in ponudbe + interaktivna zgodovina Δ €
+  const OutMod = await import('../js/output.js');
+  const PisMod = await import('../js/pisarna.js');
+  const bomRows = OutMod.computeBOM();
+  const sumBomNet = Math.round(bomRows.reduce((s, r) => s + OutMod.bomRowPrice(r), 0) * 100) / 100;
+  const offerNow = PisMod.computeOffer();
+  ok(sumBomNet > 1000 && Math.abs(sumBomNet - offerNow.net) < 0.05,
+    `kosovnica vs. ponudba: vsota vrstic kosovnice (${sumBomNet} €) se ujema z neto ponudbo (${offerNow.net} €)`);
+  OutMod.refreshOutputs();
+  const bomSumTxt = d.getElementById('bom-summary').textContent;
+  ok(bomSumTxt.includes(String(offerNow.total).replace('.', ',')) && !bomSumTxt.includes('material: 0 €'),
+    'kosovnica: povzetek izpiše točno neto in bruto (z DDV) vrednost brez 0 €');
+
+  // Zgodovina sprememb z Δ € ob kliku na #save-indicator
+  S.pushUndo('Povečanje ograje za test Δ €');
+  S.annotateLatestChangePrice(offerNow.total + 124.4);
+  click(d.getElementById('save-indicator'));
+  const histModal = d.getElementById('modal-history');
+  const histTxt = d.getElementById('hist-body').textContent;
+  ok(histModal.classList.contains('open') && histTxt.includes('+124,4 €') && histTxt.includes('Povečanje ograje za test Δ €'),
+    'zgodovina Δ €: klik na uro shranjevanja odpre časovnico sprememb s cenovnim vplivom (+124,4 €)');
+  click(d.getElementById('hist-close'));
 }
 
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);

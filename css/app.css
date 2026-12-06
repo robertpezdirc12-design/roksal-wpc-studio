@@ -932,33 +932,37 @@ body{
 
 /* ---------- glava aplikacije ---------- */
 .topbar{
-  display:flex; align-items:center; gap:12px; height:56px; min-height:56px; padding:0 18px;
+  display:flex; align-items:center; gap:8px; height:56px; min-height:56px; padding:0 12px;
   flex-wrap:nowrap; overflow:visible; justify-content:flex-start;
   background:rgba(255,255,255,.92); backdrop-filter:blur(10px) saturate(1.4);
   border-bottom:1px solid var(--v2-line); color:var(--v2-ink);
 }
-.brand{display:flex;align-items:center;gap:10px;flex:none}
+.brand{display:flex;align-items:center;gap:8px;flex:none}
 .logo{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#4f46e5,#0ea5e9);color:#fff;font-weight:800;font-size:15px;display:grid;place-items:center;box-shadow:0 2px 8px rgba(79,70,229,.35)}
-.brand-name{font-size:15px;font-weight:650;line-height:1.15;color:var(--v2-ink)}
+.brand-name{font-size:15px;font-weight:650;line-height:1.15;color:var(--v2-ink);white-space:nowrap}
 .brand-name b{font-weight:800;background:linear-gradient(120deg,#4f46e5,#0ea5e9);-webkit-background-clip:text;background-clip:text;color:transparent}
-.brand-sub{font-size:11px;color:var(--v2-ink-3);line-height:1.3}
+.brand-sub{font-size:11px;color:var(--v2-ink-3);line-height:1.3;display:none}
+@media (min-width: 1820px) { .brand-sub{display:block} }
+.tb-project{display:inline-flex;align-items:center;gap:3px;flex:none}
 .tb-project input{
   border:1px solid transparent;background:transparent;font-size:13px;font-weight:650;color:var(--v2-ink);
-  padding:6px 10px;border-radius:var(--v2-r-sm);min-width:150px;
+  padding:5px 8px;border-radius:var(--v2-r-sm);width:128px;min-width:104px;
 }
+.tb-tpl-btn{padding:4px 7px !important;font-size:14px;line-height:1;color:var(--v2-ink-3)}
+.tb-tpl-btn:hover{color:#d97706 !important}
 .tb-project input:hover{background:var(--v2-surface-2)}
-.tb-project input:focus{background:#fff;border-color:var(--v2-line-2);box-shadow:0 0 0 3px rgba(79,70,229,.14)}
-.tb-spacer{flex:1}
-.tb-cluster{display:flex;align-items:center;gap:7px;flex:none}
-.tb-div{width:1px;height:22px;background:var(--v2-line);margin:0 3px}
-.btn.tb-ghost{border-color:transparent;background:transparent;color:var(--v2-ink-2);box-shadow:none;font-weight:600;min-height:32px;padding:6px 10px}
+.tb-project input:focus{background:var(--v2-surface,#fff);border-color:var(--v2-line-2);box-shadow:0 0 0 3px rgba(79,70,229,.14)}
+.tb-spacer{flex:1;min-width:2px}
+.tb-cluster{display:flex;align-items:center;gap:5px;flex:none}
+.tb-div{width:1px;height:22px;background:var(--v2-line);margin:0 2px}
+.btn.tb-ghost{border-color:transparent;background:transparent;color:var(--v2-ink-2);box-shadow:none;font-weight:600;min-height:32px;padding:5px 8px}
 .btn.tb-ghost:hover{background:var(--v2-surface-2);color:var(--v2-ink);transform:none;box-shadow:none}
-.topbar .btn{background:#fff;border:1px solid var(--v2-line-2);color:var(--v2-ink-2);box-shadow:var(--v2-shadow)}
+.topbar .btn{background:var(--v2-surface,#fff);border:1px solid var(--v2-line-2);color:var(--v2-ink-2);box-shadow:var(--v2-shadow)}
 .topbar .btn:hover{color:var(--v2-accent);border-color:#c3c9f5}
 .tb-search{
-  display:inline-flex;align-items:center;gap:8px;min-width:190px;height:32px;
+  display:inline-flex;align-items:center;gap:6px;min-width:124px;height:32px;
   background:var(--v2-surface-2);border:1px solid transparent;border-radius:9px;
-  color:var(--v2-ink-3);font-size:13px;font-weight:600;cursor:pointer;justify-content:flex-start;padding:0 10px;
+  color:var(--v2-ink-3);font-size:12.5px;font-weight:600;cursor:pointer;justify-content:flex-start;padding:0 9px;
 }
 .tb-search:hover{background:#e8ebf3;color:var(--v2-ink-2)}
 .tb-search::before{content:'';font-size:15px;opacity:.7}
@@ -972,8 +976,13 @@ body{
 .cd{width:7px;height:7px;border-radius:50%;display:inline-block;margin:0 2px 0 6px}
 .cd.ok{background:var(--v2-ok)} .cd.warn{background:var(--v2-warn)} .cd.err{background:var(--v2-err)}
 .tb-role select{height:32px;border-radius:9px;border:1px solid var(--v2-line-2);background:#fff;font-size:12px;font-weight:600;color:var(--v2-ink-2);padding:0 8px}
-.save-ind{font-size:11px;color:var(--v2-ink-3);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sync-chip.slim{padding:3px 9px;font-size:11px;font-weight:700;border-radius:999px}
+.save-ind{
+  display:inline-flex;align-items:center;min-height:28px;padding:2px 8px;
+  border:1px solid transparent;border-radius:8px;background:transparent;
+  font-size:11.5px;color:var(--v2-ink-3);max-width:195px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;
+}
+.save-ind:hover{background:var(--v2-surface-2);border-color:var(--v2-line);color:var(--v2-ink)}
+.sync-chip.slim{padding:3px 9px;font-size:11px;font-weight:700;border-radius:999px;cursor:pointer}
 /* spustni meni Datoteka */
 .tb-menu{position:relative}
 .tb-menu-btn{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
@@ -1330,13 +1339,18 @@ body.theme-dark .chip-badge.val{background:#22304d;color:#b8c9f2;border-color:#3
 
 /* ---------- prilagoditev vrstice (nič odrezanega pri 1280–1660 px) ---------- */
 #tb-more{position:relative}
+#tb-more[hidden]{display:none !important}
 #tb-more .tb-drop{position:absolute;right:0;left:auto;top:100%;margin-top:6px;min-width:230px;z-index:70;background:var(--v2-surface,#fff);border:1px solid var(--v2-line,#e4e8f0);border-radius:10px;box-shadow:0 10px 30px rgba(16,24,40,.18);padding:6px}
 #tb-more-list > *{display:flex;width:100%;margin:2px 0;justify-content:flex-start}
+.topbar.tb-compact{gap:5px;padding:0 8px}
+.topbar.tb-compact .tb-cluster{gap:3px}
 .topbar.tb-compact .pal-text{display:none}
 .topbar.tb-compact .qc-t{display:none}
-.topbar.tb-compact #btn-palette{min-width:44px}
-.topbar.tb-compact #value-badge{min-width:0;max-width:150px;overflow:hidden;white-space:nowrap}
-.topbar.tb-compact .tb-menu-btn{padding:6px 8px}
+.topbar.tb-compact #btn-palette{min-width:38px;padding:0 7px}
+.topbar.tb-compact #value-badge{min-width:0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar.tb-compact .tb-menu-btn{padding:5px 7px;font-size:12px}
+.topbar.tb-compact .tb-project input{width:96px;min-width:80px;padding:4px 6px}
+.topbar.tb-compact .save-ind{max-width:136px;font-size:11px;padding:2px 5px}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 
 /* ---------- mobilni / terenski način (preverjeno pri 390 px) ---------- */

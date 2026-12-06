@@ -3,7 +3,7 @@ import {
   state, bus, newState, setState, loadLocal, saveLocal, exportJSON, importJSON,
   undo, redo, undoCount, redoCount, peekUndoLabel, peekRedoLabel,
   commit, pushUndo, activeView, layerById, findEntity, findDim, entityLength,
-  fmtM, PROFILES, profileById,
+  fmtM, PROFILES, profileById, annotateLatestChangePrice,
 } from './state.js';
 import { initEditor, requestRender, fitView, getSelection, setSelection, clearSelection, getSnapSettings, setToolHandlers } from './editor.js';
 import { initTools, setTool, getTool, handleCommand, getDrawState } from './tools.js';
@@ -1621,9 +1621,10 @@ function initA11yPolish() {
   }
 }
 
-// ---- prilagoditev vrstice: presežek kontrol se zloži v „⋯“ (nič odrezanega) ----
+// ---- prilagoditev vrstice: presežek kontrol se zloži v „⋯“ (ključne ikone ↩, ↪, 🌓 in ura ostanejo vidne) ----
 function initTopbarFit() {
-  const OVERFLOW = ['#sync-chip', '#save-indicator', '#btn-install', '#btn-help', '#btn-settings', '#btn-theme', '.tb-role', '#btn-field', '#tb-redo', '#tb-undo'];
+  // Vrstni red zlaganja: najprej podvojeni/sekundarni elementi, ŠELE NA KONCU (na ozkih telefonih) ↩, ↪, 🌓 in ura shranjevanja
+  const OVERFLOW = ['#sync-chip', '#btn-install', '.tb-role', '#btn-field', '#btn-settings', '#btn-help', '#btn-quick-tpl', '#save-indicator', '#btn-theme', '#tb-redo', '#tb-undo'];
   const moreList = document.getElementById('tb-more-list');
   const moreBtn = document.getElementById('tb-more');
   const topbar = document.querySelector('.topbar');
@@ -1641,23 +1642,48 @@ function initTopbarFit() {
       if (node.parentElement === moreList && info.parent) info.parent.insertBefore(node, info.next || null);
     }
     topbar.classList.remove('tb-compact');
-    // 2) zlagaj v „⋯“ dokler se vrstica ne izide (varnostni krog)
-    for (let pass = 0; pass < 2 && overflowed(); pass++) {
+    if (moreBtn) moreBtn.hidden = true;
+
+    // 2) če je širina tesna, najprej zlagamo sekundarne elemente (#sync-chip, .tb-role, #btn-field …)
+    const SECONDARY = ['#sync-chip', '#btn-install', '.tb-role', '#btn-field', '#btn-settings', '#btn-help', '#btn-quick-tpl'];
+    for (const sel of SECONDARY) {
+      if (!overflowed()) break;
+      const node = pick(sel);
+      if (!node || node.parentElement === moreList) continue;
+      if (!homes.has(node)) homes.set(node, { parent: node.parentElement, next: node.nextSibling });
+      if (moreBtn) moreBtn.hidden = false;
+      moreList.appendChild(node);
+    }
+
+    // 3) če še vedno primanjkuje prostora (npr. tablica/telefon < 1180 px), vklopi kompaktni način in po potrebi zloži preostanek
+    if (overflowed()) {
+      topbar.classList.add('tb-compact');
       for (const sel of OVERFLOW) {
         if (!overflowed()) break;
         const node = pick(sel);
         if (!node || node.parentElement === moreList) continue;
         if (!homes.has(node)) homes.set(node, { parent: node.parentElement, next: node.nextSibling });
+        if (moreBtn) moreBtn.hidden = false;
         moreList.appendChild(node);
       }
-      // 3) kompaktni način: krajše oznake, nato ponovno zlaganje
-      if (overflowed() && !topbar.classList.contains('tb-compact')) topbar.classList.add('tb-compact');
     }
     if (moreBtn) moreBtn.hidden = moreList.children.length === 0;
   };
   fit();
-  window.addEventListener('resize', () => { clearTimeout(fit._t); fit._t = setTimeout(fit, 150); });
-  bus.on('change', () => { clearTimeout(fit._c); fit._c = setTimeout(fit, 400); });
+  setTimeout(fit, 80);
+  el('btn-quick-tpl')?.addEventListener('click', () => {
+    el('btn-templates')?.click();
+    setTimeout(() => {
+      const inp = el('tpl-name');
+      if (inp) {
+        if (!inp.value) inp.value = (state.project?.name || 'Projekt') + ' – predloga';
+        inp.focus();
+        inp.select?.();
+      }
+    }, 60);
+  });
+  window.addEventListener('resize', () => { clearTimeout(fit._t); fit._t = setTimeout(fit, 100); });
+  bus.on('change', () => { clearTimeout(fit._c); fit._c = setTimeout(fit, 100); });
 }
 
 // ---- žeton vrednosti (po vzoru Trex: trajna cena v glavi) ----
@@ -1666,6 +1692,7 @@ function updateValueBadge() {
   if (!b) return;
   try {
     const off = computeOffer();
+    annotateLatestChangePrice(off.total);
     const bars = computeCut().groups.reduce((s, g) => s + g.barsCount, 0);
     b.textContent = `Projekt: ${String(off.total).replace('.', ',')} € · ${bars} palic`;
   } catch (e) { b.textContent = '—'; }

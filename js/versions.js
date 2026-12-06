@@ -1,6 +1,7 @@
 // Zanesljivo shranjevanje, revizije/različice, samodejno shranjevanje, varnostne kopije,
 // uporabniške pravice in terenski način (telefon).
-import { state, setState, exportJSON, importJSON, commit, bus, profileById, getChangeHistory, undo, undoCount } from './state.js';
+import { state, setState, exportJSON, importJSON, commit, bus, profileById, getChangeHistory, annotateLatestChangePrice, undo, undoCount, entityLength } from './state.js';
+import { computeOffer } from './pisarna.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const BK_KEY = 'roksal-backups-v1';
@@ -43,17 +44,26 @@ export function compareRevisionToCurrent(idx) {
   const count = (s) => {
     let val = 0;
     const entsByComp = new Map();
+    const lenByComp = new Map();
     for (const vw of (s.views || [])) {
       for (const e of (vw.entities || [])) {
-        if (e.componentId) entsByComp.set(e.componentId, (entsByComp.get(e.componentId) || 0) + 1);
+        if (e.componentId) {
+          entsByComp.set(e.componentId, (entsByComp.get(e.componentId) || 0) + 1);
+          lenByComp.set(e.componentId, (lenByComp.get(e.componentId) || 0) + (entityLength(e) || 0));
+        }
       }
     }
     for (const c of (s.components || [])) {
-      const p = profileById(c.profile || '') || {};
+      const p = profileById(c.profileId || c.profile || '') || {};
       const cena = +p.cena || 0;
       if (!cena) continue;
-      const qty = c.mode === 'fixed' ? (+c.qty || 0) : (entsByComp.get(c.id) || 0);
-      val += qty * cena;
+      if (c.mode === 'm' || (c.pieceLen || 0) > 50) {
+        const meters = ((lenByComp.get(c.id) || 0) / 1000) || (((+c.qty || 0) * (c.pieceLen || 0)) / 1000);
+        val += meters * cena;
+      } else {
+        const qty = c.mode === 'fixed' ? (+c.qty || 0) : (entsByComp.get(c.id) || 0);
+        val += qty * cena;
+      }
     }
     return {
       ents: (s.views || []).reduce((a, x) => a + (x.entities || []).length, 0),
@@ -175,7 +185,7 @@ export function renderVersions() {
     <div id="ver-diff"></div>
     <h4 style="margin-top:14px">Zgodovina sprememb v seji (${getChangeHistory().length}) ${undoCount() ? `<button type="button" class="mini" id="ver-undo-last">↩ Razveljavi zadnjo (${undoCount()})</button>` : ''}</h4>
     <div class="change-timeline">${getChangeHistory().slice(0, 12).map(h =>
-      `<div class="tl-row"><code class="tl-time">${esc(h.at)}</code> <span>${esc(h.label)}</span></div>`
+      `<div class="tl-row"><code class="tl-time">${esc(h.at)}</code> <span style="flex:1">${esc(h.label)}</span> ${fmtEurDelta(h)}</div>`
     ).join('') || '<div class="muted">V tej seji še ni bilo zabeleženih sprememb.</div>'}</div>
     <p class="hint">Samodejno shranjevanje poteka sproti v brskalniku; varnostne kopije (zadnje 3) se hranijo ločeno.
     Trenutna revizija risb: <b>${esc(state.project.rev || 'A')}</b> · št. naročila: <b>${esc(state.order?.number || '—')}</b>.</p>`;
@@ -229,6 +239,57 @@ export function renderVersions() {
     }
   }));
 }
+function fmtEurDelta(h) {
+  if (h.deltaEur == null && h.afterEur == null) return '';
+  const tot = h.afterEur != null ? `<span class="muted">→ ${String(h.afterEur).replace('.', ',')} €</span>` : '';
+  if (!h.deltaEur) return tot;
+  const sign = h.deltaEur > 0 ? '+' : '';
+  const cls = h.deltaEur > 0 ? 'warn' : 'ok';
+  return `${tot} <span class="badge ${cls}">${sign}${String(h.deltaEur).replace('.', ',')} €</span>`;
+}
+
+export function renderHistoryModal() {
+  const host = el('hist-body');
+  if (!host) return;
+  let off = { total: 0, net: 0 };
+  try { off = computeOffer(); annotateLatestChangePrice(off.total); } catch (e) { /* tiho */ }
+  const hist = getChangeHistory();
+  host.innerHTML = `
+    <div class="row bar" style="margin-bottom:10px">
+      <div>Trenutna vrednost projekta: <b>${String(off.total).replace('.', ',')} € z DDV</b> <span class="muted">(${String(off.net).replace('.', ',')} € neto · rev. ${esc(state.project?.rev || 'A')})</span></div>
+      <div class="row" style="gap:6px">
+        ${undoCount() ? `<button type="button" class="btn small" id="hist-undo-btn">↩ Razveljavi zadnjo (${undoCount()})</button>` : ''}
+        <button type="button" class="btn primary small" id="hist-new-rev">Ustvari revizijo</button>
+        <button type="button" class="btn small" id="hist-open-office">Odpri vse revizije</button>
+      </div>
+    </div>
+    <div class="change-timeline" style="max-height:320px">${hist.slice(0, 25).map(h =>
+      `<div class="tl-row"><code class="tl-time">${esc(h.at)}</code> <span style="flex:1">${esc(h.label)}</span> ${fmtEurDelta(h)}</div>`
+    ).join('') || '<div class="muted">V tej seji še ni bilo zabeleženih sprememb – ob vsaki spremembi parametrov ali risbe se tu prikaže točen čas in cenovna razlika (Δ €).</div>'}</div>
+    <p class="hint" style="margin-bottom:0">Vsaka sprememba se v 0,6 s samodejno zapiše v IndexedDB + localStorage in ohrani v skladu Razveljavi (Ctrl+Z).</p>`;
+  el('hist-undo-btn')?.addEventListener('click', () => {
+    if (undo()) {
+      toast('Zadnja sprememba razveljavljena');
+      renderHistoryModal();
+      renderVersions();
+    }
+  });
+  el('hist-new-rev')?.addEventListener('click', () => {
+    const rev = createRevision('Ročna točka zgodovine');
+    toast(`Ustvarjena revizija ${rev}`);
+    renderHistoryModal();
+    renderVersions();
+  });
+  el('hist-open-office')?.addEventListener('click', () => {
+    el('modal-history')?.classList.remove('open');
+    document.querySelector('.tab-btn[data-tab="office"]')?.click();
+  });
+}
+
+export function openHistoryModal() {
+  renderHistoryModal();
+  el('modal-history')?.classList.add('open');
+}
 function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 function toast(m) {
   const t = el('toast');
@@ -250,7 +311,14 @@ export function initVersions() {
     if (!first) pushBackup();
     first = false;
     if (el('tab-office')?.classList.contains('active')) renderVersions();
+    if (el('modal-history')?.classList.contains('open')) renderHistoryModal();
     applyPermissions();
+  });
+  el('save-indicator')?.addEventListener('click', () => openHistoryModal());
+  el('sync-chip')?.addEventListener('click', () => openHistoryModal());
+  el('hist-close')?.addEventListener('click', () => el('modal-history')?.classList.remove('open'));
+  el('modal-history')?.addEventListener('click', (ev) => {
+    if (ev.target === el('modal-history')) el('modal-history')?.classList.remove('open');
   });
   renderVersions();
   applyPermissions();

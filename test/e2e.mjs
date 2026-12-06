@@ -581,6 +581,37 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   const fbRecorded = await clientPage.evaluate(() => document.getElementById('cv-feedback-log')?.textContent || '');
   ok(fbRecorded.includes('Janez Stranka') && fbRecorded.includes('Potrjeno'), 'pogled za stranko: stranka na deljivi povezavi odda potrditev in komentar');
   await clientPage.close();
+
+  // Preverjanje 3 popravkov pregleda: vidnost ↩/↪/🌓/ure pri 1280+1440 px, ujem cen BOM=Ponudba in klik na uro -> Δ €
+  for (const vw of [1280, 1440]) {
+    await page.setViewport({ width: vw, height: 900 });
+    await sleep(220);
+    const tbVis = await page.evaluate(() => ({
+      undo: !document.getElementById('tb-undo')?.closest('#tb-more'),
+      redo: !document.getElementById('tb-redo')?.closest('#tb-more'),
+      theme: !document.getElementById('btn-theme')?.closest('#tb-more'),
+      save: !document.getElementById('save-indicator')?.closest('#tb-more'),
+    }));
+    ok(tbVis.undo && tbVis.redo && tbVis.theme && tbVis.save,
+      `glavna vrstica (${vw} px): ↩, ↪, 🌓 in ura shranjevanja ostanejo neposredno vidni zunaj menija „⋯“`);
+  }
+  await click('.tab-btn[data-tab="out"]');
+  await click('.osub[data-o="bom"]');
+  await sleep(150);
+  const bomCheck = await page.evaluate(() => {
+    const badge = document.getElementById('value-badge')?.textContent || '';
+    const sum = document.getElementById('bom-summary')?.textContent || '';
+    const priced = [...document.querySelectorAll('#bom-tbody tr[data-comp]')].filter(r => r.cells[13]?.textContent?.includes('€')).length;
+    return { badge, sum, priced };
+  });
+  ok(bomCheck.priced >= 25 && !bomCheck.sum.includes('material: 0 €') && bomCheck.sum.includes('z DDV'),
+    `kosovnica (BOM): ${bomCheck.priced} ovrednotenih vrstic in usklajen skupni znesek z DDV`);
+
+  await click('#save-indicator');
+  await sleep(120);
+  const histOpen = await page.evaluate(() => document.getElementById('modal-history')?.classList.contains('open'));
+  ok(histOpen, 'ura shranjevanja: klik odpre modal Zgodovina sprememb in vpliv na ceno (Δ €)');
+  await click('#hist-close');
 }
 
 // ================= Povzetek =================

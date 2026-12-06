@@ -213,14 +213,24 @@ function fmtClock() {
   const d = new Date();
   return d.toTimeString().slice(0, 8);
 }
+let _lastKnownEur = null;
 export function pushUndo(label = 'Sprememba projekta') {
   const entry = { snap: snapshot(), label: String(label || 'Sprememba projekta'), at: fmtClock(), ts: Date.now() };
   undoStack.push(entry);
   if (undoStack.length > MAX_UNDO) undoStack.shift();
   redoStack.length = 0;
-  changeHistory.unshift({ label: entry.label, at: entry.at, ts: entry.ts });
+  changeHistory.unshift({ label: entry.label, at: entry.at, ts: entry.ts, beforeEur: _lastKnownEur, afterEur: null, deltaEur: null });
   if (changeHistory.length > 60) changeHistory.length = 60;
   bus.emit('history-change');
+}
+export function annotateLatestChangePrice(totalEur) {
+  const val = Math.round((+totalEur || 0) * 100) / 100;
+  if (changeHistory.length && changeHistory[0].afterEur == null && Date.now() - changeHistory[0].ts < 5000) {
+    const prev = changeHistory[0].beforeEur ?? _lastKnownEur;
+    changeHistory[0].afterEur = val;
+    if (prev != null) changeHistory[0].deltaEur = Math.round((val - prev) * 100) / 100;
+  }
+  _lastKnownEur = val;
 }
 export function undo() {
   if (!undoStack.length) return false;
@@ -252,7 +262,7 @@ export function peekUndoLabel() { return undoStack.length ? undoStack[undoStack.
 export function peekRedoLabel() { return redoStack.length ? redoStack[redoStack.length - 1].label : ''; }
 export function getChangeHistory() { return changeHistory.slice(); }
 export function logChangeEvent(label) {
-  changeHistory.unshift({ label: String(label || 'Sprememba'), at: fmtClock(), ts: Date.now() });
+  changeHistory.unshift({ label: String(label || 'Sprememba'), at: fmtClock(), ts: Date.now(), beforeEur: _lastKnownEur, afterEur: null, deltaEur: null });
   if (changeHistory.length > 60) changeHistory.length = 60;
   bus.emit('history-change');
 }

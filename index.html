@@ -32,7 +32,8 @@
   </div>
 
   <div class="tb-project">
-    <input id="project-name" value="Nov projekt" size="22" aria-label="Ime projekta" title="Ime projekta">
+    <input id="project-name" value="Nov projekt" size="16" aria-label="Ime projekta" title="Ime projekta">
+    <button type="button" id="btn-quick-tpl" class="btn tb-ghost tb-tpl-btn" title="Shrani trenutni projekt kot predlogo za podobne projekte" aria-label="Shrani kot predlogo">★</button>
   </div>
 
   <details class="tb-menu" id="nav-menu">
@@ -97,8 +98,8 @@
       </select>
     </label>
     <button id="btn-help" class="btn tb-ghost" title="Pomoč in voden ogled">?</button>
-    <span id="sync-chip" class="sync-chip slim" title="Stanje shranjevanja in povezave"><span class="sync-dot"></span><span id="sync-text">Shranjeno</span></span>
-    <span id="save-indicator" class="save-ind">Samodejno shranjeno</span>
+    <span id="sync-chip" class="sync-chip slim" role="button" tabindex="0" title="Stanje shranjevanja in povezave – kliknite za zgodovino sprememb"><span class="sync-dot"></span><span id="sync-text">Shranjeno</span></span>
+    <button type="button" id="save-indicator" class="save-ind btn-save-hist" title="Kliknite za zgodovino sprememb in vpliv na ceno (Δ €)" aria-label="Samodejno shranjeno – odpri zgodovino sprememb">Samodejno shranjeno</button>
     <details class="tb-menu" id="tb-more" title="Več nastavitev">
       <summary class="btn tb-menu-btn" aria-label="Več nastavitev">⋯</summary>
       <div class="tb-drop" id="tb-more-list" role="menu"></div>
@@ -1341,6 +1342,15 @@
     <h3>Nastavitve</h3>
     <div id="settings-body"></div>
     <div class="row right"><button class="btn" id="set-close">Zapri</button></div>
+  </div>
+</div>
+
+<!-- Modal: hitra zgodovina sprememb in vpliv na ceno (Δ €) -->
+<div class="modal" role="dialog" aria-modal="true" id="modal-history" aria-label="Zgodovina sprememb in vpliv na ceno">
+  <div class="modal-box wide" style="max-width:720px">
+    <h3>Zgodovina sprememb in vpliv na ceno (Δ €)</h3>
+    <div id="hist-body"></div>
+    <div class="row right" style="margin-top:10px"><button type="button" class="btn" id="hist-close">Zapri</button></div>
   </div>
 </div>
 
