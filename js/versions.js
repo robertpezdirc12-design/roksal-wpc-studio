@@ -1,6 +1,6 @@
 // Zanesljivo shranjevanje, revizije/različice, samodejno shranjevanje, varnostne kopije,
 // uporabniške pravice in terenski način (telefon).
-import { state, setState, exportJSON, importJSON, commit, bus } from './state.js';
+import { state, setState, exportJSON, importJSON, commit, bus, profileById, getChangeHistory, undo, undoCount } from './state.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const BK_KEY = 'roksal-backups-v1';
@@ -40,13 +40,30 @@ export function compareRevisionToCurrent(idx) {
   if (!v) return null;
   let snap;
   try { snap = JSON.parse(v.snapshot); } catch (e) { return null; }
-  const count = (s) => ({
-    ents: (s.views || []).reduce((a, x) => a + (x.entities || []).length, 0),
-    dims: (s.views || []).reduce((a, x) => a + (x.dims || []).length, 0),
-    comps: (s.components || []).length,
-    meas: (s.measurements || []).length,
-    els3d: Object.values(s.models || {}).reduce((a, m) => a + (m.elements || []).length, 0),
-  });
+  const count = (s) => {
+    let val = 0;
+    const entsByComp = new Map();
+    for (const vw of (s.views || [])) {
+      for (const e of (vw.entities || [])) {
+        if (e.componentId) entsByComp.set(e.componentId, (entsByComp.get(e.componentId) || 0) + 1);
+      }
+    }
+    for (const c of (s.components || [])) {
+      const p = profileById(c.profile || '') || {};
+      const cena = +p.cena || 0;
+      if (!cena) continue;
+      const qty = c.mode === 'fixed' ? (+c.qty || 0) : (entsByComp.get(c.id) || 0);
+      val += qty * cena;
+    }
+    return {
+      ents: (s.views || []).reduce((a, x) => a + (x.entities || []).length, 0),
+      dims: (s.views || []).reduce((a, x) => a + (x.dims || []).length, 0),
+      comps: (s.components || []).length,
+      meas: (s.measurements || []).length,
+      els3d: Object.values(s.models || {}).reduce((a, m) => a + (m.elements || []).length, 0),
+      val: Math.round(val * 100) / 100,
+    };
+  };
   const a = count(snap), b = count(state);
   const rows = [
     ['Elementov v risbah', a.ents, b.ents],
@@ -54,6 +71,7 @@ export function compareRevisionToCurrent(idx) {
     ['Komponent kosovnice', a.comps, b.comps],
     ['3D elementov', a.els3d, b.els3d],
     ['Meritev', a.meas, b.meas],
+    ['Okvirni material (€)', a.val, b.val],
   ];
   // razlike parametrov generatorjev
   const paramDiffs = [];
@@ -155,8 +173,15 @@ export function renderVersions() {
               <button class="mini" data-restore="${idx}">Obnovi</button></td></tr>`;
       }).join('') || '<tr><td colspan="6" class="muted">Ni revizij – ustvarite prvo</td></tr>'}</tbody></table>
     <div id="ver-diff"></div>
+    <h4 style="margin-top:14px">Zgodovina sprememb v seji (${getChangeHistory().length}) ${undoCount() ? `<button type="button" class="mini" id="ver-undo-last">↩ Razveljavi zadnjo (${undoCount()})</button>` : ''}</h4>
+    <div class="change-timeline">${getChangeHistory().slice(0, 12).map(h =>
+      `<div class="tl-row"><code class="tl-time">${esc(h.at)}</code> <span>${esc(h.label)}</span></div>`
+    ).join('') || '<div class="muted">V tej seji še ni bilo zabeleženih sprememb.</div>'}</div>
     <p class="hint">Samodejno shranjevanje poteka sproti v brskalniku; varnostne kopije (zadnje 3) se hranijo ločeno.
     Trenutna revizija risb: <b>${esc(state.project.rev || 'A')}</b> · št. naročila: <b>${esc(state.order?.number || '—')}</b>.</p>`;
+  el('ver-undo-last')?.addEventListener('click', () => {
+    if (undo()) { toast('Zadnja sprememba razveljavljena'); renderVersions(); }
+  });
   el('ver-create')?.addEventListener('click', () => {
     const rev = createRevision(el('ver-note')?.value || '');
     toast(`Revizija ${rev} ustvarjena`);

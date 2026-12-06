@@ -93,6 +93,19 @@ function projectMeta() {
   };
 }
 
+function relAge(tsOrIso) {
+  if (!tsOrIso) return '';
+  const t = typeof tsOrIso === 'number' ? tsOrIso : Date.parse(String(tsOrIso).replace(' ', 'T'));
+  if (!isFinite(t)) return '';
+  const diffMin = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (diffMin < 1) return 'pravkar';
+  if (diffMin < 60) return `pred ${diffMin} min`;
+  const h = Math.round(diffMin / 60);
+  if (h < 24) return `pred ${h} h`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'včeraj' : `pred ${d} dnevi`;
+}
+
 export function listProjects() { return loadLib(); }
 
 export function saveProjectToLibrary(name) {
@@ -105,6 +118,7 @@ export function saveProjectToLibrary(name) {
     id,
     name: key,
     updated: new Date().toISOString().slice(0, 16).replace('T', ' '),
+    updatedTs: Date.now(),
     thumb: thumbnail(),
     meta: projectMeta(),
     data, // vrnemo ga za klicatelja; v knjižnici je shranjen ločeno
@@ -164,7 +178,7 @@ export function renderLibrary() {
         <h4>${esc(p.name)}</h4>
         <p>${esc(p.meta?.client || '—')} · ${esc(p.meta?.number || '')} · rev. ${esc(p.meta?.rev || 'A')}</p>
         <p>${p.meta?.ents || 0} elementov${p.meta?.price ? ` · ≈ ${String(p.meta.price).replace('.', ',')} €` : ''}</p>
-        <p class="muted">posodobljeno ${esc(p.updated || '')}</p>
+        <p class="muted">posodobljeno ${esc(p.updated || '')}${relAge(p.updatedTs || p.updated) ? ` · <b>${esc(relAge(p.updatedTs || p.updated))}</b>` : ''}</p>
         <div style="margin-top:6px">
           <button class="mini" data-prj-open="${p.id}">Odpri</button>
           <button class="mini" data-prj-dup="${p.id}">Podvoji</button>

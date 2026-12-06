@@ -1,7 +1,8 @@
 // Roksal WPC Studio – zagon in vezava vmesnika.
 import {
   state, bus, newState, setState, loadLocal, saveLocal, exportJSON, importJSON,
-  undo, redo, commit, pushUndo, activeView, layerById, findEntity, findDim, entityLength,
+  undo, redo, undoCount, redoCount, peekUndoLabel, peekRedoLabel,
+  commit, pushUndo, activeView, layerById, findEntity, findDim, entityLength,
   fmtM, PROFILES, profileById,
 } from './state.js';
 import { initEditor, requestRender, fitView, getSelection, setSelection, clearSelection, getSnapSettings, setToolHandlers } from './editor.js';
@@ -26,7 +27,9 @@ import { initQuickActions } from './quickactions.js';
 import { initTemplates } from './templates.js';
 import { initVariants } from './variants.js';
 import { initWizard } from './wizard.js';
-import { initSync } from './sync.js';
+import { initSync, syncStatus } from './sync.js';
+import { applyParamsToForm } from './formmap.js';
+import { initCatalog } from './catalog.js';
 import { initShare } from './share.js';
 import { initCopilot } from './copilot.js';
 import { initContextMenu } from './contextmenu.js';
@@ -91,6 +94,7 @@ function boot() {
   initOperations();
   initSymbols();
   initProjects();
+  initCatalog();
   initAiExtras();
   initVoice();
   initSettings();
@@ -155,7 +159,8 @@ function boot() {
       sel.addEventListener('change', () => {
         L.setLang(sel.value);
         L.applyI18n();
-        toast(L.getLang() === 'en' ? 'Interface language: English' : 'Jezik vmesnika: slovenščina');
+        const names = { sl: 'Jezik vmesnika: slovenščina', en: 'Interface language: English', hr: 'Jezik sučelja: hrvatski', de: 'Sprache: Deutsch' };
+        toast(names[L.getLang()] || names.sl);
       });
     }
   }).catch(() => { /* tiho */ });
@@ -207,6 +212,9 @@ function boot() {
   }).catch(() => { /* tiho */ });
   // pravno obvestilo (pogoji uporabe, politika zasebnosti)
   document.getElementById('btn-pravno')?.addEventListener('click', () => document.getElementById('modal-pravno')?.classList.add('open'));
+  // zaščita pred dvojnimi kliki, varovalo ob zaprtju (beforeunload) in iskalnika v pomoči/dokumentaciji
+  initActionGuardsAndSafety();
+  initHelpAndDocSearch();
   document.getElementById('pravno-close')?.addEventListener('click', () => document.getElementById('modal-pravno')?.classList.remove('open'));
   // aktivni pogled: prvi zapolnjeni (generatorji ustvarijo svoje poglede)
   const curView = state.views.find(v => v.id === state.activeView);
@@ -363,10 +371,55 @@ function wireTopbar() {
     if (node) printElement(node, 'Tehnične risbe – ' + state.project.name);
   });
   el('btn-zoomfit')?.addEventListener('click', () => fitView());
-  el('btn-undo')?.addEventListener('click', () => { undo(); renderPropPanel(); renderDimList(); });
-  el('btn-redo')?.addEventListener('click', () => { redo(); renderPropPanel(); renderDimList(); });
-  bus.on('cmd-undo', () => { undo(); renderPropPanel(); renderDimList(); });
-  bus.on('cmd-redo', () => { redo(); renderPropPanel(); renderDimList(); });
+  const runUndo = () => {
+    const lbl = peekUndoLabel();
+    if (undo()) {
+      for (const [k, g] of Object.entries(state.generators || {})) {
+        if (g && g.params) try { applyParamsToForm(k, g.params); } catch (e) { /* tiho */ }
+      }
+      renderPropPanel(); renderDimList(); renderMeasTable();
+      toast(lbl ? `↩ Razveljavljeno: ${lbl}` : '↩ Razveljavljeno');
+    } else {
+      toast('Ni več korakov za razveljavitev.');
+    }
+  };
+  const runRedo = () => {
+    const lbl = peekRedoLabel();
+    if (redo()) {
+      for (const [k, g] of Object.entries(state.generators || {})) {
+        if (g && g.params) try { applyParamsToForm(k, g.params); } catch (e) { /* tiho */ }
+      }
+      renderPropPanel(); renderDimList(); renderMeasTable();
+      toast(lbl ? `↪ Uveljavljeno: ${lbl}` : '↪ Uveljavljeno');
+    } else {
+      toast('Ni korakov za ponovno uveljavitev.');
+    }
+  };
+  const syncUndoButtons = () => {
+    const uCnt = undoCount(), rCnt = redoCount();
+    const uLbl = peekUndoLabel(), rLbl = peekRedoLabel();
+    for (const id of ['tb-undo', 'btn-undo']) {
+      const b = el(id);
+      if (!b) continue;
+      if (id === 'tb-undo') b.disabled = uCnt === 0;
+      b.title = uCnt ? `Razveljavi (Ctrl+Z): ${uLbl} · še ${uCnt} korakov` : 'Razveljavi (Ctrl+Z) – sklad je prazen';
+    }
+    for (const id of ['tb-redo', 'btn-redo']) {
+      const b = el(id);
+      if (!b) continue;
+      if (id === 'tb-redo') b.disabled = rCnt === 0;
+      b.title = rCnt ? `Uveljavi (Ctrl+Y): ${rLbl} · še ${rCnt} korakov` : 'Uveljavi (Ctrl+Y) – sklad je prazen';
+    }
+  };
+  el('btn-undo')?.addEventListener('click', runUndo);
+  el('btn-redo')?.addEventListener('click', runRedo);
+  el('tb-undo')?.addEventListener('click', runUndo);
+  el('tb-redo')?.addEventListener('click', runRedo);
+  bus.on('cmd-undo', runUndo);
+  bus.on('cmd-redo', runRedo);
+  bus.on('history-change', syncUndoButtons);
+  bus.on('change', syncUndoButtons);
+  setTimeout(syncUndoButtons, 150);
 }
 
 // ---------------- ena opravilna vrstica: spustna menija namesto pasov ----------------
@@ -926,17 +979,140 @@ function wireHud() {
   bus.on('cursor', ({ world, snap }) => updateHud(world, snap));
 }
 
-// ---- pametni vnosi (sprejme „6 m“, „6000mm“) + takojšnja validacija ----
-function validateField(inp) {
-  if (inp.dataset.min == null) return;
-  const v = parseFloat(inp.value);
-  const mn = parseFloat(inp.dataset.min), mx = parseFloat(inp.dataset.max);
-  const bad = isFinite(v) && (v < mn || v > mx);
-  inp.classList.toggle('invalid', bad);
-  inp.title = bad ? 'Priporočeno območje: ' + mn + '–' + mx + ' mm' : '';
+// ---- pametni vnosi + sprotna validacija s pojasnilom Kaj → Zakaj → Kako popraviš (#3, #14) ----
+const FIELD_RULES = {
+  'wf-height': { min: 300, max: 3000, rec: 1800, unit: 'mm', why: 'Višina nad 3000 mm močno poveča vetrni moment na stebre in sidra.', fix: 'Izberite višino med 600 in 2400 mm (standardno 1800 mm).' },
+  'wf-post-spacing': { min: 600, max: 2500, rec: 1800, unit: 'mm', why: 'Prevelik razmik stebrov povzroči poves WPC desk in preobremenitev sider ob vetru.', fix: 'Priporočamo razmik 1500–2000 mm (pri močni burji do 1500 mm).' },
+  'wf-gap': { min: 2, max: 25, rec: 5, unit: 'mm', why: 'WPC profili se temperaturno raztezajo; brez reže pride do napenjanja in ukrivljanja.', fix: 'Nastavite dilatacijsko režo 4–6 mm.' },
+  'wf-handrail-h': { min: 500, max: 1400, rec: 1000, unit: 'mm', why: 'Varovalna višina držala mora ustrezati ergonomiji in varnosti.', fix: 'Standardna višina držala je 900–1100 mm.' },
+  'd-l': { min: 500, max: 60000, rec: 6000, unit: 'mm', why: 'Dolžina terase zunaj meja povzroči nerealno mrežo podkonstrukcije.', fix: 'Vnesite dolžino v milimetrih (npr. 6000 mm ali 6 m).' },
+  'd-w': { min: 500, max: 30000, rec: 4000, unit: 'mm', why: 'Širina terase mora omogočati vsaj dva nosilca podkonstrukcije.', fix: 'Vnesite širino med 500 in 30000 mm (npr. 4000 mm).' },
+  'd-gap': { min: 3, max: 12, rec: 5, unit: 'mm', why: 'Premajhna reža zadržuje vodo in prepreči raztezanje desk; prevelika je nevarna za hojo.', fix: 'Priporočena reža med deskami terase je 5–6 mm.' },
+  'd-wallgap': { min: 10, max: 60, rec: 15, unit: 'mm', why: 'Ob steni je nujna dilatacija vsaj 10 mm za raztezanje in odvodnjavanje.', fix: 'Nastavite odmik od stene 10–20 mm.' },
+  'd-joist-spacing': { min: 150, max: 500, rec: 350, unit: 'mm', why: 'Pri razmiku letev nad 400–500 mm se WPC deska pod obremenitvijo upogiba čez L/300.', fix: 'Za WPC deske 21 mm uporabite razmik letev 300–400 mm.' },
+  'd-support-spacing': { min: 300, max: 2000, rec: 800, unit: 'mm', why: 'Prevelik razpon med podnožji preobremeni podkonstrukcijsko letev.', fix: 'Za WPC letve 40×60 nastavite 500–800 mm, za jeklo do 1500 mm.' },
+  'd-slope': { min: 0, max: 8, rec: 1.5, unit: '%', why: 'Brez minimalnega padca zastaja voda, nad 5 % pa je površina neprijetna.', fix: 'Priporočen padec za odvodnjavanje je 1–2 %.' },
+  's-h': { min: 180, max: 6000, rec: 1200, unit: 'mm', why: 'Skupna višina določa število stopnic po Blondelovem pravilu (2V + G ≈ 630 mm).', fix: 'Vnesite skupno višino v mm (vsaj 180 mm za eno stopnico).' },
+  's-len': { min: 250, max: 15000, rec: 2100, unit: 'mm', why: 'Prekratka tlorisna dolžina povzroči prestrme in nevarne stopnice.', fix: 'Povečajte tlorisno dolžino (približno 270–300 mm na stopnico).' },
+  's-w': { min: 500, max: 2500, rec: 1000, unit: 'mm', why: 'Preozke stopnice otežujejo prehod, preširoke pa zahtevajo vmesno tetivo.', fix: 'Priporočena uporabna širina stopnic je 900–1200 mm.' },
+  's-overhang': { min: 0, max: 40, rec: 25, unit: 'mm', why: 'Previs nad 40 mm brez podpore tvega odlom prednjega roba WPC deske.', fix: 'Nastavite prednji previs pohoda med 20 in 30 mm.' },
+  'fa-len': { min: 500, max: 60000, rec: 8000, unit: 'mm', why: 'Dolžina fasadnega polja mora biti med 0,5 m in 60 m.', fix: 'Vnesite dolžino stene v mm (npr. 8000).' },
+  'fa-h': { min: 500, max: 25000, rec: 3000, unit: 'mm', why: 'Višina fasade vpliva na vetrni tlak in vertikalno sidranje.', fix: 'Vnesite višino v mm (npr. 3000).' },
+  'fa-batten-spacing': { min: 150, max: 650, rec: 400, unit: 'mm', why: 'Prevelik razmik podkonstrukcijskih letev povzroči valovanje fasadne obloge.', fix: 'Uporabite razmik letev 350–500 mm.' },
+  'fa-vent': { min: 20, max: 80, rec: 30, unit: 'mm', why: 'Prezračevalni kanal pod 20 mm ne odvaja kondenza za WPC oblogo.', fix: 'Zagotovite prezračevalni sloj vsaj 25–30 mm z mrežico spodaj/zgoraj.' },
+  'fa-anchor-spacing': { min: 150, max: 1000, rec: 600, unit: 'mm', why: 'Redko sidranje ne prenese srka vetra na vogalih objekta.', fix: 'Priporočamo sidranje na 400–600 mm.' },
+  'cut-kerf': { min: 0, max: 12, rec: 3, unit: 'mm', why: 'Širina žaginega lista nad 12 mm ni običajna za krožne žage.', fix: 'Običajna debelina lista je 2,8–4 mm.' },
+  'cut-min-offcut': { min: 50, max: 3000, rec: 300, unit: 'mm', why: 'Meja določa, katere ostanke delavnica shrani za naslednja naročila.', fix: 'Priporočena meja uporabnega ostanka je 250–500 mm.' },
+};
+
+let formDirty = false;
+
+function renderFieldError(inp, errObj) {
+  const lbl = inp.closest('label');
+  if (!lbl) return;
+  let box = lbl.querySelector('.field-err');
+  if (!errObj) {
+    inp.classList.remove('invalid');
+    inp.removeAttribute('aria-invalid');
+    inp.title = '';
+    if (box) box.remove();
+    return;
+  }
+  inp.classList.add('invalid');
+  inp.setAttribute('aria-invalid', 'true');
+  inp.title = `${errObj.what} — ${errObj.why} ${errObj.how}`;
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'field-err';
+    box.setAttribute('role', 'alert');
+    lbl.appendChild(box);
+  }
+  box.innerHTML = `<span><b>${errObj.what}</b> · ${errObj.why} <em>${errObj.how}</em></span>` +
+    (errObj.fixVal != null ? ` <button type="button" class="mini field-fix-btn">Nastavi ${String(errObj.fixVal).replace('.', ',')} ${errObj.unit || ''}</button>` : '');
+  box.querySelector('.field-fix-btn')?.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    inp.value = String(errObj.fixVal);
+    inp.dispatchEvent(new window.Event('input', { bubbles: true }));
+    inp.dispatchEvent(new window.Event('change', { bubbles: true }));
+  });
 }
+
+function validateField(inp) {
+  if (!inp) return true;
+  const rule = FIELD_RULES[inp.id];
+  const mn = rule ? rule.min : (inp.dataset.min != null ? parseFloat(inp.dataset.min) : null);
+  const mx = rule ? rule.max : (inp.dataset.max != null ? parseFloat(inp.dataset.max) : null);
+  if (mn == null || mx == null) return true;
+  const raw = String(inp.value ?? '').trim();
+  if (raw === '') {
+    renderFieldError(inp, {
+      what: 'Manjkajoča vrednost',
+      why: rule?.why || 'Polje ne sme biti prazno za pravilen izračun geometrije.',
+      how: rule?.fix || `Vnesite število med ${mn} in ${mx} mm.`,
+      fixVal: rule?.rec ?? mn,
+      unit: rule?.unit || 'mm',
+    });
+    return false;
+  }
+  // če uporabnik še tipka mersko enoto (npr. "6 m") ali izraz, počakamo na pretvorbo ob change
+  if (/[a-zA-Z+\-*/()]/.test(raw) && !/^-?\d/.test(raw)) return true;
+  const v = parseFloat(raw.replace(',', '.'));
+  if (!isFinite(v) && !/[a-zA-Z]/.test(raw)) {
+    renderFieldError(inp, {
+      what: 'Neveljaven številski vnos',
+      why: 'Polje pričakuje številsko mero (ali vnos z enoto, npr. 4,5 m).',
+      how: rule?.fix || `Vnesite vrednost med ${mn} in ${mx}.`,
+      fixVal: rule?.rec ?? mn,
+      unit: rule?.unit || 'mm',
+    });
+    return false;
+  }
+  if (isFinite(v) && (v < mn || v > mx)) {
+    const unit = rule?.unit || 'mm';
+    renderFieldError(inp, {
+      what: `Vrednost ${String(v).replace('.', ',')} ${unit} je zunaj priporočenega območja (${mn}–${mx} ${unit})`,
+      why: rule?.why || 'Vrednost zunaj dovoljenih meja lahko povzroči konstrukcijsko ali montažno neskladnost.',
+      how: rule?.fix || `Uporabite vrednost med ${mn} in ${mx} ${unit}.`,
+      fixVal: rule?.rec ?? Math.min(mx, Math.max(mn, Math.round(v))),
+      unit,
+    });
+    return false;
+  }
+  renderFieldError(inp, null);
+  return true;
+}
+
+function validateTextareaSyntax(ta) {
+  if (!ta || ta.id !== 'wf-segments') return;
+  const lines = String(ta.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const badLine = lines.findIndex(ln => {
+    const p = ln.split(/[;,\s]+/);
+    const len = parseFloat((p[0] || '').replace(',', '.'));
+    return !isFinite(len) || len < 200 || len > 100000;
+  });
+  if (!lines.length || badLine >= 0) {
+    renderFieldError(ta, {
+      what: !lines.length ? 'Ni vnesenih odsekov ograje' : `Vrstica ${badLine + 1} nima veljavne dolžine (200–100000 mm)`,
+      why: 'Generator ograje potrebuje vsaj en odsek v obliki dolžina,kot,naklon.',
+      how: 'Primer pravilnega vnosa: 6000,90,0 (dolžina v mm, kot v °, naklon v %).',
+      fixVal: !lines.length ? '6000,0,0' : null,
+      unit: '',
+    });
+  } else {
+    renderFieldError(ta, null);
+  }
+}
+
 function enhanceFormInputs() {
-  document.querySelectorAll('#tab-build input, #tab-measure input').forEach(inp => {
+  for (const [id, r] of Object.entries(FIELD_RULES)) {
+    const inp = el(id);
+    if (inp && inp.dataset.min == null) {
+      inp.dataset.min = String(r.min);
+      inp.dataset.max = String(r.max);
+    }
+  }
+  document.querySelectorAll('#tab-build input, #tab-measure input, #cut-panel input').forEach(inp => {
     if (inp.dataset.smart) return;
     inp.dataset.smart = '1';
     inp.addEventListener('change', () => {
@@ -965,9 +1141,18 @@ function enhanceFormInputs() {
       }
       validateField(inp);
     });
-    inp.addEventListener('input', () => validateField(inp));
+    inp.addEventListener('input', () => {
+      if (inp.closest('#tab-build')) formDirty = true;
+      validateField(inp);
+    });
     validateField(inp);
   });
+  const wfSeg = el('wf-segments');
+  if (wfSeg && !wfSeg.dataset.smartTa) {
+    wfSeg.dataset.smartTa = '1';
+    wfSeg.addEventListener('input', () => { formDirty = true; validateTextareaSyntax(wfSeg); });
+    validateTextareaSyntax(wfSeg);
+  }
 }
 
 // ---- drsniki parametrov (Customizer vzorec): živ predogled ključnih mer ----
@@ -1026,31 +1211,90 @@ function setCalcStatus(ms, elements) {
 }
 window.setCalcStatus = setCalcStatus;
 
-// ---- kontekstualni namigi za zahtevna polja (sistem data-tip) ----
+// ---- kontekstualna pomoč (? značke z oblačkom na klik/fokus/lebdenje — #4) ----
 const FIELD_TIPS = {
-  'wf-segments': 'Vsaka vrstica je odsek: dolžina,kot naslednjega odseka (°),naklon (%). Primer: 5000,90,0',
-  'wf-gates': 'Vsaka vrstica so vrata: številka odseka,pozicija od začetka (mm),širina (mm). Primer: 1,2000,1000',
-  'wf-post-spacing': 'Največji dovoljeni razmik stebrov; vogalni steber se šteje enkrat za oba odseka.',
-  'wf-gap': 'Priporočeno za ograje: 3–5 mm. Večji razmik pomeni večjo režo med deskami.',
-  'd-poly': 'Vsaka vrstica je vogal: x,y (mm). Zaporedje določa obliko L / U / nepravilno.',
-  'd-obstacles': 'Vsaka vrstica je ovira: x,y,širina,višina,ime (mm). Program okoli nje izreže deske.',
-  'd-wallgap': 'Dilatacija ob steni: najmanj 10 mm (priporočeno 10–60 mm).',
-  'd-joist-spacing': 'Razmik letev 150–600 mm; manjši razmik = več letev in trdnejša podlaga.',
-  'fa-openings': 'Vsaka vrstica je odprtina: x,y,širina,višina,vrsta (okno/vrata).',
-  'fa-obstacles': 'Vsaka vrstica je ovira: x,y,širina,višina,ime (žleb, cev, klima …).',
-  'fa-vent': 'Prezračevalni prostor 20–60 mm; priporočeno 30 mm za zadosten pretok zraka.',
-  'fa-anchor-spacing': 'Razmik sidranja 150–1200 mm, odvisen od podlage (beton, opeka, les, panel).',
-  's-opening': 'Dolžina odprtine v stropu (mm) za preverjanje višine pod stopnicami; 0 = ni podatka.',
-  's-overhang': 'Prednji previs pohoda 20–40 mm; priporočeno 30 mm.',
-  'cut-kerf': 'Širina žaginega lista (izguba materiala) – upošteva se pri vsakem rezu.',
-  'cut-min-offcut': 'Ostanki krajši od te meje se ne hranijo v skladišču.',
-  'meas-value': 'Vrednost lahko vnesete kot 4500, 450 cm ali 4,5 – program pretvori v mm.',
-  'cal-dist': 'Znana razdalja med referenčnima točkama na fotografiji (npr. širina vrat).',
+  'wf-segments': 'Vsaka vrstica je odsek: dolžina (mm), kot naslednjega odseka (°), naklon (%). Primer: 5000,90,0.',
+  'wf-height': 'Skupna višina ograje od tal/podlage v mm (standardno 1200–1800 mm; ob močni burji preverite vetrni izračun).',
+  'wf-gates': 'Vsaka vrstica so vrata: št. odseka, pozicija od začetka (mm), širina vrat (mm). Primer: 1,2000,1000.',
+  'wf-post-spacing': 'Največji dovoljeni osni razmik stebrov (priporočeno 1500–2000 mm). Vogalni steber se šteje enkrat.',
+  'wf-gap': 'Dilatacijska reža med WPC deskami ograje (priporočeno 4–6 mm zaradi toplotnega raztezanja).',
+  'wf-mount': 'Način temeljenja/sidranja stebrov: prirobnica na betonski venec ali točkovni vkop v beton C25/30.',
+  'd-l': 'Dolžina terase v mm (lahko vpišete tudi npr. 6 m ali izraz 4500+1500).',
+  'd-w': 'Širina terase od stene objekta navzven v mm.',
+  'd-gap': 'Reža med deskami terase za odtekanje vode in raztezanje (standardno 5 mm s skritimi sponkami).',
+  'd-poly': 'Vsaka vrstica je vogal poligona: x,y (mm). Zaporedje določa obliko L / U / nepravilne terase.',
+  'd-obstacles': 'Vsaka vrstica je ovira: x,y,širina,višina,ime (mm). Program okoli nje samodejno izreže deske in doda obrobo.',
+  'd-wallgap': 'Obvezna dilatacija ob fasadi/steni: najmanj 10 mm (priporočeno 15 mm), da konstrukcija ne pritiska v steno.',
+  'd-joist-spacing': 'Osni razmik podkonstrukcijskih letev (za WPC 21 mm priporočeno 300–400 mm po izračunu L/300).',
+  'd-support-spacing': 'Razmik nastavljivih podnožij ali točkovnih podpor vzdolž podkonstrukcijske letve (500–800 mm za WPC letev).',
+  'd-slope': 'Vzdolžni padec terase (1–2 % stran od objekta) preprečuje zastajanje meteorne vode.',
+  'fa-openings': 'Vsaka vrstica je odprtina v fasadi: x,y,širina,višina,vrsta (okno/vrata v mm).',
+  'fa-obstacles': 'Vsaka vrstica je preboj/ovira: x,y,širina,višina,ime (žleb, cev, zunanja enota klime …).',
+  'fa-vent': 'Prezračevalni kanal za WPC fasado (25–40 mm) omogoča odvod vlage in hlajenje obloge poleti.',
+  'fa-batten-spacing': 'Osni razmik nosilnih letev fasade (priporočeno 350–500 mm).',
+  'fa-anchor-spacing': 'Vertikalni razmik sider v nosilno steno (400–600 mm, odvisno od podlage: beton, opeka, les).',
+  's-h': 'Skupna višinska razlika od spodnjih do zgornjih tal v mm – program sam izračuna optimalno število stopnic.',
+  's-len': 'Razpoložljiva tlorisna dolžina stopnišča v mm.',
+  's-opening': 'Dolžina stropne odprtine (mm) za kontrolo svetle prehodne višine (≥ 2000 mm); 0 = zunanje stopnice.',
+  's-overhang': 'Prednji previs pohodne deske čez čelo stopnice (priporočeno 20–30 mm).',
+  'cut-kerf': 'Debelina žaginega lista (izguba pri vsakem rezu v mm, običajno 3 mm).',
+  'cut-strategy': 'FFD razvrsti najdaljše kose najprej; BFD poišče palico z najmanjšim preostankom.',
+  'cut-min-offcut': 'Ostanki krajši od te dolžine se štejejo kot odpad in se ne vračajo v skladišče.',
+  'meas-value': 'Mero lahko vpišete kot 4500, 450 cm ali 4,5 m – program jo pretvori v milimetre.',
+  'cal-dist': 'Dejanska izmerjena razdalja med označenima točkama na fotografiji (npr. širina podboja 900 mm).',
 };
+
+let helpPopBound = false;
 function enhanceTips() {
   for (const [id, tip] of Object.entries(FIELD_TIPS)) {
     const inp = document.getElementById(id);
-    if (inp && !inp.dataset.tip) inp.dataset.tip = tip;
+    if (!inp) continue;
+    if (!inp.dataset.tip) inp.dataset.tip = tip;
+    const lbl = inp.closest('label');
+    if (!lbl || lbl.querySelector('.help-q')) continue;
+    const wrap = document.createElement('span');
+    wrap.className = 'help-wrap';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'help-q';
+    btn.textContent = '?';
+    btn.setAttribute('aria-label', 'Pomoč: ' + tip);
+    btn.setAttribute('aria-expanded', 'false');
+    const pop = document.createElement('span');
+    pop.className = 'help-pop';
+    pop.setAttribute('role', 'tooltip');
+    pop.textContent = tip;
+    btn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const willOpen = !wrap.classList.contains('open');
+      document.querySelectorAll('.help-wrap.open').forEach(w => {
+        w.classList.remove('open');
+        w.querySelector('.help-q')?.setAttribute('aria-expanded', 'false');
+      });
+      wrap.classList.toggle('open', willOpen);
+      btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+    wrap.append(btn, pop);
+    inp.insertAdjacentElement('beforebegin', wrap);
+  }
+  if (!helpPopBound && typeof document !== 'undefined') {
+    helpPopBound = true;
+    document.addEventListener('click', (ev) => {
+      if (ev.target.closest && ev.target.closest('.help-wrap')) return;
+      document.querySelectorAll('.help-wrap.open').forEach(w => {
+        w.classList.remove('open');
+        w.querySelector('.help-q')?.setAttribute('aria-expanded', 'false');
+      });
+    });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        document.querySelectorAll('.help-wrap.open').forEach(w => {
+          w.classList.remove('open');
+          w.querySelector('.help-q')?.setAttribute('aria-expanded', 'false');
+        });
+      }
+    });
   }
 }
 
@@ -1110,7 +1354,7 @@ function initA11yPolish() {
 
 // ---- prilagoditev vrstice: presežek kontrol se zloži v „⋯“ (nič odrezanega) ----
 function initTopbarFit() {
-  const OVERFLOW = ['#sync-chip', '#save-indicator', '#btn-install', '#btn-help', '#btn-settings', '#btn-theme', '.tb-role', '#btn-field'];
+  const OVERFLOW = ['#sync-chip', '#save-indicator', '#btn-install', '#btn-help', '#btn-settings', '#btn-theme', '.tb-role', '#btn-field', '#tb-redo', '#tb-undo'];
   const moreList = document.getElementById('tb-more-list');
   const moreBtn = document.getElementById('tb-more');
   const topbar = document.querySelector('.topbar');
@@ -1187,6 +1431,79 @@ function enhanceSwatches() {
     sel.addEventListener('change', update);
     update();
   });
+}
+
+// ---- zaščita pred dvojnimi kliki (#6), indikator izračuna (#5) in varovalo ob zaprtju (#2) ----
+function initActionGuardsAndSafety() {
+  const GEN_IDS = ['wf-generate', 'd-generate', 's-generate', 'fa-generate'];
+  const HEAVY_IDS = [
+    ...GEN_IDS,
+    'doc-generate', 'doc-pdf', 'doc-pdfa', 'sheet-pdf',
+    'ex-zip', 'ex-xlsx', 'ex-ifc', 'ex-step', 'ex-stl', 'ex-3mf', 'ex-glb', 'ex-usdz',
+    'cut-run', 'ws-compare', 'ex-ai-text',
+  ];
+  for (const id of HEAVY_IDS) {
+    const btn = el(id);
+    if (!btn || btn.dataset.busyGuard) continue;
+    btn.dataset.busyGuard = '1';
+    btn.addEventListener('click', (ev) => {
+      if (btn.dataset.busy === '1' && !(GEN_IDS.includes(id) && formDirty)) {
+        ev.stopImmediatePropagation();
+        ev.preventDefault();
+        return;
+      }
+      btn.dataset.busy = '1';
+      btn.setAttribute('aria-busy', 'true');
+      btn.classList.add('is-busy');
+      if (GEN_IDS.includes(id)) {
+        formDirty = false;
+        const s = el('calc-status');
+        if (s) { s.hidden = false; s.innerHTML = '<span class="calc-dot"></span> ⏳ Izračunam geometrijo, kosovnico in 3D model …'; }
+      }
+      const cooldown = id === 'doc-pdfa' || id === 'ex-ai-text' || id === 'ex-zip' ? 900 : 120;
+      setTimeout(() => {
+        delete btn.dataset.busy;
+        btn.removeAttribute('aria-busy');
+        btn.classList.remove('is-busy');
+      }, cooldown);
+    }, true);
+  }
+  bus.on('change', () => {
+    // če je bila sprememba zapisana v stanje, je shranjevanje prevzel sync.js
+  });
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', (ev) => {
+      const pending = (typeof syncStatus === 'function' ? syncStatus().pending : 0) > 0;
+      if (pending || formDirty) {
+        ev.preventDefault();
+        ev.returnValue = 'Imate nepotrjene spremembe v obrazcu ali shranjevanje v teku.';
+        return ev.returnValue;
+      }
+    });
+  }
+}
+
+// ---- iskalnik v Pomoči in Dokumentaciji (#11) ----
+function initHelpAndDocSearch() {
+  el('doc-search')?.addEventListener('input', () => {
+    import('./dokumentacija.js').then(m => m.renderDocSet && m.renderDocSet()).catch(() => {});
+  });
+  const hs = el('help-search');
+  if (hs) {
+    hs.addEventListener('input', () => {
+      const q = (hs.value || '').trim().toLowerCase();
+      const box = el('modal-help');
+      if (!box) return;
+      let shown = 0;
+      box.querySelectorAll('.help-steps li, ul li, .help-searchable').forEach(node => {
+        const hit = !q || node.textContent.toLowerCase().includes(q);
+        node.style.display = hit ? '' : 'none';
+        if (hit) shown++;
+      });
+      const stat = el('help-search-stat');
+      if (stat) stat.textContent = q ? `Najdenih razdelkov: ${shown}` : '';
+    });
+  }
 }
 
 boot();

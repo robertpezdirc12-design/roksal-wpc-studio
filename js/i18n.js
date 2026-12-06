@@ -30,12 +30,42 @@ const DICT = {
     'label.saved': 'Saved', 'label.saving': 'Saving…', 'label.step': 'step',
     'lang.label': 'Language / Jezik',
   },
+  hr: {
+    'app.name': 'Roksal WPC Studio',
+    'menu.view': 'Prikaz', 'menu.flow': 'Narudžba', 'menu.content': 'Sadržaj', 'menu.file': 'Datoteka',
+    'btn.search': 'Traži / naredbe', 'btn.print': 'Ispis / PDF', 'btn.pdf': 'PDF (arhivski)',
+    'btn.pdfa': 'PDF/A (arhivski)', 'btn.export': 'Izvoz', 'btn.close': 'Zatvori', 'btn.skip': 'Preskoči i istraži',
+    'btn.next': 'Dalje', 'btn.prev': 'Natrag', 'btn.generate': 'Generiraj model', 'btn.templates': 'Predlošci projekata',
+    'btn.photoview': 'Prikaz na fotografiji', 'btn.library': 'Knjižnica projekata', 'btn.help': 'Pomoć / vodič',
+    'welcome.title': 'Projektiranje WPC konstrukcija – od izmjere do ponude',
+    'welcome.cta': 'Brzi početak', 'welcome.continue': 'Nastavi rad', 'welcome.demo': 'Demo projekt',
+    'welcome.alt': 'ili istražite sami',
+    'label.project': 'Projekt', 'label.material': 'Materijal modula', 'label.control': 'Kontrola',
+    'label.saved': 'Spremljeno', 'label.saving': 'Spremanje …', 'label.step': 'korak',
+    'lang.label': 'Jezik / Language',
+  },
+  de: {
+    'app.name': 'Roksal WPC Studio',
+    'menu.view': 'Ansicht', 'menu.flow': 'Auftrag', 'menu.content': 'Inhalt', 'menu.file': 'Datei',
+    'btn.search': 'Suche / Befehle', 'btn.print': 'Drucken / PDF', 'btn.pdf': 'PDF (Archiv)',
+    'btn.pdfa': 'PDF/A (Archiv)', 'btn.export': 'Exportieren', 'btn.close': 'Schließen', 'btn.skip': 'Überspringen',
+    'btn.next': 'Weiter', 'btn.prev': 'Zurück', 'btn.generate': 'Modell erzeugen', 'btn.templates': 'Projektvorlagen',
+    'btn.photoview': 'Fotoansicht', 'btn.library': 'Projektbibliothek', 'btn.help': 'Hilfe / Rundgang',
+    'welcome.title': 'WPC-Konstruktionsplanung – vom Aufmaß bis zum Angebot',
+    'welcome.cta': 'Schnellstart', 'welcome.continue': 'Weiterarbeiten', 'welcome.demo': 'Demo-Projekt',
+    'welcome.alt': 'oder selbst erkunden',
+    'label.project': 'Projekt', 'label.material': 'Modulmaterial', 'label.control': 'Prüfung',
+    'label.saved': 'Gespeichert', 'label.saving': 'Speichern …', 'label.step': 'Schritt',
+    'lang.label': 'Sprache / Jezik',
+  },
 };
 
+const SUPPORTED_LANGS = new Set(['sl', 'en', 'hr', 'de']);
+const LOCALE_MAP = { sl: 'sl-SI', en: 'en-GB', hr: 'hr-HR', de: 'de-DE' };
 let lang = 'sl';
 export function getLang() { return lang; }
 export function setLang(l) {
-  lang = l === 'en' ? 'en' : 'sl';
+  lang = SUPPORTED_LANGS.has(l) ? l : 'sl';
   try { if (typeof localStorage !== 'undefined') localStorage.setItem('roksal-lang', lang); } catch (e) { /* tiho */ }
   if (typeof document !== 'undefined') document.documentElement.lang = lang;
 }
@@ -43,10 +73,10 @@ export function t(key) {
   return (DICT[lang] && DICT[lang][key]) || DICT.sl[key] || key;
 }
 export function fmtNum(v, d = 2) {
-  try { return new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'sl-SI', { minimumFractionDigits: d, maximumFractionDigits: d }).format(v); } catch (e) { return String(v); }
+  try { return new Intl.NumberFormat(LOCALE_MAP[lang] || 'sl-SI', { minimumFractionDigits: d, maximumFractionDigits: d }).format(v); } catch (e) { return String(v); }
 }
 export function fmtDate(dt = new Date()) {
-  try { return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'sl-SI').format(dt); } catch (e) { return String(dt); }
+  try { return new Intl.DateTimeFormat(LOCALE_MAP[lang] || 'sl-SI').format(dt); } catch (e) { return String(dt); }
 }
 
 // uporaba jezika na ključnih elementih (data-i18n="ključ" -> textContent)
@@ -54,7 +84,7 @@ export function applyI18n() {
   if (typeof document === 'undefined') return;
   try {
     const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('roksal-lang') : null;
-    if (saved) lang = saved === 'en' ? 'en' : 'sl';
+    if (saved && SUPPORTED_LANGS.has(saved)) lang = saved;
   } catch (e) { /* tiho */ }
   document.documentElement.lang = lang;
   for (const n of document.querySelectorAll('[data-i18n]')) {

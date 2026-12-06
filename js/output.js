@@ -130,15 +130,36 @@ function bomRowPrice(r) {
   } catch (e) { return 0; }
 }
 let bomSort = 'pos';
+let bomMatFilter = 'all';
+function matchesBomMatFilter(r) {
+  if (bomMatFilter === 'all') return true;
+  const pid = String(r.profile || '').toLowerCase();
+  const nm = String(r.name || '').toLowerCase();
+  const code = String(r.code || '').toLowerCase();
+  const prof = profileById(r.profile || '') || {};
+  if (bomMatFilter === 'wpc') return pid.startsWith('wpc') || nm.includes('wpc') || code.startsWith('wpc');
+  if (bomMatFilter === 'metal') return pid.startsWith('jeklo') || pid.startsWith('al-') || nm.includes('jekl') || nm.includes('alumin') || ['PRO-Z30', 'PRO-V50', 'PRO-KAP', 'MRZ-A'].includes(r.code);
+  if (bomMatFilter === 'fastener') return ['screw', 'anchor', 'clip', 'cap', 'hinge', 'lock', 'support'].includes(prof.kind) || nm.includes('vijak') || nm.includes('sidr') || nm.includes('sponk') || nm.includes('tečaj') || nm.includes('ključavn') || nm.includes('podnož');
+  if (bomMatFilter === 'concrete') return pid.startsWith('beton') || nm.includes('beton') || nm.includes('temelj');
+  return true;
+}
 function renderBOM() {
   const tb = el('bom-tbody');
   if (!tb) return;
-  const rows = computeBOM();
+  const allRows = computeBOM();
+  const q = (el('bom-search')?.value || '').trim().toLowerCase();
+  const rowMatches = (r) => {
+    if (!matchesBomMatFilter(r)) return false;
+    if (!q) return true;
+    const hay = `${r.code} ${r.name} ${r.spec} ${GROUP_LABELS[r.group] || r.group || ''} ${r.note || ''}`.toLowerCase();
+    return hay.includes(q);
+  };
+  const filteredRows = allRows.filter(rowMatches);
   const cut = computeCut();
   const cutBy = new Map(cut.groups.map(g => [g.profile, g]));
   const val = (r) => bomRowPrice(r);
   const BOM_CAP = bomShowAll ? 5000 : 80; // zmogljivost: prikazanih prvih 80 vrstic
-  const sorted = [...rows].sort((a, b) => {
+  const sorted = [...allRows].sort((a, b) => {
     if (bomSort === 'value') return val(b) - val(a);
     if (bomSort === 'mass') return (b.mass || 0) - (a.mass || 0);
     if (bomSort === 'name') return String(a.name).localeCompare(String(b.name), 'sl');
@@ -147,7 +168,8 @@ function renderBOM() {
   // pri razvrstitvi po številki: združevanje po slojih sistema s seštevki
   const renderRow = (r) => {
     const g = cutBy.get(r.profile || r.name);
-    return `<tr data-comp="${r.compId}" title="Klikni za ogled elementa v 3D modelu" style="cursor:pointer">
+    const hit = rowMatches(r);
+    return `<tr data-comp="${r.compId}" title="Klikni za ogled elementa v 3D modelu" style="cursor:pointer${hit ? '' : ';display:none'}">
     <td class="num">${r.pos}</td><td><code>${esc(r.code)}</code></td><td>${esc(r.name)}</td><td>${esc(r.spec)}</td>
     <td>${r.group ? `<span class="badge ok">${esc(GROUP_LABELS[r.group] || r.group)}</span>` : '—'}</td>
     <td class="num">${esc(r.pieceLenText)}</td>
@@ -161,7 +183,9 @@ function renderBOM() {
     <td class="muted">${esc(r.note)} <button class="mini" data-src="${r.compId}" title="Pokaži vir v risbi (sledljivost količine)">vir</button></td></tr>`;
   };
   let bodyHtml;
-  if (bomSort === 'pos') {
+  if (!sorted.length) {
+    bodyHtml = '';
+  } else if (bomSort === 'pos') {
     const groups = new Map();
     for (const r of sorted) {
       const k = r.group || 'drugo';
@@ -169,9 +193,10 @@ function renderBOM() {
       groups.get(k).push(r);
     }
     bodyHtml = [...groups.entries()].map(([k, rs]) => {
-      const gVal = rs.reduce((s2, r) => s2 + val(r), 0);
-      const gMass = rs.reduce((s2, r) => s2 + (r.mass || 0), 0);
-      return `<tr class="group"><td colspan="13"><b>${esc(GROUP_LABELS[k] || k)}</b> · ${rs.length} pozicij</td>
+      const visRs = rs.filter(rowMatches);
+      const gVal = visRs.reduce((s2, r) => s2 + val(r), 0);
+      const gMass = visRs.reduce((s2, r) => s2 + (r.mass || 0), 0);
+      return `<tr class="group"${visRs.length ? '' : ' style="display:none"'}><td colspan="13"><b>${esc(GROUP_LABELS[k] || k)}</b> · ${visRs.length} pozicij</td>
         <td class="num">${gMass ? round(gMass, 1) + ' kg' : ''}</td>
         <td class="num"><b>${gVal ? String(round(gVal, 2)).replace('.', ',') + ' €' : ''}</b></td><td></td></tr>`
         + rs.map(renderRow).join('');
@@ -182,17 +207,17 @@ function renderBOM() {
   tb.innerHTML = bodyHtml;
   const sum = el('bom-summary');
   if (sum) {
-    const totalMass = rows.reduce((s, r) => s + (r.mass || 0), 0);
+    const totalMass = filteredRows.reduce((s, r) => s + (r.mass || 0), 0);
     const totalBars = cut.groups.reduce((s, g) => s + g.barsCount, 0);
     const totalWaste = cut.groups.length ? round(cut.groups.reduce((s, g) => s + g.wastePct, 0) / cut.groups.length, 1) : 0;
-    const totalVal = rows.reduce((s, r) => s + val(r), 0);
-    sum.innerHTML = `Pozicij: <b>${rows.length}</b> · skupna masa: <b>${round(totalMass, 1)} kg</b> · potrebnih palic: <b>${totalBars}</b> · povprečni odpad: <b>${totalWaste} %</b> · <span class="live-price">material: <b>${String(round(totalVal, 2)).replace('.', ',')} €</b> z DDV</span> · kosovnica se posodobi samodejno ob spremembi geometrije.`;
-    el('bom-sort')?.addEventListener('change', (ev) => { bomSort = ev.target.value; renderBOM(); });
-    if (rows.length > BOM_CAP) {
+    const totalVal = filteredRows.reduce((s, r) => s + val(r), 0);
+    const filterInfo = (bomMatFilter !== 'all' || q) ? ` (prikazano <b>${filteredRows.length}</b> od ${allRows.length})` : '';
+    sum.innerHTML = `Pozicij: <b>${filteredRows.length}</b>${filterInfo} · skupna masa: <b>${round(totalMass, 1)} kg</b> · potrebnih palic: <b>${totalBars}</b> · povprečni odpad: <b>${totalWaste} %</b> · <span class="live-price">material: <b>${String(round(totalVal, 2)).replace('.', ',')} €</b> z DDV</span> · kosovnica se posodobi samodejno ob spremembi geometrije.`;
+    if (allRows.length > BOM_CAP) {
       const btn = document.createElement('button');
       btn.className = 'btn small';
       btn.style.marginTop = '8px';
-      btn.textContent = `Prikaži vseh ${rows.length} pozicij`;
+      btn.textContent = `Prikaži vseh ${allRows.length} pozicij`;
       btn.addEventListener('click', () => { bomShowAll = true; renderBOM(); });
       sum.appendChild(btn);
     }
@@ -473,18 +498,92 @@ function renderSpec() {
   }).join('') + `<div class="warn-box red">${esc(DISCLAIMER)}</div>`;
 }
 
-// ================= MONTAŽA =================
+// ================= MONTAŽA + KALKULATOR ČASA MONTAŽE (#11, #18) =================
+let asmCrew = 2;
+let asmTerrain = 1.0;
+
+function classifyAssemblyPhase(s) {
+  const txt = `${s.title || ''} ${s.desc || ''}`.toLowerCase();
+  if (/zakolič|priprav|merit|označ|pregled podlage/.test(txt) || s.n === 1) return 'priprava';
+  if (/stebr|temelj|sidr|podkonstrukcij|letev|nosil|podnož| tetiv/.test(txt)) return 'podkonstrukcija';
+  if (/zaključ|kapic|obrob|kontrol|čiščen|vrata|ročaj|ograja stopnic/.test(txt)) return 'zakljucki';
+  return 'obloga';
+}
+
+export function computeAssemblyEstimate(steps = state.assembly, crew = asmCrew, terrainFactor = asmTerrain) {
+  const phases = {
+    priprava: { label: '1. Priprava in zakoličba', min: 0, steps: 0 },
+    podkonstrukcija: { label: '2. Temelji, sidranje in podkonstrukcija', min: 0, steps: 0 },
+    obloga: { label: '3. Montaža WPC obloge / desk', min: 0, steps: 0 },
+    zakljucki: { label: '4. Zaključki, vrata in končna kontrola', min: 0, steps: 0 },
+  };
+  for (const s of (steps || [])) {
+    const k = classifyAssemblyPhase(s);
+    const m = Math.max(10, +s.time || 25);
+    phases[k].min += m;
+    phases[k].steps += 1;
+  }
+  const basePersonMin = Object.values(phases).reduce((a, p) => a + p.min, 0);
+  const adjustedPersonMin = Math.round(basePersonMin * (terrainFactor || 1));
+  const crewEff = crew <= 1 ? 1 : crew === 2 ? 1.75 : 2.4; // realni izkoristek ekipe na terenu
+  const durationMin = Math.round(adjustedPersonMin / crewEff);
+  const personHours = round(adjustedPersonMin / 60, 1);
+  const durationHours = round(durationMin / 60, 1);
+  const workDays = round(durationHours / 7.5, 1);
+  return { phases, basePersonMin, adjustedPersonMin, personHours, durationMin, durationHours, workDays, crew, terrainFactor };
+}
+
 function renderAssembly() {
   const host = el('assembly-container');
   if (!host) return;
-  const steps = [...state.assembly].sort((a, b) => (a.genKey || '').localeCompare(b.genKey || '') || a.n - b.n);
-  if (!steps.length) {
+  const allSteps = [...state.assembly].sort((a, b) => (a.genKey || '').localeCompare(b.genKey || '') || a.n - b.n);
+  if (!allSteps.length) {
     host.innerHTML = '<div class="muted">Ni korakov montaže – najprej generirajte konstrukcijo v zavihku Konstrukcije.</div>';
     return;
   }
+  const q = (el('assembly-search')?.value || '').trim().toLowerCase();
+  const steps = !q ? allSteps : allSteps.filter(s => {
+    const hay = `${s.title || ''} ${s.desc || ''} ${(s.tools || []).join(' ')} ${(s.items || []).map(i => i.name).join(' ')}`.toLowerCase();
+    return hay.includes(q);
+  });
+  const est = computeAssemblyEstimate(allSteps, asmCrew, asmTerrain);
+  const calcHtml = `<div class="asm-calc-card">
+    <div class="row bar" style="margin-bottom:8px">
+      <h4 style="margin:0" class="grow">⏱ Okvirni kalkulator časa montaže (po fazah)</h4>
+      <label>Ekipa
+        <select id="asm-crew">
+          <option value="1"${asmCrew === 1 ? ' selected' : ''}>1 monter</option>
+          <option value="2"${asmCrew === 2 ? ' selected' : ''}>2 monterja (priporočeno)</option>
+          <option value="3"${asmCrew === 3 ? ' selected' : ''}>3 monterji</option>
+        </select>
+      </label>
+      <label>Pogoji na objektu
+        <select id="asm-terrain">
+          <option value="0.9"${asmTerrain === 0.9 ? ' selected' : ''}>Pripravljena ravna podlaga (×0,9)</option>
+          <option value="1"${asmTerrain === 1 ? ' selected' : ''}>Običajni pogoji (×1,0)</option>
+          <option value="1.25"${asmTerrain === 1.25 ? ' selected' : ''}>Zahteven teren / naklon / izrezi (×1,25)</option>
+        </select>
+      </label>
+    </div>
+    <div class="asm-kpi-strip">
+      <div><span class="muted">Skupaj človek-ur</span><br><b>${String(est.personHours).replace('.', ',')} h</b> (${est.adjustedPersonMin} min)</div>
+      <div><span class="muted">Predviden čas na objektu (${asmCrew} ${asmCrew === 1 ? 'monter' : 'monterja/i'})</span><br><b>~${String(est.durationHours).replace('.', ',')} h</b> (~${String(est.workDays).replace('.', ',')} del. dni)</div>
+      <div><span class="muted">Število korakov</span><br><b>${allSteps.length} korakov</b>${q ? ` (prikazano ${steps.length})` : ''}</div>
+    </div>
+    <table class="data" style="margin-top:8px">
+      <thead><tr><th>Faza montaže</th><th class="num">Korakov</th><th class="num">Človek-minute</th><th class="num">Okvirno na objektu</th></tr></thead>
+      <tbody>${Object.values(est.phases).filter(p => p.steps > 0).map(p => {
+        const adj = Math.round(p.min * asmTerrain);
+        const onSite = Math.round(adj / (asmCrew <= 1 ? 1 : asmCrew === 2 ? 1.75 : 2.4));
+        return `<tr><td>${esc(p.label)}</td><td class="num">${p.steps}</td><td class="num">${adj} min</td><td class="num"><b>~${onSite} min</b> (${String(round(onSite / 60, 1)).replace('.', ',')} h)</td></tr>`;
+      }).join('')}</tbody>
+    </table>
+    <div class="muted" style="font-size:11px;margin-top:4px">Ocena ne vključuje časa sušenja betonskih temeljev (običajno 24–72 h pred obremenitvijo).</div>
+  </div>`;
+
   let lastGen = null;
-  const genName = (k) => k === 'fence' ? 'Ograja' : k === 'stairs' ? 'Stopnice' : 'Terasa';
-  host.innerHTML = steps.map(s => {
+  const genName = (k) => k === 'fence' || k === 'wpcfence' ? 'Ograja' : k === 'stairs' ? 'Stopnice' : k === 'facade' ? 'Fasada' : 'Terasa';
+  const stepsHtml = steps.length ? steps.map(s => {
     const head = s.genKey !== lastGen ? `<h3>${genName(s.genKey)}</h3>` : '';
     lastGen = s.genKey;
     return `${head}<div class="step">
@@ -499,7 +598,10 @@ function renderAssembly() {
         </div>
       </div>
     </div>`;
-  }).join('') + `<div class="warn-box red">${esc(DISCLAIMER)}</div>`;
+  }).join('') : `<div class="muted" style="margin:12px 0">Ni korakov montaže za iskalni niz „${esc(q)}“.</div>`;
+  host.innerHTML = calcHtml + stepsHtml + `<div class="warn-box red">${esc(DISCLAIMER)}</div>`;
+  el('asm-crew')?.addEventListener('change', (ev) => { asmCrew = +ev.target.value || 2; renderAssembly(); });
+  el('asm-terrain')?.addEventListener('change', (ev) => { asmTerrain = +ev.target.value || 1; renderAssembly(); });
 }
 
 // ================= TEHNIČNE RISBE =================
@@ -665,18 +767,10 @@ export function initOutput() {
     const tr = ev.target.closest && ev.target.closest('tr[data-comp]');
     if (tr && tr.dataset.comp) focusBomRow(tr.dataset.comp);
   });
-  el('bom-search')?.addEventListener('input', (ev) => {
-    const q = (ev.target.value || '').toLowerCase();
-    const rows = el('bom-tbody')?.querySelectorAll('tr') || [];
-    let shown = 0;
-    rows.forEach(tr => {
-      const hit = !q || tr.textContent.toLowerCase().includes(q);
-      tr.style.display = hit ? '' : 'none';
-      if (hit) shown++;
-    });
-    const sum = el('bom-summary');
-    if (sum && q) sum.innerHTML += ` · prikazano: <b>${shown}</b> zadetkov za „${esc(q)}“`;
-  });
+  el('bom-search')?.addEventListener('input', () => renderBOM());
+  el('bom-mat-filter')?.addEventListener('change', (ev) => { bomMatFilter = ev.target.value || 'all'; renderBOM(); });
+  el('bom-sort')?.addEventListener('change', (ev) => { bomSort = ev.target.value || 'pos'; renderBOM(); });
+  el('assembly-search')?.addEventListener('input', () => renderAssembly());
   el('bom-export')?.addEventListener('click', () => {
     const q = (el('bom-search')?.value || '').toLowerCase();
     const rows = [['št', 'koda', 'naziv', 'prerez', 'sloj_sistema', 'dolzina_kosa', 'količina', 'enota', 'skupna_dolžina_mm', 'palic', 'masa_kg', 'opomba'],

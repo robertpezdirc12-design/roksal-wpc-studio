@@ -1250,6 +1250,92 @@ console.log('33) i18n (sl/en) in zmogljivost tabel');
   ok(L.t('btn.search') === 'Išči / ukazi', 'i18n: povratek v slovenščino');
   ok(typeof L.applyI18n === 'function' && typeof L.fmtDate === 'function', 'i18n: applyI18n + datumi');
   ok(typeof L.getLang() === 'string', 'i18n: jezik nastavljen');
+  L.setLang('hr');
+  ok(L.t('btn.generate') === 'Generiraj model' && L.t('label.saved') === 'Spremljeno', 'i18n: hrvaški prevod deluje');
+  L.setLang('de');
+  ok(L.t('btn.generate') === 'Modell erzeugen' && L.t('label.saved') === 'Gespeichert', 'i18n: nemški prevod deluje');
+  L.setLang('sl');
+}
+
+// ================= 34. NADGRADNJE PO HEVRISTIČNI UI/UX PRESOJI =================
+console.log('34) Nadgradnje po hevristični UI/UX presoji (Undo/Redo v glavi, validacija, ? pomoč, cenik, kalkulator montaže, 3D prerez)');
+{
+  // 1) Globalna gumba Undo/Redo v glavi + časovni trak sprememb
+  ok(d.getElementById('tb-undo') !== null && d.getElementById('tb-redo') !== null, 'globalna gumba Undo/Redo v glavi prisotna');
+  ok(S.undoCount() > 0 && S.getChangeHistory().length > 0, 'sklad Undo in zgodovina sprememb se polnita');
+  const prevCnt = S.undoCount();
+  click(d.getElementById('tb-undo'));
+  ok(S.undoCount() === prevCnt - 1 && S.redoCount() >= 1, 'klik #tb-undo razveljavi spremembo');
+  click(d.getElementById('tb-redo'));
+  ok(S.undoCount() === prevCnt, 'klik #tb-redo ponovno uveljavi spremembo');
+
+  // 2) Vidna kontekstna pomoč (?) z oblačkom
+  const qBtns = d.querySelectorAll('button.help-q');
+  ok(qBtns.length >= 20, `vidne ikone ? ob poljih (${qBtns.length})`);
+  click(qBtns[0]);
+  ok(qBtns[0].closest('.help-wrap').classList.contains('open') && qBtns[0].getAttribute('aria-expanded') === 'true', 'klik na ? odpre oblaček s pojasnilom');
+  key('Escape');
+  ok(!qBtns[0].closest('.help-wrap').classList.contains('open'), 'Escape zapre oblaček pomoči');
+
+  // 3) Sprotna validacija s strukturiranim sporočilom (Kaj → Zakaj → Kako) in gumbom za popravek
+  const wfH = d.getElementById('wf-height');
+  wfH.value = '9500';
+  wfH.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  const errBox = wfH.closest('label').querySelector('.field-err');
+  ok(wfH.getAttribute('aria-invalid') === 'true' && errBox !== null, 'neveljavna višina 9500 mm takoj prikaže vidno napako pod poljem');
+  ok(/vetrni|zunaj/.test(errBox.textContent), 'sporočilo pojasni vzrok in območje');
+  const fixBtn = errBox.querySelector('.field-fix-btn');
+  ok(fixBtn !== null, 'gumb za en-klikni popravek priporočene vrednosti');
+  click(fixBtn);
+  ok(wfH.value === '1800' && wfH.closest('label').querySelector('.field-err') === null, 'klik na popravek nastavi 1800 mm in počisti napako');
+
+  // 4) Knjižnica materialov in cenik (urejanje cene, dodajanje lastnega profila, CSV izvoz/uvoz)
+  const CAT = await import('../js/catalog.js');
+  const p0 = S.profileById('wpc-deska-21x140').cena;
+  CAT.updateProfilePrice('wpc-deska-21x140', { cena: 7.95 });
+  ok(S.profileById('wpc-deska-21x140').cena === 7.95, 'cenik: cena profila posodobljena v živem katalogu');
+  const custom = CAT.addCustomProfile({ name: 'WPC deska 25×150 masivna', code: 'WPC-M25', spec: '25×150', kind: 'board', stock: 5800, mass: 3.9, cena: 9.2 });
+  ok(S.profileById(custom.id) !== null, 'cenik: lastni profil dodan v PROFILES');
+  ok([...d.getElementById('wf-board').options].some(o => o.value === custom.id), 'cenik: lastni profil takoj na voljo v izbirniku generatorja');
+  const csv = CAT.exportCatalogCSV();
+  ok(csv.includes('WPC-M25') && csv.includes('7.95'), 'cenik: izvoz CSV vsebuje posodobljene cene in lastni profil');
+  S.resetCatalog();
+  CAT.syncProfileSelects();
+  ok(S.profileById('wpc-deska-21x140').cena === p0 && S.profileById(custom.id) === null, 'cenik: ponastavitev povrne tovarniške vrednosti');
+
+  // 5) Filter skupin materialov v kosovnici + kalkulator časa montaže + iskalniki
+  d.querySelector('.tab-btn[data-tab="out"]').click();
+  d.querySelector('.osub[data-o="bom"]').click();
+  await sleep(80);
+  const matSel = d.getElementById('bom-mat-filter');
+  matSel.value = 'wpc';
+  matSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  const allBomTrs = [...d.querySelectorAll('#bom-tbody tr[data-comp]')];
+  const visBomTrs = allBomTrs.filter(tr => tr.style.display !== 'none');
+  ok(visBomTrs.length > 0 && visBomTrs.length < allBomTrs.length, 'kosovnica: filter Samo WPC filtrira postavke');
+  matSel.value = 'all';
+  matSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+
+  const OUT = await import('../js/output.js');
+  const est = OUT.computeAssemblyEstimate(S.state.assembly, 2, 1.0);
+  ok(est.personHours > 0 && est.durationHours > 0 && est.durationHours < est.personHours, 'kalkulator montaže: izračuna človek-ure in krajši čas za 2 monterja');
+  d.querySelector('.osub[data-o="assembly"]').click();
+  await sleep(50);
+  ok(d.getElementById('assembly-container').textContent.includes('Okvirni kalkulator časa montaže'), 'montaža: kalkulator časa po fazah prikazan');
+
+  // 6) Prilagodljiv vmesnik (Vsa polja) + 3D prerez + finančna primerjava revizij
+  const fForm = d.querySelector('.bsub-page[data-b="fence"] .form');
+  click(fForm.querySelector('[data-gs="expand"]'));
+  ok(fForm.classList.contains('wiz-all-open'), 'prilagodljiv vmesnik: preklop Vsa polja odpre celoten obrazec');
+  click(fForm.querySelector('[data-gs="expand"]'));
+  ok(!fForm.classList.contains('wiz-all-open'), 'prilagodljiv vmesnik: preklop nazaj na korake');
+
+  ok(d.getElementById('m3-clip-axis') !== null && d.getElementById('m3-clip') !== null, '3D model: kontrolnika za prerez / odreži prisotna');
+  const Ver2 = await import('../js/versions.js');
+  if ((S.state.versions || []).length > 0) {
+    const cmp2 = Ver2.compareRevisionToCurrent(0);
+    ok(cmp2 && cmp2.rows.some(r => r[0].includes('material (€)')), 'revizije: primerjava vključuje finančni vpliv (€)');
+  }
 }
 
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);

@@ -230,8 +230,12 @@ const navCommands = () => [
   { id: 'out:sheets', label: 'Prikaži: Tehnične risbe', category: 'Izhodi', icon: '📐', action: () => goTab('out', null, 'sheets'), keywords: ['risbe', 'listi', 'tisk', 'pdf'] },
   { id: 'out:qc', label: 'Prikaži: Kontrola kakovosti', category: 'Izhodi', icon: '✅', action: () => goTab('out', null, 'qc'), keywords: ['kontrola', 'napake', 'preveri', 'qc'] },
   { id: 'out:doc', label: 'Prikaži: Dokumentacija projekta', category: 'Izhodi', icon: '🗂', action: () => goTab('out', null, 'doc'), keywords: ['dokumentacija', 'komplet', 'dokumenti'] },
+  { id: 'out:assembly', label: 'Prikaži: Montaža in kalkulator časa montaže', category: 'Izhodi', icon: '⏱', action: () => goTab('out', null, 'assembly'), keywords: ['montaža', 'čas', 'kalkulator', 'koraki', 'ekipa'] },
   { id: 'out:ws', label: 'Prikaži: Delavnica (razrez, nalepke)', category: 'Izhodi', icon: '🏷', action: () => goTab('out', null, 'ws'), keywords: ['delavnica', 'nalepke', 'qr', 'skladišče'] },
   { id: 'out:var', label: 'Prikaži: Primerjava variant A/B', category: 'Izhodi', icon: '⚖', action: () => goTab('out', null, 'variants'), keywords: ['variante', 'primerjava', 'a/b', 'opcije'] },
+  { id: 'cat:open', label: 'Odpri: Knjižnica materialov in cenik', category: 'Datoteka', icon: '💶', action: () => { import('./catalog.js').then(m => m.openCatalogModal()); }, keywords: ['cenik', 'cene', 'profili', 'materiali', 'knjižnica', 'csv'] },
+  { id: 'cmd:undo', label: 'Razveljavi zadnjo spremembo (Undo)', category: 'Urejanje', icon: '↩', shortcut: 'Ctrl+Z', action: () => bus.emit('cmd-undo'), keywords: ['undo', 'razveljavi', 'nazaj'] },
+  { id: 'cmd:redo', label: 'Uveljavi razveljavljeno spremembo (Redo)', category: 'Urejanje', icon: '↪', shortcut: 'Ctrl+Y', action: () => bus.emit('cmd-redo'), keywords: ['redo', 'uveljavi', 'ponovi'] },
   { id: 'ai:copilot', label: 'Odpri: SOMA pomočnik (ukazi v naravnem jeziku)', category: 'Orodja', icon: '✦', action: () => { import('./copilot.js').then(m => m.openCopilot()); }, keywords: ['pomočnik', 'ai', 'soma', 'naravni jezik', 'asistent'] },
 ];
 const toolCommands = () => {

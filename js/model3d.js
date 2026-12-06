@@ -349,6 +349,7 @@ const ui = {
   cam: makeCamera(), hidden: new Set(), selected: null, highlight: [],
   explode: 0, filter: 'all', drag: null, ready: false,
   measureMode: false, measure: null, measureResult: null,
+  clipAxis: 'none', clipPct: 100,
 };
 
 export function allModelElements() {
@@ -359,7 +360,18 @@ export function allModelElements() {
   return out;
 }
 function visibleElements() {
-  return allModelElements().filter(e => (ui.filter === 'all' || e.genKey === ui.filter));
+  const base = allModelElements().filter(e => (ui.filter === 'all' || e.genKey === ui.filter));
+  if (!ui.clipAxis || ui.clipAxis === 'none' || ui.clipPct >= 100 || !base.length) return base;
+  const ax = ui.clipAxis;
+  let mn = Infinity, mx = -Infinity;
+  for (const e of base) {
+    const v = e.pos?.[ax] ?? 0;
+    if (v < mn) mn = v;
+    if (v > mx) mx = v;
+  }
+  if (!isFinite(mn) || mx <= mn) return base;
+  const limit = mn + (mx - mn) * (Math.max(2, ui.clipPct) / 100);
+  return base.filter(e => (e.pos?.[ax] ?? 0) <= limit);
 }
 
 export function refreshModel3D() { renderTree(); renderData(); draw3D(); }
@@ -477,6 +489,21 @@ export function initModel3D() {
     document.getElementById('m3-explode-val').textContent = ui.explode + ' %';
     draw3D();
   });
+  document.getElementById('m3-clip-axis')?.addEventListener('change', (ev) => {
+    ui.clipAxis = ev.target.value || 'none';
+    draw3D();
+  });
+  document.getElementById('m3-clip')?.addEventListener('input', (ev) => {
+    ui.clipPct = +ev.target.value;
+    const lbl = document.getElementById('m3-clip-val');
+    if (lbl) lbl.textContent = ui.clipPct + ' %';
+    if (ui.clipAxis === 'none' && ui.clipPct < 100) {
+      ui.clipAxis = 'x';
+      const sel = document.getElementById('m3-clip-axis');
+      if (sel) sel.value = 'x';
+    }
+    draw3D();
+  });
   document.getElementById('m3-filter')?.addEventListener('change', (ev) => {
     ui.filter = ev.target.value;
     ui.selected = null;
@@ -487,9 +514,17 @@ export function initModel3D() {
   document.getElementById('m3-reset')?.addEventListener('click', () => {
     fitCamera();
     ui.explode = 0;
+    ui.clipAxis = 'none';
+    ui.clipPct = 100;
     const sl = document.getElementById('m3-explode');
     if (sl) sl.value = 0;
     document.getElementById('m3-explode-val').textContent = '0 %';
+    const cAx = document.getElementById('m3-clip-axis');
+    if (cAx) cAx.value = 'none';
+    const cSl = document.getElementById('m3-clip');
+    if (cSl) cSl.value = 100;
+    const cVal = document.getElementById('m3-clip-val');
+    if (cVal) cVal.textContent = '100 %';
     ui.hidden.clear();
     renderTree();
     draw3D();
@@ -619,6 +654,7 @@ function draw3D() {
       canvas.parentElement.insertBefore(glc, canvas);
     }
   } catch (e) { /* tiho – ostane Canvas 2D */ }
+  syncViewCube();
   const g = canvas.getContext('2d');
   if (!g) return;
   const dpr = window.devicePixelRatio || 1;

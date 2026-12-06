@@ -87,6 +87,10 @@ function buildWizard(kind, formEl) {
   nav.className = 'gs-nav';
   nav.innerHTML = `<button type="button" class="btn small" data-gs="prev">← Nazaj</button>
     <span class="muted gs-where"></span>
+    <span class="gs-layout-tools">
+      <button type="button" class="mini" data-gs="expand" title="Prikaži vsa polja na eni strani (napredni način)">Vsa polja</button>
+      <button type="button" class="mini" data-gs="preview" title="Skrij ali prikaži desni stolpec s predogledom">Predogled</button>
+    </span>
     <button type="button" class="btn small primary" data-gs="next">Naprej →</button>`;
 
   formEl.insertBefore(rail, formEl.firstChild);
@@ -147,6 +151,22 @@ function buildWizard(kind, formEl) {
   [nav, nav2].forEach(n => {
     n.querySelector('[data-gs="prev"]')?.addEventListener('click', () => go(-1));
     n.querySelector('[data-gs="next"]')?.addEventListener('click', () => go(1));
+    n.querySelector('[data-gs="expand"]')?.addEventListener('click', () => {
+      const allOpen = formEl.classList.toggle('wiz-all-open');
+      [nav, nav2].forEach(x => {
+        const b = x.querySelector('[data-gs="expand"]');
+        if (b) b.textContent = allOpen ? 'Po korakih' : 'Vsa polja';
+      });
+    });
+    n.querySelector('[data-gs="preview"]')?.addEventListener('click', () => {
+      const grid = formEl.closest('.grid-2');
+      if (!grid) return;
+      const hidden = grid.classList.toggle('hide-preview');
+      [nav, nav2].forEach(x => {
+        const b = x.querySelector('[data-gs="preview"]');
+        if (b) b.textContent = hidden ? 'Pokaži predogled' : 'Predogled';
+      });
+    });
   });
 
   setStep(activeStep[kind] in wrappers ? activeStep[kind] : used[0]);

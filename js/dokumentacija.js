@@ -589,16 +589,20 @@ export function renderDocSet() {
   renderWindReport();
   renderSnowReport();
   renderSpanReport();
-  const docs = buildDocSet();
+  const allDocs = buildDocSet();
+  const q = (el('doc-search')?.value || '').trim().toLowerCase();
+  const docs = !q ? allDocs : allDocs.filter(d =>
+    `${d.docNo || ''} ${d.title || ''} ${d.purpose || ''} ${d.module || ''}`.toLowerCase().includes(q)
+  );
   const list = el('doc-list');
   const pages = el('doc-pages');
   if (!list || !pages) return;
   const counts = {};
   for (const d of docs) counts[d.code] = (counts[d.code] || 0) + 1;
-  list.innerHTML = `<h4>Seznam dokumentov (${docs.length} strani)</h4>
+  list.innerHTML = `<h4>Seznam dokumentov (${docs.length}${q ? ` od ${allDocs.length}` : ''} strani)</h4>
     <table class="data"><thead><tr><th>Zap.</th><th>Št. risbe</th><th>Dokument</th><th>Namen</th><th>Modul</th><th>Merilo</th></tr></thead>
     <tbody>${docs.map(d => `<tr><td>${d.seq}</td><td><code>${esc(d.docNo)}</code></td><td>${esc(d.title)}</td>
-      <td class="muted">${esc(d.purpose)}</td><td>${esc(d.module || '—')}</td><td>${d.scale ? '1:' + d.scale : '—'}</td></tr>`).join('')}</tbody></table>`;
+      <td class="muted">${esc(d.purpose)}</td><td>${esc(d.module || '—')}</td><td>${d.scale ? '1:' + d.scale : '—'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Ni dokumentov za vneseni iskalni niz.</td></tr>'}</tbody></table>`;
   if (docPagesWanted()) {
     pages.innerHTML = docs.map(docPageHTML).join('');
   } else {

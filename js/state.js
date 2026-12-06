@@ -40,6 +40,67 @@ export const PROFILES = [
 
 export function profileById(id) { return PROFILES.find(p => p.id === id) || null; }
 
+// ---- Uredljiva knjižnica profilov in cenik (lokalni popravki cen + lastni profili) ----
+export const DEFAULT_PROFILES = PROFILES.map(p => ({ ...p }));
+const CAT_LS_KEY = 'roksal-catalog-v1';
+
+export function loadCatalogOverrides() {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(CAT_LS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+export function applyCatalogData(data, persist = true) {
+  // najprej povrnemo tovarniške profile v PROFILES (ohranimo referenco polja)
+  PROFILES.length = 0;
+  for (const d of DEFAULT_PROFILES) PROFILES.push({ ...d });
+  const overrides = (data && data.overrides) || {};
+  const custom = Array.isArray(data && data.custom) ? data.custom : [];
+  for (const p of PROFILES) {
+    const ov = overrides[p.id];
+    if (ov && typeof ov === 'object') {
+      if (isFinite(+ov.cena) && +ov.cena >= 0) p.cena = +ov.cena;
+      if (isFinite(+ov.stock) && +ov.stock >= 0) p.stock = +ov.stock;
+      if (ov.name) p.name = String(ov.name);
+      if (ov.code) p.code = String(ov.code);
+      if (isFinite(+ov.kgPerM) && +ov.kgPerM >= 0) p.kgPerM = +ov.kgPerM;
+      if (isFinite(+ov.kgPerPc) && +ov.kgPerPc >= 0) p.kgPerPc = +ov.kgPerPc;
+    }
+  }
+  for (const cp of custom) {
+    if (!cp || !cp.id || !cp.name) continue;
+    const idx = PROFILES.findIndex(x => x.id === cp.id);
+    const clean = {
+      id: String(cp.id),
+      name: String(cp.name),
+      spec: String(cp.spec || ''),
+      stock: isFinite(+cp.stock) ? +cp.stock : 5800,
+      unit: String(cp.unit || 'kos'),
+      kind: String(cp.kind || 'board'),
+      code: String(cp.code || cp.id.toUpperCase()),
+      cena: isFinite(+cp.cena) ? +cp.cena : 0,
+      custom: true,
+    };
+    if (isFinite(+cp.kgPerM) && +cp.kgPerM > 0) clean.kgPerM = +cp.kgPerM;
+    if (isFinite(+cp.kgPerPc) && +cp.kgPerPc > 0) clean.kgPerPc = +cp.kgPerPc;
+    if (cp.note) clean.note = String(cp.note);
+    if (idx >= 0) PROFILES[idx] = clean;
+    else PROFILES.push(clean);
+  }
+  if (persist && typeof localStorage !== 'undefined') {
+    try { localStorage.setItem(CAT_LS_KEY, JSON.stringify({ overrides, custom, updatedAt: new Date().toISOString() })); } catch (e) { /* tiho */ }
+  }
+  bus.emit('catalog-change');
+  bus.emit('change');
+}
+export function resetCatalog() {
+  try { if (typeof localStorage !== 'undefined') localStorage.removeItem(CAT_LS_KEY); } catch (e) { /* tiho */ }
+  applyCatalogData({ overrides: {}, custom: [] }, false);
+}
+// samodejno naloži morebitni shranjeni cenik ob zagonu
+(() => { const saved = loadCatalogOverrides(); if (saved) applyCatalogData(saved, false); })();
+
 // ---- Privzeti sloji ----
 const DEFAULT_LAYERS = [
   { id: 'l-objekt', name: 'Objekt / rob', color: '#8a8f98', visible: true, locked: false, width: 1.6 },
@@ -135,9 +196,10 @@ export function findDim(id) {
   return null;
 }
 
-// ---- Undo / redo ----
+// ---- Undo / redo + časovni trak sprememb (#1, #8) ----
 const undoStack = [];
 const redoStack = [];
+const changeHistory = [];
 const MAX_UNDO = 80;
 function snapshot() {
   return JSON.stringify({
@@ -147,26 +209,52 @@ function snapshot() {
     variants: state.variants || [],
   });
 }
-export function pushUndo() {
-  undoStack.push(snapshot());
+function fmtClock() {
+  const d = new Date();
+  return d.toTimeString().slice(0, 8);
+}
+export function pushUndo(label = 'Sprememba projekta') {
+  const entry = { snap: snapshot(), label: String(label || 'Sprememba projekta'), at: fmtClock(), ts: Date.now() };
+  undoStack.push(entry);
   if (undoStack.length > MAX_UNDO) undoStack.shift();
   redoStack.length = 0;
+  changeHistory.unshift({ label: entry.label, at: entry.at, ts: entry.ts });
+  if (changeHistory.length > 60) changeHistory.length = 60;
+  bus.emit('history-change');
 }
 export function undo() {
   if (!undoStack.length) return false;
-  redoStack.push(snapshot());
-  const s = JSON.parse(undoStack.pop());
+  const popped = undoStack.pop();
+  redoStack.push({ snap: snapshot(), label: popped.label, at: fmtClock(), ts: Date.now() });
+  const s = JSON.parse(popped.snap);
   Object.assign(state, s);
+  saveLocal();
+  bus.emit('undo-redo', { dir: 'undo', label: popped.label });
+  bus.emit('history-change');
   bus.emit('change');
   return true;
 }
 export function redo() {
   if (!redoStack.length) return false;
-  undoStack.push(snapshot());
-  const s = JSON.parse(redoStack.pop());
+  const popped = redoStack.pop();
+  undoStack.push({ snap: snapshot(), label: popped.label, at: fmtClock(), ts: Date.now() });
+  const s = JSON.parse(popped.snap);
   Object.assign(state, s);
+  saveLocal();
+  bus.emit('undo-redo', { dir: 'redo', label: popped.label });
+  bus.emit('history-change');
   bus.emit('change');
   return true;
+}
+export function undoCount() { return undoStack.length; }
+export function redoCount() { return redoStack.length; }
+export function peekUndoLabel() { return undoStack.length ? undoStack[undoStack.length - 1].label : ''; }
+export function peekRedoLabel() { return redoStack.length ? redoStack[redoStack.length - 1].label : ''; }
+export function getChangeHistory() { return changeHistory.slice(); }
+export function logChangeEvent(label) {
+  changeHistory.unshift({ label: String(label || 'Sprememba'), at: fmtClock(), ts: Date.now() });
+  if (changeHistory.length > 60) changeHistory.length = 60;
+  bus.emit('history-change');
 }
 
 // ---- Shranjevanje ----
@@ -294,7 +382,7 @@ export function exportJSON() { return JSON.stringify(state, null, 2); }
 export function importJSON(text) {
   const s = migrateState(JSON.parse(text));
   if (!s || !Array.isArray(s.views)) throw new Error('Neveljavna ali prenova datoteka projekta');
-  pushUndo();
+  pushUndo('Uvoz projekta JSON');
   state = s;
   bus.emit('change');
   restoreModels();
@@ -302,7 +390,7 @@ export function importJSON(text) {
 
 // ---- Mutacije modela ----
 export function addEntity(ent, viewId = null, withUndo = true) {
-  if (withUndo) pushUndo();
+  if (withUndo) pushUndo('Dodan element v risbi (' + (ent.type || 'element') + ')');
   const v = viewById(viewId) || activeView();
   ent.id = ent.id || uid('e');
   v.entities.push(ent);
@@ -310,14 +398,14 @@ export function addEntity(ent, viewId = null, withUndo = true) {
   return ent;
 }
 export function addEntities(ents, viewId = null) {
-  pushUndo();
+  pushUndo(`Dodanih ${ents.length} elementov v risbi`);
   const v = viewById(viewId) || activeView();
   for (const e of ents) { e.id = e.id || uid('e'); v.entities.push(e); }
   commit();
   return ents;
 }
 export function removeEntities(ids, viewId = null) {
-  pushUndo();
+  pushUndo(`Izbrisanih ${ids.length} elementov`);
   const idSet = new Set(ids);
   const views = viewId ? [viewById(viewId)] : state.views;
   for (const v of views) if (v) v.entities = v.entities.filter(e => !idSet.has(e.id));
@@ -328,13 +416,13 @@ export function removeEntities(ids, viewId = null) {
 export function updateEntity(id, patch, viewId = null) {
   const e = findEntity(id, viewId);
   if (!e) return null;
-  pushUndo();
+  pushUndo('Urejen element v risbi');
   Object.assign(e, patch);
   commit();
   return e;
 }
 export function addDim(dim, viewId = null) {
-  pushUndo();
+  pushUndo('Dodana kota (' + (dim.type || 'kota') + ')');
   const v = viewById(viewId) || activeView();
   dim.id = dim.id || uid('d');
   dim.layer = dim.layer || 'l-kote';
@@ -343,7 +431,7 @@ export function addDim(dim, viewId = null) {
   return dim;
 }
 export function removeDims(ids) {
-  pushUndo();
+  pushUndo('Odstranjena kota');
   const s = new Set(ids);
   for (const v of state.views) v.dims = v.dims.filter(d => !s.has(d.id));
   commit();
@@ -455,7 +543,8 @@ export function moveAnchor(anchor, newPt, viewId = null) {
 
 // ---- Zapis generiranega modela v stanje (uporabljajo generatorji) ----
 export function applyGenerated(gen) {
-  pushUndo();
+  const kindLabel = gen.kind === 'deck' ? 'Terasa' : gen.kind === 'stairs' ? 'Stopnice' : gen.kind === 'facade' ? 'Fasada' : 'WPC ograja';
+  pushUndo(`Generirano: ${gen.name || kindLabel}`);
   removeComponentsByGen(gen.genKey);
   for (const [viewId, v] of Object.entries(gen.views)) {
     const view = ensureView(viewId, v.name || viewId, gen.kind || '');
@@ -544,6 +633,7 @@ export function removeComponentsByGen(genKey) {
 
 // ---- Meritve ----
 export function addMeasurement(m) {
+  pushUndo('Dodana meritev: ' + (m.label || m.type || 'mera'));
   m.id = m.id || uid('m');
   m.created = m.created || new Date().toISOString().slice(0, 16).replace('T', ' ');
   state.measurements.push(m);
@@ -553,12 +643,15 @@ export function addMeasurement(m) {
 export function updateMeasurement(id, patch) {
   const m = state.measurements.find(m => m.id === id);
   if (!m) return null;
+  pushUndo('Posodobljena meritev: ' + (m.label || id));
   Object.assign(m, patch);
   commit();
   return m;
 }
 export function removeMeasurement(id) {
-  state.measurements = state.measurements.filter(m => m.id !== id);
+  const m = state.measurements.find(x => x.id === id);
+  pushUndo('Izbrisana meritev: ' + (m?.label || id));
+  state.measurements = state.measurements.filter(x => x.id !== id);
   commit();
 }
 

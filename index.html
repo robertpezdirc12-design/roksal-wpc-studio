@@ -55,6 +55,7 @@
       <button id="btn-templates" class="tb-item" role="menuitem">Predloge projektov</button>
       <button id="btn-photoview" class="tb-item" role="menuitem">Pogled na fotografiji</button>
       <button id="btn-projects" class="tb-item" role="menuitem">Projektna knjižnica</button>
+      <button id="btn-catalog" class="tb-item" role="menuitem">Knjižnica materialov in cenik</button>
       <div class="tb-sep"></div>
       <button id="btn-new" class="tb-item" role="menuitem">Nov projekt</button>
       <button id="btn-demo" class="tb-item" role="menuitem">Demo projekt</button>
@@ -81,6 +82,8 @@
     <button id="value-badge" class="chip-badge val" title="Vrednost projekta z DDV – klik za ponudbo">—</button>
     <button id="qc-badge" class="chip-badge qc" title="Stanje kontrole kakovosti">Kontrola: —</button>
     <span class="tb-div" aria-hidden="true"></span>
+    <button id="tb-undo" class="btn tb-ghost" title="Razveljavi zadnjo spremembo (Ctrl+Z)" aria-label="Razveljavi (Ctrl+Z)">↩</button>
+    <button id="tb-redo" class="btn tb-ghost" title="Uveljavi razveljavljeno spremembo (Ctrl+Y)" aria-label="Uveljavi (Ctrl+Y)">↪</button>
     <button id="btn-field" class="btn tb-ghost" title="Terenski način: večji cilji, merjenje v ospredju">Terenski</button>
     <button id="btn-theme" class="btn tb-ghost" title="Preklop teme: sistemsko → svetlo → temno" aria-label="Preklop teme"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" stroke="none"/></svg></button>
     <button id="btn-settings" class="btn tb-ghost" title="Nastavitve: tema, zvok, gibanje" aria-label="Nastavitve"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
@@ -793,8 +796,16 @@
     <div class="panel" id="bom-panel" role="tabpanel">
       <div class="row bar">
         <h3 class="grow">Kosovnica</h3>
-        <input id="bom-search" placeholder="išči po kosovnici …">
+        <input id="bom-search" placeholder="išči po kosovnici …" aria-label="Iskanje po kosovnici">
+        <label>Skupina <select id="bom-mat-filter">
+          <option value="all">Vsi materiali</option>
+          <option value="wpc">Samo WPC</option>
+          <option value="metal">Jeklo in aluminij</option>
+          <option value="fastener">Pritrdilni material</option>
+          <option value="concrete">Beton / temelji</option>
+        </select></label>
         <label>Razvrsti <select id="bom-sort"><option value="pos">po številki</option><option value="value">po vrednosti</option><option value="mass">po masi</option><option value="name">po nazivu</option></select></label>
+        <button id="bom-catalog-btn" class="btn" title="Uredi cene in profile v knjižnici materialov">Cenik / profili</button>
         <button id="bom-export" class="btn">Izvozi CSV</button>
         <button id="bom-print" class="btn primary">Natisni</button>
       </div>
@@ -839,7 +850,8 @@
   <div class="osub-page" data-o="assembly">
     <div class="panel" id="assembly-panel" role="tabpanel">
       <div class="row bar">
-        <h3 class="grow">Podatki za montažo</h3>
+        <h3 class="grow">Podatki za montažo in kalkulator časa</h3>
+        <input id="assembly-search" placeholder="išči korak, material ali orodje …" aria-label="Iskanje po montažnih navodilih">
         <button id="assembly-print" class="btn primary">Natisni</button>
       </div>
       <div id="assembly-container"></div>
@@ -971,6 +983,7 @@
         <button id="doc-export-list" class="btn">Izvozi seznam dokumentov (CSV)</button>
       </div>
       <div class="row">
+        <label class="grow">Iskanje v dokumentaciji <input id="doc-search" placeholder="išči po št. risbe, nazivu ali modulu …"></label>
         <label class="grow">Merilo risb v kompletu
           <select id="doc-scale">
             <option value="auto" selected>samodejno (standardno)</option>
@@ -1028,6 +1041,16 @@
       <label class="m3-slider">Eksplozijski pogled
         <input type="range" id="m3-explode" min="0" max="100" value="0">
         <span id="m3-explode-val">0 %</span>
+      </label>
+      <label class="m3-slider">Prerez / odreži 3D
+        <select id="m3-clip-axis" aria-label="Os prereza 3D">
+          <option value="none">Brez prereza</option>
+          <option value="x">Prerez vzdolž X</option>
+          <option value="y">Prerez vzdolž Y</option>
+          <option value="z">Prerez po višini Z</option>
+        </select>
+        <input type="range" id="m3-clip" min="5" max="100" value="100" aria-label="Globina prereza 3D">
+        <span id="m3-clip-val">100 %</span>
       </label>
       <div class="row">
         <button class="btn small" id="m3-measure" aria-pressed="false" data-tip="Izmerite razdaljo med dvema elementoma: kliknite prvi, nato drugi element.">📏 Meri</button>
@@ -1111,6 +1134,10 @@
 <div class="modal" role="dialog" aria-modal="true" id="modal-help">
   <div class="modal-box wide">
     <h3>Roksal WPC Studio – potek dela</h3>
+    <div class="row" style="margin-bottom:8px">
+      <input id="help-search" class="grow" placeholder="Išči po navodilih, pravilih in bližnjicah (npr. kalibracija, razrez, kote) …" aria-label="Iskanje v pomoči">
+      <span id="help-search-stat" class="muted"></span>
+    </div>
     <ol class="help-steps">
       <li><b>Meritve</b> – vnesite mere objekta ročno (mm/cm/m), z laserskim merilnikom ali iz fotografije (kalibrirano, označeno kot ocenjeno). Podpira dolžine, diagonale, kote, naklone, višinske razlike, verige odsekov, površine/obsege in koordinatne točke.</li>
       <li><b>Risanje in geometrija</b> – narišite konstrukcijo v tlorisu, pogledu, prerezu ali detajlu. Orodja za črte, polilinije, kroge, loke, izreze, vzporednice, razdelitev, zrcaljenje … Sloji po materialih, snap, undo/redo.</li>
@@ -1132,7 +1159,7 @@
       <button class="btn" id="btn-welcome">Pozdravni zaslon</button>
       <button class="btn" id="btn-pravno">Pravno / zasebnost</button>
       <label class="tb-role" title="Jezik vmesnika">Jezik
-        <select id="set-lang"><option value="sl">SL</option><option value="en">EN</option></select>
+        <select id="set-lang"><option value="sl">SL</option><option value="en">EN</option><option value="hr">HR</option><option value="de">DE</option></select>
       </label>
       <button class="btn" id="btn-errlog" title="Prenesi poročilo o napakah za podporo">Poročilo o napakah</button>
       <button class="btn primary" id="help-close">Razumem</button>
@@ -1258,6 +1285,64 @@
     <h3>Nastavitve</h3>
     <div id="settings-body"></div>
     <div class="row right"><button class="btn primary" id="set-close">Zapri</button></div>
+  </div>
+</div>
+
+<!-- Modal: knjižnica materialov, profilov in cenik (#9, #24) -->
+<div class="modal" role="dialog" aria-modal="true" id="modal-catalog" aria-label="Knjižnica materialov in cenik">
+  <div class="modal-box wide">
+    <div class="row bar">
+      <h3 class="grow" style="margin:0">Knjižnica materialov, profilov in cenik</h3>
+      <button type="button" class="btn" id="cat-export-csv">Izvozi cenik (CSV)</button>
+      <label class="btn file-btn">Uvozi CSV / JSON<input type="file" id="cat-import-file" accept=".csv,.json,.txt" hidden></label>
+      <button type="button" class="btn" id="cat-reset-all" title="Povrni tovarniške cene in profile">Ponastavi cenik</button>
+      <button type="button" class="btn primary" id="cat-close">Zapri</button>
+    </div>
+    <p class="hint" id="catalog-stat">Uredite cene in standardne dolžine palic ali dodajte lastni profil – spremembe se takoj upoštevajo v kosovnici in ponudbi.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <input id="cat-search" class="grow" placeholder="Išči po kodi, nazivu ali prerezu profila …" aria-label="Iskanje po knjižnici profilov">
+      <label>Skupina
+        <select id="cat-kind-filter">
+          <option value="all">Vsi profili</option>
+          <option value="wpc">WPC profili</option>
+          <option value="metal">Jeklo in aluminij</option>
+          <option value="fastener">Vijaki, sidra in okovje</option>
+          <option value="custom">Samo lastni profili</option>
+        </select>
+      </label>
+    </div>
+    <div style="max-height:38vh;overflow:auto;border:1px solid var(--border,#e5e7eb);border-radius:8px">
+      <table class="data">
+        <thead><tr><th>Koda</th><th>Naziv in prerez</th><th class="num">Palica (mm)</th><th class="num">Cena brez/z enoto</th><th></th></tr></thead>
+        <tbody id="catalog-tbody"></tbody>
+      </table>
+    </div>
+    <h4 style="margin:12px 0 6px">Dodaj lastni profil / material</h4>
+    <div class="row" style="gap:6px;flex-wrap:wrap;align-items:flex-end">
+      <label class="grow">Naziv <input id="cat-new-name" placeholder="npr. WPC deska 25×150 masivna"></label>
+      <label>Koda <input id="cat-new-code" size="10" placeholder="WPC-D25"></label>
+      <label>Prerez <input id="cat-new-spec" size="8" placeholder="25×150"></label>
+      <label>Vrsta
+        <select id="cat-new-kind">
+          <option value="board">Deska (obloga)</option>
+          <option value="post">Steber</option>
+          <option value="rail">Nosilec / letev</option>
+          <option value="screw">Vijak / pritrditev</option>
+          <option value="anchor">Sidro</option>
+          <option value="profile">Zaključni profil</option>
+        </select>
+      </label>
+      <label>Palica (mm) <input id="cat-new-stock" type="number" value="5800" style="width:78px"></label>
+      <label>Masa (kg) <input id="cat-new-mass" type="number" step="0.1" value="3.8" style="width:68px"></label>
+      <label>Cena (€) <input id="cat-new-price" type="number" step="0.01" value="8.2" style="width:74px"></label>
+      <button type="button" class="btn primary" id="cat-add-btn">+ Dodaj profil</button>
+    </div>
+    <div class="row" style="gap:8px;margin-top:10px;align-items:flex-end">
+      <label class="grow">Povezava s spletnim cenikom (HTTPS CSV/JSON URL)
+        <input id="cat-sync-url" placeholder="https://primer.si/cenik-wpc.csv">
+      </label>
+      <button type="button" class="btn" id="cat-sync-url-btn">Sinhroniziraj cenik</button>
+    </div>
   </div>
 </div>
 
