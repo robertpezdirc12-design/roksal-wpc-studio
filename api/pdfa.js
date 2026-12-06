@@ -52,6 +52,7 @@ module.exports = async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     return res.status(200).send(Buffer.from(bytes));
   } catch (e) {
-    return res.status(500).json({ error: 'izdelava PDF/A ni uspela: ' + String(e && e.message || e).slice(0, 160) });
+    console.error('[pdfa:error]', e && e.code ? e.code : 'pdfa_err');
+    return res.status(500).json({ error: 'Izdelava PDF/A dokumenta ni uspela.' });
   }
 };

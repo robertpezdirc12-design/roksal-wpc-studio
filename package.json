@@ -1,6 +1,6 @@
 {
   "name": "roksal-wpc-studio",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Parametrični sistem za projektiranje, dokumentacijo, ponudbe in proizvodnjo WPC konstrukcij (ograje, terase, stopnice, fasade).",
   "homepage": "https://roksal-wpc-studio.vercel.app",
   "repository": {
@@ -25,11 +25,7 @@
     "sharp": "^0.35.6"
   },
   "dependencies": {
-    "esbuild": "^0.28.2",
+    "esbuild": "0.28.2",
     "pg": "^8.23.1"
-  },
-  "allowScripts": {
-    "esbuild": false,
-    "puppeteer": false
   }
 }

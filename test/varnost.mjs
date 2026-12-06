@@ -199,11 +199,12 @@ console.log('5) PDF/A: struktura, podpisno polje, vgrajena pisava');
     pages: [{ w: 297, h: 210, items: [{ kind: 'text', x: 30, y: 40, text: 'Kontrola čšž ČŠŽ ± 0,5°', size: 8 }] }],
   });
   const txt = Buffer.from(bytes).toString('latin1');
-  ok(txt.startsWith('%PDF-1.4'), 'PDF/A: glava');
+  ok(txt.startsWith('%PDF-1.7'), 'PDF/A-2b: glava %PDF-1.7 po ISO 32000-1 / ISO 19005-2');
   ok(txt.includes('/Type /FontFile2') || txt.includes('/FontFile2'), 'PDF/A: pisava vgrajena (FontFile2)');
   ok(txt.includes('/SigFlags 3') && txt.includes('PodpisProjektanta'), 'PDF/A: podpisno polje (AcroForm)');
-  ok(txt.includes('pdfaid:part') && txt.includes('pdfaid:conformance'), 'PDF/A: XMP metapodatki (part=2, B)');
-  ok(txt.includes('/OutputIntent') && txt.includes('sRGB'), 'PDF/A: OutputIntent sRGB');
+  ok(txt.includes('pdfaid:part') && txt.includes('pdfaid:conformance') && txt.includes('pdf:Producer'), 'PDF/A: XMP metapodatki (part=2, B + usklajen pdf:Producer)');
+  ok(txt.includes('/OutputIntents [') && txt.includes('/S /GTS_PDFA1') && txt.includes('sRGB'), 'PDF/A: /OutputIntents v /Catalog s podtipom /GTS_PDFA1 sRGB');
+  ok(txt.includes('/Type /Pages /Kids [') && !/\/Type \/Pages \/Kids \[[^\]]+\] \/Count \d+ \/Parent/.test(txt), 'PDF/A: korensko vozlišče /Pages brez prepovedanega ključa /Parent');
   ok(txt.includes('/Metadata'), 'PDF/A: Metadata v katalogu');
 }
 
@@ -283,7 +284,34 @@ console.log('6) Prodajni tok api/store.js (RBAC + Origin + HMAC ponudba) in ZBS 
   const rPaid = await callStore('POST', {}, { action: 'share.paid', shareId: sid, paidRef: 'UPN SI00 2026-001' }, { token: officeTok });
   ok(rPaid.code === 200 && rPaid.payload?.quoteFlow?.status === 'paid' && rPaid.payload?.quoteFlow?.paidVerified === true, 'store.js: Pisarna potrdi share.paid (paidVerified=true)');
   const rGet = await callStore('GET', { share: sid }, null, { origin: null });
-  ok(rGet.code === 200 && rGet.payload?.share?.quoteFlow?.status === 'paid' && rGet.payload?.share?.feedback?.some(f => f.status === 'approved'), 'store.js: GET ?share vrne celoten podpisan in plačan zapis');
+  ok(rGet.code === 200 && rGet.payload?.share?.quoteFlow?.status === 'paid' && !!rGet.payload?.share?.expiresAt && rGet.payload?.share?.feedback?.some(f => f.status === 'approved'), 'store.js: GET ?share vrne celoten podpisan zapis z datumom poteka (expiresAt)');
+
+  // Preklic (share.revoke -> 410 Gone) in potek (expiresAt v preteklosti -> 410 Gone)
+  const rUnauthRevoke = await callStore('POST', {}, { action: 'share.revoke', shareId: sid });
+  const rRevoke = await callStore('POST', {}, { action: 'share.revoke', shareId: sid }, { token: officeTok });
+  const rAfterRevokeGet = await callStore('GET', { share: sid }, null, { origin: null });
+  const rAfterRevokeSign = await callStore('POST', {}, { action: 'share.sign', shareId: sid, signature: { signerName: 'Pozno' } });
+  ok(rUnauthRevoke.code === 401 && rRevoke.code === 200 && rAfterRevokeGet.code === 410 && rAfterRevokeSign.code === 410, 'store.js P1: share.revoke dovoljen le Pisarni; preklicana ponudba vrne 410 Gone stranki');
+
+  await callStore('POST', {}, { action: 'share.save', shareId: 'sh-expired-test', expiresAt: '2020-01-01T00:00:00.000Z', snapshot: { project: { name: 'Potekla' } } }, { token: officeTok });
+  const rExpiredGet = await callStore('GET', { share: 'sh-expired-test' }, null, { origin: null });
+  ok(rExpiredGet.code === 410 && rExpiredGet.payload?.expired === true, 'store.js P1: potekla ponudba (expiresAt < zdaj) vrne 410 Gone');
+
+  const prevProdEnv = process.env.VERCEL_ENV;
+  process.env.VERCEL_ENV = 'production';
+  try {
+    const rProdEphemeral = await callStore('POST', {}, { action: 'share.save', shareId: 'sh-prod-nodb', snapshot: { project: { name: 'Prod' } } }, { token: officeTok });
+    ok(rProdEphemeral.code === 503, 'store.js P1: v produkciji brez trajne baze (DATABASE_URL / KV) je izdaja ponudbe blokirana s 503');
+  } finally {
+    if (prevProdEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevProdEnv;
+  }
+
+  const fsCheck = req('fs');
+  const storeSrc = fsCheck.readFileSync('api/store.js', 'utf8');
+  const pdfaApiSrc = fsCheck.readFileSync('api/pdfa.js', 'utf8');
+  const vercelSrc = fsCheck.readFileSync('vercel.json', 'utf8');
+  ok(!storeSrc.includes('e.message') && !pdfaApiSrc.includes('e.message') && storeSrc.includes('AND org_id = $1') && vercelSrc.includes('Strict-Transport-Security'), 'api/store.js + api/pdfa.js + vercel.json: brez razkrivanja e.message, z org_id filtrom in HSTS glavo');
 
   // Uradni ZBS UPN QR test: 19 polj + 20. vrstica kontrolna vsota + neodvisno branje z jsQR (Version 15, ECC_M, ECI=4 ISO-8859-2)
   const { buildUpnQrPayload, buildUpnQrSVG, encodeIso88592 } = await import('../js/share.js');
@@ -412,14 +440,18 @@ console.log('8) Ločeni dostopi (Pisarna / Monter) + stripFinancials za delovne 
   ok(rNoOrigAcc.code === 403, 'api/access.js P0: POST brez Origin zavrnjen s 403');
   const rEvil = await callAccess('POST', { action: 'login.office', password: 'roksal-kranj' }, { origin: 'https://evil.example', host: 'roksal.vercel.app' });
   ok(rEvil.code === 403, 'api/access.js: tuj Origin zavrnjen s 403');
-  const rRoster = await callAccess('GET', null, { host: 'localhost:8000' });
-  ok(rRoster.code === 200 && Array.isArray(rRoster.payload?.installers) && !JSON.stringify(rRoster.payload).includes('1010'), 'api/access.js: GET vrne imena monterjev BREZ razkritja PIN kod');
+  const rRosterAnon = await callAccess('GET', null, { host: 'localhost:8000' });
+  ok(rRosterAnon.code === 200 && Array.isArray(rRosterAnon.payload?.installers) && rRosterAnon.payload.installers.length === 0, 'api/access.js: javni GET brez seje NE razkrije imen monterjev (installers=[])');
   const rBadPin = await callAccess('POST', { action: 'login.installer', pin: '9999' });
   ok(rBadPin.code === 401, 'api/access.js: napačen PIN monterja zavrnjen s 401');
   const rGoodPin = await callAccess('POST', { action: 'login.installer', pin: '1010' });
   ok(rGoodPin.code === 200 && rGoodPin.payload?.session?.role === 'monter' && rGoodPin.payload?.session?.name === 'Igor Lozar', 'api/access.js: veljaven PIN 1010 vrne vlogo monter (Igor Lozar)');
   const rGoodOff = await callAccess('POST', { action: 'login.office', password: 'roksal-kranj', name: 'Irena' });
   ok(rGoodOff.code === 200 && rGoodOff.payload?.session?.role === 'pisarna' && !!rGoodOff.payload?.token, 'api/access.js: veljavno geslo pisarne vrne podpisan HMAC žeton');
+  const rRosterAuth = await callAccess('GET', null, { host: 'localhost:8000', authorization: `Bearer ${rGoodOff.payload.token}` });
+  ok(rRosterAuth.code === 200 && rRosterAuth.payload?.installers?.length >= 5 && !JSON.stringify(rRosterAuth.payload).includes('1010'), 'api/access.js: avtenticirana Pisarna prejme seznam imen monterjev brez PIN kod');
+  const shaPin = 'sha256$' + reqCjs('crypto').createHash('sha256').update('7391', 'utf8').digest('hex');
+  ok(accessHandler.verifySecretCandidate('7391', shaPin) && !accessHandler.verifySecretCandidate('0000', shaPin), 'api/access.js: zgoščen PIN sha256$<hex> se preveri konstantno-časovno brez hranjenja čistopisa');
   const rVerify = await callAccess('POST', { action: 'verify', token: rGoodOff.payload.token });
   ok(rVerify.code === 200 && rVerify.payload?.session?.role === 'pisarna', 'api/access.js: verify potrdi veljaven žeton in zavrne ponarejenega');
   const rTamper = await callAccess('POST', { action: 'verify', token: rGoodOff.payload.token + 'x' });

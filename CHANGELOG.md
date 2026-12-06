@@ -3,6 +3,23 @@
 Vse pomembnejše spremembe projekta. Format sledi [Keep a Changelog](https://keepachangelog.com/sl/1.1.0/),
 številčenje izdaj pa [SemVer](https://semver.org/lang/sl/).
 
+## [1.4.1] – 2026-12-06
+
+### Varnost, življenjski cikel ponudb in PDF/A-2b
+- **Življenjski cikel deljivih ponudb (`api/store.js`, `js/share.js`, `js/pisarna.js`):**
+  - Vsaka izdana ponudba (`share.save`) dobi samodejni datum poteka **`expiresAt` (privzeto 30 dni)**; potekle ali preklicane ponudbe kupcu vrnejo **`410 Gone`** (tako pri `GET ?share=` kot pri `share.viewed` / `share.sign` / `share.feedback`).
+  - Dodana pisarniška akcija **`share.revoke`** in gumb **»🚫 Prekliči povezavo«** v Roksal Pisarni za takojšen preklic izdane povezave.
+  - V produkciji (`VERCEL_ENV` / `NODE_ENV === 'production'`) brez nastavljene trajne hrambe (`DATABASE_URL` ali `KV_REST_API_URL`) `share.save` zavrne izdajo s **`503`**, da se e-podpis stranke nikoli ne zapiše le v začasni pomnilnik instance.
+- **Zgoščena gesla/PIN-i, zaščita imen zaposlenih in sanacija napak (`api/access.js`, `api/store.js`, `api/pdfa.js`, `js/portals.js`):**
+  - `verifySecretCandidate` podpira kriptografsko zgoščene vrednosti `sha256$<64hex>` in `scrypt$<saltHex>$<hashHex>` za `OFFICE_PASSWORD` in `INSTALLER_PINS`; v produkciji zahteva tudi nastavljen `ACCESS_SECRET` (`503`).
+  - Javni `GET /api/access` brez seje Pisarne ne vrača več imen monterjev (`installers: []`), namigi s testnimi PIN-i in imeni pa so odstranjeni iz prijavnega modala.
+  - Iz vseh odgovorov `500` v `api/store.js` in `api/pdfa.js` je odstranjeno razkrivanje internega `e.message`, v `project.list` pa je dodan strogi filter `AND org_id = $1`.
+- **PDF/A-2b po ISO 32000-1 / ISO 19005-2 (`js/pdfa.cjs`) in HSTS (`vercel.json`, `package.json`, `deploy/vercel-deploy.py`):**
+  - Glava dvignjena na `%PDF-1.7` z binarnim komentarjem, `OutputIntent` opremljen z obveznim `/S /GTS_PDFA1` in pripet v `/Catalog` (`/OutputIntents`), s korenskega vozlišča `/Type /Pages` odstranjen prepovedani ključ `/Parent`, XMP metapodatki pa usklajeni s `pdf:Producer` in `xmp:CreatorTool`.
+  - V `vercel.json` dodana glava `Strict-Transport-Security`, v `package.json` pripeta točna različica `esbuild` (`0.28.2`) in odstranjeno nestandardno polje `allowScripts`, v `deploy/vercel-deploy.py` pa poenotena gradnja prek `npm run build`.
+
+---
+
 ## [1.4.0] – 2026-12-06
 
 ### Varnost in dostop (P0)

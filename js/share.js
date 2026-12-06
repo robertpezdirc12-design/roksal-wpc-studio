@@ -589,8 +589,14 @@ export async function copyShareLink() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'share.save', shareId: snap.shareId, snapshot: snap, shareB64: b64Payload }),
       });
+      if (r.status === 503) {
+        const jErr = await r.json().catch(() => ({}));
+        toast(jErr.error || 'Za izdajo ponudbe v produkciji nastavite trajno bazo (DATABASE_URL ali KV).');
+        return { ok: false, url: '', snap: null, error: 'storage_not_configured' };
+      }
       if (r.ok) {
         const j = await r.json().catch(() => ({}));
+        if (j && j.expiresAt) snap.expiresAt = j.expiresAt;
         if (j && j.shareSig) {
           snap._shareSig = j.shareSig;
           url = buildShareUrl(null, snap);
@@ -730,6 +736,32 @@ export function markQuotePaid(paidRef = 'Potrjeno plačilo arabe', activeSnap = 
     }).catch(() => {});
   }
   return qf;
+}
+
+export async function revokeShareLink() {
+  const sid = state.project?.shareId;
+  if (!sid) {
+    toast('Za ta projekt še ni izdane deljive povezave.');
+    return false;
+  }
+  const nowIso = new Date().toISOString();
+  const qf = getQuoteFlow();
+  qf.status = 'revoked';
+  qf.revokedAt = nowIso;
+  commit();
+  if (typeof fetch !== 'undefined') {
+    try {
+      const r = await fetch('/api/store', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'share.revoke', shareId: sid }),
+      });
+      if (!r.ok) return false;
+    } catch (e) { /* lokalno preklicano */ }
+  }
+  toast('🚫 Deljiva povezava ponudbe je preklicana (stranka nima več dostopa).');
+  return true;
 }
 
 export async function syncQuoteFlowFromServer() {

@@ -101,10 +101,12 @@ function buildPDFA(spec) {
   const f1 = add(`<< /Type /Font /Subtype /TrueType /BaseFont /RoksalSans ${fontEnc} /FontDescriptor ${fontDesc} 0 R /FirstChar 32 /LastChar 229 /Widths [${Array.from({ length: 198 }, (_, i) => WIDTHS[i + 32] ?? 600).join(' ')}] >>`);
   const f2 = f1; // ena pisava – krepko prek barve/velikosti
 
-  const xmp = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"><pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">${title.replace(/[<>&]/g, '')}</rdf:li></rdf:Alt></dc:title><dc:creator><rdf:Seq><rdf:li>${author.replace(/[<>&]/g, '')}</rdf:li></rdf:Seq></dc:creator></rdf:Description></rdf:RDF></x:xmpmeta>\n<?xpacket end="w"?>`;
+  const safeTitle = title.replace(/[<>&]/g, '');
+  const safeAuthor = author.replace(/[<>&]/g, '');
+  const xmp = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"><pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">${safeTitle}</rdf:li></rdf:Alt></dc:title><dc:creator><rdf:Seq><rdf:li>${safeAuthor}</rdf:li></rdf:Seq></dc:creator><xmp:CreatorTool>Roksal WPC Studio</xmp:CreatorTool><pdf:Producer>Roksal WPC Studio PDF/A</pdf:Producer></rdf:Description></rdf:RDF></x:xmpmeta>\n<?xpacket end="w"?>`;
   const metadata = addStream('/Type /Metadata /Subtype /XML', Buffer.from(xmp, 'utf8'));
   const icc = addStream('/N 3', iccBytes);
-  const outputIntent = add(`<< /Type /OutputIntent /OutputCondition (sRGB IEC61966-2.1) /DestinationOutputProfile ${icc} 0 R /Info (sRGB IEC61966-2.1) /OutputConditionIdentifier (sRGB IEC61966-2.1) >>`);
+  const outputIntent = add(`<< /Type /OutputIntent /S /GTS_PDFA1 /OutputCondition (sRGB IEC61966-2.1) /DestinationOutputProfile ${icc} 0 R /Info (sRGB IEC61966-2.1) /OutputConditionIdentifier (sRGB IEC61966-2.1) >>`);
 
   // podpisno polje (AcroForm) na prvi strani
   const pg0h = (pages[0] && pages[0].h) || 297;
@@ -127,19 +129,19 @@ function buildPDFA(spec) {
     kidsIds.push(add(`<< /Type /Page /Parent PAGES_REF /MediaBox [0 0 ${fmt(pg.w * MM)} ${fmt(pg.h * MM)}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${streamObjs[i]} 0 R${annots} >>`));
   }
   const pagesObjId = add('PAGES_PLACEHOLDER');
-  const catalogId = add(`<< /Type /Catalog /Pages ${pagesObjId} 0 R /Metadata ${metadata} 0 R /AcroForm << /Fields [${sigWidget} 0 R] /SigFlags 3 /NeedAppearances false >> /Names << >> /OpenAction << /S /GoTo /D [${kidsIds[0]} 0 R /Fit] >> >>`);
-  const infoId = add(`<< /Title (${encodeText(title)}) /Author (${encodeText(author)}) /Subject (PDF/A-2b arhivski dokument) /Creator (Roksal WPC Studio) /Producer (Roksal WPC Studio PDF/A) /CreationDate (D:${iso}) >>`);
+  const catalogId = add(`<< /Type /Catalog /Pages ${pagesObjId} 0 R /Metadata ${metadata} 0 R /OutputIntents [${outputIntent} 0 R] /AcroForm << /Fields [${sigWidget} 0 R] /SigFlags 3 /NeedAppearances false >> /Names << >> /OpenAction << /S /GoTo /D [${kidsIds[0]} 0 R /Fit] >> >>`);
+  const infoId = add(`<< /Title (${encodeText(title)}) /Author (${encodeText(author)}) /Subject (PDF/A-2b arhivski dokument) /Creator (Roksal WPC Studio) /Producer (Roksal WPC Studio PDF/A) /CreationDate (D:${iso}) /ModDate (D:${iso}) >>`);
 
-  // popravi placeholder-ja (Pages vsebina in starševske reference strani)
-  objs[pagesObjId - 1] = `<< /Type /Pages /Kids [${kidsIds.map(i => i + ' 0 R').join(' ')}] /Count ${kidsIds.length} /Parent ${catalogId} 0 R >>`;
+  // popravi placeholder-ja (korenski /Pages po ISO 32000-1 preglednica 29 NE sme imeti ključa /Parent!)
+  objs[pagesObjId - 1] = `<< /Type /Pages /Kids [${kidsIds.map(i => i + ' 0 R').join(' ')}] /Count ${kidsIds.length} >>`;
   for (const pid of kidsIds) {
-    objs[pid - 1] = objs[pid - 1].replace('PAGES_REF', pagesObjId + ' 0 R');
+    objs[pid - 1].replace && (objs[pid - 1] = objs[pid - 1].replace('PAGES_REF', pagesObjId + ' 0 R'));
   }
 
   // ---- zapis datoteke ----
   const chunks = [];
   const pushStr = (s) => chunks.push(Buffer.from(s, 'utf8'));
-  pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  pushStr('%PDF-1.7\n%\xE2\xE3\xCF\xD3\n');
   const offsets = [];
   let off = chunks.reduce((s, c) => s + c.length, 0);
   objs.forEach((o, i) => {

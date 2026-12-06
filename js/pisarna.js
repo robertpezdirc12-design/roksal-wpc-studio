@@ -10,7 +10,7 @@ import { downloadCSV, toast } from './measure.js';
 import { DISCLAIMER } from './norms.js';
 import { GEN_FN } from './templates.js';
 import { kontrolaHTML, runChecks } from './kontrola.js';
-import { getArabaConfig, getQuoteFlow, copyShareLink, markQuotePaid, syncQuoteFlowFromServer } from './share.js';
+import { getArabaConfig, getQuoteFlow, copyShareLink, markQuotePaid, revokeShareLink, syncQuoteFlowFromServer } from './share.js';
 import {
   ROKSAL_INSTALLERS, issueInstallerWorkOrder, listOfficeInquiries,
   loadInquiryIntoStudio, fetchWorkOrdersForInstaller,
@@ -229,6 +229,7 @@ function renderPisarna() {
         <button type="button" class="btn small" id="ord-preview-cv">👁 Odpri pogled kupca</button>
         <button type="button" class="btn small" id="ord-sync-share">🔄 Osveži stanje</button>
         <button type="button" class="btn small" id="ord-mark-paid">💶 Označi arabo kot plačano</button>
+        ${state.project?.shareId ? `<button type="button" class="btn small" id="ord-revoke-share">🚫 Prekliči povezavo</button>` : ''}
       </div>
     </div>
     <div class="cv-pipeline" style="margin-bottom:10px">
@@ -445,6 +446,10 @@ function renderPisarna() {
     markQuotePaid('Potrjeno v Roksal Pisarni');
     renderPisarna();
     toast('Araba označena kot plačana – naročilo pripravljeno za delavnico');
+  });
+  el('ord-revoke-share')?.addEventListener('click', async () => {
+    await revokeShareLink();
+    renderPisarna();
   });
   el('ord-make-offer')?.addEventListener('click', () => {
     saveOrder();

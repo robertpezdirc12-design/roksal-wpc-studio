@@ -62,6 +62,40 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(ba, bb);
 }
 
+// Podpora za zgoščene (hashed) PIN-e in gesla v produkciji:
+//   - "sha256$<64hex>" ali "sha256:<64hex>"
+//   - "scrypt$<saltHex>$<hashHex>"
+//   - navadno besedilo (konstantno-časovna primerjava safeEqual)
+function verifySecretCandidate(candidate, configured) {
+  const cand = String(candidate ?? '');
+  const conf = String(configured ?? '').trim();
+  if (!cand || !conf) return false;
+  if (conf.startsWith('sha256$') || conf.startsWith('sha256:')) {
+    const expectedHex = conf.slice(7).trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(expectedHex)) return false;
+    const actualHex = crypto.createHash('sha256').update(cand, 'utf8').digest('hex');
+    return safeEqual(actualHex, expectedHex);
+  }
+  if (conf.startsWith('scrypt$')) {
+    const parts = conf.split('$');
+    if (parts.length !== 3) return false;
+    try {
+      const salt = Buffer.from(parts[1], 'hex');
+      const expected = Buffer.from(parts[2], 'hex');
+      if (!salt.length || !expected.length) return false;
+      const derived = crypto.scryptSync(cand, salt, expected.length);
+      return crypto.timingSafeEqual(derived, expected);
+    } catch (e) {
+      return false;
+    }
+  }
+  return safeEqual(cand, conf);
+}
+
+function hasProdSecretConfigured() {
+  return !!(process.env.ACCESS_SECRET || process.env.AI_TOKEN_SECRET || process.env.AI_SAFETY_SECRET);
+}
+
 function getSecret() {
   // V kodi NI trdo kodirane skrivnosti: če ACCESS_SECRET ni nastavljen, se ob zagonu ustvari 256-bitni naključni ključ.
   return process.env.ACCESS_SECRET || process.env.AI_TOKEN_SECRET || process.env.AI_SAFETY_SECRET || _PROCESS_EPHEMERAL_SECRET;
@@ -412,12 +446,14 @@ module.exports = async function handler(req, res) {
     }
 
     // 3) Običajen GET /api/access -> vrne konfiguracijo in morebitno aktivno HttpOnly sejo
+    //    Imena monterjev se vrnejo IZKLJUČNO avtenticirani Pisarni (brez javnega razkrivanja zaposlenih).
     const activeSession = getSessionFromReq(req);
+    const showRoster = activeSession && activeSession.role === 'pisarna';
     return res.status(200).json({
       ok: true,
       googleConfigured: isGoogleConfigured(),
       session: activeSession || null,
-      installers: installers.map((i) => i.name),
+      installers: showRoster ? installers.map((i) => i.name) : [],
       customOfficePassword: !!process.env.OFFICE_PASSWORD,
       customInstallerPins: !!process.env.INSTALLER_PINS,
     });
@@ -447,13 +483,16 @@ module.exports = async function handler(req, res) {
   }
 
   if (action === 'login.office') {
+    if (isProdEnv() && !hasProdSecretConfigured()) {
+      return res.status(503).json({ ok: false, error: 'V produkciji obvezno nastavite ACCESS_SECRET.' });
+    }
     const devPass = (!isProdEnv() && process.env.ROKSAL_DISABLE_DEV_DEFAULTS !== '1') ? 'roksal-kranj' : '';
     const officePass = String(process.env.OFFICE_PASSWORD !== undefined ? process.env.OFFICE_PASSWORD : devPass).trim();
     if (!officePass) {
       return res.status(503).json({ ok: false, error: 'Geslo pisarne v produkciji ni nastavljeno — prijavite se z Googlom ali nastavite OFFICE_PASSWORD.' });
     }
     const candidate = String(body.password || '').trim();
-    if (!safeEqual(candidate, officePass)) {
+    if (!verifySecretCandidate(candidate, officePass)) {
       return res.status(401).json({ ok: false, error: 'Napačno geslo pisarne.' });
     }
     const maxAgeSec = 12 * 3600;
@@ -465,11 +504,14 @@ module.exports = async function handler(req, res) {
   }
 
   if (action === 'login.installer') {
+    if (isProdEnv() && !hasProdSecretConfigured()) {
+      return res.status(503).json({ ok: false, error: 'V produkciji obvezno nastavite ACCESS_SECRET.' });
+    }
     if (!installers.length) {
       return res.status(503).json({ ok: false, error: 'PIN kode monterjev v produkciji niso nastavljene — uporabite Google prijavo ali nastavite INSTALLER_PINS.' });
     }
     const pin = String(body.pin || '').trim();
-    const hit = installers.find((i) => safeEqual(pin, i.pin));
+    const hit = installers.find((i) => verifySecretCandidate(pin, i.pin));
     if (!hit) {
       return res.status(401).json({ ok: false, error: 'Neveljaven PIN monterja.' });
     }
@@ -488,6 +530,8 @@ module.exports.signPortalToken = signPortalToken;
 module.exports.verifyPortalToken = verifyPortalToken;
 module.exports.signDetachedHmac = signDetachedHmac;
 module.exports.verifyDetachedHmac = verifyDetachedHmac;
+module.exports.verifySecretCandidate = verifySecretCandidate;
+module.exports.isProdEnv = isProdEnv;
 module.exports.getSessionFromReq = getSessionFromReq;
 module.exports.resolveGoogleRole = resolveGoogleRole;
 module.exports.originAllowed = originAllowed;

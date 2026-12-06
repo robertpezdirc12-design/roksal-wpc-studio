@@ -308,16 +308,16 @@ function renderPortalAuthBody() {
       </div>
     ` : _authTarget === 'monter' ? `
       <div class="pa-pane">
-        <p style="margin:0 0 10px">Na lastnem telefonu uporabite <b>Google prijavo zgoraj</b>, na skupni tablici v delavnici pa vnesite <b>4-mestni PIN</b> ali <b>št. delovnega naloga</b> (vse cene in ponudbe so strogo skrite):</p>
+        <p style="margin:0 0 10px">Na lastnem telefonu uporabite <b>Google prijavo zgoraj</b>, na skupni tablici v delavnici pa vnesite <b>osebni PIN</b> ali <b>št. delovnega naloga</b> (vse cene in ponudbe so strogo skrite):</p>
         <div class="row" style="gap:10px;flex-wrap:wrap">
           <label class="grow">PIN monterja (delavnica / teren)
-            <input id="pa-secret-input" type="password" inputmode="numeric" autocomplete="off" placeholder="npr. 1010 (Igor), 2020 (Marko) …">
+            <input id="pa-secret-input" type="password" inputmode="numeric" autocomplete="off" placeholder="Osebni PIN monterja">
           </label>
           <label class="grow">Št. delovnega naloga (izbirno)
             <input id="pa-wo-code" placeholder="npr. DN-...">
           </label>
         </div>
-        <p class="hint" style="margin:6px 0 0">Ekipa Roksal: Igor Lozar, Marko, Matej, Tilen, Viktor (PIN <code>INSTALLER_PINS</code> ali osebni Gmail <code>GOOGLE_INSTALLER_EMAILS</code>).</p>
+        <p class="hint" style="margin:6px 0 0">Dostop prek <code>GOOGLE_INSTALLER_EMAILS</code> ali zgoščenih/osebnih PIN kod <code>INSTALLER_PINS</code>.</p>
         <div class="pa-err" id="pa-err" hidden></div>
         <div class="row right" style="margin-top:12px;gap:8px">
           <button type="button" class="btn" id="pa-cancel-btn">Prekliči</button>
@@ -545,7 +545,7 @@ export async function loadWorkOrderById(woId) {
   return wo;
 }
 
-export async function enterInstallerPortal({ name = 'Igor Lozar', email = '', sub = '', provider = 'pin', token = '', woCode = '' } = {}) {
+export async function enterInstallerPortal({ name = 'Monter', email = '', sub = '', provider = 'pin', token = '', woCode = '' } = {}) {
   savePortalSession({ portal: 'monter', role: 'monter', name, email, sub, provider, token, exp: Date.now() + 30 * 24 * 3600 * 1000 });
   closeCustomerPortalUI();
   state.user = { role: 'monter', name, ...(email ? { email, provider } : {}), sessionLocked: true };

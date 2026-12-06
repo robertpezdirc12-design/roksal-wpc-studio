@@ -36,18 +36,8 @@ def call(method, path, token, body=None):
 
 def collect_files():
     import subprocess, shutil
-    chunks_dir = os.path.join(ROOT, 'js', 'chunks')
-    if os.path.isdir(chunks_dir):
-        shutil.rmtree(chunks_dir, ignore_errors=True)
-    if shutil.which('npx'):
-        try:
-            subprocess.run([
-                'npx', '--yes', 'esbuild', 'js/main.js', '--bundle', '--splitting',
-                '--format=esm', '--minify', '--charset=utf8',
-                '--outdir=js', '--entry-names=app.bundle', '--chunk-names=chunks/[name]-[hash]'
-            ], cwd=ROOT, check=False)
-        except Exception:
-            pass
+    if shutil.which('npm'):
+        subprocess.run(['npm', 'run', 'build'], cwd=ROOT, check=True)
     files = []
 
     def add(rel):
@@ -66,6 +56,8 @@ def collect_files():
     add('LICENSE')
     add('css/app.css')
     add('package.json')
+    if os.path.isfile(os.path.join(ROOT, 'package-lock.json')):
+        add('package-lock.json')
     for root, _, names in os.walk(os.path.join(ROOT, 'js')):
         for name in sorted(names):
             if name.endswith('.js') or name.endswith('.cjs'):

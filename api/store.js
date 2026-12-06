@@ -10,11 +10,22 @@
 const crypto = require('crypto');
 const {
   getSessionFromReq,
+  isProdEnv,
   originAllowed,
   rateLimited,
   signDetachedHmac,
   verifyDetachedHmac,
 } = require('./access.js');
+
+function isShareInactive(sh) {
+  if (!sh || typeof sh !== 'object') return false;
+  if (sh.revoked === true) return true;
+  if (sh.expiresAt) {
+    const expMs = Date.parse(sh.expiresAt);
+    if (Number.isFinite(expMs) && expMs < Date.now()) return true;
+  }
+  return false;
+}
 
 const _shares = new Map();
 const _inquiries = new Map();
@@ -220,6 +231,9 @@ module.exports = async function handler(req, res) {
       try {
         const sh = await loadPortalRecord('share', shareQueryId, _shares);
         if (!sh) return res.status(404).json({ ok: false, error: 'Ponudba v strežniški hrambi ni najdena.' });
+        if (isShareInactive(sh) && (!callerSess || callerSess.role !== 'pisarna')) {
+          return res.status(410).json({ ok: false, revoked: !!sh.revoked, expired: !sh.revoked, error: 'Ponudba je potekla ali je bila preklicana v Pisarni.' });
+        }
         return res.status(200).json({ ok: true, share: sh });
       } catch (e) {
         return res.status(500).json({ error: 'Napaka pri branju ponudbe.' });
@@ -249,10 +263,12 @@ module.exports = async function handler(req, res) {
     if (pool) {
       try {
         await ensurePortalSchema(pool);
-        const r = await pool.query('SELECT count(*)::int AS n FROM projects WHERE deleted = false').catch(() => ({ rows: [{ n: 0 }] }));
+        const orgId = String((req.query && req.query.orgId) || 'default').slice(0, 64);
+        const r = await pool.query('SELECT count(*)::int AS n FROM projects WHERE deleted = false AND org_id = $1', [orgId]).catch(() => ({ rows: [{ n: 0 }] }));
         return res.status(200).json({ configured: true, mode: 'postgres', projects: r.rows[0].n, ok: true });
       } catch (e) {
-        return res.status(500).json({ error: 'Napaka baze: ' + String((e && e.message) || e).slice(0, 140) });
+        console.error('[store:get:db]', e && e.code ? e.code : 'db_err');
+        return res.status(500).json({ error: 'Napaka strežniške baze podatkov.' });
       }
     }
     return res.status(200).json({ configured: true, mode: 'kv', ok: true });
@@ -426,8 +442,8 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true, workorder: cleanWo, mode });
     }
 
-    // ---- 4. Deljive ponudbe (Pisarna -> Stranka: sent -> viewed -> signed -> paid) ----
-    const SHARE_ACTIONS = ['share.save', 'share.feedback', 'share.viewed', 'share.sign', 'share.paid_notice', 'share.paid'];
+    // ---- 4. Deljive ponudbe (Pisarna -> Stranka: sent -> viewed -> signed -> paid, s potekom in preklicem) ----
+    const SHARE_ACTIONS = ['share.save', 'share.revoke', 'share.feedback', 'share.viewed', 'share.sign', 'share.paid_notice', 'share.paid'];
     if (SHARE_ACTIONS.includes(action)) {
       const shareId = String(body.shareId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
       if (!shareId) return res.status(400).json({ error: 'manjka shareId' });
@@ -435,11 +451,21 @@ module.exports = async function handler(req, res) {
 
       if (action === 'share.save') {
         if (!requireRole(res, callerSess, ['pisarna'])) return;
+        if (isProdEnv() && !getDbPool() && !hasKv() && process.env.ALLOW_EPHEMERAL_SHARES !== '1') {
+          return res.status(503).json({
+            ok: false,
+            error: 'Za izdajo pravno zavezujoče ponudbe s podpisom v produkciji nastavite trajno bazo (DATABASE_URL ali KV_REST_API_URL).',
+          });
+        }
         const prev = (await loadPortalRecord('share', shareId, _shares)) || { shareId, feedback: [] };
         const snapIn = body.snapshot && typeof body.snapshot === 'object' ? body.snapshot : {};
         const prevFlow = prev.quoteFlow || snapIn.quoteFlow || {};
+        const ttlDays = Math.max(1, Math.min(365, Number(body.expiresInDays || snapIn.expiresInDays || 30) || 30));
+        const expiresAt = body.expiresAt && Number.isFinite(Date.parse(String(body.expiresAt)))
+          ? new Date(Date.parse(String(body.expiresAt))).toISOString()
+          : new Date(Date.now() + ttlDays * 86400000).toISOString();
         const quoteFlow = {
-          status: prevFlow.status && prevFlow.status !== 'draft' ? prevFlow.status : 'sent',
+          status: (prevFlow.status && prevFlow.status !== 'draft' && prevFlow.status !== 'revoked') ? prevFlow.status : 'sent',
           sentAt: prevFlow.sentAt || nowIso,
           viewedCount: prevFlow.viewedCount || 0,
           firstViewedAt: prevFlow.firstViewedAt || null,
@@ -453,6 +479,9 @@ module.exports = async function handler(req, res) {
           ...prev,
           ...snapIn,
           shareId,
+          revoked: false,
+          revokedAt: null,
+          expiresAt,
           updatedAt: nowIso,
           quoteFlow,
           feedback: prev.feedback && prev.feedback.length ? prev.feedback : (snapIn.feedback || []),
@@ -462,7 +491,21 @@ module.exports = async function handler(req, res) {
         const ownerEmail = String(snap?.project?.clientEmail || '').trim().toLowerCase();
         const mode = await savePortalRecord('share', shareId, snap, ownerEmail);
         const shareSig = body.shareB64 ? signDetachedHmac(String(body.shareB64)) : '';
-        return res.status(200).json({ ok: true, shareId, shareSig, quoteFlow, mode });
+        return res.status(200).json({ ok: true, shareId, shareSig, expiresAt, quoteFlow, mode });
+      }
+
+      if (action === 'share.revoke') {
+        if (!requireRole(res, callerSess, ['pisarna'])) return;
+        const prev = await loadPortalRecord('share', shareId, _shares);
+        if (!prev) return res.status(404).json({ ok: false, error: 'Ponudba ni najdena.' });
+        prev.revoked = true;
+        prev.revokedAt = nowIso;
+        prev.revokedBy = String(callerSess.email || callerSess.name || 'Pisarna').slice(0, 80);
+        prev.quoteFlow = { ...(prev.quoteFlow || {}), status: 'revoked', revokedAt: nowIso };
+        prev.updatedAt = nowIso;
+        _shares.set(shareId, prev);
+        const mode = await savePortalRecord('share', shareId, prev, prev?.project?.clientEmail || '');
+        return res.status(200).json({ ok: true, shareId, revoked: true, quoteFlow: prev.quoteFlow, mode });
       }
 
       if (action === 'share.paid') {
@@ -496,6 +539,9 @@ module.exports = async function handler(req, res) {
       }
       if (!prev) {
         return res.status(404).json({ ok: false, error: 'Ponudba ne obstaja ali ni bila izdana v Pisarni.' });
+      }
+      if (isShareInactive(prev)) {
+        return res.status(410).json({ ok: false, revoked: !!prev.revoked, expired: !prev.revoked, error: 'Ponudba je potekla ali je bila preklicana v Pisarni.' });
       }
 
       if (action === 'share.viewed') {
@@ -617,13 +663,15 @@ module.exports = async function handler(req, res) {
         ]).catch(() => {});
         return res.status(200).json({ ok: true, saved: p.id });
       }
-      const r = await pool.query('SELECT id, name, number, updated_at FROM projects WHERE deleted = false ORDER BY updated_at DESC LIMIT 50');
+      const orgId = String(body.orgId || 'default').slice(0, 64);
+      const r = await pool.query('SELECT id, name, number, updated_at FROM projects WHERE deleted = false AND org_id = $1 ORDER BY updated_at DESC LIMIT 50', [orgId]);
       return res.status(200).json({ ok: true, projects: r.rows });
     }
 
     return res.status(400).json({ error: 'neznan action: ' + action.slice(0, 40) });
   } catch (e) {
-    return res.status(500).json({ error: 'napaka strežnika: ' + String((e && e.message) || e).slice(0, 160) });
+    console.error('[store:error]', e && e.code ? e.code : 'internal_err');
+    return res.status(500).json({ error: 'Napaka strežniške shrambe.' });
   }
 };
 
