@@ -626,12 +626,14 @@ export function validateFenceForm() {
   });
   return errs;
 }
-function showFenceErrors(errs) {
+const touchedFields = new Set();
+function showFenceErrors(errs, force = false) {
   if (typeof document === 'undefined') return;
   for (const id of ['wf-segments', 'wf-gates', 'wf-height', 'wf-post-spacing', 'wf-gap', 'wf-handrail-height']) {
     const inp = document.getElementById(id);
     const box = document.getElementById(id + '-err');
-    const mine = errs.filter(e => e.id === id);
+    // napake se pokažejo šele ob dotiku polja ali oddaji (brez rdečih polj ob zagonu)
+    const mine = errs.filter(e => e.id === id && (force || touchedFields.has(id)));
     if (inp) {
       inp.classList.toggle('invalid', mine.length > 0);
       inp.setAttribute('aria-invalid', mine.length ? 'true' : 'false');
@@ -639,9 +641,13 @@ function showFenceErrors(errs) {
     }
     if (box) {
       box.style.display = mine.length ? 'block' : 'none';
-      box.textContent = mine.map(e => e.msg).join(' ');
+      box.innerHTML = mine.map(e => esc(e.msg)).join('<br>');
     }
   }
+}
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function markTouched(id) {
+  touchedFields.add(id);
 }
 function parseGatesText(text) {
   return (text || '').split(/\r?\n/).map(l => {
@@ -692,9 +698,17 @@ function showGen(gen, previewId, warnId, notesId) {
 
 export function initFence() {
   const refresh = () => {
-    showFenceErrors(validateFenceForm()); // žive napake med vnosom
+    showFenceErrors(validateFenceForm(), false); // napake le za dotaknjena polja
     showGen(wpcFenceGeometry(paramsFromForm()), 'wf-preview', 'wf-warnings', 'wf-notes');
   };
+  // polje postane "dotaknjeno" ob izgubi fokusa ali spremembi
+  for (const id of ['wf-segments', 'wf-gates', 'wf-height', 'wf-post-spacing', 'wf-gap', 'wf-handrail-height']) {
+    const inp = document.getElementById(id);
+    if (inp) {
+      inp.addEventListener('blur', () => { markTouched(id); refresh(); });
+      inp.addEventListener('change', () => { markTouched(id); });
+    }
+  }
   for (const id of ['wf-name', 'wf-segments', 'wf-height', 'wf-post-profile', 'wf-post-spacing', 'wf-board', 'wf-gap', 'wf-dir', 'wf-handrail', 'wf-handrail-height', 'wf-handrail-pos', 'wf-handrail-profile', 'wf-carriers', 'wf-carrier-count', 'wf-mount', 'wf-substrate', 'wf-gates', 'wf-finish', 'wf-corner-el']) {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
@@ -702,7 +716,7 @@ export function initFence() {
   document.getElementById('wf-generate')?.addEventListener('click', () => {
     // NIČ lažnega uspeha: neveljaven vnos ustavi generiranje z razlogom
     const errs = validateFenceForm();
-    showFenceErrors(errs);
+    showFenceErrors(errs, true);
     if (errs.length) {
       const t = document.getElementById('toast');
       if (t) {
