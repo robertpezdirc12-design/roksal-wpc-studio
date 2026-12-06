@@ -125,7 +125,7 @@ export async function flushCloudQueue() {
   if (!online || typeof fetch === 'undefined') return { synced: 0, reason: 'offline' };
   if (_cloudAvailable === false) return { synced: 0, reason: 'unconfigured' };
   try {
-    const h = await fetch('/api/store', { method: 'GET' });
+    const h = await fetch('/api/store', { method: 'GET', credentials: 'same-origin' });
     if (h.status === 501 || !h.ok) {
       _cloudAvailable = false;
       return { synced: 0, reason: 'local-only' };
@@ -135,6 +135,7 @@ export async function flushCloudQueue() {
     const id = (p.number || p.name || 'default').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64) || 'default';
     const r = await fetch('/api/store', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action: 'project.upsert',

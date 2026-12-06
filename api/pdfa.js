@@ -2,12 +2,7 @@
 // Vhod: JSON { title, author, pages: [{ w, h, items[] }] } – mm enote.
 // Varnost: dovoljeni izvori (kot AI posrednik), hitrostna vrata, omejitev velikosti.
 const { buildPDFA } = require('../js/pdfa.cjs');
-
-const ALLOWED_ORIGIN_RE = /^https:\/\/(roksal-wpc-studio|[a-z0-9-]+-robertpezdirc12-designs-projects)\.vercel\.app$|^https:\/\/(www\.)?roksal\.(si|com|eu)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-function originAllowed(origin) {
-  if (!origin) return true;
-  return ALLOWED_ORIGIN_RE.test(origin) || origin === (process.env.APP_ORIGIN || '');
-}
+const { originAllowed } = require('./access.js');
 const _b = new Map();
 function rateLimited(ip) {
   const now = Date.now();
@@ -21,7 +16,9 @@ function rateLimited(ip) {
 
 module.exports = async function handler(req, res) {
   const origin = req.headers && req.headers.origin;
-  if (origin && !originAllowed(origin)) return res.status(403).json({ error: 'nedovoljen izvor' });
+  if (!originAllowed(origin, { allowEmpty: req.method === 'OPTIONS' })) {
+    return res.status(403).json({ error: 'nedovoljen izvor' });
+  }
   if (origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');

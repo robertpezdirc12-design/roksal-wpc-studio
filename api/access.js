@@ -4,26 +4,55 @@
 //   - Rezervno geslo Pisarne (OFFICE_PASSWORD) in hitri 4-mestni PIN za delavnico (INSTALLER_PINS)
 const crypto = require('crypto');
 
-const ALLOWED_ORIGIN_RE = /^https:\/\/(roksal-wpc-studio|[a-z0-9-]+-robertpezdirc12-designs-projects)\.vercel\.app$|^https:\/\/(www\.)?roksal\.(si|com|eu)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-function originAllowed(origin) {
-  if (!origin) return true;
-  if (ALLOWED_ORIGIN_RE.test(origin) || origin === (process.env.APP_ORIGIN || '')) return true;
+const PROD_ORIGIN_RE = /^https:\/\/(roksal-wpc-studio|[a-z0-9-]+-robertpezdirc12-designs-projects)\.vercel\.app$|^https:\/\/(www\.)?roksal\.(si|com|eu)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+const PREVIEW_ORIGIN_RE = /^https:\/\/[a-z0-9-]+-[a-z0-9]+\.e2b\.app$/;
+
+function isProdEnv() {
+  return process.env.VERCEL_ENV === 'production' || process.env.NODE_ENV === 'production';
+}
+
+function originAllowed(origin, { allowEmpty = false } = {}) {
+  if (!origin || typeof origin !== 'string') return !!allowEmpty;
+  if (PROD_ORIGIN_RE.test(origin) || origin === (process.env.APP_ORIGIN || '')) return true;
+  if (!isProdEnv() && PREVIEW_ORIGIN_RE.test(origin)) return true;
   const extra = String(process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
   return extra.includes(origin);
 }
 
 const SESSION_COOKIE = 'roksal_portal_sess';
 const OAUTH_TX_COOKIE = 'roksal_oauth_tx';
+const _PROCESS_EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 
 const _attempts = new Map();
-function rateLimited(ip, max = 24) {
+async function rateLimited(ip, max = 24, bucket = 'access') {
   const now = Date.now();
   const recent = (_attempts.get(ip) || []).filter((t) => now - t < 60000);
   const limited = recent.length >= max;
   recent.push(now);
   _attempts.set(ip, recent);
   if (_attempts.size > 2000) _attempts.clear();
-  return limited;
+  if (limited) return true;
+
+  const kvUrl = String(process.env.KV_REST_API_URL || '').replace(/\/+$/, '');
+  const kvToken = String(process.env.KV_REST_API_TOKEN || '');
+  if (kvUrl && kvToken && typeof fetch === 'function') {
+    try {
+      const minBucket = Math.floor(now / 60000);
+      const k = `roksal:rl:${bucket}:${minBucket}:${ip}`;
+      const r = await fetch(`${kvUrl}/pipeline`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${kvToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify([['INCR', k], ['EXPIRE', k, 90]]),
+        signal: AbortSignal.timeout(2000),
+      });
+      if (r.ok) {
+        const j = await r.json();
+        const cnt = Number(j?.[0]?.result || 0);
+        if (cnt > max) return true;
+      }
+    } catch (e) { /* varen padec na lokalno omejitev */ }
+  }
+  return false;
 }
 
 function safeEqual(a, b) {
@@ -34,11 +63,25 @@ function safeEqual(a, b) {
 }
 
 function getSecret() {
-  return process.env.ACCESS_SECRET || process.env.AI_TOKEN_SECRET || process.env.AI_SAFETY_SECRET || 'roksal-woodcore-portal-secret-v1';
+  // V kodi NI trdo kodirane skrivnosti: če ACCESS_SECRET ni nastavljen, se ob zagonu ustvari 256-bitni naključni ključ.
+  return process.env.ACCESS_SECRET || process.env.AI_TOKEN_SECRET || process.env.AI_SAFETY_SECRET || _PROCESS_EPHEMERAL_SECRET;
+}
+
+function signDetachedHmac(dataStr) {
+  return crypto.createHmac('sha256', getSecret()).update(String(dataStr || '')).digest('base64url');
+}
+
+function verifyDetachedHmac(dataStr, sig) {
+  if (!dataStr || !sig) return false;
+  const expected = signDetachedHmac(dataStr);
+  return safeEqual(String(sig), expected);
 }
 
 function parseInstallers() {
-  const raw = String(process.env.INSTALLER_PINS || '1010:Igor Lozar,2020:Marko,3030:Matej,4040:Tilen,5050:Viktor');
+  const devFallback = (!isProdEnv() && process.env.ROKSAL_DISABLE_DEV_DEFAULTS !== '1')
+    ? '1010:Igor Lozar,2020:Marko,3030:Matej,4040:Tilen,5050:Viktor'
+    : '';
+  const raw = String(process.env.INSTALLER_PINS !== undefined ? process.env.INSTALLER_PINS : devFallback);
   const out = [];
   for (const part of raw.split(',')) {
     const idx = part.indexOf(':');
@@ -215,7 +258,10 @@ function isGoogleConfigured() {
 
 module.exports = async function handler(req, res) {
   const origin = req.headers && req.headers.origin;
-  if (origin && !originAllowed(origin)) return res.status(403).json({ error: 'nedovoljen izvor' });
+  const isGetOrOpt = req.method === 'GET' || req.method === 'OPTIONS';
+  if (!originAllowed(origin, { allowEmpty: isGetOrOpt })) {
+    return res.status(403).json({ error: 'nedovoljen izvor' });
+  }
   if (origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
@@ -379,7 +425,7 @@ module.exports = async function handler(req, res) {
 
   if (req.method !== 'POST') return res.status(405).json({ error: 'GET ali POST' });
   const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'anon');
-  if (rateLimited(ip)) return res.status(429).json({ error: 'Preveč poskusov prijave – počakajte minuto.' });
+  if (await rateLimited(ip, 24, 'access')) return res.status(429).json({ error: 'Preveč poskusov prijave – počakajte minuto.' });
 
   let body = {};
   try {
@@ -401,7 +447,11 @@ module.exports = async function handler(req, res) {
   }
 
   if (action === 'login.office') {
-    const officePass = String(process.env.OFFICE_PASSWORD || 'roksal-kranj');
+    const devPass = (!isProdEnv() && process.env.ROKSAL_DISABLE_DEV_DEFAULTS !== '1') ? 'roksal-kranj' : '';
+    const officePass = String(process.env.OFFICE_PASSWORD !== undefined ? process.env.OFFICE_PASSWORD : devPass).trim();
+    if (!officePass) {
+      return res.status(503).json({ ok: false, error: 'Geslo pisarne v produkciji ni nastavljeno — prijavite se z Googlom ali nastavite OFFICE_PASSWORD.' });
+    }
     const candidate = String(body.password || '').trim();
     if (!safeEqual(candidate, officePass)) {
       return res.status(401).json({ ok: false, error: 'Napačno geslo pisarne.' });
@@ -415,6 +465,9 @@ module.exports = async function handler(req, res) {
   }
 
   if (action === 'login.installer') {
+    if (!installers.length) {
+      return res.status(503).json({ ok: false, error: 'PIN kode monterjev v produkciji niso nastavljene — uporabite Google prijavo ali nastavite INSTALLER_PINS.' });
+    }
     const pin = String(body.pin || '').trim();
     const hit = installers.find((i) => safeEqual(pin, i.pin));
     if (!hit) {
@@ -431,6 +484,11 @@ module.exports = async function handler(req, res) {
   return res.status(400).json({ error: 'neznan action' });
 };
 
+module.exports.signPortalToken = signPortalToken;
 module.exports.verifyPortalToken = verifyPortalToken;
+module.exports.signDetachedHmac = signDetachedHmac;
+module.exports.verifyDetachedHmac = verifyDetachedHmac;
 module.exports.getSessionFromReq = getSessionFromReq;
 module.exports.resolveGoogleRole = resolveGoogleRole;
+module.exports.originAllowed = originAllowed;
+module.exports.rateLimited = rateLimited;

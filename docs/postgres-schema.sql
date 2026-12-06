@@ -9,6 +9,11 @@ CREATE TABLE IF NOT EXISTS organizations (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Privzeta organizacija, da vpis projektov (org_id = 'default') nikoli ne pade na tujem ključu
+INSERT INTO organizations (id, name)
+VALUES ('default', 'Roksal d.o.o.')
+ON CONFLICT (id) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS users (
   id            TEXT PRIMARY KEY,
   email         TEXT NOT NULL UNIQUE,
@@ -86,3 +91,14 @@ CREATE TABLE IF NOT EXISTS shares (
   revoked       BOOLEAN NOT NULL DEFAULT false,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Portalni zapisi za 3 ločene dostope (povpraševanja strank, delovni nalogi monterjev brez cen, podpisane ponudbe)
+CREATE TABLE IF NOT EXISTS portal_records (
+  key           TEXT PRIMARY KEY,        -- npr. inq_POV-..., wo_DN-..., share_sh-...
+  kind          TEXT NOT NULL,           -- inquiry | workorder | share
+  owner_ref     TEXT NOT NULL DEFAULT '',-- preverjen e-naslov stranke ali ime monterja
+  payload       JSONB NOT NULL,
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS portal_records_kind_idx ON portal_records(kind, updated_at DESC);
+CREATE INDEX IF NOT EXISTS portal_records_owner_idx ON portal_records(owner_ref, updated_at DESC);

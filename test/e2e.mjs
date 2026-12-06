@@ -555,14 +555,41 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   });
   ok(modernCss.cType === 'inline-size' && modernCss.supportsLD, `sodobni CSS v Chromiumu: containerType=${modernCss.cType}, light-dark=${modernCss.supportsLD}`);
 
-  // 6) Deljiva povezava #share=... samodejno odpre Pogled za stranko + potrditev stranke
+  // 6) Avtentikacija Pisarne (P0: nepooblaščen /api/store vrne 401; po prijavi Pisarna dobi HttpOnly piškotek + HMAC podpisano #share= povezavo)
+  const storeAuthCheck = await page.evaluate(async () => {
+    const unauth = await fetch('/api/store', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'inquiry.list' }),
+    });
+    const login = await fetch('/api/access', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'login.office', password: 'roksal-kranj', name: 'Irena Kranj' }),
+    });
+    const loginJson = await login.json().catch(() => ({}));
+    const authList = await fetch('/api/store', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'inquiry.list' }),
+    });
+    return { unauthStatus: unauth.status, loginOk: login.ok && !!loginJson.ok, authStatus: authList.status };
+  });
+  ok(
+    storeAuthCheck.unauthStatus === 401 && storeAuthCheck.loginOk && storeAuthCheck.authStatus === 200,
+    'E2E P0 avtentikacija: nepooblaščen inquiry.list vrne 401, po prijavi Pisarne (HttpOnly piškotek) vrne 200'
+  );
+
   await click('.tab-btn[data-tab="out"]');
   await click('.osub[data-o="ex"]');
   await sleep(150);
   await click('#ex-share-link');
-  await sleep(250);
+  await sleep(300);
   const shareHref = await page.evaluate(() => document.querySelector('#share-preview .share-url-inp')?.value || '');
-  ok(shareHref.includes('#share='), 'deljiva povezava: ustvarjen URL #share=...');
+  ok(shareHref.includes('#share=') && shareHref.split('#share=')[1]?.includes('.'), 'deljiva povezava: ustvarjen strežniško HMAC podpisan URL #share=<b64>.<sig>');
 
   const clientCtx = await browser.createBrowserContext();
   const clientPage = await clientCtx.newPage();

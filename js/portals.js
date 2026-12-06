@@ -73,9 +73,20 @@ export async function logoutPortalSession() {
 
 export const ROKSAL_INSTALLERS = ['Igor Lozar', 'Marko', 'Matej', 'Tilen', 'Viktor'];
 
+function csprngToken(byteLen = 8) {
+  const arr = new Uint8Array(byteLen);
+  if (typeof globalThis !== 'undefined' && globalThis.crypto && typeof globalThis.crypto.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(arr);
+  } else {
+    for (let i = 0; i < byteLen; i++) arr[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
 const FINANCIAL_KEYS = new Set([
-  'cena', 'total', 'net', 'ddv', 'offer', 'araba', 'arabaEur', 'arabaPct',
+  'cena', 'total', 'net', 'ddv', 'offer', 'araba', 'arabaCfg', 'arabaEur', 'arabaPct',
   'price', 'stripeUrl', 'iban', 'sov', 'quoteFlow', 'priceDelta',
+  'discount', 'popust', 'margin', 'marza', 'unitPrice',
 ]);
 
 export function stripClientFinancials(val) {
@@ -89,6 +100,24 @@ export function stripClientFinancials(val) {
     return out;
   }
   return val;
+}
+
+function scrubRuntimeMonterPrices() {
+  if (Array.isArray(state.catalog)) {
+    for (const p of state.catalog) { if (p && typeof p === 'object') p.cena = 0; }
+  }
+  if (state.order && typeof state.order === 'object') {
+    delete state.order.offer;
+    delete state.order.arabaCfg;
+    delete state.order.quoteFlow;
+  }
+}
+
+function portalAuthHeaders() {
+  const sess = getPortalSession();
+  const h = { 'Content-Type': 'application/json' };
+  if (sess && sess.token) h.Authorization = `Bearer ${sess.token}`;
+  return h;
 }
 
 // ---- Lokalni + strežniški most (deluje prek /api/store IN med zavihki brez baze) ----
@@ -365,6 +394,7 @@ async function handlePortalSubmit() {
       try {
         const r = await fetch('/api/access', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'login.installer', pin }),
         });
@@ -373,14 +403,14 @@ async function handlePortalSubmit() {
           okLogin = true;
           installerName = j.session?.name || 'Monter';
           token = j.token || '';
-        } else if (r.status === 401 || r.status === 429) {
+        } else {
           showAuthErr(j.error || 'Neveljaven PIN monterja.');
           return;
         }
       } catch (e) {
-        // Rezervni lokalni način brez strežnika (npr. jsdom / offline PWA)
-        const fallbackMap = { '1010': 'Igor Lozar', '2020': 'Marko', '3030': 'Matej', '4040': 'Tilen', '5050': 'Viktor' };
-        if (fallbackMap[pin]) { okLogin = true; installerName = fallbackMap[pin]; }
+        // Fail-closed: ob nedosegljivem strežniku prijava s PIN-om ni nikoli dovoljena lokalno!
+        showAuthErr('Strežnik za preverjanje dostopa ni dosegljiv. Preverite povezavo in poskusite znova.');
+        return;
       }
       if (!okLogin) {
         showAuthErr('Neveljaven PIN monterja.');
@@ -413,6 +443,7 @@ async function handlePortalSubmit() {
   try {
     const r = await fetch('/api/access', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'login.office', password, name: officeName }),
     });
@@ -420,12 +451,14 @@ async function handlePortalSubmit() {
     if (r.ok && j.ok) {
       okOffice = true;
       token = j.token || '';
-    } else if (r.status === 401 || r.status === 429) {
+    } else {
       showAuthErr(j.error || 'Napačno geslo pisarne.');
       return;
     }
   } catch (e) {
-    if (password === 'roksal-kranj') okOffice = true;
+    // Fail-closed: ob blokiranem ali nedosegljivem API-ju dostop do Pisarne je strogo zavrnjen!
+    showAuthErr('Strežnik za preverjanje dostopa ni dosegljiv. Preverite povezavo in poskusite znova.');
+    return;
   }
   if (!okOffice) {
     showAuthErr('Napačno geslo pisarne.');
@@ -457,7 +490,8 @@ export async function fetchWorkOrdersForInstaller(installerName = '') {
   try {
     const r = await fetch('/api/store', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      headers: portalAuthHeaders(),
       body: JSON.stringify({ action: 'workorder.list', installer: installerName || 'vsi' }),
     });
     if (r.ok) {
@@ -467,6 +501,9 @@ export async function fetchWorkOrdersForInstaller(installerName = '') {
   } catch (e) { /* offline */ }
   const localList = readLsList(WO_LS_KEY).map(stripClientFinancials);
   const merged = new Map();
+  if (_activeWorkOrder && _activeWorkOrder.id) {
+    merged.set(_activeWorkOrder.id, stripClientFinancials(_activeWorkOrder));
+  }
   for (const w of [...localList, ...serverList]) {
     if (!w || !w.id) continue;
     if (installerName && installerName !== 'vsi' && String(w.installer || '').toLowerCase() !== installerName.toLowerCase()) continue;
@@ -481,7 +518,7 @@ export async function loadWorkOrderById(woId) {
   if (!cleanId) return null;
   let wo = null;
   try {
-    const r = await fetch('/api/store?nalog=' + encodeURIComponent(cleanId));
+    const r = await fetch('/api/store?nalog=' + encodeURIComponent(cleanId), { credentials: 'same-origin' });
     if (r.ok) {
       const j = await r.json();
       if (j && j.workorder) wo = stripClientFinancials(j.workorder);
@@ -498,6 +535,9 @@ export async function loadWorkOrderById(woId) {
         importJSON(JSON.stringify(stripClientFinancials(wo.projectState)));
       } catch (e) { /* tiho */ }
     }
+    if (prevSess?.portal === 'monter' || state.user?.role === 'monter') {
+      scrubRuntimeMonterPrices();
+    }
     if (prevSess?.portal === 'monter') {
       state.user = { role: 'monter', name: prevSess.name || wo.installer || 'Monter', sessionLocked: true };
     }
@@ -509,6 +549,7 @@ export async function enterInstallerPortal({ name = 'Igor Lozar', email = '', su
   savePortalSession({ portal: 'monter', role: 'monter', name, email, sub, provider, token, exp: Date.now() + 30 * 24 * 3600 * 1000 });
   closeCustomerPortalUI();
   state.user = { role: 'monter', name, ...(email ? { email, provider } : {}), sessionLocked: true };
+  scrubRuntimeMonterPrices();
   await fetchWorkOrdersForInstaller(name);
   if (woCode && _activeWorkOrder?.id !== woCode) {
     await loadWorkOrderById(woCode);
@@ -517,6 +558,7 @@ export async function enterInstallerPortal({ name = 'Igor Lozar', email = '', su
   }
   const resolvedName = _activeWorkOrder?.installer || name;
   state.user = { role: 'monter', name: resolvedName, ...(email ? { email, provider } : {}), sessionLocked: true };
+  scrubRuntimeMonterPrices();
   syncRoleBodyClasses();
   applyPermissions();
   document.querySelector('.tab-btn[data-tab="out"]')?.click();
@@ -700,7 +742,8 @@ function openHandoverModal() {
       try {
         await fetch('/api/store', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          headers: portalAuthHeaders(),
           body: JSON.stringify({ action: 'workorder.complete', id: woId, report }),
         });
       } catch (e) { /* offline – ostane v lokalni shrambi */ }
@@ -718,7 +761,8 @@ function openHandoverModal() {
 // ---- Pisarna: izdaja delovnega naloga monterju (brez cen!) in branje povpraševanj ----
 export async function issueInstallerWorkOrder({ installer, plannedDate, note }) {
   const cleanState = stripClientFinancials(JSON.parse(exportJSON()));
-  const woId = state.order?.workOrderId || ('DN-' + (state.order?.number || Math.random().toString(36).slice(2, 7).toUpperCase()).replace(/[^A-Za-z0-9_-]/g, ''));
+  const existingWoId = state.order?.workOrderId;
+  const woId = (existingWoId && existingWoId.length >= 16) ? existingWoId : ('DN-' + csprngToken(8));
   const wo = stripClientFinancials({
     id: woId,
     installer: installer || ROKSAL_INSTALLERS[0],
@@ -745,11 +789,15 @@ export async function issueInstallerWorkOrder({ installer, plannedDate, note }) 
   writeLsList(WO_LS_KEY, list);
 
   try {
-    await fetch('/api/store', {
+    const r = await fetch('/api/store', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      headers: portalAuthHeaders(),
       body: JSON.stringify({ action: 'workorder.save', workorder: wo }),
     });
+    if (r.status === 401 || r.status === 403) {
+      toast('Za strežniško izdajo delovnega naloga se prijavite v Pisarno (🔑 Dostopi).');
+    }
   } catch (e) { /* lokalno shranjeno */ }
   commit();
   bus.emit('portal-data-change');
@@ -761,7 +809,8 @@ export async function listOfficeInquiries() {
   try {
     const r = await fetch('/api/store', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      headers: portalAuthHeaders(),
       body: JSON.stringify({ action: 'inquiry.list' }),
     });
     if (r.ok) {
@@ -837,7 +886,9 @@ export async function loadInquiryIntoStudio(inq) {
   const hit = loc.find((x) => x.id === inq.id);
   if (hit) { hit.status = 'v obdelavi'; writeLsList(INQ_LS_KEY, loc); }
   fetch('/api/store', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: portalAuthHeaders(),
     body: JSON.stringify({ action: 'inquiry.status', id: inq.id, status: 'v obdelavi' }),
   }).catch(() => {});
 

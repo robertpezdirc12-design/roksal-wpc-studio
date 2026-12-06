@@ -37,14 +37,29 @@ function rsEncode(data, ecLen) {
   return res.slice(data.length);
 }
 
-// ---- tabele (različice 1–10) ----
+// ---- tabele (različice 1–15; privzeto 1–10 za delavniške nalepke, 15 za ZBS UPN QR) ----
 // [ec na blok, g1 bloki, g1 podatki, g2 bloki, g2 podatki]
 const EC_TABLE = {
-  L: [[7, 1, 19, 0, 0], [10, 1, 34, 0, 0], [15, 1, 55, 0, 0], [20, 1, 80, 0, 0], [26, 1, 108, 0, 0], [18, 2, 68, 0, 0], [20, 2, 78, 0, 0], [24, 2, 97, 0, 0], [30, 2, 116, 0, 0], [18, 2, 68, 2, 69]],
-  M: [[10, 1, 16, 0, 0], [16, 1, 28, 0, 0], [26, 1, 44, 0, 0], [18, 2, 32, 0, 0], [24, 2, 43, 0, 0], [16, 4, 27, 0, 0], [18, 4, 31, 0, 0], [22, 2, 38, 2, 39], [22, 3, 36, 2, 37], [26, 4, 43, 1, 44]],
-  Q: [[13, 1, 13, 0, 0], [22, 1, 22, 0, 0], [18, 2, 17, 0, 0], [26, 2, 24, 0, 0], [18, 2, 15, 2, 16], [24, 4, 19, 0, 0], [18, 2, 14, 4, 15], [22, 4, 18, 2, 19], [20, 4, 16, 4, 17], [24, 6, 19, 2, 20]],
+  L: [
+    [7, 1, 19, 0, 0], [10, 1, 34, 0, 0], [15, 1, 55, 0, 0], [20, 1, 80, 0, 0], [26, 1, 108, 0, 0],
+    [18, 2, 68, 0, 0], [20, 2, 78, 0, 0], [24, 2, 97, 0, 0], [30, 2, 116, 0, 0], [18, 2, 68, 2, 69],
+    [20, 4, 81, 0, 0], [24, 2, 92, 2, 93], [26, 4, 107, 0, 0], [30, 3, 115, 1, 116], [22, 5, 87, 1, 88],
+  ],
+  M: [
+    [10, 1, 16, 0, 0], [16, 1, 28, 0, 0], [26, 1, 44, 0, 0], [18, 2, 32, 0, 0], [24, 2, 43, 0, 0],
+    [16, 4, 27, 0, 0], [18, 4, 31, 0, 0], [22, 2, 38, 2, 39], [22, 3, 36, 2, 37], [26, 4, 43, 1, 44],
+    [30, 1, 50, 4, 51], [22, 6, 36, 2, 37], [22, 8, 37, 1, 38], [24, 4, 40, 5, 41], [24, 5, 41, 5, 42],
+  ],
+  Q: [
+    [13, 1, 13, 0, 0], [22, 1, 22, 0, 0], [18, 2, 17, 0, 0], [26, 2, 24, 0, 0], [18, 2, 15, 2, 16],
+    [24, 4, 19, 0, 0], [18, 2, 14, 4, 15], [22, 4, 18, 2, 19], [20, 4, 16, 4, 17], [24, 6, 19, 2, 20],
+    [28, 4, 22, 4, 23], [26, 4, 20, 6, 21], [24, 8, 20, 4, 21], [20, 11, 16, 5, 17], [30, 5, 24, 7, 25],
+  ],
 };
-const ALIGN = [[], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+const ALIGN = [
+  [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50],
+  [6, 30, 54], [6, 32, 58], [6, 34, 62], [6, 26, 46, 66], [6, 26, 48, 70],
+];
 const LEVEL_BITS = { L: 1, M: 0, Q: 3 };
 
 function dataCodewords(v, level) {
@@ -52,10 +67,30 @@ function dataCodewords(v, level) {
   return g1 * d1 + g2 * d2;
 }
 
+function eciHeaderBits(eci) {
+  if (eci === null || eci === undefined) return 0;
+  if (eci >= 0 && eci < 128) return 12; // 4 bita način (0111) + 8 bitov ECI vrednost
+  if (eci < 16384) return 20;
+  return 28;
+}
+
 // ---- kodiranje podatkov ----
-function encodeData(bytes, v, level) {
+function encodeData(bytes, v, level, eci = null) {
   const bits = [];
   const push = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >> i) & 1); };
+  if (eci !== null && eci !== undefined) {
+    push(0b0111, 4); // ISO/IEC 18004 ECI segment
+    if (eci >= 0 && eci < 128) {
+      push(eci & 0x7F, 8);
+    } else if (eci < 16384) {
+      push(0b10000000 | ((eci >> 8) & 0x3F), 8);
+      push(eci & 0xFF, 8);
+    } else {
+      push(0b11000000 | ((eci >> 16) & 0x1F), 8);
+      push((eci >> 8) & 0xFF, 8);
+      push(eci & 0xFF, 8);
+    }
+  }
   push(0b0100, 4); // byte način
   const ccBits = v >= 10 ? 16 : 8;
   push(bytes.length, ccBits);
@@ -255,25 +290,31 @@ function buildMatrix(v, level, codewords, maskSel = null) {
 }
 
 // ---- javni vmesnik ----
-export function qrMatrix(text, level = 'M') {
-  const bytes = Array.from(new TextEncoder().encode(String(text)));
-  let v = 1;
-  while (v <= 10) {
+export function qrMatrix(text, level = 'M', opts = {}) {
+  const bytes = Array.isArray(opts.bytes) || opts.bytes instanceof Uint8Array
+    ? Array.from(opts.bytes)
+    : Array.from(new TextEncoder().encode(String(text)));
+  const minV = Math.max(1, Math.min(15, Number(opts.minVersion) || 1));
+  const maxV = Math.max(minV, Math.min(15, Number(opts.maxVersion) || 10));
+  const eci = opts.eci !== undefined ? opts.eci : null;
+  const eciBits = eciHeaderBits(eci);
+  let v = minV;
+  while (v <= maxV) {
     const ccBits = v >= 10 ? 16 : 8;
-    if (4 + ccBits + 8 * bytes.length <= dataCodewords(v, level) * 8) break;
+    if (eciBits + 4 + ccBits + 8 * bytes.length <= dataCodewords(v, level) * 8) break;
     v++;
   }
-  if (v > 10) throw new QRTooLong();
-  const data = encodeData(bytes, v, level);
+  if (v > maxV) throw new QRTooLong();
+  const data = encodeData(bytes, v, level, eci);
   const cw = interleave(data, v, level);
   return buildMatrix(v, level, cw);
 }
-export class QRTooLong extends Error { constructor() { super('Vsebina QR kode je preveč za različice 1–10'); } }
+export class QRTooLong extends Error { constructor() { super('Vsebina QR kode presega dovoljeno zmogljivost'); } }
 
-export function qrSVG(text, sizeMm = 24, level = 'M') {
-  const m = qrMatrix(text, level);
+export function qrSVG(text, sizeMm = 24, level = 'M', opts = {}) {
+  const m = qrMatrix(text, level, opts);
   const n = m.length;
-  const quiet = 4;
+  const quiet = opts.quiet !== undefined ? Math.max(0, Number(opts.quiet) || 4) : 4;
   const total = n + 2 * quiet;
   // ENA pot namesto na tisoče pravokotnikov (zlitje zveznih modulov v vrstici) –
   // pri 250 nalepkah prihrani >100.000 vozlišč DOM

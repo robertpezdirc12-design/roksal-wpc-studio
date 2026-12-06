@@ -1,8 +1,10 @@
 # Odvisnosti
 node_modules/
 
-# Izhod gradnje (ustvari npm run build / vercel.json buildCommand)
+# Generirani artefakti gradnje (ustvari npm run build / vercel.json buildCommand)
 public/
+js/app.bundle.js
+js/chunks/
 
 # SKRIVNOSTI – API ključi nikoli ne gredo v repo!
 server/
@@ -11,8 +13,10 @@ server/
 !.env.example
 *.key
 
-# Preskusni izpisi in začasne datoteke
-test/visual/out/
+# Preskusni posnetki zaslona, zunanje referenčne slike in začasne datoteke
+test/visual/*/
+test/visual/*.png
+image-search/
 uploads/
 *.log
 nohup.out

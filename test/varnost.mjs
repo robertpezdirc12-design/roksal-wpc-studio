@@ -207,15 +207,24 @@ console.log('5) PDF/A: struktura, podpisno polje, vgrajena pisava');
   ok(txt.includes('/Metadata'), 'PDF/A: Metadata v katalogu');
 }
 
-// ================= 6. Prodajni tok api/store.js (sent → viewed → signed → paid) + ZBS UPNQR =================
-console.log('6) Prodajni tok api/store.js (sent → viewed → signed → paid) in ZBS UPNQR');
+// ================= 6. Prodajni tok api/store.js (RBAC + Origin + podpisana ponudba) + uradni ZBS UPNQR =================
+console.log('6) Prodajni tok api/store.js (RBAC + Origin + HMAC ponudba) in ZBS UPNQR (jsQR V15/M/ECI=4)');
 {
   const { createRequire } = await import('module');
   const req = createRequire(import.meta.url);
   const storeHandler = req('../api/store.js');
-  const callStore = async (method, query, body) => {
+  const accessMod = req('../api/access.js');
+  const jsQR = req('jsqr');
+
+  const officeTok = accessMod.signPortalToken({ role: 'pisarna', portal: 'pisarna', name: 'Irena Kranj', exp: Date.now() + 3600000 });
+  const monterMarkoTok = accessMod.signPortalToken({ role: 'monter', portal: 'monter', name: 'Marko', exp: Date.now() + 3600000 });
+
+  const callStore = async (method, query, body, { token = '', origin = 'https://roksal-wpc-studio.vercel.app' } = {}) => {
     let code = 200, payload = null;
-    const fakeReq = { method, headers: { origin: 'https://roksal-wpc-studio.vercel.app', 'x-forwarded-for': '10.9.8.7' }, query, body };
+    const headers = { 'x-forwarded-for': '10.9.8.7' };
+    if (origin !== null) headers.origin = origin;
+    if (token) headers.authorization = `Bearer ${token}`;
+    const fakeReq = { method, headers, query, body };
     const fakeRes = {
       setHeader() {},
       status(c) { code = c; return this; },
@@ -225,25 +234,122 @@ console.log('6) Prodajni tok api/store.js (sent → viewed → signed → paid) 
     await storeHandler(fakeReq, fakeRes);
     return { code, payload };
   };
-  const sid = 'sh-test-flow-01';
-  const rSave = await callStore('POST', {}, { action: 'share.save', shareId: sid, snapshot: { project: { name: 'Ograja Novak' }, offer: { total: 4200 } } });
-  ok(rSave.code === 200 && rSave.payload?.quoteFlow?.status === 'sent', 'store.js: share.save nastavi stanje „sent“');
+
+  // P0: klic POST brez glave Origin (curl) in nepooblaščeno branje seznamov / potrjevanje plačil
+  const rNoOrigin = await callStore('POST', {}, { action: 'inquiry.submit', inquiry: { customerName: 'Test', phone: '040' } }, { origin: null });
+  ok(rNoOrigin.code === 403, 'store.js P0: POST brez glave Origin (curl) zavrnjen s 403');
+  const rUnauthInq = await callStore('POST', {}, { action: 'inquiry.list' });
+  const rUnauthWo = await callStore('POST', {}, { action: 'workorder.list' });
+  ok(rUnauthInq.code === 401 && rUnauthWo.code === 401, 'store.js P0: neavtenticiran inquiry.list in workorder.list zavrnjena s 401');
+  const rMonterInq = await callStore('POST', {}, { action: 'inquiry.list' }, { token: monterMarkoTok });
+  ok(rMonterInq.code === 403, 'store.js P0: monter nima dostopa do inquiry.list (403)');
+
+  const sid = 'sh-test-flow-96bit-a1b2c3d4e5f6';
+  const snapObj = { v: 1, shareId: sid, project: { name: 'Ograja Novak' }, offer: { total: 4200 }, arabaCfg: { pct: 30, arabaEur: 1260 } };
+  const snapB64 = Buffer.from(JSON.stringify(snapObj), 'utf8').toString('base64url');
+
+  const rUnauthSave = await callStore('POST', {}, { action: 'share.save', shareId: sid, snapshot: snapObj });
+  ok(rUnauthSave.code === 401, 'store.js P0: neavtenticiran share.save zavrnjen s 401');
+
+  const rSave = await callStore('POST', {}, { action: 'share.save', shareId: sid, snapshot: snapObj, shareB64: snapB64 }, { token: officeTok });
+  ok(rSave.code === 200 && rSave.payload?.quoteFlow?.status === 'sent' && !!rSave.payload?.shareSig, 'store.js: Pisarna shrani ponudbo in prejme strežniški HMAC podpis (shareSig)');
+
+  const rFakeSign = await callStore('POST', {}, { action: 'share.sign', shareId: 'sh-neobstojeca-999', signature: { signerName: 'Napadalec' } });
+  ok(rFakeSign.code === 404, 'store.js P0: share.sign za neobstoječi shareId zavrnjen s 404');
+
+  const rTamperSign = await callStore('POST', {}, {
+    action: 'share.sign', shareId: sid, shareB64: snapB64 + 'A', shareSig: rSave.payload.shareSig,
+    signature: { signerName: 'Napadalec', arabaEur: 1 },
+  });
+  ok(rTamperSign.code === 403, 'store.js P0: spremenjen base64 ponudbe z neujemajočim HMAC podpisom zavrnjen s 403');
+
   const rView = await callStore('POST', {}, { action: 'share.viewed', shareId: sid });
   ok(rView.code === 200 && rView.payload?.quoteFlow?.status === 'viewed' && rView.payload?.quoteFlow?.viewedCount === 1, 'store.js: share.viewed preide v „viewed“ (1×)');
-  const rSign = await callStore('POST', {}, { action: 'share.sign', shareId: sid, signature: { signerName: 'Janez Novak', arabaPct: 30, arabaEur: 1260, arabaMethod: 'upn', sigData: 'data:image/png;base64,iVBOR' } });
-  ok(rSign.code === 200 && rSign.payload?.quoteFlow?.status === 'signed' && rSign.payload?.quoteFlow?.signature?.signerName === 'Janez Novak', 'store.js: share.sign shrani podpis in stanje „signed“');
-  const rPaid = await callStore('POST', {}, { action: 'share.paid', shareId: sid, paidRef: 'UPN SI00 2026-001' });
-  ok(rPaid.code === 200 && rPaid.payload?.quoteFlow?.status === 'paid' && !!rPaid.payload?.quoteFlow?.paidAt, 'store.js: share.paid preide v „paid“');
-  const rGet = await callStore('GET', { share: sid }, null);
+
+  // Stranka poskusi poslati ponarejeno arabo 0.01 €, strežnik pa uveljavi uradnih 1260 €
+  const rSign = await callStore('POST', {}, {
+    action: 'share.sign', shareId: sid, shareB64: snapB64, shareSig: rSave.payload.shareSig,
+    signature: { signerName: 'Janez Novak', arabaPct: 5, arabaEur: 0.01, arabaMethod: 'upn', sigData: 'data:image/png;base64,iVBOR' },
+  });
+  ok(
+    rSign.code === 200 &&
+    rSign.payload?.quoteFlow?.status === 'signed' &&
+    rSign.payload?.quoteFlow?.signature?.arabaEur === 1260,
+    'store.js P0: share.sign zaklene uradni strežniški znesek arabe (1260 €) in ignorira prirejenega na odjemalcu'
+  );
+
+  const rUnauthPaid = await callStore('POST', {}, { action: 'share.paid', shareId: sid });
+  ok(rUnauthPaid.code === 401, 'store.js P0: nepooblaščen share.paid zavrnjen s 401 (potrditev TRR dovoljena le Pisarni)');
+  const rPaid = await callStore('POST', {}, { action: 'share.paid', shareId: sid, paidRef: 'UPN SI00 2026-001' }, { token: officeTok });
+  ok(rPaid.code === 200 && rPaid.payload?.quoteFlow?.status === 'paid' && rPaid.payload?.quoteFlow?.paidVerified === true, 'store.js: Pisarna potrdi share.paid (paidVerified=true)');
+  const rGet = await callStore('GET', { share: sid }, null, { origin: null });
   ok(rGet.code === 200 && rGet.payload?.share?.quoteFlow?.status === 'paid' && rGet.payload?.share?.feedback?.some(f => f.status === 'approved'), 'store.js: GET ?share vrne celoten podpisan in plačan zapis');
 
-  const { buildUpnQrPayload, buildUpnQrSVG } = await import('../js/share.js');
-  const upnTxt = buildUpnQrPayload({ payerName: 'Janez Čop', amountEur: 1260.5, iban: 'SI56 0201 0000 0000 000', reference: 'SI00 2026-001', recipientName: 'Roksal d.o.o.' });
-  const upnLines = upnTxt.split('\n');
-  const body18Len = upnLines.slice(0, 18).map(l => l + '\n').join('').length;
-  ok(upnLines[0] === 'UPNQR' && upnLines[8] === '00000126050' && +upnLines[18] === body18Len, 'UPNQR: 19-vrstični ZBS zapis in 3-mestna kontrolna vsota pravilna');
+  // Uradni ZBS UPN QR test: 19 polj + 20. vrstica kontrolna vsota + neodvisno branje z jsQR (Version 15, ECC_M, ECI=4 ISO-8859-2)
+  const { buildUpnQrPayload, buildUpnQrSVG, encodeIso88592 } = await import('../js/share.js');
+  const { qrMatrix } = await import('../js/qr.js');
+
+  const zbsRef = buildUpnQrPayload({
+    payerName: 'Janez Čop',
+    payerStreet: 'Slovenska cesta 12',
+    payerCity: '4000 Kranj',
+    amountEur: 1260.5,
+    dueDate: '15.12.2026',
+    iban: 'SI56 0201 7001 4356 205',
+    reference: 'SI12 1234567890120',
+    recipientName: 'RentaCar d.o.o.',
+    recipientStreet: 'Pohorska ulica 22',
+    recipientCity: '2000 Maribor',
+    purposeCode: 'OTHR',
+    purpose: 'Araba za WPC konstrukcijo Žagar-Šubic',
+  });
+  const zbsLines = zbsRef.split('\n');
+  // ZBS standard: 19 podatkovnih vrstic (indeksi 0..18) + 20. vrstica kontrolna vsota (indeks 19) + zaključni \n (indeks 20 prazen)
+  const expectedSum19 = zbsLines.slice(0, 19).reduce((acc, l) => acc + l.length + 1, 0);
+  ok(
+    zbsLines.length === 21 &&
+    zbsLines[0] === 'UPNQR' &&
+    zbsLines[8] === '00000126050' &&
+    zbsLines[16] === 'RentaCar d.o.o.' &&
+    zbsLines[17] === 'Pohorska ulica 22' &&
+    zbsLines[18] === '2000 Maribor' &&
+    zbsLines[19] === String(expectedSum19).padStart(3, '0') &&
+    zbsLines[20] === '',
+    'UPNQR ZBS standard: točno 19 podatkovnih polj (vključno z Ulico in Krajem prejemnika) + 20. kontrolna vsota'
+  );
+
+  const isoBytes = encodeIso88592(zbsRef);
+  const mat15 = qrMatrix(zbsRef, 'M', { minVersion: 15, maxVersion: 15, eci: 4, bytes: isoBytes });
+  const quiet = 4, scale = 4, side = (mat15.length + 2 * quiet) * scale;
+  const rgba = new Uint8ClampedArray(side * side * 4).fill(255);
+  for (let y = 0; y < mat15.length; y++) {
+    for (let x = 0; x < mat15.length; x++) {
+      if (!mat15[y][x]) continue;
+      for (let dy = 0; dy < scale; dy++) {
+        for (let dx = 0; dx < scale; dx++) {
+          const idx = (((y + quiet) * scale + dy) * side + ((x + quiet) * scale + dx)) * 4;
+          rgba[idx] = 0; rgba[idx + 1] = 0; rgba[idx + 2] = 0;
+        }
+      }
+    }
+  }
+  const decodedQr = jsQR(rgba, side, side);
+  const hasEci4 = decodedQr?.chunks?.some((c) => c.type === 'eci' && c.assignmentNumber === 4);
+  const exactIsoMatch = !!decodedQr && decodedQr.binaryData.length === isoBytes.length &&
+    decodedQr.binaryData.every((b, idx) => b === isoBytes[idx]) &&
+    decodedQr.binaryData.includes(0xC8) && // 'Č' v ISO-8859-2
+    decodedQr.binaryData.includes(0xAE) && // 'Ž' v ISO-8859-2
+    decodedQr.binaryData.includes(0xA9);   // 'Š' v ISO-8859-2
+  ok(
+    mat15.length === 77 &&
+    decodedQr?.version === 15 &&
+    hasEci4 &&
+    exactIsoMatch,
+    'UPNQR neodvisni bralnik jsQR: potrjena Version 15 (77×77), ECC_M, ECI=4 in bajtno točen ISO-8859-2 (Č/Š/Ž)'
+  );
+
   const upnQr = buildUpnQrSVG({ payerName: 'Janez Čop', amountEur: 1260.5 });
-  ok(upnQr.svg.startsWith('<svg') && upnQr.svg.includes('<path'), 'UPNQR: izrisan veljaven ISO QR SVG brez zunanjih knjižnic');
+  ok(upnQr.svg.startsWith('<svg') && upnQr.svg.includes('viewBox="0 0 85 85"'), 'UPNQR SVG: Version 15 + 4 moduli tihe cone (85×85)');
 }
 
 // ================= 7. Merilnik dnevne porabe AI in 24h predpomnilnik pregleda =================
@@ -279,13 +385,22 @@ console.log('8) Ločeni dostopi (Pisarna / Monter) + stripFinancials za delovne 
   const { createRequire } = await import('module');
   const reqCjs = createRequire(import.meta.url);
   const accessSrc = readFs('api/access.js', 'utf8');
-  ok(accessSrc.includes('crypto.timingSafeEqual') && accessSrc.includes('createHmac'), 'api/access.js: konstantno-časovna primerjava gesel/PIN-ov + HMAC podpis žetona');
+  const portalsSrc = readFs('js/portals.js', 'utf8');
+  ok(
+    accessSrc.includes('crypto.timingSafeEqual') &&
+    accessSrc.includes('createHmac') &&
+    !accessSrc.includes('roksal-woodcore-portal-secret') &&
+    !portalsSrc.includes('fallbackMap') &&
+    !portalsSrc.includes("password === 'roksal-kranj'"),
+    'api/access.js & js/portals.js P0: brez trdo kodiranih HMAC skrivnosti v gitu in brez lokalnega obhoda gesla/PIN-a'
+  );
   const accessHandler = reqCjs('../api/access.js');
-  const callAccess = async (method, body = null, headers = { host: 'localhost:8000' }) => {
+  const callAccess = async (method, body = null, headers = { host: 'localhost:8000', origin: 'http://localhost:8000' }) => {
     let code = 200, payload = null;
     const req = { method, headers, body, socket: { remoteAddress: '127.0.0.1' } };
     const res = {
       setHeader() {},
+      getHeader() { return undefined; },
       status(c) { code = c; return this; },
       json(p) { payload = p; return this; },
       end() { return this; },
@@ -293,9 +408,11 @@ console.log('8) Ločeni dostopi (Pisarna / Monter) + stripFinancials za delovne 
     await accessHandler(req, res);
     return { code, payload };
   };
+  const rNoOrigAcc = await callAccess('POST', { action: 'login.office', password: 'roksal-kranj' }, { host: 'localhost:8000' });
+  ok(rNoOrigAcc.code === 403, 'api/access.js P0: POST brez Origin zavrnjen s 403');
   const rEvil = await callAccess('POST', { action: 'login.office', password: 'roksal-kranj' }, { origin: 'https://evil.example', host: 'roksal.vercel.app' });
   ok(rEvil.code === 403, 'api/access.js: tuj Origin zavrnjen s 403');
-  const rRoster = await callAccess('GET');
+  const rRoster = await callAccess('GET', null, { host: 'localhost:8000' });
   ok(rRoster.code === 200 && Array.isArray(rRoster.payload?.installers) && !JSON.stringify(rRoster.payload).includes('1010'), 'api/access.js: GET vrne imena monterjev BREZ razkritja PIN kod');
   const rBadPin = await callAccess('POST', { action: 'login.installer', pin: '9999' });
   ok(rBadPin.code === 401, 'api/access.js: napačen PIN monterja zavrnjen s 401');
@@ -307,6 +424,17 @@ console.log('8) Ločeni dostopi (Pisarna / Monter) + stripFinancials za delovne 
   ok(rVerify.code === 200 && rVerify.payload?.session?.role === 'pisarna', 'api/access.js: verify potrdi veljaven žeton in zavrne ponarejenega');
   const rTamper = await callAccess('POST', { action: 'verify', token: rGoodOff.payload.token + 'x' });
   ok(rTamper.code === 401, 'api/access.js: spremenjen HMAC žeton zavrnjen s 401');
+
+  const prevVercelEnv = process.env.VERCEL_ENV;
+  process.env.VERCEL_ENV = 'production';
+  try {
+    const rProdOff = await callAccess('POST', { action: 'login.office', password: 'roksal-kranj' });
+    const rProdPin = await callAccess('POST', { action: 'login.installer', pin: '1010' });
+    ok(rProdOff.code === 503 && rProdPin.code === 503, 'api/access.js P0 fail-closed: v produkciji brez env spremenljivk sta demo geslo in demo PIN strogo onemogočena (503)');
+  } finally {
+    if (prevVercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevVercelEnv;
+  }
 
   const storeHandler = reqCjs('../api/store.js');
   ok(typeof storeHandler.stripFinancials === 'function', 'api/store.js: izvozi stripFinancials');
@@ -470,16 +598,17 @@ console.log('8) Ločeni dostopi (Pisarna / Monter) + stripFinancials za delovne 
     const custCookie = ((rCbCust.headers['set-cookie'] || []).find((c) => c.startsWith('roksal_portal_sess=')) || '').split(';')[0];
     ok(String(rCbCust.headers.location || '').includes('oauth_ok=stranka') && !!custCookie, 'Google OAuth auto-role: zunanji e-naslov samodejno usmerjen v Portal za stranko');
 
+    const officeCookie = (rCbOffice.headers['set-cookie'] || []).find((c) => c.startsWith('roksal_portal_sess='))?.split(';')[0] || '';
     const callStore = async (body, cookie = '') => {
       let sc = 200, pl = null;
-      const req = { method: 'POST', query: {}, headers: { host: 'localhost:8000', ...(cookie ? { cookie } : {}) }, body, socket: { remoteAddress: '127.0.0.1' } };
-      const res = { setHeader() {}, status(c) { sc = c; return this; }, json(p) { pl = p; return this; }, end() { return this; } };
+      const req = { method: 'POST', query: {}, headers: { host: 'localhost:8000', origin: 'http://localhost:8000', ...(cookie ? { cookie } : {}) }, body, socket: { remoteAddress: '127.0.0.1' } };
+      const res = { setHeader() {}, getHeader() { return undefined; }, status(c) { sc = c; return this; }, json(p) { pl = p; return this; }, end() { return this; } };
       await storeHandler(req, res);
       return { statusCode: sc, payload: pl };
     };
     await callStore({ action: 'inquiry.submit', inquiry: { id: 'POV-MAJA1', customerName: 'Maja Novak', phone: '041111222', lengthMm: 5000, widthOrHeightMm: 3000 } }, custCookie);
     await callStore({ action: 'inquiry.submit', inquiry: { id: 'POV-DRUGI', customerName: 'Drug Kupec', phone: '041999888', email: 'drug@primer.si', lengthMm: 4000, widthOrHeightMm: 2000 } }, '');
-    await callStore({ action: 'share.save', shareId: 'sh-maja-1', snapshot: { project: { name: 'Terasa Maja' } } });
+    await callStore({ action: 'share.save', shareId: 'sh-maja-1', snapshot: { project: { name: 'Terasa Maja' } } }, officeCookie);
     const rSigned = await callStore({ action: 'share.sign', shareId: 'sh-maja-1', signature: { signerName: 'Maja Novak', arabaEur: 950 } }, custCookie);
     ok(
       rSigned.payload?.quoteFlow?.signature?.verifiedEmail === 'maja.novak@gmail.com' &&

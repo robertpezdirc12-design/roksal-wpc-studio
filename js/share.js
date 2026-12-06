@@ -313,28 +313,82 @@ function b64UrlToUtf8(tok) {
   return Buffer.from(b64s, 'base64').toString('utf8');
 }
 
+function csprngHex(byteLen = 12) {
+  const arr = new Uint8Array(byteLen);
+  if (typeof globalThis !== 'undefined' && globalThis.crypto && typeof globalThis.crypto.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(arr);
+  } else {
+    for (let i = 0; i < byteLen; i++) arr[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export function encodeSharePayload(snap) {
-  return utf8ToB64Url(JSON.stringify(snap));
+  const clean = { ...snap };
+  const sig = clean._shareSig || '';
+  delete clean._shareSig;
+  delete clean._shareB64;
+  const b64Part = utf8ToB64Url(JSON.stringify(clean));
+  return sig ? `${b64Part}.${sig}` : b64Part;
 }
 
 export function decodeSharePayload(token) {
   try {
     if (!token) return null;
-    const obj = JSON.parse(b64UrlToUtf8(token));
-    return obj && typeof obj === 'object' && obj.v ? obj : null;
+    const raw = String(token).trim();
+    const dotIdx = raw.indexOf('.');
+    const b64Part = dotIdx > 0 ? raw.slice(0, dotIdx) : raw;
+    const sigPart = dotIdx > 0 ? raw.slice(dotIdx + 1) : '';
+    const obj = JSON.parse(b64UrlToUtf8(b64Part));
+    if (!obj || typeof obj !== 'object' || !obj.v) return null;
+    if (sigPart) obj._shareSig = sigPart;
+    obj._shareB64 = b64Part;
+    return obj;
   } catch (e) { return null; }
 }
 
-// ---- Slovenski UPN QR (ZBS standard UPNQR) + konfiguracija arabe in prodajni tok ----
-function asciiUpn(s, maxLen = 33) {
-  return String(s || '')
-    .replace(/[čć]/g, 'c').replace(/[ČĆ]/g, 'C')
-    .replace(/š/g, 's').replace(/Š/g, 'S')
-    .replace(/ž/g, 'z').replace(/Ž/g, 'Z')
-    .replace(/đ/g, 'd').replace(/Đ/g, 'D')
-    .replace(/[^\x20-\x7E]/g, '')
-    .trim()
-    .slice(0, maxLen);
+// ---- Slovenski UPN QR po uradnem Tehničnem standardu ZBS (19 polj + 20. kontrolna vsota, V15, ECC_M, ECI=4 ISO-8859-2) ----
+const ISO88592_SPECIAL = {
+  'Ą': 0xA1, '˘': 0xA2, 'Ł': 0xA3, '¤': 0xA4, 'Ľ': 0xA5, 'Ś': 0xA6, '§': 0xA7, '¨': 0xA8,
+  'Š': 0xA9, 'Ş': 0xAA, 'Ť': 0xAB, 'Ź': 0xAC, 'Ž': 0xAE, 'Ż': 0xAF, '°': 0xB0, 'ą': 0xB1,
+  '˛': 0xB2, 'ł': 0xB3, '´': 0xB4, 'ľ': 0xB5, 'ś': 0xB6, 'ˇ': 0xB7, '¸': 0xB8, 'š': 0xB9,
+  'ş': 0xBA, 'ť': 0xBB, 'ź': 0xBC, '˝': 0xBD, 'ž': 0xBE, 'ż': 0xBF, 'Ŕ': 0xC0, 'Á': 0xC1,
+  'Â': 0xC2, 'Ă': 0xC3, 'Ä': 0xC4, 'Ĺ': 0xC5, 'Ć': 0xC6, 'Ç': 0xC7, 'Č': 0xC8, 'É': 0xC9,
+  'Ę': 0xCA, 'Ë': 0xCB, 'Ě': 0xCC, 'Í': 0xCD, 'Î': 0xCE, 'Ď': 0xCF, 'Đ': 0xD0, 'Ń': 0xD1,
+  'Ň': 0xD2, 'Ó': 0xD3, 'Ô': 0xD4, 'Ő': 0xD5, 'Ö': 0xD6, '×': 0xD7, 'Ř': 0xD8, 'Ů': 0xD9,
+  'Ú': 0xDA, 'Ű': 0xDB, 'Ü': 0xDC, 'Ý': 0xDD, 'Ţ': 0xDE, 'ß': 0xDF, 'ŕ': 0xE0, 'á': 0xE1,
+  'â': 0xE2, 'ă': 0xE3, 'ä': 0xE4, 'ĺ': 0xE5, 'ć': 0xE6, 'ç': 0xE7, 'č': 0xE8, 'é': 0xE9,
+  'ę': 0xEA, 'ë': 0xEB, 'ě': 0xEC, 'í': 0xED, 'î': 0xEE, 'ď': 0xEF, 'đ': 0xF0, 'ń': 0xF1,
+  'ň': 0xF2, 'ó': 0xF3, 'ô': 0xF4, 'ő': 0xF5, 'ö': 0xF6, '÷': 0xF7, 'ř': 0xF8, 'ů': 0xF9,
+  'ú': 0xFA, 'ű': 0xFB, 'ü': 0xFC, 'ý': 0xFD, 'ţ': 0xFE, '˙': 0xFF,
+};
+
+export function encodeIso88592(str) {
+  const s = String(str || '');
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    const code = s.charCodeAt(i);
+    if (code === 0x0A || (code >= 0x20 && code <= 0x7E)) out[i] = code;
+    else if (ISO88592_SPECIAL[ch] !== undefined) out[i] = ISO88592_SPECIAL[ch];
+    else out[i] = 0x20;
+  }
+  return out;
+}
+
+function cleanUpnText(s, maxLen = 33) {
+  const raw = String(s || '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+  let out = '';
+  for (const ch of raw) {
+    const code = ch.charCodeAt(0);
+    if ((code >= 0x20 && code <= 0x7E) || ISO88592_SPECIAL[ch] !== undefined) out += ch;
+    if (out.length >= maxLen) break;
+  }
+  return out.trim();
+}
+
+function asciiAlnumUpn(s, maxLen = 34) {
+  return String(s || '').replace(/\s+/g, '').replace(/[^A-Za-z0-9-]/g, '').toUpperCase().slice(0, maxLen);
 }
 
 export function getArabaConfig(snapOverride = null) {
@@ -344,46 +398,80 @@ export function getArabaConfig(snapOverride = null) {
   const pct = Math.min(100, Math.max(5, Number(cfg.pct ?? 30) || 30));
   const iban = String(cfg.iban || 'SI56 0201 0000 0000 000').trim();
   const recipient = String(cfg.recipient || 'Roksal d.o.o.').trim();
+  const recipientStreet = String(cfg.recipientStreet || 'Savska Loka 21').trim();
+  const recipientCity = String(cfg.recipientCity || '4000 Kranj').trim();
   const stripeUrl = String(cfg.stripeUrl || '').trim();
   const refNum = String(o.number || state.project?.number || '2026-001').replace(/[^0-9-]/g, '') || '2026-001';
   const reference = `SI00 ${refNum}`;
-  return { pct, iban, recipient, stripeUrl, reference };
+  return { pct, iban, recipient, recipientStreet, recipientCity, stripeUrl, reference };
 }
 
-export function buildUpnQrPayload({ payerName = 'Kupec', amountEur = 0, iban = 'SI56020100000000000', reference = 'SI002026-001', recipientName = 'Roksal d.o.o.', purpose = 'Araba za WPC ponudbo', dueDate = '' } = {}) {
-  const cents = String(Math.max(0, Math.round(Number(amountEur || 0) * 100))).padStart(11, '0');
-  const cleanIban = asciiUpn(iban.replace(/\s+/g, ''), 34) || 'SI56020100000000000';
-  const cleanRef = asciiUpn(reference.replace(/\s+/g, ''), 26) || 'SI99';
-  const d = dueDate || (() => {
-    const dt = new Date(Date.now() + 7 * 86400000);
-    return `${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')}.${dt.getFullYear()}`;
-  })();
-  // 18 vrstic UPNQR pred 19. kontrolno vrstico (vsota dolžin vrstic 1..18 vključno z \n)
-  const lines18 = [
-    'UPNQR', '', '', '', '',
-    asciiUpn(payerName, 33), '', '',
-    cents, '', '',
-    'OTHR',
-    asciiUpn(purpose, 42),
-    d,
-    cleanIban,
-    cleanRef,
-    asciiUpn(recipientName, 33),
-    '', '',
+export function buildUpnQrPayload({
+  payerIban = '',
+  deposit = false,
+  withdrawal = false,
+  payerRef = '',
+  payerName = 'Kupec',
+  payerStreet = '',
+  payerCity = '',
+  amountEur = 0,
+  paymentDate = '',
+  urgent = false,
+  purposeCode = 'OTHR',
+  purpose = 'Araba za WPC ponudbo',
+  dueDate = '',
+  iban = 'SI56020100000000000',
+  reference = 'SI002026-001',
+  recipientName = 'Roksal d.o.o.',
+  recipientStreet = 'Savska Loka 21',
+  recipientCity = '4000 Kranj',
+} = {}) {
+  const cents = String(Math.min(99999999999, Math.max(0, Math.round(Number(amountEur || 0) * 100)))).padStart(11, '0');
+  const cleanIban = asciiAlnumUpn(iban, 34) || 'SI56020100000000000';
+  const cleanRef = asciiAlnumUpn(reference, 26) || 'SI99';
+  const code4 = String(purposeCode || 'OTHR').replace(/[^A-Za-z]/g, '').toUpperCase().padEnd(4, 'X').slice(0, 4);
+  const d = dueDate !== undefined && dueDate !== null && String(dueDate) !== ''
+    ? cleanUpnText(dueDate, 10)
+    : (dueDate === null ? '' : (() => {
+        const dt = new Date(Date.now() + 7 * 86400000);
+        return `${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')}.${dt.getFullYear()}`;
+      })());
+
+  // ZBS UPN QR: natanko 19 podatkovnih polj (1..19) + 20. vrstica 3-mestna kontrolna vsota (strlen(N1..N19) + 19)
+  const fields19 = [
+    'UPNQR',                                      // 1. Vodilni slog (5)
+    asciiAlnumUpn(payerIban, 19),                 // 2. IBAN plačnika (19)
+    deposit ? 'X' : '',                           // 3. Polog (1)
+    withdrawal ? 'X' : '',                        // 4. Dvig (1)
+    asciiAlnumUpn(payerRef, 26),                  // 5. Referenca plačnika (26)
+    cleanUpnText(payerName, 33),                  // 6. Ime plačnika (33)
+    cleanUpnText(payerStreet, 33),                // 7. Ulica in št. plačnika (33)
+    cleanUpnText(payerCity, 33),                  // 8. Kraj plačnika (33)
+    cents,                                        // 9. Znesek v centih (11)
+    cleanUpnText(paymentDate, 10),                // 10. Datum plačila (10)
+    urgent ? 'X' : '',                            // 11. Nujno (1)
+    code4,                                        // 12. Koda namena (4)
+    cleanUpnText(purpose, 42),                    // 13. Namen plačila (42)
+    d,                                            // 14. Rok plačila (10)
+    cleanIban,                                    // 15. IBAN prejemnika (34)
+    cleanRef,                                     // 16. Referenca prejemnika (26)
+    cleanUpnText(recipientName, 33),              // 17. Ime prejemnika (33)
+    cleanUpnText(recipientStreet, 33),            // 18. Ulica in št. prejemnika (33)
+    cleanUpnText(recipientCity, 33),              // 19. Kraj prejemnika (33)
   ];
-  // ZBS UPNQR ima 18 polj (indeksi 0..17) + 19. kontrolna vsota
-  const fields18 = lines18.slice(0, 18);
-  const body18 = fields18.map(l => l + '\n').join('');
-  const chk = String(body18.length).padStart(3, '0');
-  return `${body18}${chk}\n`;
+  const body19 = fields19.map((l) => l + '\n').join('');
+  const chk = String(body19.length).padStart(3, '0'); // 20. Kontrolna vsota = vsota dolžin polj 1..19 + 19 ločil \n
+  return `${body19}${chk}\n`;
 }
 
 export function buildUpnQrSVG(opts = {}) {
   const payload = buildUpnQrPayload(opts);
+  const bytes = encodeIso88592(payload);
   try {
-    return { svg: qrSVG(payload, 36, 'L'), payload };
+    // ZBS Tehnični standard UPN QR §5.1: obvezna Version 15 (77x77), ECC_M, Mode Byte, ECI vrednost 4 (ISO-8859-2)
+    return { svg: qrSVG(payload, 36, 'M', { minVersion: 15, maxVersion: 15, eci: 4, bytes }), payload, bytes };
   } catch (e) {
-    return { svg: '', payload };
+    return { svg: '', payload, bytes };
   }
 }
 
@@ -428,8 +516,8 @@ export function buildShareSnapshot() {
     if (s.boardPieces) nums.push(`${s.boardPieces} kosov desk`);
     cards.push({ kind, title, name: g.name || '', nums, svg: compactView ? viewSVG(compactView) : '' });
   }
-  const shareId = p.shareId || ('sh-' + (p.number || 'prj').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12) + '-' + Date.now().toString(36).slice(-5));
-  if (state.project && !state.project.shareId) state.project.shareId = shareId;
+  const shareId = (p.shareId && p.shareId.length >= 20) ? p.shareId : ('sh-' + csprngHex(12));
+  if (state.project) state.project.shareId = shareId;
   const arabaCfg = getArabaConfig();
   const arabaEur = Math.round(((offer.total || 0) * arabaCfg.pct)) / 100;
   const qf = getQuoteFlow();
@@ -483,7 +571,8 @@ export async function copyShareLink() {
   qf.sentAt = qf.sentAt || nowIso;
   commit();
   const snap = buildShareSnapshot();
-  const url = buildShareUrl(null, snap);
+  const b64Payload = encodeSharePayload(snap);
+  let url = buildShareUrl(null, snap);
   try {
     const rawMap = typeof localStorage !== 'undefined' ? JSON.parse(localStorage.getItem('roksal-shares-local-v1') || '{}') : {};
     const keys = Object.keys(rawMap);
@@ -491,13 +580,23 @@ export async function copyShareLink() {
     rawMap[snap.shareId] = snap;
     if (typeof localStorage !== 'undefined') localStorage.setItem('roksal-shares-local-v1', JSON.stringify(rawMap));
   } catch (e) { /* tiho */ }
-  // Ozadnja objava na /api/store (če je na voljo)
+  // Strežniški zapis + HMAC podpis ponudbe na /api/store (preprečuje prirejanje cene v URL-ju)
   if (typeof fetch !== 'undefined') {
-    fetch('/api/store', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'share.save', shareId: snap.shareId, snapshot: snap }),
-    }).catch(() => {});
+    try {
+      const r = await fetch('/api/store', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'share.save', shareId: snap.shareId, snapshot: snap, shareB64: b64Payload }),
+      });
+      if (r.ok) {
+        const j = await r.json().catch(() => ({}));
+        if (j && j.shareSig) {
+          snap._shareSig = j.shareSig;
+          url = buildShareUrl(null, snap);
+        }
+      }
+    } catch (e) { /* offline fallback */ }
   }
   let ok = false;
   try {
@@ -546,6 +645,7 @@ export function recordShareViewed(activeSnap = null) {
   if (typeof fetch !== 'undefined' && sid) {
     fetch('/api/store', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'share.viewed', shareId: sid }),
     }).catch(() => {});
@@ -593,13 +693,19 @@ export function recordQuoteSignature({
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'share.sign', shareId: snap.shareId, signature: qf.signature }),
+      body: JSON.stringify({
+        action: 'share.sign',
+        shareId: snap.shareId,
+        signature: qf.signature,
+        shareSig: activeSnap?._shareSig || snap._shareSig || '',
+        shareB64: activeSnap?._shareB64 || '',
+      }),
     }).catch(() => {});
   }
   return { entry, snap, quoteFlow: qf };
 }
 
-export function markQuotePaid(paidRef = 'Potrjeno plačilo arabe', activeSnap = null) {
+export function markQuotePaid(paidRef = 'Potrjeno plačilo arabe', activeSnap = null, { byCustomer = false } = {}) {
   const nowIso = new Date().toISOString();
   const qf = getQuoteFlow();
   qf.sentAt = qf.sentAt || nowIso;
@@ -614,8 +720,13 @@ export function markQuotePaid(paidRef = 'Potrjeno plačilo arabe', activeSnap = 
   if (typeof fetch !== 'undefined' && sid) {
     fetch('/api/store', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'share.paid', shareId: sid, paidRef: qf.paidRef }),
+      body: JSON.stringify({
+        action: byCustomer ? 'share.paid_notice' : 'share.paid',
+        shareId: sid,
+        paidRef: qf.paidRef,
+      }),
     }).catch(() => {});
   }
   return qf;
@@ -625,7 +736,7 @@ export async function syncQuoteFlowFromServer() {
   const sid = state.project?.shareId;
   if (!sid || typeof fetch === 'undefined') return null;
   try {
-    const r = await fetch('/api/store?share=' + encodeURIComponent(sid));
+    const r = await fetch('/api/store?share=' + encodeURIComponent(sid), { credentials: 'same-origin' });
     if (!r.ok) return null;
     const d = await r.json();
     if (d && d.share && d.share.quoteFlow) {
@@ -662,6 +773,7 @@ export function recordClientFeedback({ author, status, comment }, activeSnap = n
   if (typeof fetch !== 'undefined' && snap.shareId) {
     fetch('/api/store', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'share.feedback', shareId: snap.shareId, entry }),
     }).catch(() => {});

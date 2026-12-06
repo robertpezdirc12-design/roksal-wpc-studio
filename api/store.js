@@ -1,24 +1,31 @@
-// Vercel funkcija: strežniška hramba projektov in deljivih povezav za stranke.
-// Če DATABASE_URL ni nastavljen, projekti vrnejo 501 (aplikacija deluje lokalno v IndexedDB),
-// medtem ko deljive povezave (#share=...) delujejo samostojno prek URL žetona in toplega predpomnilnika.
-const { getSessionFromReq } = require('./access.js');
+// Vercel funkcija: avtenticirana strežniška hramba projektov, povpraševanj, delovnih nalogov in podpisanih ponudb.
+// Varnostni model (P0):
+//   - Obvezen veljaven Origin na vseh POST klicih (zavrne gole curl/CSRF klice s 403).
+//   - Stroga RBAC avtorizacija prek HMAC HttpOnly seje / Bearer žetona (api/access.js):
+//       * pisarna: inquiry.list, inquiry.status, workorder.save, share.save, share.paid, project.upsert, project.list
+//       * pisarna | monter: workorder.list (monter vidi izključno svoje dodeljene naloge, 100 % brez cen)
+//       * stranka (Google seja): customer.my_items (izključno lastni e-naslov)
+//       * capability žetoni: inquiry.submit, GET/POST nalog (obstoječ neuganljiv DN-...), GET/POST share (obstoječ sh-... ali HMAC podpis)
+//   - 3-stopenjska trajna hramba: Postgres Pool (portal_records) -> Vercel KV / Upstash REST -> pomnilnik instance.
+const crypto = require('crypto');
+const {
+  getSessionFromReq,
+  originAllowed,
+  rateLimited,
+  signDetachedHmac,
+  verifyDetachedHmac,
+} = require('./access.js');
 
-const ALLOWED_ORIGIN_RE = /^https:\/\/(roksal-wpc-studio|[a-z0-9-]+-robertpezdirc12-designs-projects)\.vercel\.app$|^https:\/\/(www\.)?roksal\.(si|com|eu)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-function originAllowed(origin) {
-  if (!origin) return true;
-  if (ALLOWED_ORIGIN_RE.test(origin) || origin === (process.env.APP_ORIGIN || '')) return true;
-  const extra = String(process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
-  return extra.includes(origin);
-}
-const _b = new Map();
-const _shares = new Map(); // topli predpomnilnik deljivih pogledov in odzivov strank
-const _inquiries = new Map(); // povpraševanja strank iz WoodCore konfiguratorja -> Pisarna
-const _workorders = new Map(); // tehnični delovni nalogi (brez cen!) -> Monter
+const _shares = new Map();
+const _inquiries = new Map();
+const _workorders = new Map();
 
 const FINANCIAL_KEYS = new Set([
-  'cena', 'total', 'net', 'ddv', 'offer', 'araba', 'arabaEur', 'arabaPct',
+  'cena', 'total', 'net', 'ddv', 'offer', 'araba', 'arabaCfg', 'arabaEur', 'arabaPct',
   'price', 'stripeUrl', 'iban', 'sov', 'quoteFlow', 'priceDelta',
+  'discount', 'popust', 'margin', 'marza', 'unitPrice',
 ]);
+
 function stripFinancials(val) {
   if (Array.isArray(val)) return val.map(stripFinancials);
   if (val && typeof val === 'object') {
@@ -32,26 +39,162 @@ function stripFinancials(val) {
   return val;
 }
 
-function rateLimited(ip, max = 30) {
-  const now = Date.now();
-  const recent = (_b.get(ip) || []).filter((t) => now - t < 60000);
-  const limited = recent.length >= max;
-  recent.push(now);
-  _b.set(ip, recent);
-  if (_b.size > 2000) _b.clear();
-  return limited;
+// ---- Singleton Postgres Pool (namesto new Client() na vsak zahtevek) ----
+let _pgPool = null;
+let _pgSchemaEnsured = false;
+
+function getDbPool() {
+  if (!process.env.DATABASE_URL) return null;
+  if (_pgPool) return _pgPool;
+  try {
+    const { Pool } = require('pg');
+    _pgPool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      max: 3,
+      idleTimeoutMillis: 15000,
+      connectionTimeoutMillis: 5000,
+    });
+    return _pgPool;
+  } catch (e) {
+    return null;
+  }
 }
 
-function getPool() {
-  if (!process.env.DATABASE_URL) return null;
-  try {
-    return require('pg');
-  } catch (e) { return null; }
+async function ensurePortalSchema(pool) {
+  if (_pgSchemaEnsured || !pool) return;
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS organizations (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    INSERT INTO organizations (id, name) VALUES ('default', 'Roksal d.o.o.') ON CONFLICT (id) DO NOTHING;
+    CREATE TABLE IF NOT EXISTS portal_records (
+      key TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      owner_ref TEXT NOT NULL DEFAULT '',
+      payload JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS portal_records_kind_idx ON portal_records(kind, updated_at DESC);
+  `);
+  _pgSchemaEnsured = true;
+}
+
+// ---- Vercel KV / Upstash REST pomočniki ----
+function hasKv() {
+  return !!(process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN && typeof fetch === 'function');
+}
+
+async function kvPipeline(cmds) {
+  const kvUrl = String(process.env.KV_REST_API_URL || '').replace(/\/+$/, '');
+  const kvToken = String(process.env.KV_REST_API_TOKEN || '');
+  const r = await fetch(`${kvUrl}/pipeline`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${kvToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(cmds),
+    signal: AbortSignal.timeout(2500),
+  });
+  if (!r.ok) throw new Error('kv_http_' + r.status);
+  return r.json();
+}
+
+// ---- Enotni vmesnik za portal_records (Postgres -> KV -> spomin) ----
+async function savePortalRecord(kind, id, payload, ownerRef = '') {
+  const key = `${kind}_${id}`;
+  const pool = getDbPool();
+  if (pool) {
+    await ensurePortalSchema(pool);
+    await pool.query(
+      `INSERT INTO portal_records (key, kind, owner_ref, payload, updated_at)
+       VALUES ($1, $2, $3, $4, now())
+       ON CONFLICT (key) DO UPDATE SET owner_ref = $3, payload = $4, updated_at = now()`,
+      [key, kind, String(ownerRef || '').toLowerCase().slice(0, 160), JSON.stringify(payload)]
+    );
+    return 'postgres';
+  }
+  if (hasKv()) {
+    try {
+      const ttl = 180 * 86400;
+      await kvPipeline([
+        ['SET', `roksal:rec:${key}`, JSON.stringify(payload), 'EX', ttl],
+        ['ZADD', `roksal:idx:${kind}`, Date.now(), key],
+      ]);
+      return 'kv';
+    } catch (e) { /* padec na spomin */ }
+  }
+  return 'edge-ephemeral';
+}
+
+async function loadPortalRecord(kind, id, memMap) {
+  if (memMap && memMap.has(id)) return memMap.get(id);
+  const key = `${kind}_${id}`;
+  const pool = getDbPool();
+  if (pool) {
+    await ensurePortalSchema(pool);
+    const rs = await pool.query('SELECT payload FROM portal_records WHERE key = $1', [key]);
+    if (rs.rows.length) {
+      const val = typeof rs.rows[0].payload === 'string' ? JSON.parse(rs.rows[0].payload) : rs.rows[0].payload;
+      if (memMap) memMap.set(id, val);
+      return val;
+    }
+    return null;
+  }
+  if (hasKv()) {
+    try {
+      const j = await kvPipeline([['GET', `roksal:rec:${key}`]]);
+      const raw = j?.[0]?.result;
+      if (raw) {
+        const val = JSON.parse(raw);
+        if (memMap) memMap.set(id, val);
+        return val;
+      }
+    } catch (e) { /* tiho */ }
+  }
+  return null;
+}
+
+async function listPortalRecords(kind, memMap, limit = 100) {
+  const pool = getDbPool();
+  if (pool) {
+    await ensurePortalSchema(pool);
+    const rs = await pool.query(
+      'SELECT payload FROM portal_records WHERE kind = $1 ORDER BY updated_at DESC LIMIT $2',
+      [kind, limit]
+    );
+    return rs.rows.map((r) => (typeof r.payload === 'string' ? JSON.parse(r.payload) : r.payload));
+  }
+  if (hasKv()) {
+    try {
+      const idxRes = await kvPipeline([['ZREVRANGE', `roksal:idx:${kind}`, 0, limit - 1]]);
+      const keys = idxRes?.[0]?.result;
+      if (Array.isArray(keys) && keys.length) {
+        const getRes = await kvPipeline(keys.map((k) => ['GET', `roksal:rec:${k}`]));
+        return getRes.map((x) => (x && x.result ? JSON.parse(x.result) : null)).filter(Boolean);
+      }
+    } catch (e) { /* padec na spomin */ }
+  }
+  return [...memMap.values()].reverse().slice(0, limit);
+}
+
+function requireRole(res, sess, allowedRoles) {
+  if (!sess || !sess.role) {
+    res.status(401).json({ ok: false, error: 'Za ta dostop je obvezna prijava v portal.' });
+    return false;
+  }
+  if (!allowedRoles.includes(sess.role)) {
+    res.status(403).json({ ok: false, error: 'Vaša vloga nima dovoljenja za to dejanje.' });
+    return false;
+  }
+  return true;
 }
 
 module.exports = async function handler(req, res) {
   const origin = req.headers && req.headers.origin;
-  if (origin && !originAllowed(origin)) return res.status(403).json({ error: 'nedovoljen izvor' });
+  const isGetOrOpt = req.method === 'GET' || req.method === 'OPTIONS';
+  if (!originAllowed(origin, { allowEmpty: isGetOrOpt })) {
+    return res.status(403).json({ error: 'nedovoljen izvor' });
+  }
   if (origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
@@ -59,70 +202,111 @@ module.exports = async function handler(req, res) {
     res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   }
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(204).end();
-  const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'anon');
-  if (rateLimited(ip)) return res.status(429).json({ error: 'Preveč zahtevkov – poskusite čez minuto.' });
 
-  // Branje deljive povezave (?share=id) ali delovnega naloga monterja (?nalog=id) iz toplega predpomnilnika
-  const shareQueryId = req.query && req.query.share ? String(req.query.share).slice(0, 64) : '';
-  if (req.method === 'GET' && shareQueryId && _shares.has(shareQueryId)) {
-    return res.status(200).json({ ok: true, share: _shares.get(shareQueryId) });
+  const callerSess = getSessionFromReq(req);
+  const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'anon');
+  const maxPerMin = callerSess ? Number(process.env.STORE_AUTH_RATE_MAX || 300) : Number(process.env.STORE_PUB_RATE_MAX || 75);
+  const bucket = callerSess ? 'store:auth' : 'store:pub';
+  if (await rateLimited(ip, maxPerMin, bucket)) {
+    return res.status(429).json({ error: 'Preveč zahtevkov – poskusite čez minuto.' });
   }
-  const nalogQueryId = req.query && req.query.nalog ? String(req.query.nalog).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : '';
-  if (req.method === 'GET' && nalogQueryId && _workorders.has(nalogQueryId)) {
-    return res.status(200).json({ ok: true, workorder: stripFinancials(_workorders.get(nalogQueryId)) });
+
+  // ---- GET: deljiva povezava (?share=id), delovni nalog (?nalog=id) ali stanje hrambe (samo Pisarna) ----
+  if (req.method === 'GET') {
+    const shareQueryId = req.query && req.query.share ? String(req.query.share).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : '';
+    if (shareQueryId) {
+      try {
+        const sh = await loadPortalRecord('share', shareQueryId, _shares);
+        if (!sh) return res.status(404).json({ ok: false, error: 'Ponudba v strežniški hrambi ni najdena.' });
+        return res.status(200).json({ ok: true, share: sh });
+      } catch (e) {
+        return res.status(500).json({ error: 'Napaka pri branju ponudbe.' });
+      }
+    }
+
+    const nalogQueryId = req.query && req.query.nalog ? String(req.query.nalog).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : '';
+    if (nalogQueryId) {
+      try {
+        const wo = await loadPortalRecord('workorder', nalogQueryId, _workorders);
+        if (!wo) return res.status(404).json({ ok: false, error: 'Delovni nalog ni najden.' });
+        return res.status(200).json({ ok: true, workorder: stripFinancials(wo) });
+      } catch (e) {
+        return res.status(500).json({ error: 'Napaka pri branju delovnega naloga.' });
+      }
+    }
+
+    if (!requireRole(res, callerSess, ['pisarna'])) return;
+    const pool = getDbPool();
+    if (!pool && !hasKv()) {
+      return res.status(501).json({
+        configured: false,
+        message: 'Trajna baza (DATABASE_URL ali KV_REST_API_URL) ni nastavljena. Projekti se shranjujejo lokalno (IndexedDB).',
+        schema: 'docs/postgres-schema.sql',
+      });
+    }
+    if (pool) {
+      try {
+        await ensurePortalSchema(pool);
+        const r = await pool.query('SELECT count(*)::int AS n FROM projects WHERE deleted = false').catch(() => ({ rows: [{ n: 0 }] }));
+        return res.status(200).json({ configured: true, mode: 'postgres', projects: r.rows[0].n, ok: true });
+      } catch (e) {
+        return res.status(500).json({ error: 'Napaka baze: ' + String((e && e.message) || e).slice(0, 140) });
+      }
+    }
+    return res.status(200).json({ configured: true, mode: 'kv', ok: true });
   }
+
+  if (req.method !== 'POST') return res.status(405).json({ error: 'GET ali POST' });
 
   let body = {};
-  if (req.method === 'POST') {
-    try {
-      body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-    } catch (e) {
-      return res.status(400).json({ error: 'neveljaven JSON' });
-    }
+  try {
+    body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  } catch (e) {
+    return res.status(400).json({ error: 'neveljaven JSON' });
   }
-  const action = req.method === 'POST' ? String(body.action || 'project.upsert') : '';
-  const callerSess = getSessionFromReq(req);
+  const action = String(body.action || 'project.upsert');
 
-  // ---- Osebni projekti preverjene stranke (Google OAuth HttpOnly seja) ----
-  if (req.method === 'POST' && action === 'customer.my_items') {
-    const verifiedEmail = callerSess && callerSess.email ? String(callerSess.email).trim().toLowerCase() : '';
-    if (!verifiedEmail) {
-      return res.status(401).json({ ok: false, error: 'Prijavite se z Googlom za pregled svojih projektov.' });
+  try {
+    // ---- 1. Osebni projekti preverjene stranke (Google OAuth HttpOnly seja) ----
+    if (action === 'customer.my_items') {
+      const verifiedEmail = callerSess && callerSess.email ? String(callerSess.email).trim().toLowerCase() : '';
+      if (!verifiedEmail) {
+        return res.status(401).json({ ok: false, error: 'Prijavite se z Googlom za pregled svojih projektov.' });
+      }
+      const allInq = await listPortalRecords('inquiry', _inquiries, 120);
+      const allSh = await listPortalRecords('share', _shares, 120);
+      const myInquiries = allInq
+        .filter((inq) => String(inq.verifiedEmail || inq.email || '').trim().toLowerCase() === verifiedEmail);
+      const myQuotes = allSh
+        .filter((sh) => {
+          const sigEmail = String(sh?.quoteFlow?.signature?.verifiedEmail || '').trim().toLowerCase();
+          const projEmail = String(sh?.project?.clientEmail || '').trim().toLowerCase();
+          return sigEmail === verifiedEmail || projEmail === verifiedEmail;
+        })
+        .map((sh) => ({
+          shareId: sh.shareId,
+          projectName: sh?.project?.name || 'Ponudba Roksal WoodCore®',
+          status: sh?.quoteFlow?.status || 'sent',
+          signedAt: sh?.quoteFlow?.signedAt || null,
+          paidAt: sh?.quoteFlow?.paidAt || null,
+          updatedAt: sh.updatedAt || null,
+        }));
+      return res.status(200).json({ ok: true, email: verifiedEmail, inquiries: myInquiries, quotes: myQuotes });
     }
-    const myInquiries = [..._inquiries.values()]
-      .filter((inq) => String(inq.verifiedEmail || inq.email || '').trim().toLowerCase() === verifiedEmail)
-      .reverse();
-    const myQuotes = [..._shares.values()]
-      .filter((sh) => {
-        const sigEmail = String(sh?.quoteFlow?.signature?.verifiedEmail || '').trim().toLowerCase();
-        const projEmail = String(sh?.project?.clientEmail || '').trim().toLowerCase();
-        return sigEmail === verifiedEmail || projEmail === verifiedEmail;
-      })
-      .map((sh) => ({
-        shareId: sh.shareId,
-        projectName: sh?.project?.name || 'Ponudba Roksal WoodCore®',
-        status: sh?.quoteFlow?.status || 'sent',
-        signedAt: sh?.quoteFlow?.signedAt || null,
-        paidAt: sh?.quoteFlow?.paidAt || null,
-        updatedAt: sh.updatedAt || null,
-      }))
-      .reverse();
-    return res.status(200).json({ ok: true, email: verifiedEmail, inquiries: myInquiries, quotes: myQuotes });
-  }
 
-  // ---- Povpraševanja strank (Stranka -> Pisarna) ----
-  const INQUIRY_ACTIONS = ['inquiry.submit', 'inquiry.list', 'inquiry.status'];
-  if (req.method === 'POST' && INQUIRY_ACTIONS.includes(action)) {
-    const nowIso = new Date().toISOString();
+    // ---- 2. Povpraševanja strank (Stranka -> Pisarna) ----
     if (action === 'inquiry.submit') {
+      const nowIso = new Date().toISOString();
       const inqIn = body.inquiry && typeof body.inquiry === 'object' ? body.inquiry : {};
       const customerName = String(inqIn.customerName || '').trim().slice(0, 120);
       const phone = String(inqIn.phone || '').trim().slice(0, 60);
       if (!customerName || !phone) {
         return res.status(400).json({ error: 'Vpišite ime in telefonsko številko za kontakt.' });
       }
-      const inquiryId = String(inqIn.id || ('POV-' + Math.random().toString(36).slice(2, 6).toUpperCase() + '-' + Date.now().toString(36).slice(-3).toUpperCase())).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+      const randHex = crypto.randomBytes(6).toString('hex').toUpperCase();
+      const inquiryId = String(inqIn.id || `POV-${randHex}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
       const verifiedEmail = callerSess && callerSess.email ? String(callerSess.email).trim().toLowerCase() : '';
       const record = {
         id: inquiryId,
@@ -146,67 +330,88 @@ module.exports = async function handler(req, res) {
       };
       _inquiries.set(inquiryId, record);
       if (_inquiries.size > 300) _inquiries.delete(_inquiries.keys().next().value);
-      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, inquiry: record, mode: 'edge-ephemeral' });
-      body._inquiryRecord = record;
-    } else if (action === 'inquiry.list') {
-      if (!process.env.DATABASE_URL) {
-        return res.status(200).json({ ok: true, inquiries: [..._inquiries.values()].reverse() });
-      }
-    } else if (action === 'inquiry.status') {
+      const mode = await savePortalRecord('inquiry', inquiryId, record, record.email);
+      return res.status(200).json({ ok: true, inquiry: record, mode });
+    }
+
+    if (action === 'inquiry.list') {
+      if (!requireRole(res, callerSess, ['pisarna'])) return;
+      const inquiries = await listPortalRecords('inquiry', _inquiries, 100);
+      return res.status(200).json({ ok: true, inquiries });
+    }
+
+    if (action === 'inquiry.status') {
+      if (!requireRole(res, callerSess, ['pisarna'])) return;
       const id = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
       const st = String(body.status || 'v obdelavi').slice(0, 40);
-      if (_inquiries.has(id)) {
-        const cur = _inquiries.get(id);
-        cur.status = st;
-        cur.updatedAt = nowIso;
-        _inquiries.set(id, cur);
-      }
-      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, id, status: st });
+      const cur = await loadPortalRecord('inquiry', id, _inquiries);
+      if (!cur) return res.status(404).json({ ok: false, error: 'Povpraševanje ni najdeno.' });
+      cur.status = st;
+      cur.updatedAt = new Date().toISOString();
+      _inquiries.set(id, cur);
+      const mode = await savePortalRecord('inquiry', id, cur, cur.email);
+      return res.status(200).json({ ok: true, id, status: st, mode });
     }
-  }
 
-  // ---- Delovni nalogi za monterje (Pisarna <-> Monter, STROGO BREZ CEN!) ----
-  const WO_ACTIONS = ['workorder.save', 'workorder.list', 'workorder.get', 'workorder.complete'];
-  if (req.method === 'POST' && WO_ACTIONS.includes(action)) {
-    const nowIso = new Date().toISOString();
+    // ---- 3. Delovni nalogi za monterje (Pisarna <-> Monter, STROGO BREZ CEN!) ----
     if (action === 'workorder.save') {
+      if (!requireRole(res, callerSess, ['pisarna'])) return;
+      const nowIso = new Date().toISOString();
       const woIn = stripFinancials(body.workorder && typeof body.workorder === 'object' ? body.workorder : {});
-      const woId = String(woIn.id || ('DN-' + Date.now().toString(36).toUpperCase())).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
-      const prevWo = _workorders.get(woId) || {};
+      const woId = String(woIn.id || ('DN-' + crypto.randomBytes(8).toString('hex').toUpperCase())).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+      const prevWo = (await loadPortalRecord('workorder', woId, _workorders)) || {};
       const cleanWo = stripFinancials({
         ...prevWo,
         ...woIn,
         id: woId,
         installer: String(woIn.installer || prevWo.installer || 'Igor Lozar').slice(0, 80),
         status: String(woIn.status || prevWo.status || 'dodeljen').slice(0, 40),
+        issuedBy: String(callerSess.name || callerSess.email || 'Pisarna').slice(0, 80),
         updatedAt: nowIso,
         createdAt: prevWo.createdAt || nowIso,
       });
       _workorders.set(woId, cleanWo);
       if (_workorders.size > 300) _workorders.delete(_workorders.keys().next().value);
-      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, workorder: cleanWo, mode: 'edge-ephemeral' });
-      body._woRecord = cleanWo;
-    } else if (action === 'workorder.get') {
+      const mode = await savePortalRecord('workorder', woId, cleanWo, cleanWo.installer);
+      return res.status(200).json({ ok: true, workorder: cleanWo, mode });
+    }
+
+    if (action === 'workorder.get') {
       const woId = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
-      if (_workorders.has(woId)) return res.status(200).json({ ok: true, workorder: stripFinancials(_workorders.get(woId)) });
-      if (!process.env.DATABASE_URL) return res.status(404).json({ error: 'Delovni nalog ni najden.' });
-    } else if (action === 'workorder.list') {
-      const inst = String(body.installer || '').trim().toLowerCase();
-      if (!process.env.DATABASE_URL) {
-        const list = [..._workorders.values()]
-          .filter((w) => !inst || inst === 'vsi' || String(w.installer || '').toLowerCase() === inst)
-          .map(stripFinancials)
-          .reverse();
-        return res.status(200).json({ ok: true, workorders: list });
+      const wo = woId ? await loadPortalRecord('workorder', woId, _workorders) : null;
+      if (!wo) return res.status(404).json({ ok: false, error: 'Delovni nalog ni najden.' });
+      return res.status(200).json({ ok: true, workorder: stripFinancials(wo) });
+    }
+
+    if (action === 'workorder.list') {
+      if (!requireRole(res, callerSess, ['pisarna', 'monter'])) return;
+      // Če kliče monter, strežnik vedno vrne izključno naloge tega monterja (ne more našteti tujih nalogov)
+      const requestedInst = String(body.installer || '').trim().toLowerCase();
+      const effectiveInst = callerSess.role === 'monter'
+        ? String(callerSess.name || '').trim().toLowerCase()
+        : requestedInst;
+      const allWo = await listPortalRecords('workorder', _workorders, 100);
+      const workorders = allWo
+        .filter((w) => !effectiveInst || effectiveInst === 'vsi' || String(w.installer || '').trim().toLowerCase() === effectiveInst)
+        .map(stripFinancials);
+      return res.status(200).json({ ok: true, workorders });
+    }
+
+    if (action === 'workorder.complete') {
+      const nowIso = new Date().toISOString();
+      const woId = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+      const prevWo = woId ? await loadPortalRecord('workorder', woId, _workorders) : null;
+      if (!prevWo) {
+        return res.status(404).json({ ok: false, error: 'Delovni nalog ni najden – oddaja primopredaje zavrnjena.' });
       }
-    } else if (action === 'workorder.complete') {
-      const woId = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
       const repIn = (body.report && typeof body.report === 'object') ? body.report : ((body.handover && typeof body.handover === 'object') ? body.handover : {});
-      const prevWo = _workorders.get(woId) || { id: woId };
+      const installerIdentity = (callerSess && (callerSess.role === 'monter' || callerSess.role === 'pisarna'))
+        ? String(callerSess.name || repIn.installer || prevWo.installer || 'Monter').slice(0, 80)
+        : String(repIn.installer || prevWo.installer || 'Monter').slice(0, 80);
       prevWo.status = 'zaključeno';
       prevWo.completedAt = nowIso;
       prevWo.handover = {
-        installer: String(repIn.installer || prevWo.installer || 'Monter').slice(0, 80),
+        installer: installerIdentity,
         signerName: String(repIn.signerName || 'Naročnik').slice(0, 120),
         note: String(repIn.note || '').slice(0, 1000),
         checklist: Array.isArray(repIn.checklist) ? repIn.checklist.map((x) => String(x).slice(0, 120)).slice(0, 12) : [],
@@ -215,241 +420,211 @@ module.exports = async function handler(req, res) {
         completedAt: nowIso,
       };
       prevWo.updatedAt = nowIso;
-      _workorders.set(woId, stripFinancials(prevWo));
-      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, workorder: _workorders.get(woId), mode: 'edge-ephemeral' });
-      body._woRecord = _workorders.get(woId);
+      const cleanWo = stripFinancials(prevWo);
+      _workorders.set(woId, cleanWo);
+      const mode = await savePortalRecord('workorder', woId, cleanWo, cleanWo.installer);
+      return res.status(200).json({ ok: true, workorder: cleanWo, mode });
     }
-  }
 
-  // Shranjevanje deljivega pogleda, stanja prodajnega toka (sent → viewed → signed → paid) in odziva stranke
-  const SHARE_ACTIONS = ['share.save', 'share.feedback', 'share.viewed', 'share.sign', 'share.paid'];
-  if (req.method === 'POST' && SHARE_ACTIONS.includes(action)) {
-    const shareId = String(body.shareId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
-    if (!shareId) return res.status(400).json({ error: 'manjka shareId' });
-    const nowIso = new Date().toISOString();
-    const prev = _shares.get(shareId) || { shareId, feedback: [] };
+    // ---- 4. Deljive ponudbe (Pisarna -> Stranka: sent -> viewed -> signed -> paid) ----
+    const SHARE_ACTIONS = ['share.save', 'share.feedback', 'share.viewed', 'share.sign', 'share.paid_notice', 'share.paid'];
+    if (SHARE_ACTIONS.includes(action)) {
+      const shareId = String(body.shareId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+      if (!shareId) return res.status(400).json({ error: 'manjka shareId' });
+      const nowIso = new Date().toISOString();
 
-    if (action === 'share.save') {
-      const snapIn = body.snapshot && typeof body.snapshot === 'object' ? body.snapshot : {};
-      const prevFlow = prev.quoteFlow || snapIn.quoteFlow || {};
-      const quoteFlow = {
-        status: prevFlow.status && prevFlow.status !== 'draft' ? prevFlow.status : 'sent',
-        sentAt: prevFlow.sentAt || nowIso,
-        viewedCount: prevFlow.viewedCount || 0,
-        firstViewedAt: prevFlow.firstViewedAt || null,
-        lastViewedAt: prevFlow.lastViewedAt || null,
-        signedAt: prevFlow.signedAt || null,
-        paidAt: prevFlow.paidAt || null,
-        paidRef: prevFlow.paidRef || '',
-        signature: prevFlow.signature || null,
-      };
-      const snap = {
-        ...prev,
-        ...snapIn,
-        shareId,
-        updatedAt: nowIso,
-        quoteFlow,
-        feedback: prev.feedback && prev.feedback.length ? prev.feedback : (snapIn.feedback || []),
-      };
-      _shares.set(shareId, snap);
-      if (_shares.size > 500) _shares.delete(_shares.keys().next().value);
-      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, shareId, quoteFlow, mode: 'edge-ephemeral' });
-    } else if (action === 'share.viewed') {
-      const qf = prev.quoteFlow || { status: 'sent', sentAt: prev.createdAt || nowIso, viewedCount: 0 };
-      qf.viewedCount = (qf.viewedCount || 0) + 1;
-      qf.firstViewedAt = qf.firstViewedAt || nowIso;
-      qf.lastViewedAt = nowIso;
-      if (!qf.status || qf.status === 'draft' || qf.status === 'sent') qf.status = 'viewed';
-      prev.quoteFlow = qf;
-      prev.updatedAt = nowIso;
-      _shares.set(shareId, prev);
-      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, shareId, quoteFlow: qf, mode: 'edge-ephemeral' });
-    } else if (action === 'share.sign') {
-      const sigIn = body.signature && typeof body.signature === 'object' ? body.signature : {};
-      const signerName = String(sigIn.signerName || 'Stranka').slice(0, 120);
-      const comment = String(sigIn.comment || '').slice(0, 1000);
-      const sigData = String(sigIn.sigData || '').slice(0, 48000); // PNG dataURL ali SVG podpis
-      const arabaEur = Number(sigIn.arabaEur || 0) || 0;
-      const arabaPct = Number(sigIn.arabaPct || 30) || 30;
-      const arabaMethod = sigIn.arabaMethod === 'stripe' ? 'stripe' : 'upn';
-      const paidNow = !!sigIn.paidNow;
-      const qf = prev.quoteFlow || { sentAt: prev.createdAt || nowIso, viewedCount: 1, firstViewedAt: nowIso };
-      qf.status = paidNow ? 'paid' : 'signed';
-      qf.signedAt = nowIso;
-      if (paidNow) qf.paidAt = nowIso;
-      const verifiedEmail = callerSess && callerSess.email ? String(callerSess.email).trim().toLowerCase() : '';
-      const verifiedSub = callerSess && callerSess.sub ? String(callerSess.sub).slice(0, 64) : '';
-      qf.signature = {
-        signerName,
-        comment,
-        sigData,
-        arabaEur,
-        arabaPct,
-        arabaMethod,
-        signedAt: nowIso,
-        ...(verifiedEmail ? { verifiedEmail, verifiedSub, authProvider: String(callerSess.provider || 'google') } : {}),
-      };
-      prev.quoteFlow = qf;
-      const fbEntry = {
-        author: signerName,
-        status: 'approved',
-        comment: comment || `Podpisana ponudba · araba ${arabaPct} % (${arabaEur.toFixed(2).replace('.', ',')} € · ${arabaMethod === 'stripe' ? 'Stripe' : 'UPN TRR'})`,
-        iso: nowIso,
-        signed: true,
-      };
-      prev.feedback = [...(prev.feedback || []), fbEntry].slice(-50);
-      prev.updatedAt = nowIso;
-      _shares.set(shareId, prev);
-      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, shareId, quoteFlow: qf, mode: 'edge-ephemeral' });
-    } else if (action === 'share.paid') {
-      const qf = prev.quoteFlow || { sentAt: prev.createdAt || nowIso };
-      qf.status = 'paid';
-      qf.paidAt = nowIso;
-      qf.paidRef = String(body.paidRef || 'Potrjeno plačilo arabe').slice(0, 160);
-      prev.quoteFlow = qf;
-      prev.updatedAt = nowIso;
-      _shares.set(shareId, prev);
-      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, shareId, quoteFlow: qf, mode: 'edge-ephemeral' });
-    } else if (action === 'share.feedback') {
-      const entry = body.entry && typeof body.entry === 'object' ? {
-        author: String(body.entry.author || 'Stranka').slice(0, 120),
-        status: body.entry.status === 'approved' ? 'approved' : 'comment',
-        comment: String(body.entry.comment || '').slice(0, 1000),
-        iso: String(body.entry.iso || nowIso).slice(0, 40),
-      } : null;
-      if (!entry) return res.status(400).json({ error: 'neveljaven odziv' });
-      prev.feedback = [...(prev.feedback || []), entry].slice(-50);
-      prev.updatedAt = nowIso;
-      _shares.set(shareId, prev);
-      if (!process.env.DATABASE_URL) return res.status(200).json({ ok: true, shareId, feedbackCount: prev.feedback.length, mode: 'edge-ephemeral' });
-    }
-  }
+      if (action === 'share.save') {
+        if (!requireRole(res, callerSess, ['pisarna'])) return;
+        const prev = (await loadPortalRecord('share', shareId, _shares)) || { shareId, feedback: [] };
+        const snapIn = body.snapshot && typeof body.snapshot === 'object' ? body.snapshot : {};
+        const prevFlow = prev.quoteFlow || snapIn.quoteFlow || {};
+        const quoteFlow = {
+          status: prevFlow.status && prevFlow.status !== 'draft' ? prevFlow.status : 'sent',
+          sentAt: prevFlow.sentAt || nowIso,
+          viewedCount: prevFlow.viewedCount || 0,
+          firstViewedAt: prevFlow.firstViewedAt || null,
+          lastViewedAt: prevFlow.lastViewedAt || null,
+          signedAt: prevFlow.signedAt || null,
+          paidAt: prevFlow.paidAt || null,
+          paidRef: prevFlow.paidRef || '',
+          signature: prevFlow.signature || null,
+        };
+        const snap = {
+          ...prev,
+          ...snapIn,
+          shareId,
+          updatedAt: nowIso,
+          quoteFlow,
+          feedback: prev.feedback && prev.feedback.length ? prev.feedback : (snapIn.feedback || []),
+        };
+        _shares.set(shareId, snap);
+        if (_shares.size > 500) _shares.delete(_shares.keys().next().value);
+        const ownerEmail = String(snap?.project?.clientEmail || '').trim().toLowerCase();
+        const mode = await savePortalRecord('share', shareId, snap, ownerEmail);
+        const shareSig = body.shareB64 ? signDetachedHmac(String(body.shareB64)) : '';
+        return res.status(200).json({ ok: true, shareId, shareSig, quoteFlow, mode });
+      }
 
-  const pg = getPool();
-  const { Client } = pg || {};
-  if (!pg || !process.env.DATABASE_URL) {
-    return res.status(501).json({
-      configured: false,
-      message: 'Strežniška hramba ni nastavljena (DATABASE_URL). Projekti se shranjujejo lokalno (IndexedDB).',
-      schema: 'docs/postgres-schema.sql',
-    });
-  }
+      if (action === 'share.paid') {
+        if (!requireRole(res, callerSess, ['pisarna'])) return;
+        const prev = await loadPortalRecord('share', shareId, _shares);
+        if (!prev) return res.status(404).json({ ok: false, error: 'Ponudba ni najdena.' });
+        const qf = prev.quoteFlow || { sentAt: prev.createdAt || nowIso };
+        qf.status = 'paid';
+        qf.paidAt = nowIso;
+        qf.paidVerified = true;
+        qf.paidVerifiedBy = String(callerSess.name || callerSess.email || 'Pisarna').slice(0, 80);
+        qf.paidRef = String(body.paidRef || 'Potrjeno v Roksal Pisarni').slice(0, 160);
+        prev.quoteFlow = qf;
+        prev.updatedAt = nowIso;
+        _shares.set(shareId, prev);
+        const mode = await savePortalRecord('share', shareId, prev, prev?.project?.clientEmail || '');
+        return res.status(200).json({ ok: true, shareId, quoteFlow: qf, mode });
+      }
 
-  const client = new Client({ connectionString: process.env.DATABASE_URL });
-  await client.connect();
-  try {
-    if (req.method === 'GET') {
-      if (shareQueryId) {
-        const rs = await client.query('SELECT state_json FROM projects WHERE id = $1 AND deleted = false', ['share_' + shareQueryId]);
-        if (!rs.rows.length) return res.status(404).json({ error: 'povezava ni najdena' });
-        return res.status(200).json({ ok: true, share: rs.rows[0].state_json });
-      }
-      if (nalogQueryId) {
-        const rs = await client.query('SELECT state_json FROM projects WHERE id = $1 AND deleted = false', ['wo_' + nalogQueryId]);
-        if (!rs.rows.length) return res.status(404).json({ error: 'delovni nalog ni najden' });
-        const rawWo = typeof rs.rows[0].state_json === 'string' ? JSON.parse(rs.rows[0].state_json) : rs.rows[0].state_json;
-        return res.status(200).json({ ok: true, workorder: stripFinancials(rawWo) });
-      }
-      const r = await client.query('SELECT count(*)::int AS n FROM projects WHERE deleted = false');
-      return res.status(200).json({ configured: true, projects: r.rows[0].n, ok: true });
-    }
-    if (req.method === 'POST') {
-      if (action === 'inquiry.submit' && body._inquiryRecord) {
-        const rec = body._inquiryRecord;
-        await client.query(
-          `INSERT INTO projects (id, org_id, name, number, state_json, schema_ver, updated_at)
-           VALUES ($1, 'inquiry', $2, $3, $4, 2, now())
-           ON CONFLICT (id) DO UPDATE SET state_json = $4, updated_at = now()`,
-          ['inq_' + rec.id, String(rec.customerName || 'Stranka').slice(0, 200), rec.id, JSON.stringify(rec)]
-        );
-        return res.status(200).json({ ok: true, inquiry: rec, mode: 'postgres' });
-      }
-      if (action === 'inquiry.list') {
-        const rs = await client.query("SELECT state_json FROM projects WHERE org_id = 'inquiry' AND deleted = false ORDER BY updated_at DESC LIMIT 100");
-        const inquiries = rs.rows.map((x) => (typeof x.state_json === 'string' ? JSON.parse(x.state_json) : x.state_json));
-        return res.status(200).json({ ok: true, inquiries, mode: 'postgres' });
-      }
-      if (action === 'inquiry.status') {
-        const id = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
-        const rs = await client.query('SELECT state_json FROM projects WHERE id = $1 AND deleted = false', ['inq_' + id]);
-        if (rs.rows.length) {
-          const cur = typeof rs.rows[0].state_json === 'string' ? JSON.parse(rs.rows[0].state_json) : rs.rows[0].state_json;
-          cur.status = String(body.status || 'v obdelavi').slice(0, 40);
-          cur.updatedAt = new Date().toISOString();
-          await client.query('UPDATE projects SET state_json = $1, updated_at = now() WHERE id = $2', [JSON.stringify(cur), 'inq_' + id]);
+      // Dejanja stranke na obstoječi ponudbi (ali s strežniško podpisanim HMAC snapshotom)
+      let prev = await loadPortalRecord('share', shareId, _shares);
+      if (!prev) {
+        if (body.shareB64 && body.shareSig && verifyDetachedHmac(String(body.shareB64), String(body.shareSig))) {
+          try {
+            const recovered = JSON.parse(Buffer.from(String(body.shareB64), 'base64url').toString('utf8'));
+            if (recovered && recovered.shareId === shareId) prev = recovered;
+          } catch (e) { /* neveljaven b64 */ }
+        } else if (body.shareB64 && body.shareSig) {
+          return res.status(403).json({ ok: false, error: 'Vsebina ponudbe je bila nepooblaščeno spremenjena.' });
         }
-        return res.status(200).json({ ok: true, id, mode: 'postgres' });
       }
-      if ((action === 'workorder.save' || action === 'workorder.complete') && body._woRecord) {
-        const wo = stripFinancials(body._woRecord);
-        await client.query(
-          `INSERT INTO projects (id, org_id, name, number, state_json, schema_ver, updated_at)
-           VALUES ($1, 'workorder', $2, $3, $4, 2, now())
-           ON CONFLICT (id) DO UPDATE SET state_json = $4, updated_at = now()`,
-          ['wo_' + wo.id, String(wo.installer || 'Monter').slice(0, 200), wo.id, JSON.stringify(wo)]
-        );
-        return res.status(200).json({ ok: true, workorder: wo, mode: 'postgres' });
+      if (!prev) {
+        return res.status(404).json({ ok: false, error: 'Ponudba ne obstaja ali ni bila izdana v Pisarni.' });
       }
-      if (action === 'workorder.get') {
-        const woId = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
-        const rs = await client.query('SELECT state_json FROM projects WHERE id = $1 AND deleted = false', ['wo_' + woId]);
-        if (!rs.rows.length) return res.status(404).json({ error: 'Delovni nalog ni najden.' });
-        const rawWo = typeof rs.rows[0].state_json === 'string' ? JSON.parse(rs.rows[0].state_json) : rs.rows[0].state_json;
-        return res.status(200).json({ ok: true, workorder: stripFinancials(rawWo), mode: 'postgres' });
+
+      if (action === 'share.viewed') {
+        const qf = prev.quoteFlow || { status: 'sent', sentAt: prev.createdAt || nowIso, viewedCount: 0 };
+        qf.viewedCount = (qf.viewedCount || 0) + 1;
+        qf.firstViewedAt = qf.firstViewedAt || nowIso;
+        qf.lastViewedAt = nowIso;
+        if (!qf.status || qf.status === 'draft' || qf.status === 'sent') qf.status = 'viewed';
+        prev.quoteFlow = qf;
+        prev.updatedAt = nowIso;
+        _shares.set(shareId, prev);
+        const mode = await savePortalRecord('share', shareId, prev, prev?.project?.clientEmail || '');
+        return res.status(200).json({ ok: true, shareId, quoteFlow: qf, mode });
       }
-      if (action === 'workorder.list') {
-        const inst = String(body.installer || '').trim().toLowerCase();
-        const rs = await client.query("SELECT state_json FROM projects WHERE org_id = 'workorder' AND deleted = false ORDER BY updated_at DESC LIMIT 100");
-        const workorders = rs.rows
-          .map((x) => (typeof x.state_json === 'string' ? JSON.parse(x.state_json) : x.state_json))
-          .filter((w) => !inst || inst === 'vsi' || String(w.installer || '').toLowerCase() === inst)
-          .map(stripFinancials);
-        return res.status(200).json({ ok: true, workorders, mode: 'postgres' });
-      }
-      if (SHARE_ACTIONS.includes(action)) {
-        const shareId = String(body.shareId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
-        let snap = _shares.get(shareId) || body.snapshot || {};
-        if (action !== 'share.save') {
-          // Združi z obstoječim zapisom v Postgresu, če je bila instanca hladna
-          const existing = await client.query('SELECT state_json FROM projects WHERE id = $1 AND deleted = false', ['share_' + shareId]);
-          if (existing.rows.length && existing.rows[0].state_json) {
-            const dbSnap = typeof existing.rows[0].state_json === 'string' ? JSON.parse(existing.rows[0].state_json) : existing.rows[0].state_json;
-            snap = { ...dbSnap, ...snap, quoteFlow: { ...(dbSnap.quoteFlow || {}), ...(snap.quoteFlow || {}) } };
-            _shares.set(shareId, snap);
-          }
+
+      if (action === 'share.sign') {
+        // Če je poslan spremenjen shareB64 z napačnim podpisom, zavrni
+        if (body.shareB64 && body.shareSig && !verifyDetachedHmac(String(body.shareB64), String(body.shareSig))) {
+          return res.status(403).json({ ok: false, error: 'Ponarejena vsebina ponudbe – podpis zavrnjen.' });
         }
-        await client.query(
-          `INSERT INTO projects (id, org_id, name, number, state_json, schema_ver, updated_at)
-           VALUES ($1, 'share', $2, $3, $4, 2, now())
-           ON CONFLICT (id) DO UPDATE SET state_json = $4, updated_at = now()`,
-          ['share_' + shareId, String(snap.project?.name || 'Deljeni pogled').slice(0, 200), shareId, JSON.stringify(snap)]
-        );
-        return res.status(200).json({ ok: true, shareId, quoteFlow: snap.quoteFlow || null, mode: 'postgres' });
+        const sigIn = body.signature && typeof body.signature === 'object' ? body.signature : {};
+        const signerName = String(sigIn.signerName || 'Stranka').slice(0, 120);
+        const comment = String(sigIn.comment || '').slice(0, 1000);
+        const sigData = String(sigIn.sigData || '').slice(0, 48000);
+        // Znesek arabe VEDNO vzamemo iz uradne ponudbe na strežniku (ne zaupamo odjemalčevemu znesku!)
+        const canonicalPct = Number(prev?.arabaCfg?.pct || sigIn.arabaPct || 30) || 30;
+        const canonicalTotal = Number(prev?.offer?.total || 0);
+        const canonicalAraba = prev?.arabaCfg?.arabaEur !== undefined
+          ? Number(prev.arabaCfg.arabaEur)
+          : (canonicalTotal > 0 ? Math.round(canonicalTotal * canonicalPct) / 100 : (Number(sigIn.arabaEur || 0) || 0));
+        const arabaMethod = sigIn.arabaMethod === 'stripe' ? 'stripe' : 'upn';
+        const qf = prev.quoteFlow || { sentAt: prev.createdAt || nowIso, viewedCount: 1, firstViewedAt: nowIso };
+        if (qf.status !== 'paid') qf.status = 'signed';
+        qf.signedAt = nowIso;
+        const verifiedEmail = callerSess && callerSess.email ? String(callerSess.email).trim().toLowerCase() : '';
+        const verifiedSub = callerSess && callerSess.sub ? String(callerSess.sub).slice(0, 64) : '';
+        qf.signature = {
+          signerName,
+          comment,
+          sigData,
+          arabaEur: canonicalAraba,
+          arabaPct: canonicalPct,
+          arabaMethod,
+          signedAt: nowIso,
+          ...(verifiedEmail ? { verifiedEmail, verifiedSub, authProvider: String(callerSess.provider || 'google') } : {}),
+        };
+        prev.quoteFlow = qf;
+        const fbEntry = {
+          author: signerName,
+          status: 'approved',
+          comment: comment || `Podpisana ponudba · araba ${canonicalPct} % (${canonicalAraba.toFixed(2).replace('.', ',')} € · ${arabaMethod === 'stripe' ? 'Stripe' : 'UPN TRR'})`,
+          iso: nowIso,
+          signed: true,
+        };
+        prev.feedback = [...(prev.feedback || []), fbEntry].slice(-50);
+        prev.updatedAt = nowIso;
+        _shares.set(shareId, prev);
+        const ownerEmail = verifiedEmail || String(prev?.project?.clientEmail || '').trim().toLowerCase();
+        const mode = await savePortalRecord('share', shareId, prev, ownerEmail);
+        return res.status(200).json({ ok: true, shareId, quoteFlow: qf, mode });
       }
+
+      if (action === 'share.paid_notice') {
+        // Obvestilo stranke, da je nakazala arabo (NE nadomesti uradne bančne potrditve Pisarne paidVerified=true!)
+        const qf = prev.quoteFlow || { sentAt: prev.createdAt || nowIso };
+        qf.customerPaidNoticeAt = nowIso;
+        qf.paidRef = String(body.paidRef || 'Sporočilo kupca o nakazilu arabe').slice(0, 160);
+        prev.quoteFlow = qf;
+        prev.updatedAt = nowIso;
+        _shares.set(shareId, prev);
+        const mode = await savePortalRecord('share', shareId, prev, prev?.project?.clientEmail || '');
+        return res.status(200).json({ ok: true, shareId, quoteFlow: qf, mode });
+      }
+
+      if (action === 'share.feedback') {
+        const entry = body.entry && typeof body.entry === 'object' ? {
+          author: String(body.entry.author || 'Stranka').slice(0, 120),
+          status: body.entry.status === 'approved' ? 'approved' : 'comment',
+          comment: String(body.entry.comment || '').slice(0, 1000),
+          iso: String(body.entry.iso || nowIso).slice(0, 40),
+        } : null;
+        if (!entry) return res.status(400).json({ error: 'neveljaven odziv' });
+        prev.feedback = [...(prev.feedback || []), entry].slice(-50);
+        prev.updatedAt = nowIso;
+        _shares.set(shareId, prev);
+        const mode = await savePortalRecord('share', shareId, prev, prev?.project?.clientEmail || '');
+        return res.status(200).json({ ok: true, shareId, feedbackCount: prev.feedback.length, mode });
+      }
+    }
+
+    // ---- 5. Oblačna hramba celotnih projektov Studia (samo Pisarna) ----
+    if (action === 'project.upsert' || action === 'project.list') {
+      if (!requireRole(res, callerSess, ['pisarna'])) return;
+      const pool = getDbPool();
+      if (!pool) {
+        return res.status(501).json({
+          configured: false,
+          message: 'Strežniška hramba projektov zahteva DATABASE_URL.',
+          schema: 'docs/postgres-schema.sql',
+        });
+      }
+      await ensurePortalSchema(pool);
       if (action === 'project.upsert') {
         const p = body.project || {};
         if (!p.id || !p.name) return res.status(400).json({ error: 'pričakujem project.id in project.name' });
-        await client.query(
+        const orgId = String(p.orgId || 'default').slice(0, 64);
+        await pool.query('INSERT INTO organizations (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING', [orgId, orgId === 'default' ? 'Roksal d.o.o.' : orgId]);
+        await pool.query(
           `INSERT INTO projects (id, org_id, name, number, state_json, schema_ver, updated_at)
            VALUES ($1, $2, $3, $4, $5, $6, now())
            ON CONFLICT (id) DO UPDATE SET name = $3, number = $4, state_json = $5, schema_ver = $6, updated_at = now()`,
-          [String(p.id).slice(0, 64), String(p.orgId || 'default'), String(p.name).slice(0, 200), String(p.number || '').slice(0, 64), JSON.stringify(p.state || {}), +p.schemaVer || 2]
+          [String(p.id).slice(0, 64), orgId, String(p.name).slice(0, 200), String(p.number || '').slice(0, 64), JSON.stringify(p.state || {}), +p.schemaVer || 2]
         );
-        await client.query('INSERT INTO audit_log (org_id, action, object) VALUES ($1, $2, $3)', [String(p.orgId || 'default'), 'project.upsert', String(p.id).slice(0, 64)]);
+        await pool.query('INSERT INTO audit_log (org_id, user_id, action, object) VALUES ($1, $2, $3, $4)', [
+          orgId,
+          String(callerSess.email || callerSess.name || 'pisarna').slice(0, 120),
+          'project.upsert',
+          String(p.id).slice(0, 64),
+        ]).catch(() => {});
         return res.status(200).json({ ok: true, saved: p.id });
       }
-      if (action === 'project.list') {
-        const r = await client.query('SELECT id, name, number, updated_at FROM projects WHERE deleted = false ORDER BY updated_at DESC LIMIT 50');
-        return res.status(200).json({ ok: true, projects: r.rows });
-      }
-      return res.status(400).json({ error: 'neznan action: ' + action.slice(0, 40) });
+      const r = await pool.query('SELECT id, name, number, updated_at FROM projects WHERE deleted = false ORDER BY updated_at DESC LIMIT 50');
+      return res.status(200).json({ ok: true, projects: r.rows });
     }
-    return res.status(405).json({ error: 'GET ali POST' });
+
+    return res.status(400).json({ error: 'neznan action: ' + action.slice(0, 40) });
   } catch (e) {
-    return res.status(500).json({ error: 'napaka baze: ' + String(e && e.message || e).slice(0, 160) });
-  } finally {
-    await client.end().catch(() => {});
+    return res.status(500).json({ error: 'napaka strežnika: ' + String((e && e.message) || e).slice(0, 160) });
   }
 };
-module.exports.stripFinancials = stripFinancials;
 
+module.exports.stripFinancials = stripFinancials;

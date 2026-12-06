@@ -12,11 +12,11 @@ Od terenskih meritev in slikovne izbire tipa konstrukcije → prek parametrične
 
 ## Ključne prednosti
 
-- **3 strogo ločeni portali + hibridni Google OAuth 2.0 PKCE (`Pisarna` · `Monter` · `Stranka`)** — strežniška avtentikacija brez zunanjih skript (`api/access.js` + `server.py` z `HttpOnly; SameSite=Lax` sejo in pametnim prepoznavanjem vlog): **Pisarna** (Google SSO `GOOGLE_OFFICE_EMAILS` z osebno revizijsko sledjo + rezervno geslo `OFFICE_PASSWORD`), **Monter** (osebni Google račun na telefonu ali 4-mestni PIN `INSTALLER_PINS` / `#nalog=DN-...` v delavnici — zaklenjena vloga in **strogo 0 € vidnih cen**) ter **Stranka** (`?portal=stranka` brez obvezne prijave + 1-klik Google vnos podatkov, zavihek *Moji projekti* in kriptografsko potrjen e-podpis ponudbe `#share=...`).
+- **3 strogo ločeni portali + hibridni Google OAuth 2.0 PKCE (`Pisarna` · `Monter` · `Stranka`)** — strežniška *fail-closed* avtentikacija in RBAC avtorizacija (`api/access.js` + `api/store.js` z `HttpOnly; SameSite=Lax` sejo, obvezno glavo `Origin` in deljenim Vercel KV omejevanjem hitrosti): **Pisarna** (Google SSO `GOOGLE_OFFICE_EMAILS` z osebno revizijsko sledjo + geslo `OFFICE_PASSWORD`), **Monter** (osebni Google račun na telefonu ali 4-mestni PIN `INSTALLER_PINS` / CSPRNG `#nalog=DN-...` v delavnici — zaklenjena vloga in **strogo 0 € vidnih cen** v strežniškem odgovoru, DOM in pomnilniku) ter **Stranka** (`?portal=stranka` brez obvezne prijave + 1-klik Google vnos podatkov, zavihek *Moji projekti* in kriptografsko potrjen e-podpis ponudbe `#share=<b64>.<sig>`).
 - **Sistem Roksal `WoodCore®` in 15-letna garancijska kontrola** — 14 originalnih `WoodCore®` profilov (`KLASIK` / `RUSTIC` s samodejnim mešanim razrezom palic `4,0 m + 2,2 m`, `ROMB 67×26` in `KUBO 80×42` z notranjo ALU cevjo, `POLNA-100` pokončno/napušč, `POLNA-128`), način **menjave desk na obstoječih stebričkih stranke** s samodejno vmesno kovinsko ojačitvijo in avtomatska kontrola 15-letnih garancijskih pogojev.
 - **En izračun = en vir resnice** — vsaka sprememba mere samodejno posodobi 2D poglede, 3D model, ovrednoteno kosovnico (BOM), razrez in prodajno ponudbo (neto + DDV ujemata do centa), skupaj s časovnico vpliva sprememb na ceno (`Δ €`).
 - **Slikovni vstop in pregledna 5-koračna pot** — vstopne arhitekturne kartice (*WPC Ograja*, *WPC Terasa*, *Stopnice*, *WPC Fasada*), klikljiva 5-koračna drobtinica (`1 › 2 › 3 › 4 › 5`) z vnaprej vidnim naslednjim korakom in stranskim povzetkom za takojšen skok.
-- **Ponudba kot povezava (`#share=` / `/api/store?share=`)** — kupec na telefonu ali računalniku pregleda konstrukcijo po **5 montažnih plasteh** (`Temelji → Stebri → Nosilci → Letve/deske → Pokrovi`) s povečavo, se lastnoročno podpiše na zaslon in poravna arabo prek **slovenskega UPN QR naloga (ZBS 19 vrstic)** ali izbirne **Stripe** povezave.
+- **Ponudba kot HMAC podpisana povezava (`#share=<b64>.<sig>` / `/api/store?share=`)** — kupec na telefonu ali računalniku pregleda konstrukcijo po **5 montažnih plasteh** (`Temelji → Stebri → Nosilci → Letve/deske → Pokrovi`) s povečavo, se lastnoročno podpiše na zaslon in poravna arabo prek **100 % standardnega ZBS UPN QR naloga** (19 polj + 20. vrstica kontrolne vsote, `ISO-8859-2` z `ECI=4`, QR Version 15 `77×77`, `ECC_M`) ali izbirne **Stripe** povezave.
 - **Prodajni cevovod v Roksal Pisarni** — sledenje stanju vsake ponudbe (**Poslano → Ogledano → Podpisano → Araba plačana**) s sliko podpisa stranke in časovnimi žigi.
 - **Delavnica pripravljena** — 1D razrez z optimizacijo (FFD/BFD, mešane dolžine palic, skladišče ostankov), QR nalepke kosov, Excel (`.xlsx`) in strojni seznam za žage (`.csv` s pozicijami reza in kerfom).
 - **AI pomočnik SOMA + AI vizija skic** — branje ročnih skic/fotografij (`800 px` JPEG prek večmodalnega modela), ukazi v naravnem jeziku, strokovni pregled projekta z **24-urnim predpomnilnikom**, pojasnila kontrol in besedila za stranko; brez ključev deluje deterministični **lokalni razlagalnik**.
@@ -33,8 +33,8 @@ Od terenskih meritev in slikovne izbire tipa konstrukcije → prek parametrične
 | **3D model in fotopogled** | lastni **WebGL** izrisovalnik (`js/webgl3d.js`: z-buffer, Lambert senčenje, AA) s samodejno rezervo na **Canvas 2D** (`js/model3d.js`); interaktivno postavljanje silhuete na fotografijo objekta (`js/photoview.js`) |
 | **Izhodi in BIM** | tehnične risbe (PDF, SVG, DXF), strežniški arhivski **PDF/A-2b s podpisnim poljem** (`api/pdfa.js`), ovrednotena kosovnica (XLSX), razrez (CSV), 3D/AR (**GLB** v metrih + **USDZ** poravnan na 64 B), BIM (**IFC4** + **BCF 2.1** na istih `IfcGuid`) |
 | **Kontrola in obtežbe** | kontrola kakovosti z enokliknimi ukrepi (`js/kontrola.js`), informativni izračun vetra (**SIST EN 1991-1-4 + SI NA A101**) in snega (**SIST EN 1991-1-3 + SI NA A101**) z navedbo členov |
-| **Poslovni in prodajni del** | naročilo, ponudba, e-podpis stranke, ZBS `UPNQR` za arabo, Stripe povezava, prodajni tok `sent → viewed → signed → paid`, nabava, skladišče, revizije, primerjava variant, KPI |
-| **Hramba podatkov** | lokalno-prvo shranjevanje v **IndexedDB** z varnostno kopijo v `localStorage` (`schemaVersion = 2` z migracijami) ter izbirna strežniška hramba v **Postgresu** (`api/store.js`, `docs/postgres-schema.sql`) |
+| **Poslovni in prodajni del** | naročilo, ponudba, e-podpis stranke, ZBS `UPNQR` za arabo (Version 15 · `ISO-8859-2` `ECI=4`), Stripe povezava, prodajni tok `sent → viewed → signed → paid`, nabava, skladišče, revizije, primerjava variant, KPI |
+| **Hramba podatkov** | lokalno-prvo shranjevanje v **IndexedDB** z varnostno kopijo v `localStorage` (`schemaVersion = 2` z migracijami) ter 3-stopenjska strežniška hramba (**Postgres Pool `portal_records` → Vercel KV REST → pomnilnik**, `api/store.js`, `docs/postgres-schema.sql`) |
 | **Jezik in oblikovanje** | primarni uporabniški vmesnik v **slovenščini** (`sl`), z `Intl` oblikovanjem števil/datumov in slovarjem osnovnih oznak (`sl`/`en`/`hr`/`de`) v `js/i18n.js` |
 
 ---
@@ -43,29 +43,31 @@ Od terenskih meritev in slikovne izbire tipa konstrukcije → prek parametrične
 
 ```text
 index.html + css/app.css     uporabniški vmesnik (svetla/temna tema, @container, WCAG 2.2 AA)
-js/                          55 izvornih ES modulov (esbuild jih združi v app.bundle.js + chunks/)
+js/                          56 izvornih ES modulov (esbuild jih ob gradnji združi v app.bundle.js + chunks/)
   geometry.js                čista 2D/homografska geometrija v mm
-  state.js                   stanje projekta (schemaVersion 2), undo/redo, IndexedDB + varnostne kopije
+  state.js                   stanje projekta (schemaVersion 2), undo/redo (30 korakov), IndexedDB + varnostne kopije
   wpcfence|deck|stairs|facade.js   parametrični generatorji (en izračun → 2D + 3D + BOM + razrez)
   model3d.js + webgl3d.js    3D modelirnik (WebGL z-buffer + Canvas 2D rezerva, brez zunanjih knjižnic)
   photoview.js + photo.js    fotovizualizacija na sliki objekta in perspektivne meritve
   wizard.js + welcome.js     slikovne kartice konstrukcij, 5-koračna drobtinica in stranski povzetek
   output.js + cutplan.js     tehnične risbe, ovrednotena kosovnica, optimizacija razreza, XLSX/CSV
   export.js + bcf.js + pdfexport.js   DXF, STL, 3MF, STEP, GLB, USDZ, IFC4, BCF 2.1, ZIP, PDF
-  share.js + pisarna.js      5-fazni sestav po plasteh, e-podpis, ZBS UPN QR araba, prodajni tok
-  kontrola.js + wind.js + snow.js     kontrola kakovosti in informativne obtežbe vetra/snega
+  qr.js + share.js           ISO/IEC 18004 QR V1–15 (ECI=4), ZBS UPN QR (20 vrstic), HMAC #share= povezava
+  portals.js + pisarna.js    3-portalni dostop (Pisarna/Monter/Stranka), Google OAuth PKCE, nabiralnik in delovni nalogi
+  kontrola.js + wind.js + snow.js     15-letna WoodCore® garancijska kontrola in obtežbi vetra/snega
   copilot.js + aiextras.js   SOMA AI pomočnik, branje skic (vizija), 24h predpomnilnik pregleda
   settings.js + versions.js  tema/zvok/gibanje, dnevni proračun AI klicev, zgodovina sprememb (Δ €)
-api/                         5 Vercel serverless funkcij (CommonJS)
+api/                         6 Vercel serverless funkcij (CommonJS)
+  access.js                  fail-closed avtentikacija, Google OAuth 2.0 PKCE, HttpOnly HMAC seje, KV rate-limit
+  store.js                   RBAC avtorizirana hramba projektov, povpraševanj, delovnih nalogov in ponudb (PG Pool + KV)
   ai/chat.js                 AI posrednik (Origin zaščita, allowlist, večmodalna vizija, KV/PG kvote)
   ai/models.js + health.js   seznam dovoljenih modelov in varno preverjanje stanja
-  pdfa.js                    strežniška izdelava arhivskega PDF/A-2b s podpisnim poljem
-  store.js                   hramba projektov, deljivih ponudb (#share) in prodajnega toka
-server.py                    lokalni razvojni strežnik + Python dvojnik AI posrednika (bere .env)
+  pdfa.js                    strežniška izdelava arhivskega PDF/A-2b s podpisnim poljem (Origin + rate-limit)
+server.cjs + server.py       enotni lokalni strežnik (neposredno delegira /api/* v produkcijske api/*.js)
 benchmark/                   meritve kakovosti in hitrosti AI modelov (ai-benchmark.py + rezultati)
 deploy/vercel-deploy.py      avtomatizirana priprava in objava na Vercel
-docs/                        Postgres shema (postgres-schema.sql), PWA ikone in slikovno gradivo
-test/                        26 samodejnih testnih paketov (.mjs) + vizualne primerjave
+docs/                        Postgres shema (postgres-schema.sql), PWA ikone in raziskovalno gradivo
+test/                        27 samodejnih testnih paketov (.mjs: 26 Node/jsdom + 1 Chromium E2E)
 ```
 
 ---
@@ -73,11 +75,15 @@ test/                        26 samodejnih testnih paketov (.mjs) + vizualne pri
 ## Hitri zagon (lokalno)
 
 ```bash
-# 1. (izbirno) Nastavite ključe v .env po predlogi .env.example (datoteka .env je v .gitignore)
+# 1. Namestite odvisnosti in ustvarite paket (app.bundle.js + chunks/)
+npm install
+npm run build
+
+# 2. (izbirno) Nastavite ključe in produkcijska gesla v .env po predlogi .env.example
 cp .env.example .env
 
-# 2. Zaženite lokalni strežnik (streže aplikacijo + /api/ai/* posrednik)
-python3 server.py          # http://localhost:8000
+# 3. Zaženite enotni lokalni strežnik (streže aplikacijo + vse /api/* funkcije)
+npm start                  # ali: node server.cjs  /  python3 server.py  (http://localhost:8000)
 ```
 
 Za produkcijsko gradnjo paketa (`js/app.bundle.js`, `js/chunks/` in `public/`):
@@ -111,12 +117,12 @@ Brez nastavljenih AI ključev aplikacija v celoti deluje z vgrajenim **lokalnim 
 
 ---
 
-## Testiranje (26 testnih paketov · 2.900+ kontrol)
+## Testiranje (27 testnih paketov · 2.950+ kontrol)
 
 ```bash
 npm install
-npm run check                        # gradnja + 25 Node/jsdom testnih paketov
-BASE=http://127.0.0.1:8000 node test/e2e.mjs   # 26. paket: 101 kontrola v pravem Chromiumu
+npm test                                       # gradnja + 26 Node/jsdom testnih paketov
+BASE=http://127.0.0.1:8000 node test/e2e.mjs   # 27. paket: 108 kontrol v pravem Chromiumu
 ```
 
 Testna baterija preverja:

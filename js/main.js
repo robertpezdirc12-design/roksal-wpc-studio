@@ -993,7 +993,7 @@ function renderCustomerView(sharedSnap = null) {
     if (!getQuoteFlow(_activeSharedSnap).signedAt) {
       el('cv-sign-btn')?.click();
     }
-    const qfUpdated = markQuotePaid(`Potrjeno s strani kupca (${signerName})`, _activeSharedSnap || snap);
+    const qfUpdated = markQuotePaid(`Sporočilo kupca o nakazilu (${signerName})`, _activeSharedSnap || snap, { byCustomer: true });
     refreshPipelineUI(qfUpdated);
     const rec = el('cv-sign-receipt');
     if (rec) {

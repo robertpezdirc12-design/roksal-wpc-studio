@@ -3,6 +3,35 @@
 Vse pomembnejše spremembe projekta. Format sledi [Keep a Changelog](https://keepachangelog.com/sl/1.1.0/),
 številčenje izdaj pa [SemVer](https://semver.org/lang/sl/).
 
+## [1.4.0] – 2026-12-06
+
+### Varnost in dostop (P0)
+- **Stroga RBAC avtorizacija in CSRF/`Origin` zaščita v `api/store.js`, `api/access.js` in `api/pdfa.js`:**
+  - Vsa administrativna in pisarniška dejanja (`inquiry.list`, `inquiry.status`, `workorder.save`, `share.save`, `share.paid`, `project.upsert`, `project.list`, goli `GET /api/store`) zahtevajo preverjeno strežniško sejo Pisarne (`HttpOnly` piškotek ali `Bearer` HMAC žeton) — nepooblaščeni klici vrnejo `401`/`403`.
+  - Pri `workorder.list` vloga `monter` vidi izključno svoje dodeljene naloge (`stripFinancials`), nikoli nalogov drugih monterjev ali cen.
+  - Vsi `POST` klici na `/api/access`, `/api/store` in `/api/pdfa` zahtevajo veljavno glavo `Origin` (prazna ali tuja glava `Origin` je zavrnjena s `403`).
+  - Ločena potrditev arabe: obvestilo stranke (`share.paid_notice`, označeno z `byCustomer: true`) in dokončna pisarniška potrditev prejema plačila (`share.paid`, zahteva sejo `pisarna`).
+- **Fail-closed avtentikacija brez privzetih produkcijskih skrivnosti (`api/access.js`, `js/portals.js`, `js/sync.js`):**
+  - Odstranjene vse trdo kodirane rezervne HMAC skrivnosti iz izvorne kode ter vsi lokalni `catch` obhodi gesla/PIN-a na odjemalcu; v produkciji (`VERCEL_ENV === 'production'` ali `NODE_ENV === 'production'`) se prijava z geslom ali PIN-om ob nenastavljenih `OFFICE_PASSWORD` / `INSTALLER_PINS` varno zaklene (`503`).
+  - Strežniško omejevanje hitrosti (`rateLimited`) nadgrajeno z deljeno hrambo v **Vercel KV / Upstash REST** (`INCR` + `PEXPIRE`) z varno pomnilniško rezervo.
+  - Ob vstopu v portal **Monter** (`scrubRuntimeMonterPrices`) se v pomnilniku brskalnika (`state.catalog`) vse cene profilov in storitev takoj postavijo na `0`.
+  - Nepredvidljivi 128-bitni CSPRNG identifikatorji (`sh-<24hex>`, `DN-<16hex>`, `POV-<12hex>`) in strežniško HMAC podpisani žetoni deljivih ponudb (`#share=<b64>.<sig>`), ki preprečujejo ponarejanje cen ali pogojev v URL-ju.
+
+### Standardi, trajna hramba in enotni strežnik (P1)
+- **100 % skladnost ZBS UPN QR (`js/qr.js`, `js/share.js`):**
+  - Razširjen lastni ISO/IEC 18004 QR kodirnik na **različice 1–15** z izbirnim **ECI segmentom (`0100` + `000004` = `ISO-8859-2`)** in surovim bajtnim vhodom; ohranjena privzeta meja `maxVersion = 10` za delavniške nalepke.
+  - ZBS UPN QR nalog sedaj natančno sledi tehničnemu standardu Združenja bank Slovenije: **19 podatkovnih polj** (vključno s poljem 19 *Kraj prejemnika*: `4000 Kranj`) + **20. vrstica** s 3-mestno kontrolno vsoto dolžin vseh 19 polj z znakom `\n`, kodirano v `ISO-8859-2` (`Č`/`Š`/`Ž`), **QR Version 15 (`77×77`)**, korekcijska stopnja **M** (neodvisno preverjeno z dekodirnikom `jsQR`).
+- **3-stopenjska trajna hramba in popravljena Postgres shema (`api/store.js`, `docs/postgres-schema.sql`):**
+  - Usklajen tuji ključ `projects.org_id` s privzeto organizacijo `default` v `docs/postgres-schema.sql` ter dodana tabela `portal_records (kind, id, payload, updated_at)`.
+  - Prehod z enkratnega `new Client()` na deljeni `pg.Pool` ter dodana 3-stopenjska trajna hramba (**Postgres Pool → Vercel KV REST → pomnilnik**) za ponudbe (`share`), povpraševanja (`inquiry`) in delovne naloge (`workorder`).
+- **Enotni lokalni/E2E strežnik (`server.cjs`, `server.py`):** odpravljeno podvajanje med Python in Node kodo — `server.cjs` neposredno izvaja produkcijske `api/*.js` funkcije, `server.py` pa deluje kot tanek zagonski ovoj.
+
+### Gradnja, CI/CD in higiena repozitorija (P1/P2)
+- **Popravljena GitHub Actions objava in Vercel gradnja (`.github/workflows/ci.yml`, `vercel.json`, `package.json`):** `VERCEL_TOKEN` in AI ključi premaknjeni na nivo opravila (`job env:`), `esbuild` uvrščen v `dependencies` za hitro in svežo gradnjo `npm run build` ob vsaki objavi na Vercel.
+- ** Čiščenje repozitorija in optimizacija pomnilnika (`.gitignore`, `js/state.js`, `sw.js`):** iz sledenja Gita odstranjenih 200+ generiranih `js/chunks/*` datotek, posnetkov zaslona `test/visual/*/` in referenčnih slik `image-search/`; `MAX_UNDO` zmanjšan z `80` na `30`, predpomnilnik Service Workerja posodobljen na `roksal-wpc-v11`.
+
+---
+
 ## [1.3.0] – 2026-12-06
 
 ### Dodano

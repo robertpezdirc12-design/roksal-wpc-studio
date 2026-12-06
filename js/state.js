@@ -230,7 +230,7 @@ export function findDim(id) {
 const undoStack = [];
 const redoStack = [];
 const changeHistory = [];
-const MAX_UNDO = 80;
+const MAX_UNDO = 30;
 function snapshot() {
   return JSON.stringify({
     views: state.views, measurements: state.measurements, points: state.points,

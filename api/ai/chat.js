@@ -188,8 +188,9 @@ function sanitizePayload(obj) {
   return obj;
 }
 
+const _SID_EPHEMERAL_SALT = crypto.randomBytes(16).toString('hex');
 function deriveSafetyId(ip, clientSid) {
-  const secret = process.env.AI_TOKEN_SECRET || process.env.KADO_API_KEY || process.env.CROW_API_KEY || 'roksal-sid-salt';
+  const secret = process.env.AI_TOKEN_SECRET || process.env.ACCESS_SECRET || process.env.KADO_API_KEY || process.env.CROW_API_KEY || _SID_EPHEMERAL_SALT;
   return 'rk_' + crypto.createHmac('sha256', secret).update(`${ip}|${clientSid}`).digest('hex').slice(0, 32);
 }
 

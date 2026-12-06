@@ -1,6 +1,6 @@
 {
   "name": "roksal-wpc-studio",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Parametrični sistem za projektiranje, dokumentacijo, ponudbe in proizvodnjo WPC konstrukcij (ograje, terase, stopnice, fasade).",
   "homepage": "https://roksal-wpc-studio.vercel.app",
   "repository": {
@@ -12,20 +12,20 @@
   "private": true,
   "scripts": {
     "check": "npm run build && node test/tocnost.mjs && node test/smoke.mjs && node test/montazer.mjs && node test/robno.mjs && node test/robno3d.mjs && node test/model3d.mjs && node test/razrez.mjs && node test/robno-razrez.mjs && node test/dokumentacija.mjs && node test/meritve.mjs && node test/kontrola.mjs && node test/pisarna.mjs && node test/robno-pisarna.mjs && node test/izvoz.mjs && node test/vztrajnost.mjs && node test/varnost.mjs && node test/portals_woodcore.mjs && node test/interoperabilnost.mjs && node test/strojnjica.mjs && node test/veter.mjs && node test/sneg.mjs && node test/razponi.mjs && node test/razlicice.mjs && node test/boot.mjs && node test/interact.mjs && node test/uiux.mjs",
-    "start": "python3 -m http.server 8000 --bind 0.0.0.0",
+    "start": "node server.cjs",
     "test": "npm run check",
     "check:js": "for f in js/*.js; do node --check \"$f\"; done",
     "build": "rm -rf js/chunks && esbuild js/main.js --bundle --splitting --format=esm --minify --charset=utf8 --outdir=js --entry-names=app.bundle --chunk-names=chunks/[name]-[hash] && mkdir -p public/docs && cp -r css js public/ && cp -r docs/icons public/docs/ && cp index.html manifest.webmanifest sw.js robots.txt sitemap.xml public/"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1",
-    "esbuild": "^0.28.2",
     "jsdom": "^31.0.1",
     "jsqr": "^1.4.0",
     "puppeteer": "^26.0.0",
     "sharp": "^0.35.6"
   },
   "dependencies": {
+    "esbuild": "^0.28.2",
     "pg": "^8.23.1"
   },
   "allowScripts": {

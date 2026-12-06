@@ -176,11 +176,18 @@ console.log('5) Predloge WoodCore® (terasa, Romb obstoječi stebrički, Polna-1
 
 console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda nalog → Monter zaključi primopredajo brez cen');
 {
-  const callStore = async (method, query = {}, body = null) => {
+  const accessMod = createRequire(import.meta.url)('../api/access.js');
+  const officeToken = accessMod.signPortalToken({ role: 'pisarna', portal: 'pisarna', name: 'Irena Kranj', exp: Date.now() + 3600000 });
+  const markoToken = accessMod.signPortalToken({ role: 'monter', portal: 'monter', name: 'Marko', exp: Date.now() + 3600000 });
+
+  const callStore = async (method, query = {}, body = null, token = '') => {
     let code = 200, payload = null;
-    const req = { method, query, body, headers: { host: 'localhost:8000' } };
+    const headers = { host: 'localhost:8000', origin: 'http://localhost:8000' };
+    if (token) headers.authorization = `Bearer ${token}`;
+    const req = { method, query, body, headers };
     const res = {
       setHeader() {},
+      getHeader() { return undefined; },
       status(c) { code = c; return this; },
       json(p) { payload = p; return this; },
       end() { return this; },
@@ -209,8 +216,11 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
   });
   ok(rInq.code === 200 && rInq.payload?.inquiry?.id === 'POV-TEST-99', 'stranka odda WoodCore povpraševanje v /api/store');
 
-  const rInqList = await callStore('POST', {}, { action: 'inquiry.list' });
-  ok(rInqList.code === 200 && rInqList.payload?.inquiries?.some((x) => x.id === 'POV-TEST-99' && x.existingPosts === true), 'pisarna prebere povpraševanje v nabiralniku');
+  const rInqUnauth = await callStore('POST', {}, { action: 'inquiry.list' });
+  ok(rInqUnauth.code === 401, 'neavtenticiran klic inquiry.list je strogo zavrnjen s 401');
+
+  const rInqList = await callStore('POST', {}, { action: 'inquiry.list' }, officeToken);
+  ok(rInqList.code === 200 && rInqList.payload?.inquiries?.some((x) => x.id === 'POV-TEST-99' && x.existingPosts === true), 'pisarna z veljavno sejo prebere povpraševanje v nabiralniku');
 
   const rWoSave = await callStore('POST', {}, {
     action: 'workorder.save',
@@ -224,8 +234,11 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
       bom: [{ pos: 1, code: 'WC-ROMB-67', name: 'WoodCore ROMB', qty: 30, cena: 7.8, total: 1200 }],
       cuts: [{ code: 'WC-ROMB-67', name: 'WoodCore ROMB', barsCount: 15, stock: 5800 }],
     },
-  });
+  }, officeToken);
   ok(rWoSave.code === 200 && rWoSave.payload?.workorder?.cena === undefined && rWoSave.payload?.workorder?.offer === undefined, 'izdani delovni nalog ob shranjevanju odstrani vse finančne podatke');
+
+  const rMarkoList = await callStore('POST', {}, { action: 'workorder.list', installer: 'vsi' }, markoToken);
+  ok(rMarkoList.code === 200 && !rMarkoList.payload?.workorders?.some((w) => w.id === 'DN-TEST-99'), 'monter Marko pri workorder.list NE vidi nalogov monterja Igorja Lozarja');
 
   const rWoGet = await callStore('GET', { nalog: 'DN-TEST-99' }, null);
   const woJson = JSON.stringify(rWoGet.payload);
