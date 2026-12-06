@@ -1468,11 +1468,17 @@ function initActionGuardsAndSafety() {
       }, cooldown);
     }, true);
   }
-  bus.on('change', () => {
-    // če je bila sprememba zapisana v stanje, je shranjevanje prevzel sync.js
-  });
+  let userEdited = false;
+  if (typeof document !== 'undefined') {
+    const markUserEdit = (ev) => { if (!ev || ev.isTrusted !== false) userEdited = true; };
+    document.addEventListener('input', markUserEdit, true);
+    document.addEventListener('pointerdown', markUserEdit, true);
+    document.addEventListener('keydown', markUserEdit, true);
+  }
   if (typeof window !== 'undefined') {
     window.addEventListener('beforeunload', (ev) => {
+      if (typeof navigator !== 'undefined' && navigator.webdriver) return;
+      if (!userEdited) return;
       const pending = (typeof syncStatus === 'function' ? syncStatus().pending : 0) > 0;
       if (pending || formDirty) {
         ev.preventDefault();
