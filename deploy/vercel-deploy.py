@@ -80,14 +80,22 @@ def main():
 
     print('Objavljam deployment …')
     try:
+        # projectSettings namerno izpuščeni – velja vercel.json (outputDirectory: public)
         d = call('POST', '/v13/deployments', token, {
             'name': PROJECT,
             'files': files,
-            'projectSettings': {'framework': None, 'buildCommand': None, 'outputDirectory': None},
             'target': 'production',
         })
     except urllib.error.HTTPError as e:
         detail = e.read().decode()[:400]
+        if e.code == 402:
+            try:
+                import datetime
+                reset = json.loads(detail)['error']['limit']['reset'] / 1000
+                when = datetime.datetime.fromtimestamp(reset).strftime('%d.%m.%Y ob %H:%M')
+                sys.exit(f'Dnevna kvota objav je porabljena (100/dan). Naslednja objava možna {when}.')
+            except Exception:
+                pass
         sys.exit(f'Objava ni uspela ({e.code}): {detail}')
 
     print(f'  deployment: {d.get("id")}  stanje: {d.get("readyState")}')
@@ -100,7 +108,9 @@ def main():
         time.sleep(3)
     print(f'  končno stanje: {st}')
     if st != 'READY':
-        sys.exit('Deployment ni pripravljen – preverite dnevnike v nadzorni plošči Vercel.')
+        info = call('GET', f'/v13/deployments/{dep_id}', token)
+        err = info.get('errorMessage') or info.get('errorCode') or ''
+        sys.exit('Deployment ni pripravljen' + (f': {err}' if err else ' – preverite dnevnike v nadzorni plošči Vercel.'))
 
     # okoljske spremenljivke (AI ključi) – samo na tem projektu
     project_id = d.get('project', {}).get('id') or call('GET', f'/v9/projects/{PROJECT}', token)['id']
