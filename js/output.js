@@ -143,7 +143,8 @@ function renderBOM() {
     if (bomSort === 'name') return String(a.name).localeCompare(String(b.name), 'sl');
     return (a.pos || 0) - (b.pos || 0);
   });
-  tb.innerHTML = sorted.map(r => {
+  // pri razvrstitvi po številki: združevanje po slojih sistema s seštevki
+  const renderRow = (r) => {
     const g = cutBy.get(r.profile || r.name);
     return `<tr data-comp="${r.compId}" title="Klikni za ogled elementa v 3D modelu" style="cursor:pointer">
     <td class="num">${r.pos}</td><td><code>${esc(r.code)}</code></td><td>${esc(r.name)}</td><td>${esc(r.spec)}</td>
@@ -157,7 +158,27 @@ function renderBOM() {
     <td class="num">${(profileById(r.profile || '') || {}).cena ? String((profileById(r.profile).cena || 0)).replace('.', ',') + ' €' : '—'}</td>
     <td class="num"><b>${val(r) ? String(round(val(r), 2)).replace('.', ',') + ' €' : '—'}</b></td>
     <td class="muted">${esc(r.note)} <button class="mini" data-src="${r.compId}" title="Pokaži vir v risbi (sledljivost količine)">vir</button></td></tr>`;
-  }).join('');
+  };
+  let bodyHtml;
+  if (bomSort === 'pos') {
+    const groups = new Map();
+    for (const r of sorted) {
+      const k = r.group || 'drugo';
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(r);
+    }
+    bodyHtml = [...groups.entries()].map(([k, rs]) => {
+      const gVal = rs.reduce((s2, r) => s2 + val(r), 0);
+      const gMass = rs.reduce((s2, r) => s2 + (r.mass || 0), 0);
+      return `<tr class="group"><td colspan="13"><b>${esc(GROUP_LABELS[k] || k)}</b> · ${rs.length} pozicij</td>
+        <td class="num">${gMass ? round(gMass, 1) + ' kg' : ''}</td>
+        <td class="num"><b>${gVal ? String(round(gVal, 2)).replace('.', ',') + ' €' : ''}</b></td><td></td></tr>`
+        + rs.map(renderRow).join('');
+    }).join('');
+  } else {
+    bodyHtml = sorted.map(renderRow).join('');
+  }
+  tb.innerHTML = bodyHtml;
   const sum = el('bom-summary');
   if (sum) {
     const totalMass = rows.reduce((s, r) => s + (r.mass || 0), 0);
@@ -597,7 +618,17 @@ function renderSheets() {
       </table>
     </div>`;
   }).join('') || '<div class="muted">Ni vsebine.</div>';
-  host.innerHTML = (warns.length ? `<div class="warn-box">${warns.map(w => esc(w)).join('<br>')}</div>` : '') + body;
+  // strnjeno: eno opozorilo z vsemi pogledi namesto ponovitev
+  const compactWarns = warns.map(w => {
+    const m = w.match(/^Pogled »(.+?)« se pri 1:(\d+) ne prilega listu \w+ – predlagam merilo 1:(\d+)\.$/);
+    return m ? `»${m[1]}« → predlagam 1:${m[3]}` : w;
+  });
+  const warnBox = warns.length === 1
+    ? `<div class="warn-box">${esc(warns[0])}</div>`
+    : warns.length > 1
+      ? `<div class="warn-box"><b>Merilo: ${warns.length} pogledov se ne prilega izbranemu formatu</b> – ${compactWarns.map(esc).join(' · ')}</div>`
+      : '';
+  host.innerHTML = warnBox + body;
 }
 
 // ================= TISKANJE =================

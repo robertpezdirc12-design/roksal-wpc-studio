@@ -1377,3 +1377,7 @@ body.theme-dark .mini:hover{background:#37415a}
 body.theme-dark .warn-box.red{background:#2c1a1c;border-color:#7f2d2d;color:#f3b8b8}
 body.theme-dark .warn-box.blue{background:#122b30;border-color:#2b6670;color:#a8e2ec}
 body.theme-dark .warn-box.green{background:#15291d;border-color:#2f6b45;color:#b2e5c2}
+
+/* ---------- risbe v temnem vmesniku: papir v okviru, brez bleščanja ---------- */
+body.theme-dark .sheet-container{background:#0f1420;border-radius:12px;padding:14px}
+body.theme-dark .sheet{box-shadow:0 8px 28px rgba(0,0,0,.55);border:1px solid #2a3242}

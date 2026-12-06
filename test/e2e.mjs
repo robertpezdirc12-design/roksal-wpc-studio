@@ -89,8 +89,16 @@ console.log('\nH) UI zdravje: nič odrezanega, DOM pod nadzorom, dostopnost');
   ok(dom.noId === 0, `polja brez id: ${dom.noId}`);
   const title = await page.title();
   ok(/– Roksal WPC Studio$/.test(title), `kazalec poti v naslovu („${title.slice(0, 30)}…“)`);
+  // mobilna širina: nič odrezanega niti pri 390 px
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await sleep(600);
+  const mob = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+  ok(mob.sw <= mob.cw + 1, `mobilno 390 px: brez vodoravnega prelivanja (${mob.sw} ≤ ${mob.cw})`);
+  await page.setViewport({ width: 1280, height: 800 });
 }
 {
+  // počakaj na prikaz (zaslon se ustvari 650 ms po zagonu – brez dirke ob počasnem zagonu)
+  for (let i = 0; i < 24 && !(await page.evaluate(() => !!document.getElementById('welcome-overlay'))); i++) await sleep(250);
   const welcome = await page.evaluate(() => {
     const ov = document.getElementById('welcome-overlay');
     return { shown: !!ov, ctas: ov ? [...ov.querySelectorAll('[data-w]')].map(b => b.dataset.w) : [] };
@@ -190,8 +198,8 @@ await click('.tab-btn[data-tab="out"]');
 await sleep(250);
 await click('.osub[data-o="bom"]');
 await sleep(350);
-const bomRows = await count('#bom-tbody tr');
-ok(bomRows > 10, `kosovnica: ${bomRows} vrstic`);
+const bomRows = await count('#bom-tbody tr[data-comp]');
+ok(bomRows > 10, `kosovnica: ${bomRows} pozicij (s skupinskimi vrsticami)`);
 ok(/kg/.test(await txt('#bom-summary')), 'kosovnica: masa izračunana');
 ok(await count('#bom-tbody [data-src]') === bomRows, 'kosovnica: sledljivost »vir« pri vsaki vrstici');
 await click('.osub[data-o="cut"]');

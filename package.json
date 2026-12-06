@@ -4,13 +4,15 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "check": "node test/tocnost.mjs && node test/smoke.mjs && node test/montazer.mjs && node test/robno.mjs && node test/robno3d.mjs && node test/model3d.mjs && node test/razrez.mjs && node test/robno-razrez.mjs && node test/dokumentacija.mjs && node test/meritve.mjs && node test/kontrola.mjs && node test/pisarna.mjs && node test/robno-pisarna.mjs && node test/izvoz.mjs && node test/vztrajnost.mjs && node test/varnost.mjs && node test/interoperabilnost.mjs && node test/strojnjica.mjs && node test/veter.mjs && node test/sneg.mjs && node test/razponi.mjs && node test/razlicice.mjs && node test/boot.mjs && node test/interact.mjs && node test/uiux.mjs",
+    "check": "npm run build && node test/tocnost.mjs && node test/smoke.mjs && node test/montazer.mjs && node test/robno.mjs && node test/robno3d.mjs && node test/model3d.mjs && node test/razrez.mjs && node test/robno-razrez.mjs && node test/dokumentacija.mjs && node test/meritve.mjs && node test/kontrola.mjs && node test/pisarna.mjs && node test/robno-pisarna.mjs && node test/izvoz.mjs && node test/vztrajnost.mjs && node test/varnost.mjs && node test/interoperabilnost.mjs && node test/strojnjica.mjs && node test/veter.mjs && node test/sneg.mjs && node test/razponi.mjs && node test/razlicice.mjs && node test/boot.mjs && node test/interact.mjs && node test/uiux.mjs",
     "start": "python3 -m http.server 8000 --bind 0.0.0.0",
     "test": "npm run check",
-    "check:js": "for f in js/*.js; do node --check \"$f\"; done"
+    "check:js": "for f in js/*.js; do node --check \"$f\"; done",
+    "build": "esbuild js/main.js --bundle --format=esm --minify --charset=utf8 --outfile=js/app.bundle.js"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1",
+    "esbuild": "^0.28.2",
     "jsdom": "^31.0.1",
     "jsqr": "^1.4.0",
     "puppeteer": "^26.0.0",

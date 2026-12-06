@@ -35,6 +35,10 @@ def call(method, path, token, body=None):
 
 
 def collect_files():
+    import subprocess, shutil
+    if shutil.which('npx'):
+        try: subprocess.run(['npx', 'esbuild', 'js/main.js', '--bundle', '--format=esm', '--minify', '--charset=utf8', '--outfile=js/app.bundle.js'], check=False)
+        except Exception: pass
     files = []
 
     def add(rel):
