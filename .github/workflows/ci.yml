@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   test:
@@ -27,8 +28,8 @@ jobs:
         run: npm run check
       - name: E2E (Chromium)
         run: node test/e2e.mjs
-      - name: Objava na Vercel (ob push na main, če je VERCEL_TOKEN nastavljen v Secrets)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.VERCEL_TOKEN != ''
+      - name: Objava na Vercel (ob push na main ali ročnem zagonu, če je VERCEL_TOKEN nastavljen v Secrets)
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && env.VERCEL_TOKEN != ''
         run: |
           npm run build
           python3 deploy/vercel-deploy.py

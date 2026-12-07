@@ -62,8 +62,9 @@ def collect_files():
         for name in sorted(names):
             if name.endswith('.js') or name.endswith('.cjs'):
                 add(os.path.relpath(os.path.join(root, name), ROOT))
-    for icon in ('docs/icons/icon-192.png', 'docs/icons/icon-512.png'):
-        add(icon)
+    for icon in ('docs/icons/icon-192.png', 'docs/icons/icon-512.png', 'docs/postgres-schema.sql'):
+        if os.path.isfile(os.path.join(ROOT, icon)):
+            add(icon)
     for root, _, names in os.walk(os.path.join(ROOT, 'api')):
         for n in sorted(names):
             if n.endswith('.js') or n == 'package.json':
@@ -75,6 +76,15 @@ def main():
     token = os.environ.get('VERCEL_TOKEN', '').strip()
     if not token:
         sys.exit('Manjka VERCEL_TOKEN (okoljska spremenljivka).')
+
+    team_q = ''
+    try:
+        u = call('GET', '/v2/user', token).get('user') or {}
+        def_team = os.environ.get('VERCEL_TEAM_ID', '').strip() or (u.get('defaultTeamId') or '')
+        if def_team:
+            team_q = f'?teamId={def_team}'
+    except Exception:
+        pass
 
     print('Zbiram datoteke …')
     files = collect_files()
@@ -91,7 +101,7 @@ def main():
 
     print('Objavljam deployment …')
     try:
-        d = call('POST', '/v13/deployments', token, {
+        d = call('POST', f'/v13/deployments{team_q}', token, {
             'name': PROJECT,
             'files': files,
             'projectSettings': project_settings,
@@ -113,25 +123,26 @@ def main():
     dep_id = d['id']
 
     for _ in range(60):
-        st = call('GET', f'/v13/deployments/{dep_id}', token).get('readyState')
+        st = call('GET', f'/v13/deployments/{dep_id}{team_q}', token).get('readyState')
         if st in ('READY', 'ERROR', 'CANCELED'):
             break
         time.sleep(3)
     print(f'  končno stanje: {st}')
     if st != 'READY':
-        info = call('GET', f'/v13/deployments/{dep_id}', token)
+        info = call('GET', f'/v13/deployments/{dep_id}{team_q}', token)
         err = info.get('errorMessage') or info.get('errorCode') or ''
         sys.exit('Deployment ni pripravljen' + (f': {err}' if err else ' – preverite dnevnike v nadzorni plošči Vercel.'))
 
     # okoljske spremenljivke (AI ključi) – samo na tem projektu
-    project_id = d.get('project', {}).get('id') or call('GET', f'/v9/projects/{PROJECT}', token)['id']
+    project_id = d.get('project', {}).get('id') or call('GET', f'/v9/projects/{PROJECT}{team_q}', token)['id']
     for key in ('KADO_API_KEY', 'CROW_API_KEY'):
         val = os.environ.get(key, '').strip()
         if not val:
             print(f'  {key}: ni nastavljen – AI za ta vir bo onemogočen')
             continue
         try:
-            call('POST', f'/v10/projects/{project_id}/env?projectId={project_id}', token, {
+            env_sep = '&' if team_q else '?'
+            call('POST', f'/v10/projects/{project_id}/env{team_q}{env_sep}projectId={project_id}', token, {
                 'key': key, 'value': val, 'type': 'encrypted',
                 'target': ['production', 'preview', 'development'],
             })
