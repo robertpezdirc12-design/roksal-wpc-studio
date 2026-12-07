@@ -104,13 +104,16 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
 
   // Napačno geslo Pisarne mora biti zavrnjeno (401), CAD Studio ostane zaklenjen
   await page.evaluate(() => document.getElementById('cp-staff-login')?.click());
-  await sleep(150);
+  await page.waitForSelector('#pa-secret-input', { timeout: 5000 });
   await page.evaluate(() => {
     const inp = document.getElementById('pa-secret-input');
     if (inp) inp.value = 'napacno-geslo-test';
     document.getElementById('portal-auth-submit')?.click();
   });
-  await sleep(300);
+  await page.waitForFunction(() => {
+    const err = document.getElementById('pa-err');
+    return !!err && !err.hidden;
+  }, { timeout: 8000 });
   const wrongRejected = await page.evaluate(() => {
     const err = document.getElementById('pa-err');
     const cp = document.getElementById('customer-portal');
@@ -121,6 +124,7 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
   // Pravilna prijava Lastnika / Pisarne odklene CAD Studio
   const officeSecret = process.env.OFFICE_PASSWORD || 'roksal-kranj';
   await page.evaluate((pw) => {
+    if (!document.getElementById('pa-secret-input')) document.getElementById('cp-staff-login')?.click();
     const inp = document.getElementById('pa-secret-input');
     if (inp) inp.value = pw;
     document.getElementById('portal-auth-submit')?.click();

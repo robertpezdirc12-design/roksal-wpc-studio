@@ -1,8 +1,7 @@
-// Service worker: delovanje brez povezave (offline-first za teren).
-// Lupina aplikacije se predpomni ob namestitvi; /api/ zahtevke vedno
-// pošljemo v omrežje (AI), ob padcu pa ostaneta na voljo lokalni razlagalnik
-// in vsi shranjeni projekti.
-const CACHE = 'roksal-wpc-v12';
+// Service worker: delovanje brez povezave (offline-first za teren, network-first za posodobitve).
+// Ob vsaki novi izdaji se predpomnilnik zamenja (CACHE verzija), navigacija in glavni JS/CSS
+// pa najprej preverijo omrežje, da uporabnik takoj prejme najnovejšo vstopno stran in varnostne popravke.
+const CACHE = 'roksal-wpc-v171';
 const SHELL = [
   './',
   './index.html',
@@ -30,15 +29,33 @@ self.addEventListener('activate', (ev) => {
 self.addEventListener('fetch', (ev) => {
   const url = new URL(ev.request.url);
   if (ev.request.method !== 'GET') return;
-  // AI in dinamične vsebine: omrežje prvo, predpomnilnik kot nadomestilo
-  if (url.pathname.startsWith('/api/')) {
+  if (url.origin !== self.location.origin) return;
+
+  // API, HTML navigacija in JS/CSS paketi: vedno najprej omrežje (brez zastarelega UI po objavi na Vercel),
+  // ob nedosegljivem omrežju na terenu pa padec na predpomnilnik.
+  const isApi = url.pathname.startsWith('/api/');
+  const isAppCodeOrHtml = ev.request.mode === 'navigate'
+    || url.pathname === '/'
+    || url.pathname.endsWith('.html')
+    || url.pathname.endsWith('.js')
+    || url.pathname.endsWith('.css');
+
+  if (isApi || isAppCodeOrHtml) {
     ev.respondWith(
-      fetch(ev.request).catch(() => caches.match(ev.request))
+      fetch(ev.request)
+        .then((resp) => {
+          if (!isApi && resp && resp.status === 200) {
+            const copy = resp.clone();
+            caches.open(CACHE).then((c) => c.put(ev.request, copy));
+          }
+          return resp;
+        })
+        .catch(() => caches.match(ev.request))
     );
     return;
   }
-  if (url.origin !== self.location.origin) return;
-  // statika: predpomnilnik prvo, osvežitev v ozadju (stale-while-revalidate)
+
+  // Ikone, manifest in ostala statika: predpomnilnik prvo + osvežitev v ozadju
   ev.respondWith(
     caches.match(ev.request).then((cached) => {
       const refresh = fetch(ev.request)

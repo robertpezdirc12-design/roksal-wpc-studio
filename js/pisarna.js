@@ -14,6 +14,7 @@ import { getArabaConfig, getQuoteFlow, copyShareLink, markQuotePaid, revokeShare
 import {
   ROKSAL_INSTALLERS, issueInstallerWorkOrder, listOfficeInquiries,
   loadInquiryIntoStudio, fetchWorkOrdersForInstaller, updateOfficeInquiryStatus,
+  hasStaffPortalSession, isLockedInstallerSession,
 } from './portals.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
@@ -626,6 +627,7 @@ async function renderOfficePortalBoxes(forceFetch = false) {
   if (_cachedInquiries.length || _cachedWorkorders.length) {
     paintOfficePortalDom(_cachedInquiries, _cachedWorkorders);
   }
+  if (!forceFetch && (!hasStaffPortalSession() || isLockedInstallerSession())) return;
   if (!forceFetch && _lastPortalFetchAt && (Date.now() - _lastPortalFetchAt < 4000)) {
     return;
   }
