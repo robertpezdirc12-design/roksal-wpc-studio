@@ -313,6 +313,27 @@ module.exports = async function handler(req, res) {
     }
 
     // ---- 2. Povpraševanja strank (Stranka -> Pisarna) ----
+    const sanitizeSitePhoto = (raw) => {
+      const s = String(raw || '').trim();
+      if (!s || s.length > 160000) return '';
+      return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : '';
+    };
+    const maskInitials = (fullName) => {
+      const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+      if (!parts.length) return 'N.';
+      return parts.slice(0, 3).map((p) => (p[0] ? p[0].toUpperCase() + '.' : '')).join(' ');
+    };
+    const syncLinkedInquiry = async (rawInqId, patch = {}) => {
+      const id = String(rawInqId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+      if (!id) return null;
+      const cur = await loadPortalRecord('inquiry', id, _inquiries);
+      if (!cur) return null;
+      Object.assign(cur, patch, { updatedAt: new Date().toISOString() });
+      _inquiries.set(id, cur);
+      await savePortalRecord('inquiry', id, cur, cur.email);
+      return cur;
+    };
+
     if (action === 'inquiry.submit') {
       const nowIso = new Date().toISOString();
       const inqIn = body.inquiry && typeof body.inquiry === 'object' ? body.inquiry : {};
@@ -324,9 +345,11 @@ module.exports = async function handler(req, res) {
       const randHex = crypto.randomBytes(6).toString('hex').toUpperCase();
       const inquiryId = String(inqIn.id || `POV-${randHex}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
       const verifiedEmail = callerSess && callerSess.email ? String(callerSess.email).trim().toLowerCase() : '';
+      const sitePhotoDataUrl = sanitizeSitePhoto(inqIn.sitePhotoDataUrl);
       const record = {
         id: inquiryId,
         createdAt: nowIso,
+        updatedAt: nowIso,
         status: 'novo',
         customerName,
         phone,
@@ -347,6 +370,11 @@ module.exports = async function handler(req, res) {
         gateWidthMm: Math.max(600, Math.min(6000, Number(inqIn.gateWidthMm) || 1000)),
         wantSample: !!inqIn.wantSample,
         sampleAddress: String(inqIn.sampleAddress || '').trim().slice(0, 240),
+        sampleSentAt: null,
+        sitePhotoDataUrl,
+        hasSitePhoto: !!sitePhotoDataUrl,
+        linkedShareId: '',
+        linkedWorkOrderId: '',
         existingPosts: !!inqIn.existingPosts,
         wantMontage: inqIn.wantMontage !== false,
         note: String(inqIn.note || '').trim().slice(0, 1000),
@@ -355,6 +383,33 @@ module.exports = async function handler(req, res) {
       if (_inquiries.size > 300) _inquiries.delete(_inquiries.keys().next().value);
       const mode = await savePortalRecord('inquiry', inquiryId, record, record.email);
       return res.status(200).json({ ok: true, inquiry: record, mode });
+    }
+
+    if (action === 'inquiry.track') {
+      const rawId = String(body.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+      const normId = /^pov-/i.test(rawId) ? rawId.toUpperCase() : rawId;
+      const cur = normId ? (await loadPortalRecord('inquiry', normId, _inquiries) || await loadPortalRecord('inquiry', rawId, _inquiries)) : null;
+      if (!cur) return res.status(404).json({ ok: false, error: 'Povpraševanje s to kodo ni najdeno.' });
+      // Varovanje zasebnosti (GDPR) in poslovnega modela (0 €): brez osebnih podatkov in brez cen/žetonov ponudb!
+      return res.status(200).json({
+        ok: true,
+        tracking: {
+          id: cur.id,
+          maskedCustomer: maskInitials(cur.customerName),
+          categoryLabel: cur.categoryLabel || cur.category || 'WoodCore® projekt',
+          shape: cur.shape || 'I',
+          wpcColor: cur.wpcColor || 'amazon-wood',
+          hasGate: !!cur.hasGate,
+          wantSample: !!cur.wantSample,
+          sampleSentAt: cur.sampleSentAt || null,
+          hasSitePhoto: !!(cur.hasSitePhoto || cur.sitePhotoDataUrl),
+          status: cur.status || 'novo',
+          hasQuoteReady: !!cur.linkedShareId,
+          hasWorkOrder: !!cur.linkedWorkOrderId,
+          createdAt: cur.createdAt || null,
+          updatedAt: cur.updatedAt || cur.createdAt || null,
+        },
+      });
     }
 
     if (action === 'inquiry.list') {
@@ -366,14 +421,15 @@ module.exports = async function handler(req, res) {
     if (action === 'inquiry.status') {
       if (!requireRole(res, callerSess, ['pisarna'])) return;
       const id = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
-      const st = String(body.status || 'v obdelavi').slice(0, 40);
       const cur = await loadPortalRecord('inquiry', id, _inquiries);
       if (!cur) return res.status(404).json({ ok: false, error: 'Povpraševanje ni najdeno.' });
-      cur.status = st;
-      cur.updatedAt = new Date().toISOString();
+      const nowIso = new Date().toISOString();
+      if (body.status !== undefined) cur.status = String(body.status || 'v obdelavi').slice(0, 40);
+      if (body.sampleSent !== undefined) cur.sampleSentAt = body.sampleSent ? (cur.sampleSentAt || nowIso) : null;
+      cur.updatedAt = nowIso;
       _inquiries.set(id, cur);
       const mode = await savePortalRecord('inquiry', id, cur, cur.email);
-      return res.status(200).json({ ok: true, id, status: st, mode });
+      return res.status(200).json({ ok: true, id, status: cur.status, sampleSentAt: cur.sampleSentAt, mode });
     }
 
     // ---- 3. Delovni nalogi za monterje (Pisarna <-> Monter, STROGO BREZ CEN!) ----
@@ -387,6 +443,7 @@ module.exports = async function handler(req, res) {
         ...prevWo,
         ...woIn,
         id: woId,
+        sourceInquiryId: String(woIn.sourceInquiryId || prevWo.sourceInquiryId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32),
         installer: String(woIn.installer || prevWo.installer || 'Igor Lozar').slice(0, 80),
         status: String(woIn.status || prevWo.status || 'dodeljen').slice(0, 40),
         issuedBy: String(callerSess.name || callerSess.email || 'Pisarna').slice(0, 80),
@@ -396,6 +453,9 @@ module.exports = async function handler(req, res) {
       _workorders.set(woId, cleanWo);
       if (_workorders.size > 300) _workorders.delete(_workorders.keys().next().value);
       const mode = await savePortalRecord('workorder', woId, cleanWo, cleanWo.installer);
+      if (cleanWo.sourceInquiryId) {
+        await syncLinkedInquiry(cleanWo.sourceInquiryId, { status: 'v izvedbi', linkedWorkOrderId: woId });
+      }
       return res.status(200).json({ ok: true, workorder: cleanWo, mode });
     }
 
@@ -446,6 +506,9 @@ module.exports = async function handler(req, res) {
       const cleanWo = stripFinancials(prevWo);
       _workorders.set(woId, cleanWo);
       const mode = await savePortalRecord('workorder', woId, cleanWo, cleanWo.installer);
+      if (cleanWo.sourceInquiryId) {
+        await syncLinkedInquiry(cleanWo.sourceInquiryId, { status: 'zaključeno', linkedWorkOrderId: woId });
+      }
       return res.status(200).json({ ok: true, workorder: cleanWo, mode });
     }
 
@@ -497,6 +560,10 @@ module.exports = async function handler(req, res) {
         if (_shares.size > 500) _shares.delete(_shares.keys().next().value);
         const ownerEmail = String(snap?.project?.clientEmail || '').trim().toLowerCase();
         const mode = await savePortalRecord('share', shareId, snap, ownerEmail);
+        const srcInqId = snap?.sourceInquiryId || snap?.project?.sourceInquiryId || '';
+        if (srcInqId) {
+          await syncLinkedInquiry(srcInqId, { status: 'ponudba pripravljena', linkedShareId: shareId });
+        }
         const shareSig = body.shareB64 ? signDetachedHmac(String(body.shareB64)) : '';
         return res.status(200).json({ ok: true, shareId, shareSig, expiresAt, quoteFlow, mode });
       }

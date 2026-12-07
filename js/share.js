@@ -524,11 +524,13 @@ export function buildShareSnapshot() {
   return {
     v: 1,
     shareId,
+    sourceInquiryId: o.sourceInquiryId || '',
     createdAt: new Date().toISOString(),
     project: {
       name: p.name || 'Projekt',
       number: p.number || '',
       orderNumber: o.number || '',
+      sourceInquiryId: o.sourceInquiryId || '',
       client: p.client || o.customer || '',
       clientEmail: p.clientEmail || o.email || '',
       objekt: p.objekt || o.object || '',

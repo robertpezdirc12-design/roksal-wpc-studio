@@ -13,7 +13,7 @@ import { kontrolaHTML, runChecks } from './kontrola.js';
 import { getArabaConfig, getQuoteFlow, copyShareLink, markQuotePaid, revokeShareLink, syncQuoteFlowFromServer } from './share.js';
 import {
   ROKSAL_INSTALLERS, issueInstallerWorkOrder, listOfficeInquiries,
-  loadInquiryIntoStudio, fetchWorkOrdersForInstaller,
+  loadInquiryIntoStudio, fetchWorkOrdersForInstaller, updateOfficeInquiryStatus,
 } from './portals.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
@@ -514,6 +514,7 @@ function renderPisarna() {
 let _cachedInquiries = [];
 let _cachedWorkorders = [];
 let _lastPortalFetchAt = 0;
+let _inqFilter = 'all'; // 'all' | 'new' | 'sample' | 'photo'
 
 function paintOfficePortalDom(inquiries, workorders) {
   const inqHost = el('office-inquiries-list');
@@ -522,18 +523,68 @@ function paintOfficePortalDom(inquiries, workorders) {
     if (!inquiries.length) {
       inqHost.innerHTML = '<div class="muted" style="font-size:12.5px">Ni še novih spletnih povpraševanj. Ko stranka odda izris v <b>Portalu za stranko</b>, se takoj pojavi tukaj.</div>';
     } else {
-      inqHost.innerHTML = inquiries.slice(0, 8).map((q) => `
+      const cntNew = inquiries.filter((q) => !q.status || q.status === 'novo').length;
+      const cntSample = inquiries.filter((q) => q.wantSample && !q.sampleSentAt).length;
+      const cntPhoto = inquiries.filter((q) => !!(q.sitePhotoDataUrl || q.hasSitePhoto)).length;
+      const filtered = inquiries.filter((q) => {
+        if (_inqFilter === 'new') return !q.status || q.status === 'novo';
+        if (_inqFilter === 'sample') return !!q.wantSample;
+        if (_inqFilter === 'photo') return !!(q.sitePhotoDataUrl || q.hasSitePhoto);
+        return true;
+      });
+      const filterBar = `<div class="office-inq-filters" role="group" aria-label="Filter povpraševanj">
+        <button type="button" class="btn small ${_inqFilter === 'all' ? 'active' : ''}" data-inq-filter="all">Vsa (${inquiries.length})</button>
+        <button type="button" class="btn small ${_inqFilter === 'new' ? 'active' : ''}" data-inq-filter="new">Nova (${cntNew})</button>
+        <button type="button" class="btn small ${_inqFilter === 'sample' ? 'active' : ''}" data-inq-filter="sample">📦 Vzorci (${cntSample})</button>
+        <button type="button" class="btn small ${_inqFilter === 'photo' ? 'active' : ''}" data-inq-filter="photo">📷 S sliko (${cntPhoto})</button>
+      </div>`;
+      const rowsHtml = filtered.length ? filtered.slice(0, 10).map((q) => {
+        const hasValidPhoto = typeof q.sitePhotoDataUrl === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(q.sitePhotoDataUrl);
+        return `
         <div class="office-inq-row">
-          <div>
-            <b>${esc(q.customerName)}</b> · <code>${esc(q.id)}</code> · <span class="wc-status-pill ${q.status === 'novo' ? 'warn' : 'ok'}">${esc(q.status || 'novo')}</span>
-            ${q.wantSample ? `<span class="wc-status-pill warn" title="Stranka prosi za pošiljanje brezplačnega vzorca">📦 VZOREC</span>` : ''}
-            ${q.verifiedEmail ? `<span class="google-verified-pill">✓ Google: ${esc(q.verifiedEmail)}</span>` : ''}
-            <div class="muted">${esc(q.categoryLabel || q.category)}${q.shape && q.shape !== 'I' ? ` · <b>${esc(q.shape)}-oblika</b> (${Math.round(q.lengthMm)}+${Math.round(q.sideBMm || 0)}${q.shape === 'U' ? '+' + Math.round(q.sideCMm || 0) : ''} mm)` : ` · ${Math.round(q.lengthMm)}×${Math.round(q.widthOrHeightMm)} mm`}${q.hasGate ? ` · 🚪 vrata ${Math.round(q.gateWidthMm || 1000)} mm` : ''} · odtenek: <b>${esc(q.wpcColor)}</b>${q.existingPosts ? ' · obstoječi stebrički' : ''}</div>
-            <div class="muted">📞 ${esc(q.phone)} ${q.email && !q.verifiedEmail ? `· ✉ ${esc(q.email)} ` : ''}${q.location ? `· 📍 ${esc(q.location)}` : ''}${q.wantSample && q.sampleAddress ? ` · 📦 vzorec na: <b>${esc(q.sampleAddress)}</b>` : ''} ${q.note ? `· »${esc(q.note)}«` : ''}</div>
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            ${hasValidPhoto ? `<img class="office-inq-thumb" src="${esc(q.sitePhotoDataUrl)}" alt="Fotografija objekta ${esc(q.customerName)}">` : ''}
+            <div>
+              <b>${esc(q.customerName)}</b> · <code>${esc(q.id)}</code> · <span class="wc-status-pill ${q.status === 'novo' ? 'warn' : 'ok'}">${esc(q.status || 'novo')}</span>
+              ${q.wantSample ? `<span class="wc-status-pill ${q.sampleSentAt ? 'ok' : 'warn'}" title="Brezplačen vzorec po pošti">${q.sampleSentAt ? '✓ VZOREC POSLAN' : '📦 VZOREC'}</span>` : ''}
+              ${hasValidPhoto ? `<span class="wc-status-pill ok" title="Stranka je priložila fotografijo lokacije">📷 FOTO</span>` : ''}
+              ${q.verifiedEmail ? `<span class="google-verified-pill">✓ Google: ${esc(q.verifiedEmail)}</span>` : ''}
+              <div class="muted">${esc(q.categoryLabel || q.category)}${q.shape && q.shape !== 'I' ? ` · <b>${esc(q.shape)}-oblika</b> (${Math.round(q.lengthMm)}+${Math.round(q.sideBMm || 0)}${q.shape === 'U' ? '+' + Math.round(q.sideCMm || 0) : ''} mm)` : ` · ${Math.round(q.lengthMm)}×${Math.round(q.widthOrHeightMm)} mm`}${q.hasGate ? ` · 🚪 vrata ${Math.round(q.gateWidthMm || 1000)} mm` : ''} · odtenek: <b>${esc(q.wpcColor)}</b>${q.existingPosts ? ' · obstoječi stebrički' : ''}</div>
+              <div class="muted">📞 ${esc(q.phone)} ${q.email && !q.verifiedEmail ? `· ✉ ${esc(q.email)} ` : ''}${q.location ? `· 📍 ${esc(q.location)}` : ''}${q.wantSample && q.sampleAddress ? ` · 📦 vzorec na: <b>${esc(q.sampleAddress)}</b>` : ''} ${q.note ? `· »${esc(q.note)}«` : ''}</div>
+            </div>
           </div>
-          <button type="button" class="btn small" data-load-inq="${esc(q.id)}">Prenesi v model →</button>
+          <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">
+            ${q.wantSample ? `<button type="button" class="btn small" data-sample-inq="${esc(q.id)}" title="${q.sampleSentAt ? 'Vzorec je že označen kot poslan' : 'Označi, da je brezplačni vzorec odposlan stranki'}">${q.sampleSentAt ? '✓ Poslano' : '📦 Odpošlji vzorec'}</button>` : ''}
+            ${hasValidPhoto ? `<button type="button" class="btn small" data-photoview-inq="${esc(q.id)}" title="Prenesi izris in takoj odpri Fotomontažo na fotografiji stranke">🖼 Fotomontaža</button>` : ''}
+            <button type="button" class="btn small" data-load-inq="${esc(q.id)}">Prenesi v model →</button>
+          </div>
         </div>
-      `).join('');
+      `;
+      }).join('') : '<div class="muted" style="font-size:12.5px;padding:6px 0">V izbranem filtru ni povpraševanj.</div>';
+      inqHost.innerHTML = filterBar + rowsHtml;
+      inqHost.querySelectorAll('[data-inq-filter]').forEach((b) => {
+        b.addEventListener('click', () => {
+          _inqFilter = b.dataset.inqFilter || 'all';
+          paintOfficePortalDom(inquiries, workorders);
+        });
+      });
+      inqHost.querySelectorAll('[data-sample-inq]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const hit = inquiries.find((x) => x.id === b.dataset.sampleInq);
+          if (!hit) return;
+          const nextSent = !hit.sampleSentAt;
+          hit.sampleSentAt = nextSent ? new Date().toISOString() : null;
+          paintOfficePortalDom(inquiries, workorders);
+          await updateOfficeInquiryStatus(hit.id, { sampleSent: nextSent });
+          toast(nextSent ? `📦 Vzorec za ${hit.customerName} (${hit.id}) označen kot odposlan!` : `Oznaka vzorca za ${hit.id} ponastavljena.`);
+        });
+      });
+      inqHost.querySelectorAll('[data-photoview-inq]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const hit = inquiries.find((x) => x.id === b.dataset.photoviewInq);
+          if (hit) loadInquiryIntoStudio(hit, { openPhotoview: true });
+        });
+      });
       inqHost.querySelectorAll('[data-load-inq]').forEach((b) => {
         b.addEventListener('click', () => {
           const hit = inquiries.find((x) => x.id === b.dataset.loadInq);

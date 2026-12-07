@@ -1020,6 +1020,25 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     return !!document.getElementById('cp-side-b') && !!document.getElementById('cp-gate-width') && !/€|\bEUR\b/.test(cp?.textContent || '');
   });
   ok(lShapeGateNoPrice, 'portal Stranka: vizualna izbira L-oblike + prehodnih vrat + brezplačnega vzorca po pošti (0 €)');
+  await custPortalPage.evaluate(async () => {
+    document.getElementById('cp-name').value = 'Janez Kranjski';
+    document.getElementById('cp-phone').value = '040 123 456';
+    document.getElementById('cp-loc').value = 'Kranj';
+    // Ustvari majhno testno fotografijo objekta in jo priloži prek #cp-site-photo
+    const cv = document.createElement('canvas');
+    cv.width = 160; cv.height = 100;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#64748b'; g.fillRect(0, 0, 160, 100);
+    g.fillStyle = '#8b5a34'; g.fillRect(20, 40, 120, 40);
+    const blob = await new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.8));
+    const file = new File([blob], 'skarpa-kranj.jpg', { type: 'image/jpeg' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    const inp = document.getElementById('cp-site-photo');
+    inp.files = dt.files;
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await custPortalPage.waitForSelector('#cp-site-photo-preview', { timeout: 8000 });
   await custPortalPage.evaluate(() => {
     document.getElementById('cp-name').value = 'Janez Kranjski';
     document.getElementById('cp-phone').value = '040 123 456';
@@ -1028,23 +1047,50 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   });
   await custPortalPage.waitForSelector('#cp-success-box', { timeout: 10000 });
   const inqSent = await custPortalPage.evaluate(() => document.getElementById('cp-success-box')?.textContent || '');
-  ok(inqSent.includes('POV-') && inqSent.includes('oddano') && inqSent.includes('vzorec'), 'portal Stranka: oddaja povpraševanja z vzorcem vrne kodo POV-... in potrditev');
+  ok(inqSent.includes('POV-') && inqSent.includes('oddano') && inqSent.includes('vzorec') && inqSent.includes('fotomontažo'), 'portal Stranka: oddaja povpraševanja z vzorcem in fotografijo objekta vrne kodo POV-... in potrditev');
+
+  // Stranka preveri 4-stopenjski sledilnik s klikom na #cp-track-submitted (0 €, brez razkritja osebnih podatkov)
+  await custPortalPage.evaluate(() => document.getElementById('cp-track-submitted')?.click());
+  await custPortalPage.waitForSelector('#cp-tracked-box', { timeout: 8000 });
+  const trackerOk = await custPortalPage.evaluate(() => {
+    const box = document.getElementById('cp-tracked-box');
+    const txt = box?.textContent || '';
+    return !!box && txt.includes('1. Prejeto') && txt.includes('Brezplačen vzorec') && !/€|\bEUR\b/.test(txt);
+  });
+  ok(trackerOk, 'portal Stranka: sledenje s kodo POV-... prikaže 4-stopenjski status in stanje vzorca brez cen (0 €)');
   await custCtx.close();
 
-  // Pisarna prebere povpraševanje, prenese v model in izda nalog monterju Igorju
+  // Pisarna prebere povpraševanje (vidi FOTO + VZOREC), označi vzorec kot poslan, preveri Fotomontažo in prenese v model
   await click('.tab-btn[data-tab="office"]');
   await sleep(250);
   await click('#ord-refresh-inquiries');
+  await sleep(300);
+  const sampleAndPhotoCheck = await page.evaluate(async () => {
+    const host = document.getElementById('office-inquiries-list');
+    const hasFotoBadge = (host?.textContent || '').includes('FOTO');
+    const sampBtn = host?.querySelector('[data-sample-inq]');
+    if (sampBtn) sampBtn.click();
+    return { hasFotoBadge, hadSampleBtn: !!sampBtn };
+  });
   await sleep(250);
+  ok(sampleAndPhotoCheck.hasFotoBadge && sampleAndPhotoCheck.hadSampleBtn, 'portal Pisarna: povpraševanje prikaže sličico FOTO in 1-klik odpremo brezplačnega vzorca');
+
   const officeInqLoaded = await page.evaluate(() => {
     const txt = document.getElementById('office-inquiries-list')?.textContent || '';
-    const loadBtn = document.querySelector('#office-inquiries-list [data-load-inq]');
-    if (loadBtn) loadBtn.click();
+    const pvBtn = document.querySelector('#office-inquiries-list [data-photoview-inq]');
+    if (pvBtn) pvBtn.click();
     const segVal = document.getElementById('wf-segments')?.value || '';
     const gateVal = document.getElementById('wf-gates')?.value || '';
-    return txt.includes('Janez Kranjski') && txt.includes('VZOREC') && txt.includes('L-oblika') && segVal.includes(',90,') && gateVal.startsWith('1,');
+    return txt.includes('Janez Kranjski') && txt.includes('VZOREC POSLAN') && txt.includes('L-oblika') && segVal.includes(',90,') && gateVal.startsWith('1,');
   });
-  ok(officeInqLoaded, 'portal Pisarna: L-oblika + vrata + VZOREC vidni v nabiralniku in z 1 klikom preneseni v 2-odsečni CAD model z vrati');
+  await sleep(200);
+  const pvOpened = await page.evaluate(() => {
+    const m = document.getElementById('modal-photoview');
+    const isOpen = !!m && m.classList.contains('open');
+    document.getElementById('pv-close')?.click();
+    return isOpen;
+  });
+  ok(officeInqLoaded && pvOpened, 'portal Pisarna: L-oblika + vrata + fotografija z 1 klikom preneseni v CAD model in Fotomontažo');
   await sleep(200);
   await click('.tab-btn[data-tab="office"]');
   await sleep(200);

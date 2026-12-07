@@ -262,6 +262,71 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
     },
   });
   ok(rWoDone.code === 200 && rWoDone.payload?.workorder?.status === 'zaključeno' && rWoDone.payload?.workorder?.handover?.signerName === 'Maja Kovač', 'monter odda podpisan primopredajni zapisnik nazaj v Pisarno');
+
+  // 7) v1.7.0: Fotografija objekta (sanitizacija), 4-stopenjski sledilnik POV-... (GDPR + 0 €) in samodejni prehod faz
+  const validPhoto = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+  const rPhotoOk = await callStore('POST', {}, {
+    action: 'inquiry.submit',
+    inquiry: {
+      id: 'POV-FOTO-17',
+      customerName: 'Matej Novak',
+      phone: '041 999 111',
+      email: 'matej.skrito@example.si',
+      wantSample: true,
+      sampleAddress: 'Skrita ulica 77, 4000 Kranj',
+      sitePhotoDataUrl: validPhoto,
+    },
+  });
+  ok(rPhotoOk.code === 200 && rPhotoOk.payload?.inquiry?.hasSitePhoto === true && rPhotoOk.payload?.inquiry?.sitePhotoDataUrl === validPhoto, 'v1.7: veljavna fotografija objekta (JPEG base64) se varno shrani ob povpraševanju');
+
+  const rPhotoEvil = await callStore('POST', {}, {
+    action: 'inquiry.submit',
+    inquiry: {
+      id: 'POV-EVIL-17',
+      customerName: 'Test XSS',
+      phone: '041 000 000',
+      sitePhotoDataUrl: 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+',
+    },
+  });
+  ok(rPhotoEvil.code === 200 && rPhotoEvil.payload?.inquiry?.sitePhotoDataUrl === '' && rPhotoEvil.payload?.inquiry?.hasSitePhoto === false, 'v1.7: nevarna SVG/XSS priponka v sitePhotoDataUrl je strogo zavrnjena in počiščena');
+
+  await callStore('POST', {}, { action: 'inquiry.status', id: 'POV-FOTO-17', status: 'v obdelavi', sampleSent: true }, officeToken);
+  await callStore('POST', {}, {
+    action: 'share.save',
+    shareId: 'sh-tajni-zeton-177',
+    snapshot: { sourceInquiryId: 'POV-FOTO-17', project: { name: 'Terasa Novak' }, offer: { total: 3450 } },
+  }, officeToken);
+
+  const rTrack = await callStore('POST', {}, { action: 'inquiry.track', id: 'pov-foto-17' });
+  const trackStr = JSON.stringify(rTrack.payload || {});
+  ok(
+    rTrack.code === 200 &&
+    rTrack.payload?.tracking?.maskedCustomer === 'M. N.' &&
+    rTrack.payload?.tracking?.status === 'ponudba pripravljena' &&
+    rTrack.payload?.tracking?.hasQuoteReady === true &&
+    !!rTrack.payload?.tracking?.sampleSentAt &&
+    !trackStr.includes('041 999 111') &&
+    !trackStr.includes('matej.skrito') &&
+    !trackStr.includes('Skrita ulica') &&
+    !trackStr.includes('sh-tajni-zeton-177') &&
+    !trackStr.includes('3450'),
+    'v1.7: javno sledenje POV-... vrne status in odpremo vzorca BREZ osebnih podatkov, BREZ cen in BREZ tajnega shareId'
+  );
+
+  await callStore('POST', {}, {
+    action: 'workorder.save',
+    workorder: { id: 'DN-FOTO-17', sourceInquiryId: 'POV-FOTO-17', installer: 'Igor Lozar', customer: 'Matej Novak' },
+  }, officeToken);
+  await callStore('POST', {}, {
+    action: 'workorder.complete',
+    id: 'DN-FOTO-17',
+    handover: { signerName: 'Matej Novak', installer: 'Igor Lozar', checklist: ['slope'] },
+  });
+  const rTrackFinal = await callStore('POST', {}, { action: 'inquiry.track', id: 'POV-FOTO-17' });
+  ok(
+    rTrackFinal.code === 200 && rTrackFinal.payload?.tracking?.status === 'zaključeno' && rTrackFinal.payload?.tracking?.hasWorkOrder === true,
+    'v1.7: izdaja naloga in podpis primopredaje samodejno posodobita povpraševanje v fazo zaključeno'
+  );
 }
 
 console.log(`\nWOODCORE & 3-PORTALI: ${passed} uspelih, ${failed} padlih.`);

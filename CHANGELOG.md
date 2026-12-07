@@ -3,6 +3,20 @@
 Vse pomembnejše spremembe projekta. Format sledi [Keep a Changelog](https://keepachangelog.com/sl/1.1.0/),
 številčenje izdaj pa [SemVer](https://semver.org/lang/sl/).
 
+## [1.7.0] – 2026-12-06
+
+### Fotografija objekta → 1-klik Fotomontaža, 4-stopenjski sledilnik `POV-...` (0 €) in odprema vzorcev v Pisarni
+- **Priloga fotografije objekta / obstoječih stebričkov z avtomatsko fotomontažo (`js/portals.js`, `js/photoview.js`, `js/pisarna.js`, `api/store.js`):**
+  - Stranka lahko v 4. koraku konfiguratorja priloži fotografijo dvorišča, terase ali obstoječih stebričkov (`#cp-site-photo`), ki se na odjemalcu stisne na `≤ 720 px` JPEG (s samodejnim odstranjevanjem GPS/EXIF metapodatkov prek `<canvas>`) in na strežniku strogo preveri (`^data:image\/(jpeg|png|webp);base64,`).
+  - V **Pisarni Kranj** nabiralnik povpraševanj prikaže sličico objekta, oznako `📷 FOTO` in gumb **`🖼 Fotomontaža`**, ki z enim klikom prenese izris stranke v CAD model in takoj odpre fotomontažo nad resnično fotografijo objekta.
+- **Javno, GDPR-varno sledenje statusu povpraševanja `POV-...` brez cen (`api/store.js`, `js/portals.js`, `js/share.js`):**
+  - Stranka lahko v zavihku `📄 Moja ponudba` vpiše kodo povpraševanja `POV-...` (ali klikne `🔍 Spremljaj status` takoj po oddaji) in vidi 4-stopenjski potek (*1. Prejeto* → *2. Tehnična obdelava* → *3. Ponudba pripravljena* → *4. Izvedba / montaža*) ter stanje pošiljanja brezplačnega vzorca — brez razkritja osebnih podatkov, brez cen (`0 €`) in brez razkritja tajnega žetona ponudbe (`shareId`).
+  - Strežnik samodejno usklajuje faze povpraševanja ob prevzemu v Pisarni (`v obdelavi`), izdaji ponudbe `#share=...` (`ponudba pripravljena`), izdaji delovnega naloga (`v izvedbi`) in podpisu primopredaje monterja (`zaključeno`).
+- **Hitri filtri, 1-klik odprema vzorcev, tehnični list za stranko in navigacija monterja (`js/pisarna.js`, `js/portals.js`):**
+  - V Pisarni dodani hitri filtri povpraševanj (*Vsa*, *Nova*, *📦 Vzorci*, *📷 S sliko*) in 1-klik potrditev odposlanega vzorca (`✓ VZOREC POSLAN`).
+  - Stranka lahko natisne ali shrani **tehnični list izrisa brez cen** (`🖨 Tehnični list izrisa`) z garancijskimi zahtevami za pripravo podlage.
+  - V terenskem portalu monterja je lokacija delovnega naloga klikljiva za neposredno navigacijo (`📍 Zemljevid`).
+
 ## [1.6.0] – 2026-12-06
 
 ### Javna promocijska vstopna stran na `/` in strogo zaklenjen CAD Studio do prijave

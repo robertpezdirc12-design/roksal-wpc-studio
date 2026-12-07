@@ -2066,5 +2066,35 @@ body.theme-dark .cp-role-badge { color: #94a3b8; }
   .cp-promo-metrics, .cp-promo-products, .cp-promo-colors { grid-template-columns: 1fr; }
 }
 
+/* ---- v1.7.0: Fotografija objekta, 4-stopenjski sledilnik povpraševanja (0 €) & filtri v Pisarni ---- */
+.cp-photo-upload-lbl { display: block; font-size: 12.5px; padding: 10px 12px; border: 1.5px dashed var(--v2-line, #cbd5e1); border-radius: 10px; background: var(--v2-surface-2, #f8fafc); cursor: pointer; }
+body.theme-dark .cp-photo-upload-lbl { background: #1e293b; border-color: #334155; }
+.cp-photo-upload-lbl input[type="file"] { display: block; margin-top: 6px; font-size: 12px; max-width: 100%; }
+.cp-photo-preview { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--v2-line, #cbd5e1); border-radius: 10px; background: var(--v2-surface-2, #f8fafc); font-size: 12.5px; flex-wrap: wrap; }
+body.theme-dark .cp-photo-preview { background: #1e293b; border-color: #334155; }
+.cp-photo-preview img { width: 58px; height: 42px; object-fit: cover; border-radius: 6px; border: 1px solid #94a3b8; }
+
+.cp-tracker-card { margin-top: 16px; padding: 16px; border: 1.5px solid var(--v2-line, #cbd5e1); border-radius: 12px; background: var(--v2-surface-2, #f8fafc); }
+body.theme-dark .cp-tracker-card { background: #1e293b; border-color: #334155; }
+.cp-track-steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.cp-track-steps li { padding: 10px 12px; border-radius: 9px; border: 1.5px solid var(--v2-line, #cbd5e1); background: var(--v2-surface, #fff); opacity: .68; font-size: 12px; }
+body.theme-dark .cp-track-steps li { background: #0f172a; border-color: #334155; }
+.cp-track-steps li.done { opacity: 1; border-color: #059669; background: color-mix(in srgb, #10b981 10%, var(--v2-surface, #fff)); }
+.cp-track-steps li b { display: block; font-size: 12.5px; margin-bottom: 2px; }
+.cp-track-steps li span { display: block; font-size: 11.5px; opacity: .85; }
+.cp-track-sample { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--v2-line, #dbe3ef); font-size: 12.5px; }
+
+.office-inq-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.office-inq-filters .btn.active { border-color: var(--accent, #2563eb); font-weight: 700; }
+.office-inq-thumb { width: 54px; height: 42px; min-width: 54px; object-fit: cover; border-radius: 6px; border: 1px solid #94a3b8; }
+
+@media (max-width: 720px) {
+  .cp-track-steps { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 460px) {
+  .cp-track-steps { grid-template-columns: 1fr; }
+}
+
+
 
 

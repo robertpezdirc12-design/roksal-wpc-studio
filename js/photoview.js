@@ -323,6 +323,11 @@ export function initPhotoView() {
       if (el) el.value = s[key] ?? el.value;
     }
     syncPhotoPosInputs();
+    if (state.photoCalib?.img && (!img || img.src !== state.photoCalib.img) && typeof Image !== 'undefined') {
+      const im = new Image();
+      im.onload = () => { img = im; drawPhotoView(); };
+      im.src = state.photoCalib.img;
+    }
     drawPhotoView();
   };
   document.getElementById('btn-photoview')?.addEventListener('click', open);

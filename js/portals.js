@@ -618,7 +618,7 @@ function renderMonterBar() {
     ${wo ? `<div class="mpb-wo-meta">
       <span><b>Nalog:</b> <code>${esc(wo.id)}</code></span>
       <span><b>Stranka:</b> ${esc(wo.customer || '—')}</span>
-      <span><b>Lokacija:</b> ${esc(wo.location || '—')}</span>
+      <span><b>Lokacija:</b> ${wo.location ? `<a href="https://maps.google.com/?q=${encodeURIComponent(wo.location)}" target="_blank" rel="noopener noreferrer" title="Odpri navigacijo do objekta">📍 ${esc(wo.location)}</a>` : '—'}</span>
       ${wo.phone ? `<span><b>Tel:</b> <a href="tel:${esc(wo.phone)}">${esc(wo.phone)}</a></span>` : ''}
       ${wo.plannedDate ? `<span><b>Termin montaže:</b> ${esc(wo.plannedDate)}</span>` : ''}
       ${wo.note ? `<span><b>Navodilo pisarne:</b> ${esc(wo.note)}</span>` : ''}
@@ -776,6 +776,7 @@ export async function issueInstallerWorkOrder({ installer, plannedDate, note }) 
   const woId = (existingWoId && existingWoId.length >= 16) ? existingWoId : ('DN-' + csprngToken(8));
   const wo = stripClientFinancials({
     id: woId,
+    sourceInquiryId: state.order?.sourceInquiryId || '',
     installer: installer || ROKSAL_INSTALLERS[0],
     plannedDate: plannedDate || '',
     note: note || '',
@@ -835,13 +836,39 @@ export async function listOfficeInquiries() {
   return [...map.values()].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 }
 
-export async function loadInquiryIntoStudio(inq) {
+export async function updateOfficeInquiryStatus(id, patch = {}) {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return false;
+  const loc = readLsList(INQ_LS_KEY);
+  const hit = loc.find((x) => x.id === cleanId);
+  if (hit) {
+    if (patch.status !== undefined) hit.status = patch.status;
+    if (patch.sampleSent !== undefined) hit.sampleSentAt = patch.sampleSent ? new Date().toISOString() : null;
+    writeLsList(INQ_LS_KEY, loc);
+  }
+  try {
+    const r = await fetch('/api/store', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: portalAuthHeaders(),
+      body: JSON.stringify({ action: 'inquiry.status', id: cleanId, ...patch }),
+    });
+    bus.emit('portal-data-change');
+    return r.ok;
+  } catch (e) {
+    bus.emit('portal-data-change');
+    return false;
+  }
+}
+
+export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {}) {
   if (!inq) return;
   state.project.name = `${inq.categoryLabel || 'WPC'} – ${inq.customerName}`;
   state.project.client = inq.customerName || '';
   state.project.clientEmail = inq.verifiedEmail || inq.email || '';
   state.project.location = inq.location || '';
   state.order = state.order || {};
+  state.order.sourceInquiryId = inq.id;
   state.order.number = state.order.number || ('NAR-' + inq.id.replace(/^POV-/, ''));
   state.order.customer = inq.customerName || '';
   state.order.object = inq.location || '';
@@ -905,19 +932,33 @@ export async function loadInquiryIntoStudio(inq) {
     generateFromForm('wpcfence');
   }
 
-  // Označi povpraševanje kot prevzeto v obdelavo
-  const loc = readLsList(INQ_LS_KEY);
-  const hit = loc.find((x) => x.id === inq.id);
-  if (hit) { hit.status = 'v obdelavi'; writeLsList(INQ_LS_KEY, loc); }
-  fetch('/api/store', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: portalAuthHeaders(),
-    body: JSON.stringify({ action: 'inquiry.status', id: inq.id, status: 'v obdelavi' }),
-  }).catch(() => {});
+  // Če je stranka priložila fotografijo lokacije / obstoječih stebričkov, jo samodejno pripravimo za Fotomontažo
+  if (inq.sitePhotoDataUrl && /^data:image\/(jpeg|png|webp);base64,/.test(inq.sitePhotoDataUrl)) {
+    state.photoCalib = {
+      ...(state.photoCalib || {}),
+      img: inq.sitePhotoDataUrl,
+      sourceInquiryId: inq.id,
+    };
+    const pvKind = inq.category === 'deck'
+      ? 'deck'
+      : (inq.category === 'facade' || inq.category === 'soffit') ? 'facade' : 'wpcfence';
+    state.photoview = {
+      ...(state.photoview || { x: 0.5, y: 0.62, scale: 1, tilt: 1, opacity: 0.94 }),
+      kind: pvKind,
+    };
+  }
+
+  // Označi povpraševanje kot prevzeto v obdelavo (če še ni v kasnejši fazi)
+  const nextStatus = (!inq.status || inq.status === 'novo') ? 'v obdelavi' : inq.status;
+  await updateOfficeInquiryStatus(inq.id, { status: nextStatus });
 
   commit();
-  toast(`Povpraševanje ${inq.id} (${inq.customerName}) preneseno v model in ponudbo!`);
+  if (openPhotoview) {
+    setTimeout(() => document.getElementById('btn-photoview')?.click(), 60);
+    toast(`Povpraševanje ${inq.id} preneseno v Fotomontažo na fotografiji stranke!`);
+  } else {
+    toast(`Povpraševanje ${inq.id} (${inq.customerName}) preneseno v model in ponudbo!`);
+  }
 }
 
 // ==================== 4. PORTAL ZA STRANKO (Hitri WoodCore konfigurator + Ogled ponudbe — BREZ JAVNIH CEN, PP ZÄUNE model) ====================
@@ -957,7 +998,10 @@ let _cpState = {
   existingPosts: false,
   wantMontage: true,
   wantSample: false,
+  sitePhotoDataUrl: '',
+  sitePhotoName: '',
   quoteCode: '',
+  trackedInquiry: null,
   submittedInquiry: null,
   draftName: '',
   draftPhone: '',
@@ -966,6 +1010,100 @@ let _cpState = {
   draftSampleAddr: '',
   draftNote: '',
 };
+
+async function compressSitePhotoFile(file) {
+  if (!file || typeof FileReader === 'undefined') return '';
+  const rawUrl = await new Promise((resolve) => {
+    const rd = new FileReader();
+    rd.onload = () => resolve(typeof rd.result === 'string' ? rd.result : '');
+    rd.onerror = () => resolve('');
+    rd.readAsDataURL(file);
+  });
+  if (!rawUrl || !rawUrl.startsWith('data:image/')) return '';
+  if (typeof Image === 'undefined' || typeof document === 'undefined') {
+    return rawUrl.length <= 155000 ? rawUrl : '';
+  }
+  return new Promise((resolve) => {
+    const im = new Image();
+    const fallbackTimer = setTimeout(() => resolve(rawUrl.length <= 155000 ? rawUrl : ''), 1500);
+    im.onload = () => {
+      clearTimeout(fallbackTimer);
+      try {
+        const maxSide = 720;
+        const w0 = im.naturalWidth || im.width || 640;
+        const h0 = im.naturalHeight || im.height || 480;
+        const scale = Math.min(1, maxSide / Math.max(w0, h0, 1));
+        const cw = Math.max(1, Math.round(w0 * scale));
+        const ch = Math.max(1, Math.round(h0 * scale));
+        const cv = document.createElement('canvas');
+        cv.width = cw;
+        cv.height = ch;
+        const ctx = cv.getContext && cv.getContext('2d');
+        if (!ctx) {
+          resolve(rawUrl.length <= 155000 ? rawUrl : '');
+          return;
+        }
+        ctx.drawImage(im, 0, 0, cw, ch);
+        // Prepis prek platna samodejno odstrani GPS/EXIF metapodatke fotografije stranke
+        let out = cv.toDataURL('image/jpeg', 0.72);
+        if (out.length > 155000) out = cv.toDataURL('image/jpeg', 0.52);
+        resolve(out.startsWith('data:image/') && out.length <= 158000 ? out : '');
+      } catch (e) {
+        resolve(rawUrl.length <= 155000 ? rawUrl : '');
+      }
+    };
+    im.onerror = () => {
+      clearTimeout(fallbackTimer);
+      resolve(rawUrl.length <= 155000 ? rawUrl : '');
+    };
+    im.src = rawUrl;
+  });
+}
+
+function printCustomerSpecSheet() {
+  if (typeof document === 'undefined') return;
+  const cat = CP_CATEGORIES.find((c) => c.id === _cpState.category) || CP_CATEGORIES[0];
+  const col = woodcoreColorById(_cpState.wpcColor);
+  const pInfo = profileShortDesc(_cpState.profileId);
+  const est = estimateCustomerPreview(_cpState);
+  const isFence = isFenceCategory(_cpState.category);
+  const inq = _cpState.submittedInquiry;
+  const root = document.getElementById('print-root');
+  if (root) {
+    root.innerHTML = `
+      <section style="font-family:system-ui,sans-serif;padding:24px;color:#0f172a;max-width:780px;margin:0 auto">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #9a3412;padding-bottom:12px;margin-bottom:16px">
+          <div>
+            <h1 style="margin:0;font-size:20px">Roksal WoodCore® · Tehnični list izrisa stranke</h1>
+            <div style="font-size:12.5px;color:#475569;margin-top:4px">Savska Loka 21, 4000 Kranj · 064 123 020 / 064 123 030 · info@roksal.com</div>
+          </div>
+          <div style="text-align:right;font-size:12.5px">
+            ${inq?.id ? `<div><b>Št. povpraševanja:</b> ${esc(inq.id)}</div>` : ''}
+            <div><b>Datum:</b> ${new Date().toISOString().slice(0, 10)}</div>
+          </div>
+        </div>
+        <div style="margin-bottom:14px">${buildLiveWoodCoreSVG(_cpState)}</div>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px">
+          <tbody>
+            <tr><td style="padding:6px;border-bottom:1px solid #cbd5e1"><b>Program:</b></td><td style="padding:6px;border-bottom:1px solid #cbd5e1">${esc(cat.label)}${isFence ? ` · ${esc(_cpState.shape || 'I')}-oblika` : ''}</td></tr>
+            <tr><td style="padding:6px;border-bottom:1px solid #cbd5e1"><b>Mere:</b></td><td style="padding:6px;border-bottom:1px solid #cbd5e1">${Math.round(_cpState.lengthMm)} mm${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? ` + ${Math.round(_cpState.sideBMm || 3600)} mm` : ''}${isFence && _cpState.shape === 'U' ? ` + ${Math.round(_cpState.sideCMm || _cpState.lengthMm)} mm` : ''} × ${Math.round(_cpState.widthOrHeightMm)} mm${isFence && _cpState.hasGate ? ` · prehodna vrata ${Math.round(_cpState.gateWidthMm || 1000)} mm` : ''}</td></tr>
+            <tr><td style="padding:6px;border-bottom:1px solid #cbd5e1"><b>Izbrani profil in odtenek:</b></td><td style="padding:6px;border-bottom:1px solid #cbd5e1">${esc(pInfo.badge)} (${esc(pInfo.sub)}) · <b>${esc(col.name)}</b></td></tr>
+            <tr><td style="padding:6px;border-bottom:1px solid #cbd5e1"><b>Informativni obseg:</b></td><td style="padding:6px;border-bottom:1px solid #cbd5e1">${est.areaM2} m² · ~${est.boards} kosov desk · ${esc(est.specLabel)}</td></tr>
+          </tbody>
+        </table>
+        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:12px;font-size:12.5px">
+          <b>Garancijske zahteve za pripravo podlage (15-letna garancija WoodCore®):</b>
+          <ul style="margin:6px 0 0 18px;padding:0">
+            <li>Terase: obvezen vzdolžni ali prečni padec podlage 1–2 % za odvodnjavanje in zračni sloj pod podkonstrukcijo.</li>
+            <li>Ograje ROMB / KUBO: vključena notranja aluminijasta ojačitev; pri razponu nad 1500 mm vmesna kovinska ojačitev.</li>
+            <li>Ta list je tehnični povzetek izrisa brez cen — uradno ponudbo z optimizacijo palic pripravi Pisarna Roksal Kranj.</li>
+          </ul>
+        </div>
+      </section>`;
+  }
+  try { window.print?.(); } catch (e) { /* jsdom */ }
+  toast('Tehnični list izrisa je pripravljen za tiskanje ali shranjevanje v PDF.');
+}
 
 function saveCustomerDraft() {
   try {
@@ -976,7 +1114,8 @@ function saveCustomerDraft() {
     if (el('cp-loc')) _cpState.draftLoc = el('cp-loc').value || _cpState.draftLoc;
     if (el('cp-sample-addr')) _cpState.draftSampleAddr = el('cp-sample-addr').value || _cpState.draftSampleAddr;
     if (el('cp-note')) _cpState.draftNote = el('cp-note').value || _cpState.draftNote;
-    sessionStorage.setItem(CP_DRAFT_KEY, JSON.stringify(_cpState));
+    const slimDraft = { ..._cpState, sitePhotoDataUrl: '' };
+    sessionStorage.setItem(CP_DRAFT_KEY, JSON.stringify(slimDraft));
   } catch (e) { /* tiho */ }
 }
 
@@ -1302,8 +1441,52 @@ async function openQuoteByCodeOrToken(rawInput) {
   const directDecode = decodeSharePayload(raw);
   if (directDecode && _openSharedQuoteCb) { _openSharedQuoteCb(directDecode); return true; }
 
-  // 2) Strežnik /api/store?share=... ali lokalni predpomnilnik
+  // 2) Sledenje oddanemu povpraševanju s kodo POV-... (brez osebnih podatkov in 0 €)
   const cleanId = raw.replace(/^.*share=/, '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (/^pov-/i.test(cleanId)) {
+    const normPov = cleanId.toUpperCase();
+    try {
+      const r = await fetch('/api/store', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'inquiry.track', id: normPov }),
+      });
+      if (r.ok) {
+        const j = await r.json();
+        if (j && j.tracking) {
+          _cpState.trackedInquiry = j.tracking;
+          _cpState.quoteCode = j.tracking.id;
+          _cpState.tab = 'quote';
+          renderCustomerPortal();
+          return true;
+        }
+      }
+    } catch (e) { /* offline fallback */ }
+    const locInq = readLsList(INQ_LS_KEY).find((x) => String(x?.id || '').toUpperCase() === normPov);
+    if (locInq) {
+      _cpState.trackedInquiry = {
+        id: locInq.id,
+        maskedCustomer: 'Stranka',
+        categoryLabel: locInq.categoryLabel || locInq.category || 'WoodCore® projekt',
+        shape: locInq.shape || 'I',
+        wpcColor: locInq.wpcColor || 'amazon-wood',
+        hasGate: !!locInq.hasGate,
+        wantSample: !!locInq.wantSample,
+        sampleSentAt: locInq.sampleSentAt || null,
+        hasSitePhoto: !!locInq.sitePhotoDataUrl,
+        status: locInq.status || 'novo',
+        hasQuoteReady: !!locInq.linkedShareId,
+        hasWorkOrder: !!locInq.linkedWorkOrderId,
+      };
+      _cpState.quoteCode = locInq.id;
+      _cpState.tab = 'quote';
+      renderCustomerPortal();
+      return true;
+    }
+  }
+
+  // 3) Strežnik /api/store?share=... ali lokalni predpomnilnik
   if (cleanId) {
     try {
       const r = await fetch('/api/store?share=' + encodeURIComponent(cleanId));
@@ -1316,7 +1499,7 @@ async function openQuoteByCodeOrToken(rawInput) {
     if (locSnap && _openSharedQuoteCb) { _openSharedQuoteCb(locSnap); return true; }
   }
   const errEl = el('cp-quote-err');
-  if (errEl) { errEl.textContent = 'Ponudbe s to kodo ni bilo mogoče najti. Preverite kodo ali uporabite celotno povezavo iz e-pošte / SMS-a.'; errEl.hidden = false; }
+  if (errEl) { errEl.textContent = 'Kode ni bilo mogoče najti. Preverite kodo povpraševanja (POV-...) ali uporabite celotno povezavo iz e-pošte / SMS-a.'; errEl.hidden = false; }
   return false;
 }
 
@@ -1540,23 +1723,53 @@ function renderCustomerPortal() {
       </header>
 
       <div class="cp-body">
-        ${_cpState.tab === 'home' ? renderPromoHomeHTML() : _cpState.tab === 'quote' ? `
+        ${_cpState.tab === 'home' ? renderPromoHomeHTML() : _cpState.tab === 'quote' ? (() => {
+          const tr = _cpState.trackedInquiry;
+          const stLower = String(tr?.status || '').toLowerCase();
+          const step2 = tr && ['v obdelavi', 'ponudba pripravljena', 'v izvedbi', 'zaključeno'].includes(stLower);
+          const step3 = tr && (tr.hasQuoteReady || ['ponudba pripravljena', 'v izvedbi', 'zaključeno'].includes(stLower));
+          const step4 = tr && (tr.hasWorkOrder || ['v izvedbi', 'zaključeno'].includes(stLower));
+          return `
           <div class="cp-quote-box">
-            <h2>Odprite svojo osebno ponudbo in 3D prikaz</h2>
-            <p class="muted">Vpišite kodo ponudbe ali prilepite povezavo, ki vam jo je poslala Pisarna Roksal Kranj. V pogledu lahko pregledate sestavo po plasteh, podpišete naročilo in poravnate arabo prek UPN QR ali Stripe.</p>
-            <div class="row" style="gap:8px;max-width:560px;margin-top:12px">
-              <label for="cp-quote-input" class="sr-only">Koda ponudbe ali povezava</label>
-              <input id="cp-quote-input" class="grow" value="${esc(_cpState.quoteCode)}" placeholder="Koda ponudbe (npr. sh-...) ali povezava #share=..." aria-label="Koda ponudbe">
-              <button type="button" class="btn primary" id="cp-open-quote-btn">Odpri ponudbo →</button>
+            <h2>Odprite osebno ponudbo ali preverite status povpraševanja</h2>
+            <p class="muted">Vpišite kodo ponudbe (<code>sh-...</code> / povezavo <code>#share=...</code>) za interaktivni 3D prikaz, podpis in arabo — ali kodo povpraševanja (<code>POV-...</code>) za spremljanje obdelave vašega projekta v Kranju.</p>
+            <div class="row" style="gap:8px;max-width:600px;margin-top:12px">
+              <label for="cp-quote-input" class="sr-only">Koda ponudbe ali povpraševanja</label>
+              <input id="cp-quote-input" class="grow" value="${esc(_cpState.quoteCode)}" placeholder="Koda ponudbe (sh-... / #share=...) ali povpraševanja (POV-...)" aria-label="Koda ponudbe ali povpraševanja">
+              <button type="button" class="btn primary" id="cp-open-quote-btn">Preveri / Odpri →</button>
             </div>
-            <div class="pa-err" id="cp-quote-err" hidden style="max-width:560px;margin-top:10px"></div>
+            <div class="pa-err" id="cp-quote-err" hidden style="max-width:600px;margin-top:10px"></div>
+
+            ${tr ? `
+              <div class="cp-tracker-card" id="cp-tracked-box" aria-live="polite">
+                <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                  <div>
+                    <b>Povpraševanje <code>${esc(tr.id)}</code></b> · <span>${esc(tr.categoryLabel)} (${esc(tr.shape || 'I')}-oblika · odtenek <b>${esc(tr.wpcColor)}</b>)</span>
+                  </div>
+                  <span class="wc-status-pill ${step3 || step4 ? 'ok' : 'warn'}">${esc(tr.status || 'novo')}</span>
+                </div>
+                <ol class="cp-track-steps" aria-label="Potek obdelave povpraševanja">
+                  <li class="done"><b>1. Prejeto</b><span>Izris je v nabiralniku Kranj</span></li>
+                  <li class="${step2 ? 'done' : ''}"><b>2. Tehnična obdelava</b><span>Optimizacija palic${tr.hasSitePhoto ? ' + fotomontaža' : ''}</span></li>
+                  <li class="${step3 ? 'done' : ''}"><b>3. Ponudba pripravljena</b><span>${step3 ? 'Poslana na vaš kontakt' : 'V pripravi svetovalca'}</span></li>
+                  <li class="${step4 ? 'done' : ''}"><b>4. Izvedba / montaža</b><span>${stLower === 'zaključeno' ? 'Primopredaja zaključena ✓' : step4 ? 'Dodeljeno monterju Roksal' : 'Po potrditvi ponudbe'}</span></li>
+                </ol>
+                ${tr.wantSample ? `
+                  <div class="cp-track-sample">
+                    📦 <b>Brezplačen vzorec WoodCore®:</b>
+                    ${tr.sampleSentAt ? '<span class="ok-txt"><b>✓ Odposlan po pošti</b></span>' : '<span>V pripravi za odpremo iz salona Kranj</span>'}
+                  </div>
+                ` : ''}
+              </div>
+            ` : ''}
+
             <div class="cp-contact-strip" style="margin-top:22px">
               <span>📞 Terase: <a href="tel:064123020">064 123 020</a></span>
               <span>📞 Ograje & fasade (Irena): <a href="tel:064123030">064 123 030</a></span>
               <span>✉ <a href="mailto:info@roksal.com">info@roksal.com</a></span>
             </div>
-          </div>
-        ` : _cpState.tab === 'my' ? `
+          </div>`;
+        })() : _cpState.tab === 'my' ? `
           <div class="cp-quote-box" id="cp-my-box">
             <h2>Moja povpraševanja, ponudbe in 15-letna garancija WoodCore®</h2>
             ${!gIdent?.email ? `
@@ -1581,8 +1794,10 @@ function renderCustomerPortal() {
                 <div class="office-inq-row" style="margin-bottom:8px">
                   <div>
                     <b><code>${esc(inq.id)}</code> · ${esc(inq.categoryLabel || inq.category)}</b> · <span class="wc-status-pill ${inq.status === 'novo' ? 'warn' : 'ok'}">${esc(inq.status || 'novo')}</span>
+                    ${inq.wantSample ? `<span class="wc-status-pill ${inq.sampleSentAt ? 'ok' : 'warn'}">${inq.sampleSentAt ? '✓ Vzorec poslan' : '📦 Vzorec naročen'}</span>` : ''}
                     <div class="muted">${Math.round(inq.lengthMm)} × ${Math.round(inq.widthOrHeightMm)} mm · barva: <b>${esc(inq.wpcColor)}</b></div>
                   </div>
+                  ${inq.linkedShareId ? `<button type="button" class="btn small" data-open-my-quote="${esc(inq.linkedShareId)}">📄 Odpri ponudbo →</button>` : ''}
                 </div>
               `).join('') : '<div class="muted" style="font-size:13px">Še nimate oddanih povpraševanj.</div>'}
             `}
@@ -1704,13 +1919,31 @@ function renderCustomerPortal() {
               <label style="display:block;margin-top:8px" for="cp-note">Opomba ali želje (izbirno)
                 <textarea id="cp-note" rows="2" placeholder="npr. Podlaga je betonska plošča, dostop z dvorišča, ogled v salonu ...">${esc(_cpState.draftNote)}</textarea>
               </label>
+              <div class="cp-photo-upload-row" style="margin-top:10px">
+                <label class="cp-photo-upload-lbl" for="cp-site-photo">
+                  📷 <b>Fotografija lokacije / obstoječih stebričkov</b> <span class="muted">(neobvezno – za natančnejšo fotomontažo v Kranju)</span>
+                  <input id="cp-site-photo" type="file" accept="image/*" aria-label="Priloži fotografijo lokacije">
+                </label>
+                ${_cpState.sitePhotoDataUrl ? `
+                  <div class="cp-photo-preview" id="cp-site-photo-preview">
+                    <img src="${esc(_cpState.sitePhotoDataUrl)}" alt="Priložena fotografija objekta">
+                    <span>✓ Priložena fotografija (${esc(_cpState.sitePhotoName || 'slika objekta')})</span>
+                    <button type="button" class="btn small" id="cp-clear-photo" aria-label="Odstrani priloženo fotografijo">✕ Odstrani</button>
+                  </div>
+                ` : ''}
+              </div>
               <div class="pa-err" id="cp-err" hidden style="margin-top:8px"></div>
-              <div class="row" style="margin-top:12px;justify-content:flex-end">
+              <div class="row" style="margin-top:12px;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn small" id="cp-print-spec" title="Natisni ali shrani tehnični povzetek izrisa brez cen">🖨 Tehnični list izrisa</button>
                 <button type="button" class="btn primary big" id="cp-submit-inq">📩 Pošlji povpraševanje za brezplačno ponudbo</button>
               </div>
               ${_cpState.submittedInquiry ? `<div class="cp-success-box" id="cp-success-box">
                 <b>✓ Povpraševanje ${_cpState.submittedInquiry.id} je oddano v Pisarno Roksal Kranj!</b>
-                <div>Hvala, ${esc(_cpState.submittedInquiry.customerName)}. Naša ekipa bo izračunala optimalen razrez in vas kontaktirala z uradno ponudbo${_cpState.submittedInquiry.wantSample ? ' ter odposlala brezplačen vzorec barve' : ''}.</div>
+                <div>Hvala, ${esc(_cpState.submittedInquiry.customerName)}. Naša ekipa bo izračunala optimalen razrez in vas kontaktirala z uradno ponudbo${_cpState.submittedInquiry.wantSample ? ' ter odposlala brezplačen vzorec barve' : ''}${_cpState.submittedInquiry.hasSitePhoto || _cpState.submittedInquiry.sitePhotoDataUrl ? ' in pripravila fotomontažo na vaši fotografiji' : ''}.</div>
+                <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+                  <button type="button" class="btn small" id="cp-track-submitted">🔍 Spremljaj status (${esc(_cpState.submittedInquiry.id)})</button>
+                  <button type="button" class="btn small" id="cp-print-spec-done">🖨 Natisni povzetek</button>
+                </div>
               </div>` : ''}
             </div>
 
@@ -1859,6 +2092,32 @@ function renderCustomerPortal() {
   el('cp-want-montage')?.addEventListener('change', (e) => { _cpState.wantMontage = !!e.target.checked; saveCustomerDraft(); });
   el('cp-want-sample')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.wantSample = !!e.target.checked; renderCustomerPortal(); });
   el('cp-sample-addr')?.addEventListener('change', () => saveCustomerDraft());
+  el('cp-site-photo')?.addEventListener('change', async (ev) => {
+    saveCustomerDraft();
+    const f = ev.target?.files?.[0];
+    if (!f) return;
+    const compressed = await compressSitePhotoFile(f);
+    if (compressed) {
+      _cpState.sitePhotoDataUrl = compressed;
+      _cpState.sitePhotoName = f.name || 'fotografija.jpg';
+      renderCustomerPortal();
+    }
+  });
+  el('cp-clear-photo')?.addEventListener('click', () => {
+    saveCustomerDraft();
+    _cpState.sitePhotoDataUrl = '';
+    _cpState.sitePhotoName = '';
+    renderCustomerPortal();
+  });
+  el('cp-print-spec')?.addEventListener('click', () => { saveCustomerDraft(); printCustomerSpecSheet(); });
+  el('cp-print-spec-done')?.addEventListener('click', () => { saveCustomerDraft(); printCustomerSpecSheet(); });
+  el('cp-track-submitted')?.addEventListener('click', () => {
+    const id = _cpState.submittedInquiry?.id;
+    if (id) openQuoteByCodeOrToken(id);
+  });
+  el('cp-quote-input')?.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') openQuoteByCodeOrToken(el('cp-quote-input')?.value || '');
+  });
 
   el('cp-submit-inq')?.addEventListener('click', async () => {
     const customerName = (el('cp-name')?.value || '').trim();
@@ -1895,6 +2154,8 @@ function renderCustomerPortal() {
       gateWidthMm: isFence && _cpState.hasGate ? (_cpState.gateWidthMm || 1000) : 1000,
       wantSample: !!_cpState.wantSample,
       sampleAddress: _cpState.wantSample ? (el('cp-sample-addr')?.value || _cpState.draftSampleAddr || '').trim() : '',
+      sitePhotoDataUrl: _cpState.sitePhotoDataUrl || '',
+      hasSitePhoto: !!_cpState.sitePhotoDataUrl,
       existingPosts: _cpState.existingPosts,
       wantMontage: _cpState.wantMontage,
     };
