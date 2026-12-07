@@ -106,7 +106,7 @@ export function showWelcome(force = false) {
     </div>
     <div class="w-vals">
       <div class="w-val">${ICONS.cube}<div><b>En model, vsi izhodi</b>2D risbe, 3D, kosovnica in razrez (WoodCore® 4,0 + 2,2 m / 5,8 m) se posodobijo skupaj.</div></div>
-      <div class="w-val">${ICONS.doc}<div><b>Ponudba s podpisom & arabo</b>Povezava na telefon: sestav po plasteh, podpis kupca in UPN QR / Stripe.</div></div>
+      <div class="w-val">${ICONS.doc}<div><b>Ponudba s podpisom & aro</b>Povezava na telefon: sestav po plasteh, podpis kupca in UPN QR / Stripe.</div></div>
       <div class="w-val">${ICONS.spark}<div><b>AI asistent SOMA</b>Predlaga parametre, izvaja ukaze v vmesniku in pojasnjuje.</div></div>
     </div>
     <div class="w-portals" aria-label="Ločeni dostopi za Stranko, Monterja in Pisarno">

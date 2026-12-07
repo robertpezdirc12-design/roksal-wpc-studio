@@ -623,9 +623,9 @@ export async function copyShareLink() {
   }
   const pv = el('share-preview');
   if (pv) {
-    pv.innerHTML = `<div class="share-card"><b>Prodajna povezava za podpis in arabo je poslana/kopirana${ok ? ' v odložišče' : ''}.</b><br>
+    pv.innerHTML = `<div class="share-card"><b>Prodajna povezava za podpis in aro je poslana/kopirana${ok ? ' v odložišče' : ''}.</b><br>
       <input class="share-url-inp" readonly value="${esc(url)}" aria-label="Deljiva povezava za stranko" style="width:100%;margin:6px 0;font-family:var(--mono,monospace);font-size:12px">
-      <span class="muted">Stranka na telefonu vidi animirano sestavljanje po plasteh, podpiše ponudbo in poravna arabo prek UPN QR ali Stripe. Stanje se spremlja v Roksal Pisarni.</span></div>`;
+      <span class="muted">Stranka na telefonu vidi animirano sestavljanje po plasteh, podpiše ponudbo in poravna aro prek UPN QR ali Stripe. Stanje se spremlja v Roksal Pisarni.</span></div>`;
   }
   const t = el('toast');
   if (t) {

@@ -1941,7 +1941,7 @@ function renderCustomerPortal() {
           return `
           <div class="cp-quote-box">
             <h1 style="margin:0 0 8px;font-size:22px">Odprite osebno ponudbo ali preverite status povpraševanja</h1>
-            <p class="muted">Vpišite kodo ponudbe (<code>sh-...</code> / povezavo <code>#share=...</code>) za interaktivni 3D prikaz, podpis in arabo — ali kodo povpraševanja (<code>POV-...</code>) za spremljanje obdelave vašega projekta v Kranju.</p>
+            <p class="muted">Vpišite kodo ponudbe (<code>sh-...</code> / povezavo <code>#share=...</code>) za interaktivni 3D prikaz, podpis in aro — ali kodo povpraševanja (<code>POV-...</code>) za spremljanje obdelave vašega projekta v Kranju.</p>
             <div class="row" style="gap:8px;max-width:600px;margin-top:12px">
               <label for="cp-quote-input" class="sr-only">Koda ponudbe ali povpraševanja</label>
               <input id="cp-quote-input" class="grow" value="${esc(_cpState.quoteCode)}" placeholder="Koda ponudbe (sh-... / #share=...) ali povpraševanja (POV-...)" aria-label="Koda ponudbe ali povpraševanja">
@@ -2146,11 +2146,11 @@ function renderCustomerPortal() {
                   : (_googleConfigured ? `<button type="button" class="btn small google-sso-btn" id="cp-google-fill">${GOOGLE_G_SVG} <span>Izpolni z Googlom (1 klik)</span></button>` : '')}
               </div>
               <div class="row" style="gap:10px;flex-wrap:wrap">
-                <label class="grow" for="cp-name">Ime in priimek * <input id="cp-name" required autocomplete="name" value="${esc(prefillName)}" placeholder="npr. Maja Novak"></label>
-                <label class="grow" for="cp-phone">Telefon * <input id="cp-phone" type="tel" required autocomplete="tel" value="${esc(_cpState.draftPhone)}" placeholder="npr. 041 123 456"></label>
+                <label class="grow" for="cp-name">Ime in priimek * <input id="cp-name" required autocomplete="name" value="${esc(prefillName)}" placeholder="npr. Maja Novak" aria-describedby="cp-err-name"><span class="cp-field-err" id="cp-err-name" role="alert" aria-live="polite"></span></label>
+                <label class="grow" for="cp-phone">Telefon * <input id="cp-phone" type="tel" required autocomplete="tel" value="${esc(_cpState.draftPhone)}" placeholder="npr. 041 123 456" aria-describedby="cp-err-phone"><span class="cp-field-err" id="cp-err-phone" role="alert" aria-live="polite"></span></label>
               </div>
               <div class="row" style="gap:10px;margin-top:8px;flex-wrap:wrap">
-                <label class="grow" for="cp-email">E-pošta <input id="cp-email" type="email" autocomplete="email" value="${esc(prefillEmail)}" ${gIdent?.email ? 'readonly' : ''} placeholder="ime@primer.si"></label>
+                <label class="grow" for="cp-email">E-pošta <input id="cp-email" type="email" autocomplete="email" value="${esc(prefillEmail)}" ${gIdent?.email ? 'readonly' : ''} placeholder="ime@primer.si" aria-describedby="cp-err-email"><span class="cp-field-err" id="cp-err-email" role="alert" aria-live="polite"></span></label>
                 <label class="grow" for="cp-loc">Kraj objekta <input id="cp-loc" autocomplete="address-level2" value="${esc(_cpState.draftLoc)}" placeholder="npr. Kranj / Ljubljana"></label>
               </div>
               <label style="display:block;margin-top:8px" for="cp-note">Opomba ali želje (izbirno)
@@ -2183,7 +2183,7 @@ function renderCustomerPortal() {
               </div>
               <div class="row" style="margin-top:12px;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                 <button type="button" class="btn small" id="cp-print-spec" title="Natisni ali shrani tehnični povzetek izrisa brez cen">Tehnični list izrisa</button>
-                <button type="button" class="btn primary big" id="cp-submit-inq" ${_cpState.submitting ? 'disabled' : ''}>${_cpState.submitting ? 'Pošiljanje v Pisarno Kranj …' : (_cpState.submitFailed ? 'Poskusi znova →' : 'Pošlji povpraševanje za brezplačno ponudbo →')}</button>
+                <button type="button" class="btn primary big" id="cp-submit-inq" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''}>${_cpState.submitting ? 'Pošiljanje v Pisarno Kranj …' : (_cpState.submittedInquiry ? 'Povpraševanje je že oddano ✓' : (_cpState.submitFailed ? 'Poskusi znova →' : 'Pošlji povpraševanje za brezplačno ponudbo →'))}</button>
               </div>
               ${_cpState.submittedInquiry ? `<div class="cp-success-box" id="cp-success-box" role="status" aria-live="polite">
                 <b>✓ Povpraševanje ${esc(_cpState.submittedInquiry.id)} je potrjeno v Pisarni Roksal Kranj!</b>
@@ -2446,6 +2446,16 @@ function renderCustomerPortal() {
     if (ev.key === 'Enter') openQuoteByCodeOrToken(el('cp-quote-input')?.value || '');
   });
 
+  // Clear per-field errors on input (K2)
+  ['cp-name', 'cp-phone', 'cp-email'].forEach((fid) => {
+    el(fid)?.addEventListener('input', () => {
+      const errEl = el('cp-err-' + fid.replace('cp-', ''));
+      if (errEl) errEl.textContent = '';
+      const inp = el(fid);
+      if (inp) inp.removeAttribute('aria-invalid');
+    });
+  });
+
   el('cp-submit-inq')?.addEventListener('click', async () => {
     if (_cpState.submitting) return;
     const customerName = (el('cp-name')?.value || '').trim();
@@ -2465,6 +2475,18 @@ function renderCustomerPortal() {
     _cpState.consentPrivacy = consentPrivacy;
     saveCustomerDraft();
 
+    const clearFieldErr = (fieldId) => {
+      const errEl = el('cp-err-' + fieldId.replace('cp-', ''));
+      if (errEl) errEl.textContent = '';
+      const inp = el(fieldId);
+      if (inp) inp.removeAttribute('aria-invalid');
+    };
+    const showFieldErr = (fieldId, msg) => {
+      const errEl = el('cp-err-' + fieldId.replace('cp-', ''));
+      if (errEl) errEl.textContent = msg;
+      const inp = el(fieldId);
+      if (inp) inp.setAttribute('aria-invalid', 'true');
+    };
     const showValidationErr = (msg, focusId = '') => {
       _cpState.submitFailed = false;
       _cpState.submitErrorMsg = msg;
@@ -2492,12 +2514,37 @@ function renderCustomerPortal() {
       showValidationErr(`Prosimo, vpišite polje »${cat.dim2}« v milimetrih (najmanj 300 mm).`, 'cp-dim2');
       return;
     }
-    if (!customerName || !phone) {
-      showValidationErr('Prosimo, vpišite svoje ime in telefonsko številko za kontakt.', !customerName ? 'cp-name' : 'cp-phone');
-      return;
+    // Per-field validation
+    let hasErr = false;
+    clearFieldErr('cp-name'); clearFieldErr('cp-phone'); clearFieldErr('cp-email');
+    if (!customerName) {
+      showFieldErr('cp-name', 'Ime in priimek je obvezen.');
+      hasErr = true;
+    }
+    const phoneNorm = phone.replace(/\s+/g, '');
+    const phoneRe = /^(\+386|0)[1-9][0-9]{7,8}$/;
+    if (!phone) {
+      showFieldErr('cp-phone', 'Telefonska številka je obvezna.');
+      hasErr = true;
+    } else if (!phoneRe.test(phoneNorm)) {
+      showFieldErr('cp-phone', 'Vpišite veljavno slovensko številko (npr. 041 123 456 ali +386 41 123 456).');
+      hasErr = true;
+    }
+    const emailVal = (el('cp-email')?.value || '').trim();
+    if (emailVal) {
+      const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+      if (!emailRe.test(emailVal)) {
+        showFieldErr('cp-email', 'Vpišite veljaven e-poštni naslov (npr. ime@primer.si).');
+        hasErr = true;
+      }
     }
     if (!consentPrivacy) {
       showValidationErr('Za oddajo povpraševanja označite soglasje za obdelavo osebnih podatkov (ZVOP-2 / GDPR).', 'cp-consent-privacy');
+      return;
+    }
+    if (hasErr) {
+      const firstErr = ['cp-name', 'cp-phone', 'cp-email'].find((id) => el(id)?.getAttribute('aria-invalid') === 'true');
+      if (firstErr) el(firstErr)?.focus?.();
       return;
     }
 
@@ -2551,12 +2598,27 @@ function renderCustomerPortal() {
         _cpState.submitFailed = false;
         _cpState.submitErrorMsg = '';
         _cpState.submittedInquiry = j.inquiry;
+        // Clear form fields to prevent duplicate submission
+        _cpState.draftName = '';
+        _cpState.draftPhone = '';
+        _cpState.draftEmail = '';
+        _cpState.draftLoc = '';
+        _cpState.draftNote = '';
+        _cpState.consentPrivacy = false;
         const list = readLsList(INQ_LS_KEY).filter((x) => x && x.id !== j.inquiry.id);
         list.unshift(j.inquiry);
         writeLsList(INQ_LS_KEY, list);
         if (gIdent?.email) fetchMyCustomerItems();
         bus.emit('portal-data-change');
         renderCustomerPortal();
+        // Scroll to success confirmation (K3 fix)
+        setTimeout(() => {
+          const box = document.getElementById('cp-success-box');
+          if (box) {
+            box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            box.focus?.();
+          }
+        }, 100);
         return;
       }
       _cpState.submitting = false;

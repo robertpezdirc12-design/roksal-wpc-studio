@@ -269,7 +269,7 @@ ul.items { margin: 4px 0 6px; padding-left: 18px; font-size:12px; color: #374151
 /* ---- modal, toast ---- */
 .modal {
   position: fixed; inset: 0; background: rgba(15, 23, 42, .55); display: none;
-  align-items: center; justify-content: center; z-index: 60;
+  align-items: center; justify-content: center; z-index: 400;
 }
 .modal.open { display: flex; }
 .modal-box {
@@ -1009,6 +1009,7 @@ body{
   display:flex;align-items:center;gap:2px;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);
   padding:0 14px;border-bottom:1px solid var(--v2-line);min-height:46px;
   overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;
 }
 .tabs::-webkit-scrollbar{display:none}
 .tab-group{
@@ -1897,6 +1898,8 @@ body.theme-dark .pa-tab.active { background: #1e2940; border-color: #60a5fa; }
 .pa-scard { border: 1px solid var(--v2-line, #dbe3ef); border-radius: 10px; padding: 10px 12px; background: var(--v2-surface-2, #f8fafc); }
 body.theme-dark .pa-scard { background: #182132; border-color: #2d3a52; }
 .pa-err { padding: 8px 10px; border-radius: 8px; background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; font-size: 12.5px; margin-top: 8px; }
+.cp-field-err { display: block; color: #dc2626; font-size: 12px; margin-top: 3px; min-height: 1em; font-weight: 600; }
+.cp-field-err:empty { display: none; }
 .ho-checks { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; border-radius: 10px; background: var(--v2-surface-2, #f8fafc); border: 1px solid var(--v2-line, #dbe3ef); font-size: 13px; }
 body.theme-dark .ho-checks { background: #182132; border-color: #2d3a52; }
 
@@ -2237,6 +2240,7 @@ body.theme-dark .cp-plank-cta { color: #60a5fa; }
 }
 @media (max-width: 480px) {
   .cp-plank-grid { grid-template-columns: 1fr; }
+  .tabs { mask-image: linear-gradient(to right, black 85%, transparent 100%); -webkit-mask-image: linear-gradient(to right, black 85%, transparent 100%); }
 }
 
 /* ---- v2.0.0: Prave <a href> povezave, hitri predizbori mer, ZVOP-2/GDPR soglasje + kolofon ---- */
@@ -2389,7 +2393,7 @@ body.theme-dark .cp-lp-link { color: #e2ab6d; border-bottom-color: rgba(226, 171
 
 .cp-lp-section { margin-top: 38px; }
 .cp-lp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 24px; margin-bottom: 20px; }
-.cp-lp-eyebrow { margin: 0 0 7px; font-size: 10.5px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; color: #8b5a34; opacity: .92; }
+.cp-lp-eyebrow { margin: 0 0 7px; font-size: 10.5px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; color: #7a4e2a; }
 body.theme-dark .cp-lp-eyebrow { color: #e2ab6d; }
 .cp-lp-head h2 { margin: 0; font-size: clamp(19px, 2vw, 26px); line-height: 1.2; letter-spacing: -.018em; }
 .cp-lp-material h2 { margin: 0 0 12px; font-size: clamp(20px, 2.2vw, 28px); letter-spacing: -.018em; }
