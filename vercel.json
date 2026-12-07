@@ -6,6 +6,7 @@
     { "source": "/portal", "destination": "/index.html" },
     { "source": "/osebje", "destination": "/index.html" },
     { "source": "/izris", "destination": "/index.html" },
+    { "source": "/izris/:slug", "destination": "/index.html" },
     { "source": "/salon", "destination": "/index.html" },
     { "source": "/ponudba", "destination": "/index.html" },
     { "source": "/ponudba/:code", "destination": "/index.html" },
@@ -16,6 +17,18 @@
       "source": "/(portal|osebje|ponudba|ponudba/.*)",
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+      ]
+    },
+    {
+      "source": "/js/chunks/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/(sw\\.js|index\\.html)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
       ]
     },
     {

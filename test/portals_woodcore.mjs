@@ -196,6 +196,19 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
     return { code, payload };
   };
 
+  // v2.0 P0: zavrni povpraševanje brez mer (brez tihih 5000 mm) in brez ZVOP-2/GDPR soglasja
+  const rNoDims = await callStore('POST', {}, {
+    action: 'inquiry.submit',
+    inquiry: { customerName: 'Brez Mer', phone: '041 111 222', consentPrivacy: true },
+  });
+  ok(rNoDims.code === 400, 'v2.0 P0: strežnik zavrne povpraševanje brez vpisanih mer s 400 (brez ugibanja 5000 mm)');
+
+  const rNoConsent = await callStore('POST', {}, {
+    action: 'inquiry.submit',
+    inquiry: { customerName: 'Brez Soglasja', phone: '041 111 222', lengthMm: 5000, widthOrHeightMm: 3000 },
+  });
+  ok(rNoConsent.code === 400, 'v2.0 P0: strežnik zavrne povpraševanje brez ZVOP-2/GDPR soglasja s 400');
+
   const rInq = await callStore('POST', {}, {
     action: 'inquiry.submit',
     inquiry: {
@@ -217,16 +230,42 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
       wantSample: true,
       sampleAddress: 'Mestni trg 8, 4220 Škofja Loka',
       existingPosts: true,
+      consentPrivacy: true,
       note: 'Stebrički 60x60 so že zabetonirani',
     },
   });
-  ok(rInq.code === 200 && rInq.payload?.inquiry?.id === 'POV-TEST-99' && rInq.payload?.inquiry?.shape === 'L' && rInq.payload?.inquiry?.hasGate === true && rInq.payload?.inquiry?.wantSample === true, 'stranka odda WoodCore povpraševanje (L-oblika + vrata + brezplačen vzorec) v /api/store');
+  const assignedInqId = rInq.payload?.inquiry?.id || '';
+  ok(
+    rInq.code === 200 &&
+    assignedInqId !== 'POV-TEST-99' &&
+    /^POV-[0-9A-F]{8}$/.test(assignedInqId) &&
+    rInq.payload?.inquiry?.shape === 'L' &&
+    rInq.payload?.inquiry?.hasGate === true &&
+    rInq.payload?.inquiry?.wantSample === true &&
+    !!rInq.payload?.inquiry?.consentAt,
+    'stranka odda WoodCore povpraševanje: strežnik sam dodeli kriptografsko oznako POV-XXXXXXXX in zabeleži ZVOP-2 soglasje'
+  );
+
+  // Poskus prepisa obstoječega povpraševanja z isto oznako NE SME prepisati zapisa prve stranke
+  const rCollision = await callStore('POST', {}, {
+    action: 'inquiry.submit',
+    inquiry: {
+      id: assignedInqId,
+      customerName: 'Vsiljivec Prepis',
+      phone: '040 000 999',
+      lengthMm: 3000,
+      widthOrHeightMm: 2000,
+      consentPrivacy: true,
+    },
+  });
+  ok(rCollision.code === 200 && rCollision.payload?.inquiry?.id !== assignedInqId, 'v2.0 P0: poskus podvojene kode POV-... nikoli ne prepiše povpraševanja druge stranke');
 
   const rInqUnauth = await callStore('POST', {}, { action: 'inquiry.list' });
   ok(rInqUnauth.code === 401, 'neavtenticiran klic inquiry.list je strogo zavrnjen s 401');
 
   const rInqList = await callStore('POST', {}, { action: 'inquiry.list' }, officeToken);
-  ok(rInqList.code === 200 && rInqList.payload?.inquiries?.some((x) => x.id === 'POV-TEST-99' && x.existingPosts === true), 'pisarna z veljavno sejo prebere povpraševanje v nabiralniku');
+  const savedMaja = rInqList.payload?.inquiries?.find((x) => x.id === assignedInqId);
+  ok(rInqList.code === 200 && savedMaja?.customerName === 'Maja Kovač' && savedMaja?.existingPosts === true, 'pisarna z veljavno sejo prebere nedotaknjeno povpraševanje v nabiralniku');
 
   const rWoSave = await callStore('POST', {}, {
     action: 'workorder.save',
@@ -263,41 +302,46 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
   });
   ok(rWoDone.code === 200 && rWoDone.payload?.workorder?.status === 'zaključeno' && rWoDone.payload?.workorder?.handover?.signerName === 'Maja Kovač', 'monter odda podpisan primopredajni zapisnik nazaj v Pisarno');
 
-  // 7) v1.7.0: Fotografija objekta (sanitizacija), 4-stopenjski sledilnik POV-... (GDPR + 0 €) in samodejni prehod faz
+  // 7) v1.7.0 / v2.0.0: Fotografija objekta (sanitizacija), 4-stopenjski sledilnik POV-... (GDPR + 0 €) in samodejni prehod faz
   const validPhoto = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
   const rPhotoOk = await callStore('POST', {}, {
     action: 'inquiry.submit',
     inquiry: {
-      id: 'POV-FOTO-17',
       customerName: 'Matej Novak',
       phone: '041 999 111',
       email: 'matej.skrito@example.si',
+      lengthMm: 5200,
+      widthOrHeightMm: 3400,
       wantSample: true,
       sampleAddress: 'Skrita ulica 77, 4000 Kranj',
       sitePhotoDataUrl: validPhoto,
+      consentPrivacy: true,
     },
   });
-  ok(rPhotoOk.code === 200 && rPhotoOk.payload?.inquiry?.hasSitePhoto === true && rPhotoOk.payload?.inquiry?.sitePhotoDataUrl === validPhoto, 'v1.7: veljavna fotografija objekta (JPEG base64) se varno shrani ob povpraševanju');
+  const fotoId = rPhotoOk.payload?.inquiry?.id || '';
+  ok(rPhotoOk.code === 200 && /^POV-[0-9A-F]{8}$/.test(fotoId) && rPhotoOk.payload?.inquiry?.hasSitePhoto === true && rPhotoOk.payload?.inquiry?.sitePhotoDataUrl === validPhoto, 'v1.7: veljavna fotografija objekta (JPEG base64) se varno shrani ob povpraševanju');
 
   const rPhotoEvil = await callStore('POST', {}, {
     action: 'inquiry.submit',
     inquiry: {
-      id: 'POV-EVIL-17',
       customerName: 'Test XSS',
       phone: '041 000 000',
+      lengthMm: 4000,
+      widthOrHeightMm: 3000,
       sitePhotoDataUrl: 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+',
+      consentPrivacy: true,
     },
   });
   ok(rPhotoEvil.code === 200 && rPhotoEvil.payload?.inquiry?.sitePhotoDataUrl === '' && rPhotoEvil.payload?.inquiry?.hasSitePhoto === false, 'v1.7: nevarna SVG/XSS priponka v sitePhotoDataUrl je strogo zavrnjena in počiščena');
 
-  await callStore('POST', {}, { action: 'inquiry.status', id: 'POV-FOTO-17', status: 'v obdelavi', sampleSent: true }, officeToken);
+  await callStore('POST', {}, { action: 'inquiry.status', id: fotoId, status: 'v obdelavi', sampleSent: true }, officeToken);
   await callStore('POST', {}, {
     action: 'share.save',
     shareId: 'sh-tajni-zeton-177',
-    snapshot: { sourceInquiryId: 'POV-FOTO-17', project: { name: 'Terasa Novak' }, offer: { total: 3450 } },
+    snapshot: { sourceInquiryId: fotoId, project: { name: 'Terasa Novak' }, offer: { total: 3450 } },
   }, officeToken);
 
-  const rTrack = await callStore('POST', {}, { action: 'inquiry.track', id: 'pov-foto-17' });
+  const rTrack = await callStore('POST', {}, { action: 'inquiry.track', id: fotoId.toLowerCase() });
   const trackStr = JSON.stringify(rTrack.payload || {});
   ok(
     rTrack.code === 200 &&
@@ -315,14 +359,14 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
 
   await callStore('POST', {}, {
     action: 'workorder.save',
-    workorder: { id: 'DN-FOTO-17', sourceInquiryId: 'POV-FOTO-17', installer: 'Igor Lozar', customer: 'Matej Novak' },
+    workorder: { id: 'DN-FOTO-17', sourceInquiryId: fotoId, installer: 'Igor Lozar', customer: 'Matej Novak' },
   }, officeToken);
   await callStore('POST', {}, {
     action: 'workorder.complete',
     id: 'DN-FOTO-17',
     handover: { signerName: 'Matej Novak', installer: 'Igor Lozar', checklist: ['slope'] },
   });
-  const rTrackFinal = await callStore('POST', {}, { action: 'inquiry.track', id: 'POV-FOTO-17' });
+  const rTrackFinal = await callStore('POST', {}, { action: 'inquiry.track', id: fotoId });
   ok(
     rTrackFinal.code === 200 && rTrackFinal.payload?.tracking?.status === 'zaključeno' && rTrackFinal.payload?.tracking?.hasWorkOrder === true,
     'v1.7: izdaja naloga in podpis primopredaje samodejno posodobita povpraševanje v fazo zaključeno'

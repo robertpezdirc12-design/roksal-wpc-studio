@@ -129,14 +129,17 @@ async function notifyNewInquiry(record) {
   if (resendKey) {
     const toEmail = String(process.env.NOTIFY_EMAIL || 'info@roksal.com').trim();
     const fromEmail = String(process.env.NOTIFY_FROM_EMAIL || 'Roksal WoodCore <onboarding@resend.dev>').trim();
+    const baseUrl = String(process.env.PUBLIC_BASE_URL || 'https://roksal-wpc-studio.vercel.app').replace(/\/+$/, '');
+    const trackUrl = `${baseUrl}/ponudba/${encodeURIComponent(record.id)}`;
     const lines = [
       `Novo povpraševanje ${record.id} (${record.categoryLabel})`,
       `Stranka: ${record.customerName} · Tel: ${record.phone}${record.email ? ' · E-pošta: ' + record.email : ''}`,
       `Kraj: ${record.location || 'ni naveden'}`,
-      `Konstrukcija: ${record.categoryLabel} (${record.shape}-oblika) · ${record.lengthMm} × ${record.widthOrHeightMm} mm`,
+      `Konstrukcija: ${record.categoryLabel} (${record.shape}-oblika) · ${record.lengthMm} × ${record.widthOrHeightMm} mm${record.sideBMm ? ` (B: ${record.sideBMm} mm${record.sideCMm ? `, C: ${record.sideCMm} mm` : ''})` : ''}`,
       `Profil: ${record.profileId} · Barva: ${record.wpcColor}`,
       `Vzorec po pošti: ${record.wantSample ? ('DA – ' + (record.sampleAddress || 'naslov ob klicu')) : 'NE'}`,
       `Montaža ekipe Roksal: ${record.wantMontage ? 'DA' : 'Samo material'}`,
+      `Soglasje ZVOP-2/GDPR: DA (${record.consentAt || record.createdAt})`,
       record.note ? `Opomba: ${record.note}` : '',
     ].filter(Boolean).join('\n');
     tasks.push(fetch('https://api.resend.com/emails', {
@@ -145,6 +148,42 @@ async function notifyNewInquiry(record) {
       body: JSON.stringify({ from: fromEmail, to: [toEmail], subject: `[WoodCore] Novo povpraševanje ${record.id} – ${record.customerName}`, text: lines }),
       signal: AbortSignal.timeout(2500),
     }).catch(() => {}));
+
+    // Samodejno potrdilo stranki po e-pošti s kodo POV-... in obljubljenim rokom 1–2 delovna dneva
+    if (record.email && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(record.email)) {
+      const custText = [
+        `Pozdravljeni, ${record.customerName}!`,
+        '',
+        `Prejeli smo vaše povpraševanje za WoodCore® konstrukcijo pod številko ${record.id}.`,
+        'Naš svetovalec v razstavnem salonu Roksal Kranj bo izračunal optimalno kombinacijo palic in vam v 1–2 delovnih dneh poslal osebno ponudbo.',
+        '',
+        `Povzetek vašega izrisa:`,
+        `• Številka povpraševanja: ${record.id}`,
+        `• Konstrukcija: ${record.categoryLabel} (${record.shape}-oblika)`,
+        `• Mere: ${record.lengthMm} × ${record.widthOrHeightMm} mm${record.sideBMm ? ` (stranica B: ${record.sideBMm} mm${record.sideCMm ? `, stranica C: ${record.sideCMm} mm` : ''})` : ''}`,
+        `• Odtenek WoodCore®: ${record.wpcColor}`,
+        record.wantSample ? `• Brezplačen vzorec barve: naročen za pošiljanje iz salona Kranj` : '',
+        '',
+        `Status obdelave lahko kadarkoli spremljate tukaj:`,
+        trackUrl,
+        '',
+        'Za vsa vprašanja smo vam z veseljem na voljo:',
+        'ROKSAL, trgovina in posredništvo, d.o.o. · Razstavni salon Savska loka 21, 4000 Kranj',
+        'Terase: 064 123 020 · Ograje in fasade: 064 123 030 · info@roksal.com',
+      ].filter((x) => x !== null).join('\n');
+      tasks.push(fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from: fromEmail,
+          to: [record.email],
+          reply_to: toEmail,
+          subject: `Potrdilo povpraševanja ${record.id} – Roksal WoodCore® (ponudba v 1–2 dneh)`,
+          text: custText,
+        }),
+        signal: AbortSignal.timeout(2500),
+      }).catch(() => {}));
+    }
   }
   if (tasks.length) await Promise.allSettled(tasks);
 }
@@ -397,48 +436,105 @@ module.exports = async function handler(req, res) {
       const customerName = String(inqIn.customerName || '').trim().slice(0, 120);
       const phone = String(inqIn.phone || '').trim().slice(0, 60);
       if (!customerName || !phone) {
-        return res.status(400).json({ error: 'Vpišite ime in telefonsko številko za kontakt.' });
+        return res.status(400).json({ ok: false, error: 'Vpišite svoje ime in telefonsko številko za kontakt.' });
       }
-      const randHex = crypto.randomBytes(6).toString('hex').toUpperCase();
-      const inquiryId = String(inqIn.id || `POV-${randHex}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+      if (inqIn.consentPrivacy !== true) {
+        return res.status(400).json({ ok: false, error: 'Za oddajo povpraševanja potrdite soglasje za obdelavo podatkov (ZVOP-2 / GDPR).' });
+      }
+      const shape = ['I', 'L', 'U'].includes(String(inqIn.shape || 'I').toUpperCase()) ? String(inqIn.shape || 'I').toUpperCase() : 'I';
+      const rawLen = Number(inqIn.lengthMm);
+      const rawDim2 = Number(inqIn.widthOrHeightMm);
+      const rawSideB = shape === 'L' || shape === 'U' ? Number(inqIn.sideBMm) : 0;
+      const rawSideC = shape === 'U' ? Number(inqIn.sideCMm) : 0;
+      if (
+        !Number.isFinite(rawLen) || rawLen < 300 || rawLen > 100000 ||
+        !Number.isFinite(rawDim2) || rawDim2 < 300 || rawDim2 > 50000 ||
+        ((shape === 'L' || shape === 'U') && (!Number.isFinite(rawSideB) || rawSideB < 300 || rawSideB > 100000)) ||
+        (shape === 'U' && (!Number.isFinite(rawSideC) || rawSideC < 300 || rawSideC > 100000))
+      ) {
+        return res.status(400).json({ ok: false, error: 'Prosimo, vpišite veljavne mere konstrukcije v milimetrih (dolžina najmanj 300 mm in širina/višina najmanj 300 mm).' });
+      }
+
       const verifiedEmail = callerSess && callerSess.email ? String(callerSess.email).trim().toLowerCase() : '';
       const sitePhotoDataUrl = sanitizeSitePhoto(inqIn.sitePhotoDataUrl);
-      const record = {
-        id: inquiryId,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-        status: 'novo',
-        customerName,
-        phone,
-        email: String(verifiedEmail || inqIn.email || '').trim().slice(0, 120),
-        verifiedEmail: verifiedEmail || '',
-        authProvider: verifiedEmail ? String(callerSess.provider || 'google') : '',
-        location: String(inqIn.location || '').trim().slice(0, 160),
-        category: String(inqIn.category || 'deck').slice(0, 32),
-        categoryLabel: String(inqIn.categoryLabel || 'Terasa').slice(0, 80),
-        profileId: String(inqIn.profileId || 'wc-klasik-4000').slice(0, 64),
-        wpcColor: String(inqIn.wpcColor || 'amazon-wood').slice(0, 40),
-        lengthMm: Math.max(300, Math.min(100000, Number(inqIn.lengthMm) || 5000)),
-        widthOrHeightMm: Math.max(300, Math.min(50000, Number(inqIn.widthOrHeightMm) || 3000)),
-        shape: ['I', 'L', 'U'].includes(String(inqIn.shape || 'I').toUpperCase()) ? String(inqIn.shape || 'I').toUpperCase() : 'I',
-        sideBMm: Math.max(0, Math.min(100000, Number(inqIn.sideBMm) || 0)),
-        sideCMm: Math.max(0, Math.min(100000, Number(inqIn.sideCMm) || 0)),
-        hasGate: !!inqIn.hasGate,
-        gateWidthMm: Math.max(600, Math.min(6000, Number(inqIn.gateWidthMm) || 1000)),
-        wantSample: !!inqIn.wantSample,
-        sampleAddress: String(inqIn.sampleAddress || '').trim().slice(0, 240),
-        sampleSentAt: null,
-        sitePhotoDataUrl,
-        hasSitePhoto: !!sitePhotoDataUrl,
-        linkedShareId: '',
-        linkedWorkOrderId: '',
-        existingPosts: !!inqIn.existingPosts,
-        wantMontage: inqIn.wantMontage !== false,
-        note: String(inqIn.note || '').trim().slice(0, 1000),
-      };
+
+      // P0-3: Oznako POV-... VEDNO dodeli strežnik (nikoli ne sprejme ID-ja iz brskalnika in nikoli ne prepiše obstoječega zapisa!)
+      let inquiryId = '';
+      let record = null;
+      let mode = 'edge-ephemeral';
+      const pool = getDbPool();
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const candidateId = 'POV-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+        if (_inquiries.has(candidateId)) continue;
+        const candidateRec = {
+          id: candidateId,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          status: 'novo',
+          customerName,
+          phone,
+          email: String(verifiedEmail || inqIn.email || '').trim().slice(0, 120),
+          verifiedEmail: verifiedEmail || '',
+          authProvider: verifiedEmail ? String(callerSess.provider || 'google') : '',
+          location: String(inqIn.location || '').trim().slice(0, 160),
+          category: String(inqIn.category || 'deck').slice(0, 32),
+          categoryLabel: String(inqIn.categoryLabel || 'Terasa').slice(0, 80),
+          profileId: String(inqIn.profileId || 'wc-klasik-4000').slice(0, 64),
+          wpcColor: String(inqIn.wpcColor || 'amazon-wood').slice(0, 40),
+          lengthMm: Math.round(rawLen),
+          widthOrHeightMm: Math.round(rawDim2),
+          shape,
+          sideBMm: shape === 'L' || shape === 'U' ? Math.round(rawSideB) : 0,
+          sideCMm: shape === 'U' ? Math.round(rawSideC) : 0,
+          hasGate: !!inqIn.hasGate,
+          gateWidthMm: Math.max(600, Math.min(6000, Number(inqIn.gateWidthMm) || 1000)),
+          wantSample: !!inqIn.wantSample,
+          sampleAddress: String(inqIn.sampleAddress || '').trim().slice(0, 240),
+          sampleSentAt: null,
+          sitePhotoDataUrl,
+          hasSitePhoto: !!sitePhotoDataUrl,
+          consentPrivacy: true,
+          consentAt: nowIso,
+          consentVersion: 'zvop2-gdpr-2026-v1',
+          linkedShareId: '',
+          linkedWorkOrderId: '',
+          existingPosts: !!inqIn.existingPosts,
+          wantMontage: inqIn.wantMontage !== false,
+          note: String(inqIn.note || '').trim().slice(0, 1000),
+        };
+        if (pool) {
+          await ensurePortalSchema(pool);
+          const ins = await pool.query(
+            `INSERT INTO portal_records (key, kind, owner_ref, payload, updated_at)
+             VALUES ($1, 'inquiry', $2, $3, now())
+             ON CONFLICT (key) DO NOTHING
+             RETURNING key`,
+            [`inquiry_${candidateId}`, String(candidateRec.email || '').toLowerCase().slice(0, 160), JSON.stringify(candidateRec)]
+          );
+          if (!ins.rowCount) continue;
+          await pool.query(
+            `INSERT INTO audit_log (org_id, user_id, action, object, detail) VALUES ($1, $2, $3, $4, $5)`,
+            ['roksal', candidateRec.email || 'stranka', 'inquiry.submit', candidateId, JSON.stringify({ category: candidateRec.category, hasPhoto: candidateRec.hasSitePhoto, consentAt: nowIso })]
+          ).catch(() => {});
+          inquiryId = candidateId;
+          record = candidateRec;
+          mode = 'postgres';
+          break;
+        }
+        if (hasKv()) {
+          const existingKv = await loadPortalRecord('inquiry', candidateId, null);
+          if (existingKv) continue;
+          mode = await savePortalRecord('inquiry', candidateId, candidateRec, candidateRec.email);
+        }
+        inquiryId = candidateId;
+        record = candidateRec;
+        break;
+      }
+      if (!record || !inquiryId) {
+        return res.status(500).json({ ok: false, error: 'Generiranje enolične številke povpraševanja ni uspelo. Poskusite znova.' });
+      }
       _inquiries.set(inquiryId, record);
       if (_inquiries.size > 300) _inquiries.delete(_inquiries.keys().next().value);
-      const mode = await savePortalRecord('inquiry', inquiryId, record, record.email);
       await notifyNewInquiry(record);
       return res.status(200).json({ ok: true, inquiry: record, mode });
     }

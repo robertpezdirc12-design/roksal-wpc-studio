@@ -648,8 +648,9 @@ console.log('8) Ločeni dostopi (Pisarna / Monter) + stripFinancials za delovne 
       await storeHandler(req, res);
       return { statusCode: sc, payload: pl };
     };
-    await callStore({ action: 'inquiry.submit', inquiry: { id: 'POV-MAJA1', customerName: 'Maja Novak', phone: '041111222', lengthMm: 5000, widthOrHeightMm: 3000 } }, custCookie);
-    await callStore({ action: 'inquiry.submit', inquiry: { id: 'POV-DRUGI', customerName: 'Drug Kupec', phone: '041999888', email: 'drug@primer.si', lengthMm: 4000, widthOrHeightMm: 2000 } }, '');
+    const rMajaSub = await callStore({ action: 'inquiry.submit', inquiry: { id: 'POV-MAJA1', customerName: 'Maja Novak', phone: '041111222', lengthMm: 5000, widthOrHeightMm: 3000, consentPrivacy: true } }, custCookie);
+    const majaAssignedId = rMajaSub.payload?.inquiry?.id || '';
+    await callStore({ action: 'inquiry.submit', inquiry: { id: 'POV-DRUGI', customerName: 'Drug Kupec', phone: '041999888', email: 'drug@primer.si', lengthMm: 4000, widthOrHeightMm: 2000, consentPrivacy: true } }, '');
     await callStore({ action: 'share.save', shareId: 'sh-maja-1', snapshot: { project: { name: 'Terasa Maja' } } }, officeCookie);
     const rSigned = await callStore({ action: 'share.sign', shareId: 'sh-maja-1', signature: { signerName: 'Maja Novak', arabaEur: 950 } }, custCookie);
     ok(
@@ -663,9 +664,10 @@ console.log('8) Ločeni dostopi (Pisarna / Monter) + stripFinancials za delovne 
       rUnauthMy.statusCode === 401 &&
       rMajaMy.statusCode === 200 &&
       rMajaMy.payload?.inquiries?.length === 1 &&
-      rMajaMy.payload?.inquiries[0]?.id === 'POV-MAJA1' &&
+      /^POV-[0-9A-F]{8}$/.test(majaAssignedId) &&
+      rMajaMy.payload?.inquiries[0]?.id === majaAssignedId &&
       rMajaMy.payload?.quotes?.some((q) => q.shareId === 'sh-maja-1'),
-      'api/store.js customer.my_items: stranka vidi izključno svoje povpraševanje in podpisano ponudbo (brez tujih podatkov)'
+      'api/store.js customer.my_items: stranka vidi izključno svoje povpraševanje (strežniški ID) in podpisano ponudbo (brez tujih podatkov)'
     );
   } finally {
     mockGoogleSrv.close();

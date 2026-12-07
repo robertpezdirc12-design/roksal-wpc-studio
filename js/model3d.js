@@ -171,7 +171,8 @@ export function renderModel(ctx, w, h, scene) {
   const { elements, cam, hidden = new Set(), selected = null, highlight = [], explode = 0, dimOthers = false, grid = true, hover = null, sky = null, shadows = true } = scene;
   // nebo z mehkim gradientom (profesionalni videz ogledovalnika)
   // WebGL način: sceno (nebo/mreža/sence/ploskve) riše webgl3d, 2D ostane le za HUD
-  const glCanvas = typeof document !== 'undefined' ? document.getElementById('m3-gl') : null;
+  const mainInert = typeof document !== 'undefined' && !!document.querySelector('main')?.hasAttribute('inert');
+  const glCanvas = (!mainInert && typeof document !== 'undefined') ? document.getElementById('m3-gl') : null;
   const glOk = !!(glCanvas && (glCanvas._glOk ?? (glCanvas._glOk = (() => {
     try {
       return !!glCanvas.getContext('webgl', { antialias: true, alpha: true, depth: true, premultipliedAlpha: false, preserveDrawingBuffer: true })

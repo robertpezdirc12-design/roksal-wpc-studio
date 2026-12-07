@@ -163,7 +163,8 @@ const server = http.createServer(async (req, res) => {
     }
     const SPA_ROUTES = new Set(['/', '/portal', '/osebje', '/izris', '/salon', '/ponudba', '/projekti']);
     const isPonudbaSubroute = /^\/ponudba\/[A-Za-z0-9_.-]+$/.test(cleanRoute);
-    const relPath = (SPA_ROUTES.has(cleanRoute) || isPonudbaSubroute) ? 'index.html' : pathname.replace(/^\/+/, '');
+    const isIzrisSubroute = /^\/izris\/[A-Za-z0-9_-]+$/.test(cleanRoute);
+    const relPath = (SPA_ROUTES.has(cleanRoute) || isPonudbaSubroute || isIzrisSubroute) ? 'index.html' : pathname.replace(/^\/+/, '');
     const segments = relPath.split('/');
     // Strogo blokiraj skrite datoteke (.env, .git), mapo server/ in potovanja izven korena
     if (

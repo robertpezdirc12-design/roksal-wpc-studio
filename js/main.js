@@ -18,13 +18,13 @@ import { initWorkshop, refreshWorkshop } from './workshop.js';
 import { initDokumentacija, refreshDocs } from './dokumentacija.js';
 import { initKontrola, refreshKontrola } from './kontrola.js';
 import { initPisarna, refreshPisarna } from './pisarna.js';
-import { initVersions } from './versions.js';
+import { initVersions, applyPermissions } from './versions.js';
 import { initPalette } from './palette.js';
 import { initQuickActions } from './quickactions.js';
 import { initVariants } from './variants.js';
 import { initWizard } from './wizard.js';
 import { initSync, syncStatus } from './sync.js';
-import { applyParamsToForm } from './formmap.js';
+import { applyParamsToForm, generateFromForm } from './formmap.js';
 import {
   initShare, viewSVG, buildShareSnapshot, decodeSharePayload, recordClientFeedback,
   BUILD_STAGES, buildUpnQrSVG, getArabaConfig, getQuoteFlow,
@@ -41,7 +41,7 @@ import { initSettings, cycleTheme, playSound } from './settings.js';
 import {
   initPortals, setCustomerQuoteOpener, isLockedCustomerSession,
   enterCustomerPortal, openPortalAuthModal, getVerifiedGoogleIdentity, startGoogleOAuth,
-  hasStaffPortalSession, setOfficeUnlockHandler,
+  hasStaffPortalSession, setOfficeUnlockHandler, registerStudioBridge,
 } from './portals.js';
 import { phaseStatus, computeOffer } from './pisarna.js';
 import { runChecks } from './kontrola.js';
@@ -62,6 +62,7 @@ const IC = {
 };
 
 function boot() {
+  registerStudioBridge({ applyParamsToForm, generateFromForm, computeBOM, computeCut, decodeSharePayload, applyPermissions });
   initEditor(el('cad-canvas'));
   initTools();
   initMeasure();
@@ -2232,4 +2233,14 @@ function initHelpAndDocSearch() {
   }
 }
 
-boot();
+let _studioBooted = false;
+
+export function bootStudio() {
+  if (_studioBooted) return;
+  _studioBooted = true;
+  boot();
+}
+
+export { openCustomerView };
+
+bootStudio();

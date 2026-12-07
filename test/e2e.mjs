@@ -103,12 +103,27 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
   );
 
   // Mobilna širina 390 px na promocijski strani: brez vodoravnega prelivanja + lepljiva spodnja vrstica (≥44 px)
-  const plankAndPhoneOk = await page.evaluate(() => {
-    const planks = document.querySelectorAll('#customer-portal .cp-plank-card[data-promo-sample-col]').length;
+  const plankPhoneLegalPerf = await page.evaluate(() => {
+    const planks = document.querySelectorAll('#customer-portal a.cp-plank-card[data-promo-sample-col]').length;
+    const catLinks = document.querySelectorAll('#customer-portal a.cp-promo-card[data-promo-cat]').length;
     const phone = document.querySelector('#customer-portal .cp-top-phone');
-    return planks === 8 && !!phone && (phone.getAttribute('href') || '').includes('38664123020');
+    const footTxt = document.getElementById('cp-legal-footer')?.textContent || '';
+    const legalOk = footTxt.includes('2238578000') && footTxt.includes('SI46431829') && footTxt.includes('Zgornje Bitnje 186');
+    const jsonLdOk = (document.querySelector('script[type="application/ld+json"]')?.textContent || '').includes('SI46431829');
+    const jsResources = performance.getEntriesByType('resource').map((r) => r.name).filter((u) => u.includes('/js/chunks/'));
+    const studioMainLoaded = jsResources.some((u) => /\/js\/chunks\/(main|pdfexport|photoview|welcome|output|formmap|share|versions)-/.test(u));
+    return {
+      planks, catLinks,
+      phoneOk: !!phone && (phone.getAttribute('href') || '').includes('38664123020'),
+      legalOk, jsonLdOk,
+      jsChunks: jsResources.length,
+      studioMainLoaded,
+    };
   });
-  ok(plankAndPhoneOk, 'promocijska stran na /: 8 realističnih desk WoodCore® odtenkov in klikljiv telefon 064 123 020 v glavi');
+  ok(
+    plankPhoneLegalPerf.planks === 8 && plankPhoneLegalPerf.catLinks === 4 && plankPhoneLegalPerf.phoneOk && plankPhoneLegalPerf.legalOk && plankPhoneLegalPerf.jsonLdOk && !plankPhoneLegalPerf.studioMainLoaded && plankPhoneLegalPerf.jsChunks <= 5,
+    `v2.0 vstopna stran /: brez CAD Studia (${plankPhoneLegalPerf.jsChunks} lahkih modulov namesto 48), prave <a href> kartice (4+8), kolofon MŠ 2238578000 / DDV SI46431829 in JSON-LD`
+  );
 
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await sleep(250);
@@ -1078,15 +1093,56 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     inp.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await custPortalPage.waitForSelector('#cp-site-photo-preview', { timeout: 8000 });
-  await custPortalPage.evaluate(() => {
+
+  // v2.0 P0: 1) Brez mer blokirano; 2) Brez ZVOP-2 soglasja blokirano; 3) Ob napaki strežnika 500 NI lažnega uspeha, prikaže Poskusi znova + 064 123 020!
+  const p0GuardsOk = await custPortalPage.evaluate(async () => {
     document.getElementById('cp-name').value = 'Janez Kranjski';
     document.getElementById('cp-phone').value = '040 123 456';
     document.getElementById('cp-loc').value = 'Kranj';
     document.getElementById('cp-submit-inq').click();
+    const blockedNoDims = !document.getElementById('cp-err')?.hidden && !document.getElementById('cp-success-box');
+
+    const lenInp = document.getElementById('cp-len');
+    const sbInp = document.getElementById('cp-side-b');
+    const dim2Inp = document.getElementById('cp-dim2');
+    lenInp.value = '7500'; lenInp.dispatchEvent(new Event('change'));
+    sbInp.value = '3400'; sbInp.dispatchEvent(new Event('change'));
+    dim2Inp.value = '1600'; dim2Inp.dispatchEvent(new Event('change'));
+    document.getElementById('cp-name').value = 'Janez Kranjski';
+    document.getElementById('cp-phone').value = '040 123 456';
+    document.getElementById('cp-loc').value = 'Kranj';
+    document.getElementById('cp-submit-inq').click();
+    const blockedNoConsent = !document.getElementById('cp-err')?.hidden && !document.getElementById('cp-success-box');
+
+    const cChk = document.getElementById('cp-consent-privacy');
+    cChk.checked = true; cChk.dispatchEvent(new Event('change'));
+
+    // Simuliraj izpad strežnika (500) ob prvem pošiljanju
+    const origFetch = window.fetch;
+    window.fetch = async (...args) => {
+      if (String(args[0]).includes('/api/store')) {
+        return new Response(JSON.stringify({ ok: false, error: 'Začasna napaka povezave' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+      }
+      return origFetch(...args);
+    };
+    document.getElementById('cp-submit-inq').click();
+    await new Promise((r) => setTimeout(r, 150));
+    window.fetch = origFetch;
+
+    const noFakeSuccessOn500 = !document.getElementById('cp-success-box')
+      && !document.getElementById('cp-err')?.hidden
+      && (document.getElementById('cp-err')?.textContent || '').includes('064 123 020')
+      && (document.getElementById('cp-submit-inq')?.textContent || '').includes('Poskusi znova');
+    return blockedNoDims && blockedNoConsent && noFakeSuccessOn500;
+  });
+  ok(p0GuardsOk, 'v2.0 P0 zaščita obrazca: zavrne prazne mere in manjkajoče ZVOP-2 soglasje ter ob napaki 500 NE prikaže lažnega uspeha (gumb Poskusi znova + 064 123 020)');
+
+  await custPortalPage.evaluate(() => {
+    document.getElementById('cp-submit-inq').click();
   });
   await custPortalPage.waitForSelector('#cp-success-box', { timeout: 10000 });
   const inqSent = await custPortalPage.evaluate(() => document.getElementById('cp-success-box')?.textContent || '');
-  ok(inqSent.includes('POV-') && inqSent.includes('oddano') && inqSent.includes('vzorec') && inqSent.includes('fotomontažo'), 'portal Stranka: oddaja povpraševanja z vzorcem in fotografijo objekta vrne kodo POV-... in potrditev');
+  ok(/POV-[0-9A-F]{8}/.test(inqSent) && inqSent.includes('potrjeno') && inqSent.includes('vzorec') && inqSent.includes('fotomontažo'), 'portal Stranka: gumb Poskusi znova uspešno odda povpraševanje in vrne strežniško kodo POV-XXXXXXXX');
 
   // Stranka preveri 4-stopenjski sledilnik s klikom na #cp-track-submitted (0 €, brez razkritja osebnih podatkov)
   await custPortalPage.evaluate(() => document.getElementById('cp-track-submitted')?.click());
