@@ -136,7 +136,8 @@ async function notifyNewInquiry(record) {
       `Stranka: ${record.customerName} · Tel: ${record.phone}${record.email ? ' · E-pošta: ' + record.email : ''}`,
       `Kraj: ${record.location || 'ni naveden'}`,
       `Konstrukcija: ${record.categoryLabel} (${record.shape}-oblika) · ${record.lengthMm} × ${record.widthOrHeightMm} mm${record.sideBMm ? ` (B: ${record.sideBMm} mm${record.sideCMm ? `, C: ${record.sideCMm} mm` : ''})` : ''}`,
-      `Profil: ${record.profileId} · Barva: ${record.wpcColor}`,
+      `Profil: ${record.profileId} · Barva: ${record.wpcColor}${record.surface ? ` · Površina: ${record.surface}` : ''}`,
+      `Dostava: ${record.delivery === 'pickup' ? 'Osebni prevzem v salonu Kranj' : 'Dostava po Sloveniji (cena po naslovu in teži)'}`,
       `Vzorec po pošti: ${record.wantSample ? ('DA – ' + (record.sampleAddress || 'naslov ob klicu')) : 'NE'}`,
       `Montaža ekipe Roksal: ${record.wantMontage ? 'DA' : 'Samo material'}`,
       `Soglasje ZVOP-2/GDPR: DA (${record.consentAt || record.createdAt})`,
@@ -481,6 +482,8 @@ module.exports = async function handler(req, res) {
           categoryLabel: String(inqIn.categoryLabel || 'Terasa').slice(0, 80),
           profileId: String(inqIn.profileId || 'wc-klasik-4000').slice(0, 64),
           wpcColor: String(inqIn.wpcColor || 'amazon-wood').slice(0, 40),
+          surface: String(inqIn.surface || '').slice(0, 40),
+          delivery: String(inqIn.delivery || 'delivery').slice(0, 16),
           lengthMm: Math.round(rawLen),
           widthOrHeightMm: Math.round(rawDim2),
           shape,
@@ -894,6 +897,49 @@ module.exports = async function handler(req, res) {
       const orgId = String(body.orgId || 'default').slice(0, 64);
       const r = await pool.query('SELECT id, name, number, updated_at FROM projects WHERE deleted = false AND org_id = $1 ORDER BY updated_at DESC LIMIT 50', [orgId]);
       return res.status(200).json({ ok: true, projects: r.rows });
+    }
+
+    if (action === 'newsletter.subscribe') {
+      const email = String(body.email || '').trim().slice(0, 120);
+      const name = String(body.name || '').trim().slice(0, 120);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        return res.status(400).json({ ok: false, error: 'Vpišite veljaven e-poštni naslov.' });
+      }
+      const id = 'NL-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+      const rec = { id, email, name, createdAt: new Date().toISOString(), kind: 'newsletter' };
+      const pool = getDbPool();
+      if (pool) {
+        await ensurePortalSchema(pool);
+        await pool.query(`INSERT INTO portal_records (key, kind, owner_ref, payload, updated_at) VALUES ($1, 'newsletter', $2, $3, now()) ON CONFLICT (key) DO NOTHING`, [`newsletter_${id}`, email, JSON.stringify(rec)]).catch(() => {});
+      } else {
+        // in-memory fallback
+        if (!global._newsletter) global._newsletter = new Map();
+        global._newsletter.set(id, rec);
+      }
+      return res.status(200).json({ ok: true, id });
+    }
+
+    if (action === 'contractor.register') {
+      const name = String(body.name || '').trim().slice(0, 120);
+      const company = String(body.company || '').trim().slice(0, 160);
+      const phone = String(body.phone || '').trim().slice(0, 40);
+      const email = String(body.email || '').trim().slice(0, 120);
+      const region = String(body.region || '').trim().slice(0, 120);
+      const note = String(body.note || '').trim().slice(0, 1000);
+      if (!name || !phone) {
+        return res.status(400).json({ ok: false, error: 'Vpišite ime in telefonsko številko.' });
+      }
+      const id = 'POD-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+      const rec = { id, name, company, phone, email, region, note, createdAt: new Date().toISOString(), kind: 'contractor' };
+      const pool = getDbPool();
+      if (pool) {
+        await ensurePortalSchema(pool);
+        await pool.query(`INSERT INTO portal_records (key, kind, owner_ref, payload, updated_at) VALUES ($1, 'contractor', $2, $3, now()) ON CONFLICT (key) DO NOTHING`, [`contractor_${id}`, email || phone, JSON.stringify(rec)]).catch(() => {});
+      } else {
+        if (!global._contractors) global._contractors = new Map();
+        global._contractors.set(id, rec);
+      }
+      return res.status(200).json({ ok: true, id });
     }
 
     return res.status(400).json({ error: 'neznan action: ' + action.slice(0, 40) });

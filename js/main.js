@@ -593,7 +593,7 @@ function openCustomerView(sharedSnap = null) {
   if (copyBtn) copyBtn.hidden = !!(sharedSnap && isLockedCustomerSession());
   cv.hidden = false;
   document.querySelector('.topbar')?.setAttribute('inert', '');
-  document.querySelector('main')?.setAttribute('inert', '');
+  document.querySelector('#main-content')?.setAttribute('inert', '');
   (el('cv-client-name') || el('cv-close'))?.focus();
 }
 
@@ -611,7 +611,7 @@ function closeCustomerView() {
     return;
   }
   document.querySelector('.topbar')?.removeAttribute('inert');
-  document.querySelector('main')?.removeAttribute('inert');
+  document.querySelector('#main-content')?.removeAttribute('inert');
   (_lastCvTrigger || el('btn-customer'))?.focus?.();
 }
 

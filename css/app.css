@@ -1983,6 +1983,11 @@ body.theme-dark .cp-prof-card.active { background: #1e3a5f; border-color: #60a5f
 .cp-prof-svg { flex-shrink: 0; display: flex; align-items: center; }
 .cp-prof-meta b { display: block; font-size: 12px; }
 .cp-prof-meta span { display: block; font-size: 11px; opacity: .82; line-height: 1.25; }
+.cp-prof-meta small.cp-prof-stock { display: block; font-size: 10px; color: #16a34a; margin-top: 2px; font-weight: 600; }
+.cp-surface-cards { display: flex; gap: 8px; flex-wrap: wrap; }
+.cp-surface-card { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 1.5px solid var(--v2-line,#e2e8f0); border-radius: 8px; background: var(--v2-surface-2,#f8fafc); cursor: pointer; font-size: 12px; }
+.cp-surface-card.active { border-color: var(--v2-accent,#0f4c5c); background: var(--v2-accent-soft,rgba(15,76,92,.08)); }
+.cp-surface-card small { font-size: 10px; opacity: .7; }
 .cp-swatches-labeled { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 7px; }
 .cp-swatch-tile { display: flex; align-items: center; gap: 7px; border: 1.5px solid var(--v2-line, #cbd5e1); background: var(--v2-surface-2, #f8fafc); color: inherit; border-radius: 9px; padding: 5px 7px; cursor: pointer; text-align: left; }
 body.theme-dark .cp-swatch-tile { background: #1e293b; border-color: #334155; color: #f1f5f9; }
@@ -2130,8 +2135,9 @@ body.portal-monter #tab-office {
   padding: 6px 13px;
   border-radius: 999px;
   border: 1.5px solid #8b5a34;
-  background: color-mix(in srgb, #8b5a34 9%, var(--panel, #fff));
-  color: inherit;
+  /* fiksna barva (ne "inherit") – sicer jo axe/brskalnik prebere kot #17202b na prosojnem ozadju */
+  background: #f7f1ec;
+  color: #17202b;
   text-decoration: none;
   font-weight: 700;
   font-size: 13px;
@@ -2240,7 +2246,13 @@ body.theme-dark .cp-plank-cta { color: #60a5fa; }
 }
 @media (max-width: 480px) {
   .cp-plank-grid { grid-template-columns: 1fr; }
-  .tabs { mask-image: linear-gradient(to right, black 85%, transparent 100%); -webkit-mask-image: linear-gradient(to right, black 85%, transparent 100%); }
+}
+/* puščica "drsi" za vodoravne trakove z več vsebine, kot jo ima zaslon (fade + diskretna puščica) */
+@media (max-width: 620px) {
+  .cp-nav {
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
+  }
 }
 
 /* ---- v2.0.0: Prave <a href> povezave, hitri predizbori mer, ZVOP-2/GDPR soglasje + kolofon ---- */
@@ -2448,6 +2460,9 @@ body.theme-dark .cp-lp-material__list b { color: #e2ab6d; }
 .cp-lp-refs img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; transition: transform .45s ease; }
 .cp-lp-refs figure:hover img { transform: scale(1.035); }
 .cp-lp-refs figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 12px 10px; background: linear-gradient(to top, rgba(15, 23, 42, .86), rgba(15, 23, 42, 0)); color: #f8fafc; font-size: 11.5px; font-weight: 600; }
+.cp-lp-apps { display: flex; flex-wrap: wrap; gap: 8px; }
+.cp-lp-app { display: inline-block; padding: 9px 14px; border: 1.5px solid var(--v2-line, #e2e8f0); border-radius: 10px; background: var(--v2-surface, #fff); font-size: 13px; font-weight: 600; color: var(--v2-ink-2, #334155); text-decoration: none; transition: border-color .15s, color .15s, transform .15s; }
+.cp-lp-app:hover { border-color: #22c55e; color: #16a34a; transform: translateY(-1px); }
 
 .cp-lp-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .cp-lp-steps li { padding: 18px 18px 16px; border-radius: 14px; background: var(--panel, #fff); border: 1px solid var(--v2-line, #dbe3ef); }
@@ -2503,7 +2518,7 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 }
 
 @media (max-width: 620px) {
-  .cp-nav { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .cp-nav { flex-wrap: nowrap; overflow-x: auto; padding-right: 26px; padding-bottom: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .cp-nav::-webkit-scrollbar { display: none; }
   .cp-nav > * { flex: 0 0 auto; }
 }

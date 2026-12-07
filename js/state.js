@@ -11,16 +11,26 @@ export const bus = {
 // ---- Barvni odtenki WoodCore® (60 % bambusova vlakna + 30 % recikliran HDPE + 10 % aditivi) ----
 // Uradna barvna lestvica Roksal: 5 x KLASIK + 2 x RUSTIK za terase, ograje in fasade
 // + White, ki je na voljo samo za pokončno POLNO DESKO-100 (roksal.com/woodcore-wpc-deske/barvni-odtenki)
+// profiles = seznam profilov (id iz PROFILES), za katere je odtenek na voljo (roksal.com barvni odtenki)
 export const WOODCORE_COLORS = [
-  { id: 'amazon-wood', name: 'Amazon wood', family: 'KLASIK', hex: '#4d4a47', grain: '#383533', photo: '/docs/photos/odtenki/amazon-wood.webp', tex: '/docs/photos/tex/amazon-wood.webp', note: 'Grafitno siva – terase, Romb, Kubo' },
-  { id: 'ash-wood', name: 'Ash wood', family: 'KLASIK', hex: '#9aa0a3', grain: '#7b8184', photo: '/docs/photos/odtenki/ash-wood.webp', tex: '/docs/photos/tex/ash-wood.webp', note: 'Svetlo siva – terase, ograje, fasade' },
-  { id: 'golden-teak', name: 'Golden teak', family: 'KLASIK', hex: '#b06a33', grain: '#8a4f24', photo: '/docs/photos/odtenki/golden-teak.webp', tex: '/docs/photos/tex/golden-teak.webp', note: 'Topla zlato-oranžna – terase, Romb, Polna' },
-  { id: 'burma-teak', name: 'Burma teak', family: 'KLASIK', hex: '#8d5a44', grain: '#6a4030', photo: '/docs/photos/odtenki/burma-teak.webp', tex: '/docs/photos/tex/burma-teak.webp', note: 'Prigušena rdečkasto-rjava – terase, Polna-100' },
-  { id: 'oak', name: 'Oak wood', family: 'KLASIK', hex: '#b68952', grain: '#8e6738', photo: '/docs/photos/odtenki/oak-wood.webp', tex: '/docs/photos/tex/oak-wood.webp', note: 'Svetel meden hrast – terase, ograje, napušči' },
-  { id: 'rustic-oak', name: 'Rustic oak', family: 'RUSTIK', hex: '#9a6a41', grain: '#6f4a2c', photo: '/docs/photos/odtenki/rustic-oak.webp', tex: '/docs/photos/tex/rustic-oak.webp', note: 'Staran les, dvotonsko zrno – gladka / rebrasta stran' },
-  { id: 'rustic-walnut', name: 'Rustic walnut', family: 'RUSTIK', hex: '#5c3c28', grain: '#42291a', photo: '/docs/photos/odtenki/rustic-walnut.webp', tex: '/docs/photos/tex/rustic-walnut.webp', note: 'Temni oreh – gladka / rebrasta stran' },
-  { id: 'white', name: 'White', family: 'KLASIK', hex: '#c4c4c2', grain: '#a3a3a1', photo: '/docs/photos/odtenki/white.webp', tex: '/docs/photos/tex/white.webp', note: 'Svetlo srebrna – samo pokončna POLNA DESKA-100', fenceOnly: true },
+  { id: 'amazon-wood', name: 'Amazon wood', family: 'KLASIK', hex: '#4d4a47', grain: '#383533', photo: '/docs/photos/odtenki/amazon-wood.webp', tex: '/docs/photos/tex/amazon-wood.webp', note: 'Grafitno siva – terase, Romb, Kubo', profiles: ['wc-klasik-4000', 'wc-klasik-2200', 'wc-rustic-4000', 'wc-romb-67x26', 'wc-kubo-80x42'] },
+  { id: 'ash-wood', name: 'Ash wood', family: 'KLASIK', hex: '#9aa0a3', grain: '#7b8184', photo: '/docs/photos/odtenki/ash-wood.webp', tex: '/docs/photos/tex/ash-wood.webp', note: 'Svetlo siva – terase, ograje, fasade', profiles: ['wc-klasik-4000', 'wc-klasik-2200', 'wc-rustic-4000', 'wc-romb-67x26', 'wc-polna-100', 'wc-polna-128', 'wc-kubo-80x42'] },
+  { id: 'golden-teak', name: 'Golden teak', family: 'KLASIK', hex: '#b06a33', grain: '#8a4f24', photo: '/docs/photos/odtenki/golden-teak.webp', tex: '/docs/photos/tex/golden-teak.webp', note: 'Topla zlato-oranžna – terase, Romb, Polna', profiles: ['wc-klasik-4000', 'wc-klasik-2200', 'wc-rustic-4000', 'wc-romb-67x26', 'wc-polna-100', 'wc-polna-128'] },
+  { id: 'burma-teak', name: 'Burma teak', family: 'KLASIK', hex: '#8d5a44', grain: '#6a4030', photo: '/docs/photos/odtenki/burma-teak.webp', tex: '/docs/photos/tex/burma-teak.webp', note: 'Prigušena rdečkasto-rjava – terase, Polna-100', profiles: ['wc-klasik-4000', 'wc-klasik-2200', 'wc-rustic-4000', 'wc-romb-67x26', 'wc-polna-100'] },
+  { id: 'oak', name: 'Oak wood', family: 'KLASIK', hex: '#b68952', grain: '#8e6738', photo: '/docs/photos/odtenki/oak-wood.webp', tex: '/docs/photos/tex/oak-wood.webp', note: 'Svetel meden hrast – terase, ograje, napušči', profiles: ['wc-klasik-4000', 'wc-klasik-2200', 'wc-rustic-4000', 'wc-romb-67x26', 'wc-polna-100', 'wc-polna-128', 'wc-kubo-80x42'] },
+  { id: 'rustic-oak', name: 'Rustic oak', family: 'RUSTIK', hex: '#9a6a41', grain: '#6f4a2c', photo: '/docs/photos/odtenki/rustic-oak.webp', tex: '/docs/photos/tex/rustic-oak.webp', note: 'Staran les, dvotonsko zrno – gladka / rebrasta stran', profiles: ['wc-klasik-4000', 'wc-klasik-2200', 'wc-rustic-4000', 'wc-romb-67x26', 'wc-polna-100', 'wc-polna-128'] },
+  { id: 'rustic-walnut', name: 'Rustic walnut', family: 'RUSTIK', hex: '#5c3c28', grain: '#42291a', photo: '/docs/photos/odtenki/rustic-walnut.webp', tex: '/docs/photos/tex/rustic-walnut.webp', note: 'Temni oreh – gladka / rebrasta stran', profiles: ['wc-klasik-4000', 'wc-klasik-2200', 'wc-rustic-4000', 'wc-romb-67x26', 'wc-polna-100', 'wc-polna-128', 'wc-kubo-80x42'] },
+  { id: 'white', name: 'White', family: 'KLASIK', hex: '#c4c4c2', grain: '#a3a3a1', photo: '/docs/photos/odtenki/white.webp', tex: '/docs/photos/tex/white.webp', note: 'Svetlo srebrna – samo pokončna POLNA DESKA-100', fenceOnly: true, profiles: ['wc-polna-100'] },
 ];
+
+export function woodcoreColorsForProfile(profileId) {
+  if (!profileId) return WOODCORE_COLORS.slice();
+  return WOODCORE_COLORS.filter((c) => Array.isArray(c.profiles) && c.profiles.includes(profileId));
+}
+
+export function woodcoreColorAvailable(profileId, colorId) {
+  return woodcoreColorsForProfile(profileId).some((c) => c.id === colorId);
+}
 export function woodcoreColorById(id) {
   return WOODCORE_COLORS.find(c => c.id === id) || WOODCORE_COLORS[0];
 }

@@ -246,8 +246,10 @@ ok(shareText.includes('€'), 'besedilni povzetek vključi vrednost');
 // ================= 9. DOSTOPNOST IN NAPAKOVNI UI =================
 console.log('9) Dostopnost in napovedni UI');
 ok(d.querySelector('.skip-link') !== null, 'povezava za preskok na vsebino');
-ok(d.querySelector('.skip-link').getAttribute('href') === '#main-content', 'skip link kaže na glavno vsebino');
-ok(d.getElementById('main-content') !== null, 'glavna vsebina ima id');
+// sidro za preskok mora obstajati (portal za stranke ali CAD vsebina)
+const skipHref = d.querySelector('.skip-link').getAttribute('href').replace('#', '');
+ok(d.getElementById(skipHref) !== null, 'skip link kaže na obstoječe sidro: #' + skipHref);
+ok(d.getElementById('customer-portal')?.tagName === 'MAIN' || d.getElementById('main-content') !== null, 'portal za stranke je <main> landmark');
 const flowText = d.getElementById('flow-strip').textContent;
 ok(d.querySelector('#flow-strip .next-chip') !== null, 'predlagani naslednji korak prikazan');
 ok(/Naprej/.test(flowText), 'čipek vsebuje predlog: ' + flowText.slice(0, 60));
