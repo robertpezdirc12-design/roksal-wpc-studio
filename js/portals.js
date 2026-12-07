@@ -1384,33 +1384,64 @@ function buildLiveWoodCoreSVG(st) {
   const col = woodcoreColorById(st.wpcColor);
   const L = Math.max(500, +st.lengthMm || 5000);
   const W = Math.max(400, +st.widthOrHeightMm || 3000);
+  const texSrc = col.tex || col.photo || '';
   const grainDefs = `<defs>
     <linearGradient id="cpWoodGrad" x1="0" y1="0" x2="1" y2="0.15">
       <stop offset="0%" stop-color="${col.hex}"/>
       <stop offset="52%" stop-color="${col.grain}"/>
       <stop offset="100%" stop-color="${col.hex}"/>
     </linearGradient>
+    <pattern id="cpTexPat" patternUnits="objectBoundingBox" patternContentUnits="objectBoundingBox" width="1" height="1">
+      <image href="${texSrc}" xlink:href="${texSrc}" width="1" height="1" preserveAspectRatio="none"/>
+    </pattern>
+    <linearGradient id="cpSlatShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.18"/>
+      <stop offset="30%" stop-color="#ffffff" stop-opacity="0.02"/>
+      <stop offset="70%" stop-color="#000000" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.36"/>
+    </linearGradient>
   </defs>`;
   if (st.category === 'deck' || st.category === 'soffit') {
     const rows = 11;
+    let clips = '';
     let rects = '';
+    // Fotografska tekstura odtenka: vsaka deska pokaže drug izsek, da se zrno ne ponavlja
+    const windows = [0, 74, 22, 96, 44, 12, 88, 34, 60, 8, 78];
     for (let i = 0; i < rows; i++) {
       const y = 26 + i * 16;
-      const jointX = (i % 2 === 0 ? 0.64 : 0.36) * 340 + 30;
+      const jointX = ((i % 2 === 0 ? 0.64 : 0.36) * 340 + 30).toFixed(1);
       const split = L > 4000;
-      if (split) {
-        rects += `<rect x="30" y="${y}" width="${jointX - 32}" height="13" rx="2" fill="url(#cpWoodGrad)" stroke="${col.grain}" stroke-width="0.8"/>`;
-        rects += `<rect x="${jointX}" y="${y}" width="${370 - jointX}" height="13" rx="2" fill="url(#cpWoodGrad)" stroke="${col.grain}" stroke-width="0.8"/>`;
-      } else {
-        rects += `<rect x="30" y="${y}" width="340" height="13" rx="2" fill="url(#cpWoodGrad)" stroke="${col.grain}" stroke-width="0.8"/>`;
-      }
-      rects += `<line x1="36" y1="${y + 6.5}" x2="364" y2="${y + 6.5}" stroke="${col.grain}" stroke-width="0.55" opacity="0.45"/>`;
+      clips += `<clipPath id="cpRow${i}"><rect x="30" y="${y}" width="340" height="13" rx="1.4"/></clipPath>`;
+      rects += `<image href="${texSrc}" xlink:href="${texSrc}" x="${(30 - windows[i] * 0.45).toFixed(1)}" y="${y}" width="436" height="13" preserveAspectRatio="none" clip-path="url(#cpRow${i})"/>`;
+      rects += `<rect x="30" y="${y}" width="340" height="13" rx="1.4" fill="url(#cpBoardShade)"/>`;
+      rects += `<line x1="30" y1="${y + 6.4}" x2="370" y2="${y + 6.4}" stroke="#0f172a" stroke-width="1.1" opacity="0.26"/>`;
+      rects += `<line x1="30" y1="${y + 7.7}" x2="370" y2="${y + 7.7}" stroke="#ffffff" stroke-width="0.8" opacity="0.09"/>`;
+      if (split) rects += `<line x1="${jointX}" y1="${y}" x2="${jointX}" y2="${y + 13}" stroke="#0f172a" stroke-width="1.8" opacity="0.9"/>`;
     }
-    return `<svg viewBox="0 0 400 225" width="100%" height="205" role="img" aria-label="Predogled WoodCore konstrukcije">
-      ${grainDefs}
+    const deckDefs = `<defs>
+      <linearGradient id="cpBoardShade" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.18"/>
+        <stop offset="26%" stop-color="#ffffff" stop-opacity="0.02"/>
+        <stop offset="64%" stop-color="#000000" stop-opacity="0.03"/>
+        <stop offset="100%" stop-color="#000000" stop-opacity="0.34"/>
+      </linearGradient>
+      <linearGradient id="cpDeckVignette" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#0f172a" stop-opacity="0.34"/>
+        <stop offset="16%" stop-color="#0f172a" stop-opacity="0"/>
+        <stop offset="84%" stop-color="#0f172a" stop-opacity="0"/>
+        <stop offset="100%" stop-color="#0f172a" stop-opacity="0.4"/>
+      </linearGradient>
+      <filter id="cpDeckShadow" x="-25%" y="-25%" width="150%" height="160%">
+        <feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#020617" flood-opacity="0.55"/>
+      </filter>
+      ${clips}
+    </defs>`;
+    return `<svg viewBox="0 0 400 225" width="100%" height="205" role="img" aria-label="Predogled WoodCore terase v odtenku ${esc(col.name)}">
+      ${deckDefs}
       <rect width="400" height="225" rx="12" fill="#0f172a"/>
-      <rect x="24" y="20" width="352" height="184" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
-      ${rects}
+      <rect x="24" y="20" width="352" height="184" rx="6" fill="#1e293b" stroke="#475569" stroke-width="1.3"/>
+      <g filter="url(#cpDeckShadow)">${rects}</g>
+      <rect x="30" y="26" width="340" height="173" fill="url(#cpDeckVignette)"/>
       <text x="30" y="217" fill="#cbd5e1" font-size="10.6" font-family="system-ui,sans-serif">${+st.lengthMm >= 300 && +st.widthOrHeightMm >= 300 ? `${(L / 1000).toFixed(2).replace('.', ',')} m × ${(W / 1000).toFixed(2).replace('.', ',')} m` : 'Vzorčni prikaz · vpišite mere'} · ${esc(col.name)} · 15 let garancije</text>
     </svg>`;
   }
@@ -1426,12 +1457,15 @@ function buildLiveWoodCoreSVG(st) {
     const count = 24;
     for (let i = 0; i < count; i++) {
       const x = 32 + i * (336 / count);
-      slats += `<rect x="${x.toFixed(1)}" y="34" width="${Math.max(5, 336 / count - 3).toFixed(1)}" height="148" rx="1.5" fill="url(#cpWoodGrad)" stroke="${col.grain}" stroke-width="0.7"/>`;
+      const sw = Math.max(5, 336 / count - 3).toFixed(1);
+      slats += `<rect x="${x.toFixed(1)}" y="34" width="${sw}" height="148" rx="1.5" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.5" stroke-opacity="0.5"/>`;
+      slats += `<rect x="${x.toFixed(1)}" y="34" width="${sw}" height="148" rx="1.5" fill="url(#cpSlatShade)" stroke="none"/>`;
     }
   } else {
     const rows = 9;
     for (let r = 0; r < rows; r++) {
-      slats += `<rect x="30" y="${36 + r * 16}" width="340" height="12.5" rx="1.5" fill="url(#cpWoodGrad)" stroke="${col.grain}" stroke-width="0.7"/>`;
+      slats += `<rect x="30" y="${36 + r * 16}" width="340" height="12.5" rx="1.5" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.5" stroke-opacity="0.5"/>`;
+      slats += `<rect x="30" y="${36 + r * 16}" width="340" height="12.5" rx="1.5" fill="url(#cpSlatShade)" stroke="none"/>`;
     }
   }
   let gateSvg = '';
@@ -1459,7 +1493,7 @@ function buildLiveWoodCoreSVG(st) {
     ${slats}
     ${gateSvg}
     ${postsSvg}
-    <rect x="25" y="24" width="350" height="7" rx="2" fill="${col.grain}"/>
+    <rect x="25" y="24" width="350" height="7" rx="2" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.4" stroke-opacity="0.5"/>
     <text x="26" y="216" fill="#cbd5e1" font-size="10.5" font-family="system-ui,sans-serif">${+st.lengthMm >= 300 && +st.widthOrHeightMm >= 300 ? `${(totalL / 1000).toFixed(2).replace('.', ',')} m × ${(W / 1000).toFixed(2).replace('.', ',')} m` : 'Vzorčni prikaz · vpišite mere'} · ${esc(shapeLabel)}${hasGate ? ' + vrata' : ''} · ${esc(col.name)}</text>
   </svg>`;
 }
@@ -1609,11 +1643,13 @@ function renderLegalFooterHTML(includeId = false) {
         <b>ROKSAL, trgovina in posredništvo, d.o.o.</b>
         <span>Sedež družbe: Zgornje Bitnje 186, 4209 Žabnica · PE Razstavni salon in skladišče: <b>Savska loka 21, 4000 Kranj</b></span>
         <span>Matična št.: <b>2238578000</b> · ID za DDV: <b>SI46431829</b> (davčni zavezanec) · Vpis: Okrožno sodišče v Kranju</span>
+        <span class="cp-hours"><b>Salon Savska loka 21:</b> pon–čet 7.30–15.30 · pet 7.30–14.00 · pon in sre do 18.00 po dogovoru · sob, ned in prazniki zaprto</span>
       </div>
       <div class="cp-contact-strip">
         <span>Terase: <a href="tel:+38664123020">064 123 020</a></span>
         <span>Ograje in fasade: <a href="tel:+38664123030">064 123 030</a></span>
         <span><a href="mailto:info@roksal.com">info@roksal.com</a></span>
+        <a href="https://www.google.com/maps/search/?api=1&amp;query=Roksal+Savska+loka+21+Kranj" target="_blank" rel="noopener" class="cp-legal-link">Pokaži pot ↗</a>
         <a href="https://roksal.com/pravno-obvestilo/" target="_blank" rel="noopener" class="cp-legal-link" data-open-privacy="1">Varstvo podatkov (ZVOP-2)</a>
         <a href="https://roksal.com/splosni-pogoji/" target="_blank" rel="noopener" class="cp-legal-link">Splošni pogoji</a>
         <a href="/osebje" id="cp-footer-portal" class="cp-staff-footlink" rel="nofollow">Prijava za osebje</a>
@@ -1646,130 +1682,206 @@ function renderPrivacyModalHTML() {
 }
 
 function renderPromoHomeHTML() {
+  const REFS = [
+    { src: '/docs/photos/ref/ref-sunrose-pool.webp', cap: 'Bazenska terasa · Sunrose 7, Bohinj', alt: 'Bazenska terasa iz WoodCore desk ob hotelu Sunrose 7 v Bohinju' },
+    { src: '/docs/photos/ref/ref-terrace-236.webp', cap: 'Bazenska terasa s pergolo', alt: 'Bazenska terasa iz WPC desk s pergolo in ležalniki' },
+    { src: '/docs/photos/ref/ref-detail.webp', cap: 'Detajl fuge in zaključne letve', alt: 'Detajl stika desk WoodCore in zaključne letve' },
+    { src: '/docs/photos/ref/ref-rooftop.webp', cap: 'Strešna terasa nad mestom', alt: 'Strešna terasa iz WPC desk z jedilno mizo in razgledom' },
+    { src: '/docs/photos/ref/ref-terrace-232.webp', cap: 'Terasa ob bazenu, svetel odtenek', alt: 'Terasa ob bazenu iz svetlih WPC desk' },
+    { src: '/docs/photos/ref/ref-walnut.webp', cap: 'Temnejši odtenek z vidno strukturo', alt: 'Terasa v temnejšem odtenku z vidno strukturo desk' },
+  ];
+
   return `
-    <section class="cp-promo-hero" aria-label="Predstavitev Roksal WoodCore">
-      <div class="cp-promo-copy">
-        <div class="cp-promo-kicker">ROKSAL D.O.O. · 20 LET NA TRGU · 15 LET PISNE GARANCIJE</div>
-        <h1>Teraso, ograjo ali fasado izrišite v 4 korakih — osebna ponudba v 1–2 delovnih dneh</h1>
-        <p class="cp-promo-lead">WoodCore® lesni kompozit naravnega videza brez brušenja, oljenja in trščic. Vnesite mere, izberite odtenek ter prejmite natančen izračun z optimalnim razrezom palic, izmero in montažo naše lastne ekipe.</p>
-        <div class="cp-promo-actions">
-          <a href="/izris" class="btn primary big" id="cp-hero-start">Začni brezplačen izris →</a>
-          <a href="#cp-colors-sec" class="btn big" id="cp-hero-samples">Izberi barvo in vzorec</a>
-        </div>
-        <div class="cp-hero-microproof">✓ Brezplačen izris in vzorec na dom · Brez obveznosti · Uradni podatki Roksal d.o.o. (2006–2026)</div>
-        <div class="cp-promo-metrics" aria-label="Dejstva in reference Roksal">
-          <div><b>20 let</b><span>tradicije na trgu</span></div>
-          <div><b>15 let</b><span>pisne garancije WoodCore®</span></div>
-          <div><b>9.321</b><span>zadovoljnih naročnikov</span></div>
-          <div><b>419.445</b><span>vgrajenih desk</span></div>
-        </div>
-      </div>
-      <figure class="cp-hero-figure">
+    <section class="cp-lp-hero" aria-label="Roksal WoodCore – terase, ograje in fasade">
+      <figure class="cp-lp-hero__media">
         <img src="/docs/photos/hero-sunrose7.webp" alt="Izvedba WoodCore WPC terase ob bazenu – Boutique Hotel Sunrose 7 v Bohinju (odtenek Rustic Oak)" width="1280" height="800" fetchpriority="high" decoding="async">
-        <figcaption class="cp-hero-caption">Lastna izvedba Roksal · Boutique Hotel Sunrose 7, Bohinj (WoodCore® Rustic Oak)</figcaption>
+        <figcaption>Lastna izvedba · Boutique Hotel Sunrose 7, Bohinj · WoodCore® Rustic oak</figcaption>
       </figure>
-    </section>
-
-    <section class="cp-promo-section" aria-label="Program izdelkov WoodCore">
-      <div class="cp-sec-head">
-        <h2>Izberite konstrukcijo za izris po meri</h2>
-        <span class="muted">Vsaka kartica odpre prilagojen 4-koračni konfigurator</span>
-      </div>
-      <div class="cp-promo-products">
-        <a href="/izris/terasa" class="cp-promo-card" data-promo-cat="deck">
-          <div class="cp-card-photo">
-            <img src="/docs/photos/cat-terasa.webp" alt="Izvedba WPC terase WoodCore Oak Wood z zaključno letvijo" width="640" height="400" loading="lazy" decoding="async">
-          </div>
-          <div class="cp-card-body">
-            <span class="cp-promo-tag">KLASIK & RUSTIC 150×25</span>
-            <h3>WPC terase po meri</h3>
-            <p>Kombinacija palic 4,0 m + 2,2 m za minimalen odpad, skrito INOX vijačenje in protizdrsna površina za bazene, vrtove in balkone.</p>
-            <span class="cp-promo-cta-link">Izriši teraso →</span>
-          </div>
-        </a>
-        <a href="/izris/ograja-precna" class="cp-promo-card" data-promo-cat="fence-horiz">
-          <div class="cp-card-photo">
-            <img src="/docs/photos/cat-ograja-precna.webp" alt="Lomljena L-ograja WoodCore Romb Amazon Wood na balkonu" width="640" height="400" loading="lazy" decoding="async">
-          </div>
-          <div class="cp-card-body">
-            <span class="cp-promo-tag">ROMB 67×26 + ALU JEDRO</span>
-            <h3>Prečne in lomljene L/U ograje</h3>
-            <p>Vizualna izbira ravne, L ali U postavitve z vrati. Notranja aluminijasta ojačitev preprečuje krivljenje do razpona 1,8 m — tudi na obstoječe stebričke.</p>
-            <span class="cp-promo-cta-link">Izriši prečno ograjo →</span>
-          </div>
-        </a>
-        <a href="/izris/ograja-pokoncna" class="cp-promo-card" data-promo-cat="fence-vert">
-          <div class="cp-card-photo">
-            <img src="/docs/photos/cat-ograja-pokoncna.webp" alt="Pokončna ograja WoodCore Polna deska 100 v odtenku Rustic Oak" width="640" height="400" loading="lazy" decoding="async">
-          </div>
-          <div class="cp-card-body">
-            <span class="cp-promo-tag">POLNA DESKA 100 / 128</span>
-            <h3>Pokončne ograje in vrata</h3>
-            <p>Masivni polni profili brez votlih komor, enako obdelani z obeh strani, z aluminijastim zaključnim ročajem in prehodnimi vrati po meri.</p>
-            <span class="cp-promo-cta-link">Izriši pokončno ograjo →</span>
-          </div>
-        </a>
-        <a href="/izris/fasada" class="cp-promo-card" data-promo-cat="facade">
-          <div class="cp-card-photo">
-            <img src="/docs/photos/cat-fasada.webp" alt="Prezračevana fasada WoodCore Kubo in stropni opaž Romb v odtenku Rustic Walnut" width="640" height="400" loading="lazy" decoding="async">
-          </div>
-          <div class="cp-card-body">
-            <span class="cp-promo-tag">KUBO 80×42 & NAPUŠČI</span>
-            <h3>Prezračevane fasade in stropi</h3>
-            <p>Arhitekturni 3D profili z ALU ojačitvijo za fasadne poudarke, nadstreške, letne kuhinje in stropne opaže brez vzdrževanja.</p>
-            <span class="cp-promo-cta-link">Izriši fasado →</span>
-          </div>
-        </a>
+      <div class="cp-lp-hero__copy">
+        <p class="cp-lp-kicker">Roksal d.o.o. · Kranj · 15 let pisne garancije</p>
+        <h1>Terasa, ograja ali fasada po meri — izris in ponudba v 1–2 delovnih dneh</h1>
+        <p class="cp-lp-lead">WoodCore® lesni kompozit, ki ne potrebuje barvanja ne oljenja. Vnesete mere in izberete odtenek, mi pripravimo izračun z optimalnim razrezom, kontrolno izmero in montažo lastne ekipe.</p>
+        <div class="cp-lp-actions">
+          <a href="/izris" class="btn primary" id="cp-hero-start">Začni brezplačen izris</a>
+          <a href="#cp-colors-sec" class="cp-lp-link" id="cp-hero-samples">Izberi odtenek in vzorec →</a>
+        </div>
+        <ul class="cp-lp-proof">
+          <li>Brezplačen izris in vzorec po pošti</li>
+          <li>Brez registracije in brez obveznosti</li>
+          <li>Salon v Kranju · montaža po Sloveniji</li>
+        </ul>
       </div>
     </section>
 
-    <section class="cp-promo-section cp-promo-colors-box" id="cp-colors-sec" aria-label="Barvna lestvica in vzorci WoodCore">
-      <div class="cp-sec-head">
-        <h2>8 naravnih odtenkov WoodCore® — izris in brezplačen vzorec v enem koraku</h2>
-        <span class="muted">Izbira odtenka predizpolni barvo v izrisu in vključi brezplačen fizični vzorec po pošti</span>
+    <ul class="cp-lp-facts" aria-label="Dejstva in reference Roksal">
+      <li><b>20 let</b><span>na trgu</span></li>
+      <li><b>15 let</b><span>pisne garancije</span></li>
+      <li><b>9.321</b><span>naročnikov</span></li>
+      <li><b>419.445</b><span>vgrajenih desk</span></li>
+    </ul>
+
+    <section class="cp-lp-section" aria-label="Program izdelkov WoodCore">
+      <div class="cp-lp-head">
+        <div>
+          <p class="cp-lp-eyebrow">Program</p>
+          <h2>Izberite konstrukcijo in izrišite svoje mere</h2>
+        </div>
+        <p class="cp-lp-sub">Vsaka kartica odpre voden konfigurator s 4 koraki — brez registracije.</p>
       </div>
-      <div class="cp-plank-grid">
-        ${WOODCORE_COLORS.map((c) => `
-          <a href="/izris/terasa?barva=${encodeURIComponent(c.id)}&vzorec=1" class="cp-plank-card" data-promo-sample-col="${esc(c.id)}" aria-label="Izriši v odtenku ${esc(c.name)} in naroči brezplačen vzorec">
-            <span class="cp-plank-visual" style="--wc-hex:${c.hex};--wc-grain:${c.grain}">
-              <span class="cp-plank-clip" aria-hidden="true" title="Skrita INOX sponka"></span>
+      <div class="cp-lp-products">
+        <a href="/izris/terasa" class="cp-lp-card" data-promo-cat="deck">
+          <span class="cp-lp-card__photo">
+            <img src="/docs/photos/cat-terasa.webp" alt="Izvedba WPC terase WoodCore Oak wood z zaključno letvijo" width="640" height="400" loading="lazy" decoding="async">
+            <span class="cp-lp-card__tag">KLASIK &amp; RUSTIC 150 × 25</span>
+          </span>
+          <span class="cp-lp-card__body">
+            <b>WPC terase po meri</b>
+            <small>Kombinacija palic 4,0 m + 2,2 m za minimalen odpad, skrito INOX vijačenje in protizdrsna površina za bazene, vrtove in balkone.</small>
+            <em>Izriši teraso →</em>
+          </span>
+        </a>
+        <a href="/izris/ograja-precna" class="cp-lp-card" data-promo-cat="fence-horiz">
+          <span class="cp-lp-card__photo">
+            <img src="/docs/photos/cat-ograja-precna.webp" alt="Lomljena L-ograja WoodCore Romb Amazon wood na balkonu" width="640" height="400" loading="lazy" decoding="async">
+            <span class="cp-lp-card__tag">ROMB 67 × 26 + ALU jedro</span>
+          </span>
+          <span class="cp-lp-card__body">
+            <b>Prečne in lomljene L/U ograje</b>
+            <small>Ravna, L ali U postavitev z vrati. Notranja aluminijasta ojačitev preprečuje krivljenje do razpona 1,8 m — tudi na obstoječe stebričke.</small>
+            <em>Izriši prečno ograjo →</em>
+          </span>
+        </a>
+        <a href="/izris/ograja-pokoncna" class="cp-lp-card" data-promo-cat="fence-vert">
+          <span class="cp-lp-card__photo">
+            <img src="/docs/photos/cat-ograja-pokoncna.webp" alt="Pokončna ograja WoodCore Polna deska 100 v odtenku Rustic oak" width="640" height="400" loading="lazy" decoding="async">
+            <span class="cp-lp-card__tag">POLNA DESKA 100 / 128</span>
+          </span>
+          <span class="cp-lp-card__body">
+            <b>Pokončne ograje in vrata</b>
+            <small>Masivni polni profili brez votlih komor, enako obdelani z obeh strani, z aluminijastim ročajem in prehodnimi vrati po meri.</small>
+            <em>Izriši pokončno ograjo →</em>
+          </span>
+        </a>
+        <a href="/izris/fasada" class="cp-lp-card" data-promo-cat="facade">
+          <span class="cp-lp-card__photo">
+            <img src="/docs/photos/cat-fasada.webp" alt="Prezračevana fasada WoodCore Kubo in stropni opaž Romb v odtenku Rustic walnut" width="640" height="400" loading="lazy" decoding="async">
+            <span class="cp-lp-card__tag">KUBO 80 × 42 &amp; napušči</span>
+          </span>
+          <span class="cp-lp-card__body">
+            <b>Prezračevane fasade in stropi</b>
+            <small>Arhitekturni 3D profili z ALU ojačitvijo za fasadne poudarke, nadstreške, letne kuhinje in stropne opaže brez vzdrževanja.</small>
+            <em>Izriši fasado →</em>
+          </span>
+        </a>
+      </div>
+    </section>
+
+    <section class="cp-lp-section" id="cp-colors-sec" aria-label="Barvna lestvica in vzorci WoodCore">
+      <div class="cp-lp-head">
+        <div>
+          <p class="cp-lp-eyebrow">Odtenki</p>
+          <h2>Sedem odtenkov WoodCore® — 5 KLASIK in 2 RUSTIK</h2>
+        </div>
+        <p class="cp-lp-sub">Izbira odtenka predizpolni barvo v izrisu in doda brezplačen fizični vzorec po pošti.</p>
+      </div>
+      <div class="cp-lp-colors">
+        ${WOODCORE_COLORS.filter((c) => !c.fenceOnly).map((c) => `
+          <a href="/izris/terasa?barva=${encodeURIComponent(c.id)}&vzorec=1" class="cp-lp-color" data-promo-sample-col="${esc(c.id)}" aria-label="Izriši v odtenku ${esc(c.name)} in naroči brezplačen vzorec">
+            <span class="cp-lp-color__photo">
+              <img src="${esc(c.photo || '')}" alt="WoodCore ${esc(c.name)} – površina in prerez deske" width="768" height="415" loading="lazy" decoding="async">
             </span>
-            <span class="cp-plank-meta">
+            <span class="cp-lp-color__body">
+              <span class="cp-lp-color__family">${esc(c.family || 'WoodCore')}</span>
               <b>${esc(c.name)}</b>
               <small>${esc(c.note || '')}</small>
-              <em class="cp-plank-cta">Izriši in naroči vzorec →</em>
             </span>
+            <span class="cp-lp-color__cta">Izris + vzorec <span aria-hidden="true">→</span></span>
           </a>
         `).join('')}
       </div>
     </section>
 
-    <section class="cp-promo-section" aria-label="Potek od izrisa do montaže">
-      <div class="cp-sec-head">
-        <h2>Od vaših mer do izvedbe v 4 jasnih korakih</h2>
-        <span class="muted">Brez obveznosti in brez registracije</span>
+    <section class="cp-lp-material" aria-label="O materialu WoodCore">
+      <figure class="cp-lp-material__media">
+        <img src="/docs/photos/ref/ref-material.webp" alt="Makro posnetek površine in profila WoodCore WPC deske" width="1280" height="720" loading="lazy" decoding="async">
+      </figure>
+      <div class="cp-lp-material__copy">
+        <p class="cp-lp-eyebrow">Material</p>
+        <h2>Leseni videz, ki ga ni treba negovati</h2>
+        <p>WoodCore® je kompozit bambusovih vlaken in reciklirane plastike. Ne sivi, ne poka, se ne drobi in ne potrebuje olja ali laka — dovolj je občasno čiščenje z vodo.</p>
+        <ul class="cp-lp-material__list">
+          <li><b>60 %</b><span>bambusova vlakna</span></li>
+          <li><b>30 %</b><span>recikliran HDPE</span></li>
+          <li><b>10 %</b><span>aditivi za UV in barvo</span></li>
+          <li><b>15 let</b><span>pisne garancije</span></li>
+        </ul>
       </div>
-      <ol class="cp-process-steps">
-        <li><b>1. Hitri spletni izris</b><span>Izberete obliko (ravna, L ali U), vpišete približne mere in želena vrata ali obstoječe stebričke.</span></li>
-        <li><b>2. Fizični vzorci na dom</b><span>Označite odtenek WoodCore® in vzorec vam iz salona Kranj pošljemo po pošti skupaj s ponudbo.</span></li>
-        <li><b>3. Ponudba v 1–2 delovnih dneh</b><span>Svetovalec izračuna optimalno kombinacijo palic z najmanjšim odpadom in pripravi točno ponudbo.</span></li>
-        <li><b>4. Izmera in lastna montaža</b><span>Naša ekipa opravi kontrolno izmero na objektu, razrez in strokovno vgradnjo s 15-letno garancijo.</span></li>
+    </section>
+
+    <section class="cp-lp-section" aria-label="Izvedbe Roksal">
+      <div class="cp-lp-head">
+        <div>
+          <p class="cp-lp-eyebrow">Reference</p>
+          <h2>Izvedbe, ki jih lahko vidite v živo</h2>
+        </div>
+        <a class="cp-lp-outlink" href="https://roksal.com/galerija-wpc-deske/terase/" target="_blank" rel="noopener">Celotna galerija teras ↗</a>
+      </div>
+      <ul class="cp-lp-refs">
+        ${REFS.map((r) => `
+          <li>
+            <figure>
+              <img src="${r.src}" alt="${esc(r.alt)}" width="1280" height="800" loading="lazy" decoding="async">
+              <figcaption>${esc(r.cap)}</figcaption>
+            </figure>
+          </li>
+        `).join('')}
+      </ul>
+    </section>
+
+    <section class="cp-lp-section" aria-label="Potek od izrisa do montaže">
+      <div class="cp-lp-head">
+        <div>
+          <p class="cp-lp-eyebrow">Postopek</p>
+          <h2>Od vaših mer do izvedbe v štirih korakih</h2>
+        </div>
+        <p class="cp-lp-sub">Brez obveznosti in brez registracije.</p>
+      </div>
+      <ol class="cp-lp-steps">
+        <li><span class="cp-lp-steps__n">1</span><b>Spletni izris</b><span>Izberete obliko (ravna, L ali U), vpišete približne mere ter želena vrata ali obstoječe stebričke.</span></li>
+        <li><span class="cp-lp-steps__n">2</span><b>Vzorec na dom</b><span>Označite odtenek WoodCore® in vzorec vam iz salona v Kranju pošljemo po pošti skupaj s ponudbo.</span></li>
+        <li><span class="cp-lp-steps__n">3</span><b>Ponudba v 1–2 dneh</b><span>Svetovalec izračuna optimalno kombinacijo palic z najmanjšim odpadom in pripravi točno ponudbo.</span></li>
+        <li><span class="cp-lp-steps__n">4</span><b>Izmera in montaža</b><span>Naša ekipa opravi kontrolno izmero na objektu, razrez in vgradnjo s 15-letno garancijo.</span></li>
       </ol>
     </section>
 
-    <section class="cp-promo-section" id="cp-salon-footer" aria-label="Mnenja naročnikov in podatki podjetja">
-      <div class="cp-sec-head">
-        <h2>Preverjeno na slovenskih domovih, hotelih in gostinskih terasah</h2>
-        <span class="muted">Izkušnje naročnikov po več letih uporabe</span>
+    <section class="cp-lp-section cp-lp-salon" id="cp-salon-footer" aria-label="Mnenja naročnikov in podatki podjetja">
+      <div class="cp-lp-head">
+        <div>
+          <p class="cp-lp-eyebrow">Zaupanje</p>
+          <h2>Preverjeno na domovih, hotelih in gostinskih terasah</h2>
+        </div>
+        <p class="cp-lp-sub">Izkušnje naročnikov po več letih uporabe.</p>
       </div>
-      <div class="cp-promo-reviews-grid">
+      <div class="cp-lp-reviews">
         ${ROKSAL_REVIEWS.map((rv) => `
-          <blockquote class="cp-review">
+          <blockquote>
             <p>»${esc(rv.quote)}«</p>
             <footer><b>${esc(rv.who)}</b> · <span>${esc(rv.where)}</span></footer>
           </blockquote>
         `).join('')}
       </div>
+
+      <div class="cp-lp-cta">
+        <div>
+          <h2>Najprej brezplačno izmerimo in izrišemo — šele nato se odločite.</h2>
+          <p>Ponudba v 1–2 delovnih dneh, brez obveznosti. Vzorec odtenka pošljemo po pošti.</p>
+        </div>
+        <div class="cp-lp-cta__actions">
+          <a href="/izris" class="cp-lp-cta__btn">Začni izris →</a>
+          <a href="tel:+38664123020" class="cp-lp-cta__tel">064 123 020</a>
+        </div>
+      </div>
+
       ${renderLegalFooterHTML(true)}
     </section>
   `;
@@ -2003,11 +2115,12 @@ function renderCustomerPortal() {
               <div style="margin-top:12px">
                 <span style="font-size:12.5px;font-weight:600;display:block;margin-bottom:6px">4. Barvni odtenek WoodCore®: <b>${esc(col.name)}</b> <span class="muted" style="font-weight:400">(${esc(col.note || '')})</span></span>
                 <div class="cp-swatches cp-swatches-labeled">
-                  ${WOODCORE_COLORS.map((c) => `<button type="button" class="cp-swatch-tile ${c.id === _cpState.wpcColor ? 'active' : ''}" data-cp-col="${c.id}" title="${esc(c.name)} – ${esc(c.note)}" aria-label="${esc(c.name)}">
-                    <span class="cp-swatch" style="background:repeating-linear-gradient(12deg, ${c.hex} 0px, ${c.hex} 5px, ${c.grain} 6px, ${c.hex} 10px)"></span>
+                  ${WOODCORE_COLORS.filter((c) => !c.fenceOnly || _cpState.profileId === 'wc-polna-100').map((c) => `<button type="button" class="cp-swatch-tile ${c.id === _cpState.wpcColor ? 'active' : ''}" data-cp-col="${c.id}" title="${esc(c.name)} – ${esc(c.note)}" aria-label="${esc(c.name)}">
+                    <span class="cp-swatch" style="background-color:${c.hex};background-image:url('${c.tex || c.photo}')"></span>
                     <small>${esc(c.name)}</small>
                   </button>`).join('')}
                 </div>
+                <p class="muted" style="font-size:11px;margin:6px 0 0;line-height:1.4">Opomba: odtenek na zaslonu je približek — dejanska barva in struktura WoodCore® lahko odstopata zaradi osvetlitve in nastavitev zaslona. Za natančno barvo priporočamo ogled vzorca v salonu Savska Loka 21, Kranj.</p>
               </div>
 
               <div class="row" style="gap:14px;margin-top:12px;flex-wrap:wrap">

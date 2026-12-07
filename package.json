@@ -14,8 +14,8 @@
     "check": "npm run build && node test/tocnost.mjs && node test/smoke.mjs && node test/montazer.mjs && node test/robno.mjs && node test/robno3d.mjs && node test/model3d.mjs && node test/razrez.mjs && node test/robno-razrez.mjs && node test/dokumentacija.mjs && node test/meritve.mjs && node test/kontrola.mjs && node test/pisarna.mjs && node test/robno-pisarna.mjs && node test/izvoz.mjs && node test/vztrajnost.mjs && node test/varnost.mjs && node test/portals_woodcore.mjs && node test/interoperabilnost.mjs && node test/strojnjica.mjs && node test/veter.mjs && node test/sneg.mjs && node test/razponi.mjs && node test/razlicice.mjs && node test/boot.mjs && node test/interact.mjs && node test/uiux.mjs",
     "start": "node server.cjs",
     "test": "npm run check",
-    "check:js": "for f in js/*.js; do node --check \"$f\"; done",
-    "build": "rm -rf js/chunks && esbuild js/entry.js --bundle --splitting --format=esm --minify --charset=utf8 --outdir=js --entry-names=app.bundle --chunk-names=chunks/[name]-[hash] && mkdir -p public/docs && cp -r css js public/ && cp -r docs/icons docs/photos public/docs/ && cp index.html manifest.webmanifest sw.js robots.txt sitemap.xml public/"
+    "check:js": "node -e \"const{execSync}=require('child_process');const fs=require('fs');for(const f of fs.readdirSync('js').filter(x=>x.endsWith('.js'))){try{execSync('node --check js/'+f,{stdio:'inherit'});}catch(e){process.exit(1);}}\"",
+    "build": "node scripts/build.mjs"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1",

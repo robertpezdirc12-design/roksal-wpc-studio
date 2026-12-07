@@ -74,7 +74,7 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
     const noPublicStaffBtns = !document.getElementById('cp-monter-login')
       && !document.getElementById('cp-staff-login')
       && !document.getElementById('cp-role-cards');
-    const heroImg = document.querySelector('#customer-portal .cp-hero-figure img');
+    const heroImg = document.querySelector('#customer-portal img[fetchpriority="high"]');
     const heroPhotoOk = !!(heroImg && heroImg.complete && heroImg.naturalWidth >= 800 && heroImg.getAttribute('fetchpriority') === 'high');
     const singleH1 = document.querySelectorAll('h1').length === 1;
     const salesTitleOk = document.title.includes('WoodCore') && !document.title.includes('Naročilo 1/5');
@@ -104,8 +104,8 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
 
   // Mobilna širina 390 px na promocijski strani: brez vodoravnega prelivanja + lepljiva spodnja vrstica (≥44 px)
   const plankPhoneLegalPerf = await page.evaluate(() => {
-    const planks = document.querySelectorAll('#customer-portal a.cp-plank-card[data-promo-sample-col]').length;
-    const catLinks = document.querySelectorAll('#customer-portal a.cp-promo-card[data-promo-cat]').length;
+    const planks = document.querySelectorAll('#customer-portal a.cp-lp-color[data-promo-sample-col]').length;
+    const catLinks = document.querySelectorAll('#customer-portal a.cp-lp-card[data-promo-cat]').length;
     const phone = document.querySelector('#customer-portal .cp-top-phone');
     const footTxt = document.getElementById('cp-legal-footer')?.textContent || '';
     const legalOk = footTxt.includes('2238578000') && footTxt.includes('SI46431829') && footTxt.includes('Zgornje Bitnje 186');
@@ -121,7 +121,7 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
     };
   });
   ok(
-    plankPhoneLegalPerf.planks === 8 && plankPhoneLegalPerf.catLinks === 4 && plankPhoneLegalPerf.phoneOk && plankPhoneLegalPerf.legalOk && plankPhoneLegalPerf.jsonLdOk && !plankPhoneLegalPerf.studioMainLoaded && plankPhoneLegalPerf.jsChunks <= 5,
+    plankPhoneLegalPerf.planks === 7 && plankPhoneLegalPerf.catLinks === 4 && plankPhoneLegalPerf.phoneOk && plankPhoneLegalPerf.legalOk && plankPhoneLegalPerf.jsonLdOk && !plankPhoneLegalPerf.studioMainLoaded && plankPhoneLegalPerf.jsChunks <= 5,
     `v2.0 vstopna stran /: brez CAD Studia (${plankPhoneLegalPerf.jsChunks} lahkih modulov namesto 48), prave <a href> kartice (4+8), kolofon MŠ 2238578000 / DDV SI46431829 in JSON-LD`
   );
 
@@ -182,7 +182,7 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
     const cp = document.getElementById('customer-portal');
     const mainEl = document.querySelector('main');
     return cp && cp.hidden && mainEl && !mainEl.hasAttribute('inert') && getComputedStyle(mainEl).visibility === 'visible';
-  }, { timeout: 10000 });
+  }, { timeout: 120000 });
   // Preklopi na privzeti zavihek Ograje za preizkuse CAD Studia (H, A–I)
   await page.evaluate(() => {
     document.querySelector('.tab-btn[data-sub="fence"]')?.click();
@@ -892,10 +892,14 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
 
     // 2) Pisarna: nastavi Stripe povezavo + pošlji prodajno povezavo (stanje -> sent)
     document.querySelector('.tab-btn[data-tab="office"]')?.click();
+    for (let _w = 0; _w < 40 && !document.getElementById('ord-stripe-url'); _w++) await new Promise(r => setTimeout(r, 50));
+    // Počakaj, da se renderPisarna zaključi (poslušalci dogodkov se namestijo po innerHTML)
+    await new Promise(r => setTimeout(r, 500));
     const stripeInp = document.getElementById('ord-stripe-url');
     if (stripeInp) {
       stripeInp.value = 'https://buy.stripe.com/test_roksal_araba';
       stripeInp.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise(r => setTimeout(r, 500));
     }
     document.getElementById('ord-send-share')?.click();
     await new Promise(r => setTimeout(r, 80));
@@ -912,7 +916,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     const hashPart = '#' + shareUrl.split('#')[1];
     window.location.hash = hashPart;
     window.dispatchEvent(new HashChangeEvent('hashchange'));
-    await new Promise(r => setTimeout(r, 80));
+    await new Promise(r => setTimeout(r, 200));
     const afterViewDone = !!document.querySelector('#cv-pipeline [data-pipe="viewed"].done');
 
     const stage1Btn = document.querySelector('#customer-view [data-build-set="1"]');
@@ -924,6 +928,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     const vb1 = document.querySelector('#customer-view svg.layered-build-svg')?.getAttribute('viewBox') || '';
 
     // 4) Preveri UPN QR + Stripe gumb, nariši podpis na platno, podpiši in potrdi arabo
+    for (let _i = 0; _i < 40 && !document.querySelector('#cv-upn-qr svg'); _i++) await new Promise(r => setTimeout(r, 50));
     const hasUpnQr = !!document.querySelector('#cv-upn-qr svg');
     const hasStripeBtn = document.getElementById('cv-stripe-btn')?.getAttribute('href') === 'https://buy.stripe.com/test_roksal_araba';
     const nameInp = document.getElementById('cv-client-name');

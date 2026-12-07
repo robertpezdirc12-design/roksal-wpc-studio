@@ -71,7 +71,7 @@ export const BUILTIN_TEMPLATES = [
   {
     id: 'tpl-wc-fence-vert', builtin: true, kind: 'wpcfence', name: 'Pokončna ograja WoodCore POLNA-100',
     desc: '8,0 m · pokončne deske POLNA-100 (100×12 mm) · prašno barvani ALU stebri',
-    params: { name: 'Pokončna ograja POLNA-100', segments: [{ length: 8000, angle: 0, slope: 0 }], height: 1500, existingPosts: false, postProfile: 'wc-alu-steber-60', postSpacingMax: 2000, boardProfile: 'wc-polna-100', wpcColor: 'anthracite', gap: 5, boardDir: 'vertical', handrail: true, handrailHeight: 1500, handrailPos: 'zgoraj', handrailProfile: 'wc-rocaj-92x45', carriers: true, carrierCount: 2, mount: 'ground', substrate: 'beton', gates: [], finishProfiles: true, cornerElements: true },
+    params: { name: 'Pokončna ograja POLNA-100', segments: [{ length: 8000, angle: 0, slope: 0 }], height: 1500, existingPosts: false, postProfile: 'wc-alu-steber-60', postSpacingMax: 2000, boardProfile: 'wc-polna-100', wpcColor: 'ash-wood', gap: 5, boardDir: 'vertical', handrail: true, handrailHeight: 1500, handrailPos: 'zgoraj', handrailProfile: 'wc-rocaj-92x45', carriers: true, carrierCount: 2, mount: 'ground', substrate: 'beton', gates: [], finishProfiles: true, cornerElements: true },
   },
   {
     id: 'tpl-wc-carport', builtin: true, kind: 'wpcfence', name: 'Pregradna stena / zapiranje nadstreška (KUBO)',
