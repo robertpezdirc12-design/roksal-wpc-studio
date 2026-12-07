@@ -156,7 +156,8 @@ const server = http.createServer(async (req, res) => {
       return res.end('Method Not Allowed');
     }
 
-    const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+    const SPA_ROUTES = new Set(['/', '/portal', '/izris', '/ponudba', '/projekti']);
+    const relPath = SPA_ROUTES.has(pathname.replace(/\/+$/, '') || '/') ? 'index.html' : pathname.replace(/^\/+/, '');
     const segments = relPath.split('/');
     // Strogo blokiraj skrite datoteke (.env, .git), mapo server/ in potovanja izven korena
     if (

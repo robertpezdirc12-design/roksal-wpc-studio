@@ -65,6 +65,11 @@ def collect_files():
     for icon in ('docs/icons/icon-192.png', 'docs/icons/icon-512.png', 'docs/postgres-schema.sql'):
         if os.path.isfile(os.path.join(ROOT, icon)):
             add(icon)
+    photos_dir = os.path.join(ROOT, 'docs', 'photos')
+    if os.path.isdir(photos_dir):
+        for name in sorted(os.listdir(photos_dir)):
+            if name.endswith(('.webp', '.jpg', '.jpeg', '.png')):
+                add(os.path.join('docs', 'photos', name))
     for root, _, names in os.walk(os.path.join(ROOT, 'api')):
         for n in sorted(names):
             if n.endswith('.js') or n == 'package.json':

@@ -1922,9 +1922,9 @@ body.theme-dark .customer-portal { background: #0b1120; color: #f1f5f9; }
 .cp-shell { max-width: 1140px; margin: 0 auto; padding: 16px 20px 40px; }
 .cp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--v2-line, #cbd5e1); }
 .cp-brand { display: flex; align-items: center; gap: 10px; }
-.cp-logo { width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(135deg, #8b5a34, #b45309); color: #fff; font-weight: 800; font-size: 18px; display: flex; align-items: center; justify-content: center; }
+.cp-logo, .cp-brand .cp-logo { width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px; background: linear-gradient(135deg, #8b5a34, #b45309); color: #fff; font-weight: 800; font-size: 18px; opacity: 1; display: inline-flex; align-items: center; justify-content: center; }
 .cp-brand b { display: block; font-size: 16px; }
-.cp-brand span { display: block; font-size: 12px; opacity: .78; }
+.cp-brand div span { display: block; font-size: 12px; opacity: .78; }
 .cp-nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .cp-tab { border: 1.5px solid var(--v2-line, #cbd5e1); background: var(--panel, #fff); color: inherit; border-radius: 999px; padding: 7px 14px; font-weight: 600; font-size: 13px; cursor: pointer; }
 body.theme-dark .cp-tab { background: #172033; border-color: #334155; }
@@ -1999,40 +1999,57 @@ body.theme-dark .cp-review { background: #1e293b; border-left-color: #d97706; }
 .wf-shape-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 6px; }
 .wf-shape-bar .btn.active { background: #2563eb; border-color: #2563eb; color: #ffffff; }
 
-/* v1.6.0: Promocijska vstopna stran na '/' + stroga zaklenjenost CAD Studia za neprijavljene */
+/* v1.8.0: Prave referenčne fotografije Roksal WoodCore®, čista prodajna vstopna stran na '/' in ločen '/portal' */
 body.portal-stranka .topbar,
 body.portal-stranka main,
 body.portal-stranka #monter-portal-bar { visibility: hidden !important; pointer-events: none !important; }
+body.portal-stranka .soma-fab,
+body.portal-stranka .soma-panel { display: none !important; }
 #cp-brand-home { cursor: pointer; }
-.cp-promo-hero { display: grid; grid-template-columns: 1.18fr 1fr; gap: 24px; align-items: center; margin-top: 18px; padding: 26px 28px; border-radius: 18px; background: var(--panel, #ffffff); border: 1px solid var(--v2-line, #dbe3ef); box-shadow: 0 12px 34px rgba(15,23,42,.07); }
+.cp-promo-hero { display: grid; grid-template-columns: 1.12fr 1fr; gap: 26px; align-items: center; margin-top: 18px; padding: 26px 28px; border-radius: 18px; background: var(--panel, #ffffff); border: 1px solid var(--v2-line, #dbe3ef); box-shadow: 0 12px 34px rgba(15,23,42,.07); }
 body.theme-dark .cp-promo-hero { background: #141c2e; border-color: #2a364f; }
 .cp-promo-kicker { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #92400e; background: #fef3c7; border: 1px solid #fcd34d; padding: 4px 10px; border-radius: 999px; margin-bottom: 10px; }
 body.theme-dark .cp-promo-kicker { background: #3b2609; border-color: #d97706; color: #fef3c7; }
-.cp-promo-copy h1 { margin: 0 0 10px; font-size: clamp(22px, 2.6vw, 31px); line-height: 1.18; letter-spacing: -.015em; }
+.cp-promo-copy h1 { margin: 0 0 10px; font-size: clamp(22px, 2.5vw, 30px); line-height: 1.2; letter-spacing: -.015em; }
 .cp-promo-lead { margin: 0 0 16px; font-size: 14.5px; line-height: 1.6; opacity: .9; }
 .cp-promo-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+.cp-promo-actions .btn.big { width: auto; margin-top: 0; padding: 11px 20px; font-size: 14px; font-weight: 700; border-radius: 11px; }
+@media (max-width: 560px) { .cp-promo-actions .btn.big { width: 100%; justify-content: center; } }
 .cp-promo-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .cp-promo-metrics > div { background: var(--v2-surface-2, #f8fafc); border: 1px solid var(--v2-line, #dbe3ef); border-radius: 10px; padding: 9px 10px; }
 body.theme-dark .cp-promo-metrics > div { background: #1e293b; border-color: #334155; }
 .cp-promo-metrics b { display: block; font-size: 15px; color: #8b5a34; }
 body.theme-dark .cp-promo-metrics b { color: #fbbf24; }
 .cp-promo-metrics span { display: block; font-size: 11px; opacity: .82; line-height: 1.25; margin-top: 2px; }
-.cp-promo-art svg { display: block; width: 100%; height: auto; border-radius: 14px; }
+.cp-hero-figure { margin: 0; position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--v2-line, #cbd5e1); background: #0f172a; box-shadow: 0 10px 28px rgba(15,23,42,.16); }
+.cp-hero-figure img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; }
+.cp-hero-caption { position: absolute; left: 10px; right: 10px; bottom: 10px; padding: 6px 11px; border-radius: 8px; background: rgba(15, 23, 42, .82); color: #f8fafc; font-size: 11.5px; font-weight: 600; backdrop-filter: blur(4px); }
 
 .cp-promo-section { margin-top: 22px; background: var(--panel, #ffffff); border: 1px solid var(--v2-line, #dbe3ef); border-radius: 16px; padding: 20px 22px; box-shadow: 0 8px 24px rgba(15,23,42,.04); }
 body.theme-dark .cp-promo-section { background: #141c2e; border-color: #2a364f; }
 .cp-sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 14px; }
 .cp-sec-head h2 { margin: 0; font-size: 18px; }
 .cp-promo-products { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.cp-promo-card { display: flex; flex-direction: column; justify-content: space-between; text-align: left; background: var(--v2-surface-2, #f8fafc); border: 1.5px solid var(--v2-line, #cbd5e1); color: inherit; border-radius: 13px; padding: 14px 15px; cursor: pointer; transition: .16s; }
+.cp-promo-card { display: flex; flex-direction: column; justify-content: space-between; text-align: left; background: var(--v2-surface-2, #f8fafc); border: 1.5px solid var(--v2-line, #cbd5e1); color: inherit; border-radius: 13px; padding: 0; overflow: hidden; cursor: pointer; transition: .16s; }
 body.theme-dark .cp-promo-card { background: #1e293b; border-color: #334155; color: #f1f5f9; }
 .cp-promo-card:hover { border-color: #8b5a34; transform: translateY(-2px); box-shadow: 0 10px 22px rgba(15,23,42,.1); }
+.cp-card-photo { width: 100%; aspect-ratio: 16 / 10; background: #0f172a; overflow: hidden; }
+.cp-card-photo img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .25s ease; }
+.cp-promo-card:hover .cp-card-photo img { transform: scale(1.03); }
+.cp-card-body { display: flex; flex-direction: column; justify-content: space-between; flex: 1; padding: 13px 14px 14px; }
 .cp-promo-tag { display: inline-block; align-self: flex-start; font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #e2e8f0; color: #1e293b; margin-bottom: 8px; }
 body.theme-dark .cp-promo-tag { background: #0f172a; color: #cbd5e1; }
 .cp-promo-card h3 { margin: 0 0 6px; font-size: 15px; }
 .cp-promo-card p { margin: 0 0 12px; font-size: 12.5px; line-height: 1.5; opacity: .86; }
 .cp-promo-cta-link { font-size: 12.5px; font-weight: 700; color: #1d4ed8; }
 body.theme-dark .cp-promo-cta-link { color: #60a5fa; }
+
+.cp-process-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.cp-process-steps li { background: var(--v2-surface-2, #f8fafc); border: 1px solid var(--v2-line, #dbe3ef); border-radius: 12px; padding: 13px 14px; }
+body.theme-dark .cp-process-steps li { background: #1e293b; border-color: #334155; }
+.cp-process-steps li b { display: block; font-size: 13.5px; margin-bottom: 4px; color: #8b5a34; }
+body.theme-dark .cp-process-steps li b { color: #fbbf24; }
+.cp-process-steps li span { display: block; font-size: 12.5px; line-height: 1.48; opacity: .88; }
 
 .cp-promo-colors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
 .cp-promo-color-chip { display: flex; align-items: center; gap: 9px; text-align: left; background: var(--v2-surface-2, #f8fafc); border: 1.5px solid var(--v2-line, #cbd5e1); color: inherit; border-radius: 10px; padding: 8px 10px; cursor: pointer; transition: .14s; }
@@ -2042,28 +2059,22 @@ body.theme-dark .cp-promo-color-chip { background: #1e293b; border-color: #33415
 .cp-promo-color-chip b { display: block; font-size: 12.5px; }
 .cp-promo-color-chip small { display: block; font-size: 11px; opacity: .78; line-height: 1.2; }
 
-.cp-role-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.cp-role-card { display: flex; flex-direction: column; justify-content: space-between; background: var(--v2-surface-2, #f8fafc); border: 1.5px solid var(--v2-line, #cbd5e1); border-radius: 13px; padding: 15px 16px; }
-body.theme-dark .cp-role-card { background: #1e293b; border-color: #334155; }
-.cp-role-badge { font-size: 10.5px; font-weight: 800; letter-spacing: .04em; color: #475569; margin-bottom: 6px; }
-body.theme-dark .cp-role-badge { color: #94a3b8; }
-.cp-role-card h3 { margin: 0 0 6px; font-size: 15.5px; }
-.cp-role-card p { margin: 0 0 14px; font-size: 12.5px; line-height: 1.52; opacity: .88; }
-
 .cp-promo-reviews-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .cp-promo-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px solid var(--v2-line, #dbe3ef); font-size: 13px; }
 .cp-promo-footer b { display: block; }
 .cp-promo-footer span { font-size: 12.5px; opacity: .85; }
+.cp-staff-footlink { font-size: 12px; opacity: .62; text-decoration: none; color: inherit; padding: 4px 6px; min-height: 24px; display: inline-flex; align-items: center; }
+.cp-staff-footlink:hover { opacity: 1; text-decoration: underline; }
 
 @media (max-width: 980px) {
   .cp-promo-hero { grid-template-columns: 1fr; padding: 18px; }
-  .cp-promo-products { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cp-promo-products, .cp-process-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cp-promo-colors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cp-role-cards, .cp-promo-reviews-grid { grid-template-columns: 1fr; }
+  .cp-promo-reviews-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
   .cp-shell { padding: 12px 12px 32px; }
-  .cp-promo-metrics, .cp-promo-products, .cp-promo-colors { grid-template-columns: 1fr; }
+  .cp-promo-metrics, .cp-promo-products, .cp-process-steps, .cp-promo-colors { grid-template-columns: 1fr; }
 }
 
 /* ---- v1.7.0: Fotografija objekta, 4-stopenjski sledilnik povpraševanja (0 €) & filtri v Pisarni ---- */

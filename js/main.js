@@ -2021,10 +2021,14 @@ function initA11yPolish() {
     syncAriaCurrent('.msub');
     syncAriaCurrent('.bsub');
     syncAriaCurrent('.osub');
-    const mod = el('nav-menu-label')?.textContent?.trim() || '';
-    const flow = el('flow-menu-label')?.textContent?.trim() || '';
-    const bits = [mod, flow].filter(Boolean).join(' › ');
-    document.title = (bits ? bits + ' – ' : '') + 'Roksal WPC Studio';
+    const cpHost = el('customer-portal');
+    const cpActive = !!(cpHost && !cpHost.hidden);
+    if (!cpActive) {
+      const mod = el('nav-menu-label')?.textContent?.trim() || '';
+      const flow = el('flow-menu-label')?.textContent?.trim() || '';
+      const bits = [mod, flow].filter(Boolean).join(' › ');
+      document.title = (bits ? bits + ' – ' : '') + 'Roksal WPC Studio';
+    }
   };
   polish();
   const schedulePolish = () => { clearTimeout(polish._t); polish._t = setTimeout(polish, 180); };

@@ -71,7 +71,14 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
     const tbEl = document.querySelector('.topbar');
     const homeActive = !!document.querySelector('#customer-portal [data-cp-tab="home"].active');
     const prodCards = document.querySelectorAll('#customer-portal [data-promo-cat]').length;
-    const roleBtns = ['cp-role-customer', 'cp-role-monter', 'cp-role-pisarna'].every(id => !!document.getElementById(id));
+    const noPublicStaffBtns = !document.getElementById('cp-monter-login')
+      && !document.getElementById('cp-staff-login')
+      && !document.getElementById('cp-role-cards');
+    const heroImg = document.querySelector('#customer-portal .cp-hero-figure img');
+    const heroPhotoOk = !!(heroImg && heroImg.complete && heroImg.naturalWidth >= 800 && heroImg.getAttribute('fetchpriority') === 'high');
+    const singleH1 = document.querySelectorAll('h1').length === 1;
+    const salesTitleOk = document.title.includes('WoodCore') && !document.title.includes('Naročilo 1/5');
+    const realMetricsOk = (cp?.textContent || '').includes('9.321') && (cp?.textContent || '').includes('419.445') && (cp?.textContent || '').includes('1–2 delovnih dneh');
     const zeroPrices = cp ? !/€|\bEUR\b/.test(cp.textContent || '') : false;
     const primaryCount = cp ? cp.querySelectorAll('.btn.primary').length : 99;
     const mainLocked = !!mainEl?.hasAttribute('inert') && getComputedStyle(mainEl).visibility === 'hidden';
@@ -82,13 +89,13 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
     const paletteBlocked = !document.getElementById('palette')?.classList.contains('open');
     const stillLocked = !cp?.hidden && !!mainEl?.hasAttribute('inert');
     return {
-      open: !!cp && !cp.hidden, homeActive, prodCards, roleBtns, zeroPrices,
+      open: !!cp && !cp.hidden, homeActive, prodCards, noPublicStaffBtns, heroPhotoOk, singleH1, salesTitleOk, realMetricsOk, zeroPrices,
       primaryOk: primaryCount <= 1, mainLocked, tbLocked, paletteBlocked, stillLocked,
     };
   });
   ok(
-    promoCheck.open && promoCheck.homeActive && promoCheck.prodCards === 4 && promoCheck.roleBtns && promoCheck.zeroPrices && promoCheck.primaryOk,
-    'promocijska stran na /: predstavitvena vstopna stran WoodCore® (4 programi, 3 vloge Stranka/Monter/Pisarna, 0 €, ≤1 primary CTA)'
+    promoCheck.open && promoCheck.homeActive && promoCheck.prodCards === 4 && promoCheck.noPublicStaffBtns && promoCheck.heroPhotoOk && promoCheck.singleH1 && promoCheck.salesTitleOk && promoCheck.realMetricsOk && promoCheck.zeroPrices && promoCheck.primaryOk,
+    'promocijska stran na /: čista prodajna stran WoodCore® s pravo referenčno fotografijo, 1× h1, 9.321 strank / 419.445 desk, 1–2 delovna dneva, brez javnih gumbov Pisarna/Monter in 0 €'
   );
   ok(
     promoCheck.mainLocked && promoCheck.tbLocked && promoCheck.paletteBlocked && promoCheck.stillLocked,
@@ -102,8 +109,8 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
   ok(promoMob.sw <= promoMob.cw + 1, `promocijska stran mobilno 390 px: brez vodoravnega prelivanja (${promoMob.sw} ≤ ${promoMob.cw})`);
   await page.setViewport({ width: 1280, height: 800 });
 
-  // Napačno geslo Pisarne mora biti zavrnjeno (401), CAD Studio ostane zaklenjen
-  await page.evaluate(() => document.getElementById('cp-staff-login')?.click());
+  // Vhod za zaposlene na ločeni poti /portal: brez namigov za demo geslo, napačno geslo zavrnjeno (401)
+  await page.goto(BASE + '/portal', { waitUntil: 'networkidle2', timeout: 30000 });
   await page.waitForSelector('#pa-secret-input', { timeout: 5000 });
   await page.evaluate(() => {
     const inp = document.getElementById('pa-secret-input');
@@ -116,15 +123,16 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
   }, { timeout: 8000 });
   const wrongRejected = await page.evaluate(() => {
     const err = document.getElementById('pa-err');
+    const modalTxt = document.getElementById('modal-portal-auth')?.textContent || '';
+    const noPasswordLeak = !modalTxt.includes('roksal-kranj') && !modalTxt.includes('OFFICE_PASSWORD');
     const cp = document.getElementById('customer-portal');
-    return !!err && !err.hidden && !!cp && !cp.hidden && document.querySelector('main')?.hasAttribute('inert');
+    return !!err && !err.hidden && noPasswordLeak && !!cp && !cp.hidden && document.querySelector('main')?.hasAttribute('inert');
   });
-  ok(wrongRejected, 'prijava Pisarne: napačno geslo zavrnjeno (401), CAD Studio ostane zaklenjen');
+  ok(wrongRejected, 'prijava Pisarne na /portal: brez javnega namiga gesla, napačno geslo zavrnjeno (401), CAD Studio ostane zaklenjen');
 
-  // Pravilna prijava Lastnika / Pisarne odklene CAD Studio
+  // Pravilna prijava Lastnika / Pisarne na /portal odklene CAD Studio
   const officeSecret = process.env.OFFICE_PASSWORD || 'roksal-kranj';
   await page.evaluate((pw) => {
-    if (!document.getElementById('pa-secret-input')) document.getElementById('cp-staff-login')?.click();
     const inp = document.getElementById('pa-secret-input');
     if (inp) inp.value = pw;
     document.getElementById('portal-auth-submit')?.click();
@@ -1007,10 +1015,11 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     const hasMyProjectsTab = !!document.querySelector('[data-cp-tab="my"]');
     const primaryCount = cp ? cp.querySelectorAll('.btn.primary').length : 99;
     const zeroPrices = cp ? !/€|\bEUR\b/.test(cp.textContent || '') : false;
-    const hasTrustProof = cp ? (cp.textContent || '').includes('443+') && (cp.textContent || '').includes('Sunrose 7') : false;
-    return cp && !cp.hidden && mainInert && roleDisabled && hasGoogleFill && hasMyProjectsTab && primaryCount <= 1 && zeroPrices && hasTrustProof;
+    const hasTrustProof = cp ? (cp.textContent || '').includes('9.321') && (cp.textContent || '').includes('Sunrose 7') && (cp.textContent || '').includes('1–2 delovnih dneh') : false;
+    const reqFieldsOk = !!document.getElementById('cp-name')?.required && !!document.getElementById('cp-phone')?.required;
+    return cp && !cp.hidden && mainInert && roleDisabled && hasGoogleFill && hasMyProjectsTab && primaryCount <= 1 && zeroPrices && hasTrustProof && reqFieldsOk;
   });
-  ok(custIsolated, 'portal Stranka (?portal=stranka): PP ZÄUNE model BREZ javnih cen (0 €), inert, ≤1 primary CTA in Roksal social proof (443+, Sunrose 7)');
+  ok(custIsolated, 'portal Stranka (/izris | ?portal=stranka): PP ZÄUNE model BREZ javnih cen (0 €), required polji, ≤1 primary CTA in Roksal social proof (9.321, Sunrose 7)');
   const lShapeGateNoPrice = await custPortalPage.evaluate(() => {
     document.querySelector('[data-cp-cat="fence-horiz"]')?.click();
     document.querySelector('[data-cp-shape="L"]')?.click();
@@ -1059,7 +1068,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   const trackerOk = await custPortalPage.evaluate(() => {
     const box = document.getElementById('cp-tracked-box');
     const txt = box?.textContent || '';
-    return !!box && txt.includes('1. Prejeto') && txt.includes('Brezplačen vzorec') && !/€|\bEUR\b/.test(txt);
+    return !!box && txt.includes('1. Prejeto') && txt.includes('Vzorec barve WoodCore') && !/€|\bEUR\b/.test(txt);
   });
   ok(trackerOk, 'portal Stranka: sledenje s kodo POV-... prikaže 4-stopenjski status in stanje vzorca brez cen (0 €)');
   await custCtx.close();

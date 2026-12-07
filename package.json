@@ -1,6 +1,6 @@
 {
   "name": "roksal-wpc-studio",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "description": "Parametrični sistem za projektiranje, dokumentacijo, ponudbe in proizvodnjo WPC konstrukcij (ograje, terase, stopnice, fasade).",
   "homepage": "https://roksal-wpc-studio.vercel.app",
   "repository": {
@@ -15,7 +15,7 @@
     "start": "node server.cjs",
     "test": "npm run check",
     "check:js": "for f in js/*.js; do node --check \"$f\"; done",
-    "build": "rm -rf js/chunks && esbuild js/main.js --bundle --splitting --format=esm --minify --charset=utf8 --outdir=js --entry-names=app.bundle --chunk-names=chunks/[name]-[hash] && mkdir -p public/docs && cp -r css js public/ && cp -r docs/icons public/docs/ && cp index.html manifest.webmanifest sw.js robots.txt sitemap.xml public/"
+    "build": "rm -rf js/chunks && esbuild js/main.js --bundle --splitting --format=esm --minify --charset=utf8 --outdir=js --entry-names=app.bundle --chunk-names=chunks/[name]-[hash] && mkdir -p public/docs && cp -r css js public/ && cp -r docs/icons docs/photos public/docs/ && cp index.html manifest.webmanifest sw.js robots.txt sitemap.xml public/"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.2.1",

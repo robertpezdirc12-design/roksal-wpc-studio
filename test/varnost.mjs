@@ -414,13 +414,20 @@ console.log('8) Ločeni dostopi (Pisarna / Monter) + stripFinancials za delovne 
   const reqCjs = createRequire(import.meta.url);
   const accessSrc = readFs('api/access.js', 'utf8');
   const portalsSrc = readFs('js/portals.js', 'utf8');
+  const robotsSrc = readFs('robots.txt', 'utf8');
   ok(
     accessSrc.includes('crypto.timingSafeEqual') &&
     accessSrc.includes('createHmac') &&
     !accessSrc.includes('roksal-woodcore-portal-secret') &&
     !portalsSrc.includes('fallbackMap') &&
-    !portalsSrc.includes("password === 'roksal-kranj'"),
-    'api/access.js & js/portals.js P0: brez trdo kodiranih HMAC skrivnosti v gitu in brez lokalnega obhoda gesla/PIN-a'
+    !portalsSrc.includes('roksal-kranj') &&
+    !portalsSrc.includes('OFFICE_PASSWORD') &&
+    !portalsSrc.includes('INSTALLER_PINS') &&
+    !portalsSrc.includes('GOOGLE_OFFICE_EMAILS') &&
+    !portalsSrc.includes('GOOGLE_INSTALLER_EMAILS') &&
+    !portalsSrc.includes('GOOGLE_CLIENT_ID') &&
+    robotsSrc.includes('Disallow: /portal'),
+    'api/access.js, js/portals.js & robots.txt P0: brez javnega izpisa demo gesel ali env spremenljivk ter Disallow: /portal'
   );
   const accessHandler = reqCjs('../api/access.js');
   const callAccess = async (method, body = null, headers = { host: 'localhost:8000', origin: 'http://localhost:8000' }) => {
