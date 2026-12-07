@@ -1056,7 +1056,7 @@ function syncTopbarHeight() {
 // ---------------- PWA: namestitev in delovanje brez povezave ----------------
 function wirePWA() {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-  try { navigator.serviceWorker.register('sw.js').catch(() => { /* okolje brez SW */ }); } catch (e) { /* tiho */ }
+  try { navigator.serviceWorker.register('/sw.js').catch(() => { /* okolje brez SW */ }); } catch (e) { /* tiho */ }
   let deferred = null;
   if (typeof window !== 'undefined') {
     window.addEventListener('beforeinstallprompt', (ev) => {

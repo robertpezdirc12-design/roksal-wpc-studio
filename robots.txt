@@ -2,5 +2,7 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /portal
+Disallow: /osebje
+Disallow: /ponudba/
 
 Sitemap: https://roksal-wpc-studio.vercel.app/sitemap.xml

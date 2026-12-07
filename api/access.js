@@ -454,8 +454,10 @@ module.exports = async function handler(req, res) {
       googleConfigured: isGoogleConfigured(),
       session: activeSession || null,
       installers: showRoster ? installers.map((i) => i.name) : [],
-      customOfficePassword: !!process.env.OFFICE_PASSWORD,
-      customInstallerPins: !!process.env.INSTALLER_PINS,
+      ...(showRoster ? {
+        customOfficePassword: !!process.env.OFFICE_PASSWORD,
+        customInstallerPins: !!process.env.INSTALLER_PINS,
+      } : {}),
     });
   }
 
@@ -500,7 +502,7 @@ module.exports = async function handler(req, res) {
     const session = { role: 'pisarna', portal: 'pisarna', name: String(body.name || 'Pisarna Kranj').slice(0, 60), provider: 'password', exp };
     const token = signPortalToken(session);
     appendSetCookie(res, buildCookieHeader(SESSION_COOKIE, token, { maxAge: maxAgeSec, path: '/', secure }));
-    return res.status(200).json({ ok: true, session, token });
+    return res.status(200).json({ ok: true, session, token, installers: installers.map((i) => i.name) });
   }
 
   if (action === 'login.installer') {

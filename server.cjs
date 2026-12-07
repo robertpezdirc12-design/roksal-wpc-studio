@@ -156,8 +156,14 @@ const server = http.createServer(async (req, res) => {
       return res.end('Method Not Allowed');
     }
 
-    const SPA_ROUTES = new Set(['/', '/portal', '/izris', '/ponudba', '/projekti']);
-    const relPath = SPA_ROUTES.has(pathname.replace(/\/+$/, '') || '/') ? 'index.html' : pathname.replace(/^\/+/, '');
+    const cleanRoute = pathname.replace(/\/+$/, '') || '/';
+    const isNoIndexRoute = cleanRoute === '/portal' || cleanRoute === '/osebje' || cleanRoute === '/ponudba' || cleanRoute.startsWith('/ponudba/');
+    if (isNoIndexRoute) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    }
+    const SPA_ROUTES = new Set(['/', '/portal', '/osebje', '/izris', '/salon', '/ponudba', '/projekti']);
+    const isPonudbaSubroute = /^\/ponudba\/[A-Za-z0-9_.-]+$/.test(cleanRoute);
+    const relPath = (SPA_ROUTES.has(cleanRoute) || isPonudbaSubroute) ? 'index.html' : pathname.replace(/^\/+/, '');
     const segments = relPath.split('/');
     // Strogo blokiraj skrite datoteke (.env, .git), mapo server/ in potovanja izven korena
     if (

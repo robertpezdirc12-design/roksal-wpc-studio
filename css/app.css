@@ -2106,6 +2106,139 @@ body.theme-dark .cp-track-steps li { background: #0f172a; border-color: #334155;
   .cp-track-steps { grid-template-columns: 1fr; }
 }
 
+/* ---- v1.9.0: Realistične WPC deske 8 odtenkov, klikljiv telefon v glavi, mobilna lepljiva vrstica & strogo skrivanje internih kontrol ---- */
+body.portal-stranka #role-select,
+body.portal-stranka #btn-portal-menu,
+body.portal-stranka #btn-portal-switch,
+body.portal-stranka .tab-btn[data-tab="office"],
+body.portal-stranka #tab-office,
+body.portal-monter #role-select,
+body.portal-monter #btn-portal-menu,
+body.portal-monter .tab-btn[data-tab="office"],
+body.portal-monter #tab-office {
+  display: none !important;
+}
+
+.cp-top-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1.5px solid #8b5a34;
+  background: color-mix(in srgb, #8b5a34 9%, var(--panel, #fff));
+  color: inherit;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.cp-top-phone:hover { background: #8b5a34; color: #fff; }
+body.theme-dark .cp-top-phone { border-color: #d97706; color: #fef3c7; }
+
+.cp-plank-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.cp-plank-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 13px;
+  border: 1.5px solid var(--v2-line, #dbe3ef);
+  background: var(--panel, #ffffff);
+  color: inherit;
+  cursor: pointer;
+  transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+body.theme-dark .cp-plank-card { background: #141c2e; border-color: #2a364f; }
+.cp-plank-card:hover { transform: translateY(-2px); border-color: #8b5a34; box-shadow: 0 10px 22px rgba(15,23,42,.1); }
+.cp-plank-visual {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 76px;
+  background:
+    repeating-linear-gradient(180deg, rgba(0,0,0,.22) 0px, rgba(0,0,0,.22) 2px, rgba(255,255,255,.07) 2px, transparent 5px, transparent 11px),
+    repeating-linear-gradient(8deg, var(--wc-hex, #8b5a34) 0px, var(--wc-hex, #8b5a34) 8px, var(--wc-grain, #6e4424) 11px, var(--wc-hex, #8b5a34) 17px);
+  border-bottom: 3px solid rgba(0,0,0,.28);
+}
+.cp-plank-clip {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #e2e8f0, #64748b);
+  box-shadow: 0 1px 3px rgba(0,0,0,.45);
+}
+.cp-plank-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px 12px;
+}
+.cp-plank-meta b { font-size: 13.5px; }
+.cp-plank-meta small { font-size: 11.5px; opacity: .78; line-height: 1.35; }
+.cp-plank-cta { font-style: normal; font-size: 11.5px; font-weight: 700; color: #2563eb; margin-top: 4px; }
+body.theme-dark .cp-plank-cta { color: #60a5fa; }
+
+.cp-mobile-sticky { display: none; }
+
+@media (max-width: 960px) {
+  .cp-plank-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .cp-top-phone { display: none; }
+  .cp-shell { padding-bottom: 92px; }
+  .cp-mobile-sticky {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 230;
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 8px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: color-mix(in srgb, var(--panel, #ffffff) 94%, transparent);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid var(--v2-line, #cbd5e1);
+    box-shadow: 0 -8px 24px rgba(15,23,42,.12);
+  }
+  body.theme-dark .cp-mobile-sticky { background: rgba(15,23,42,.94); border-top-color: #334155; }
+  .cp-sticky-cta, .cp-sticky-call {
+    min-height: 44px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13.5px;
+    font-weight: 800;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .cp-sticky-cta {
+    background: #8b5a34;
+    border: 1.5px solid #784b2a;
+    color: #ffffff;
+  }
+  .cp-sticky-call {
+    background: var(--v2-surface-2, #f8fafc);
+    border: 1.5px solid var(--v2-line, #cbd5e1);
+    color: inherit;
+  }
+  body.theme-dark .cp-sticky-call { background: #1e293b; border-color: #475569; color: #f8fafc; }
+}
+@media (max-width: 480px) {
+  .cp-plank-grid { grid-template-columns: 1fr; }
+}
+
 
 
 

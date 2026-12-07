@@ -421,13 +421,16 @@ console.log('8) Ločeni dostopi (Pisarna / Monter) + stripFinancials za delovne 
     !accessSrc.includes('roksal-woodcore-portal-secret') &&
     !portalsSrc.includes('fallbackMap') &&
     !portalsSrc.includes('roksal-kranj') &&
+    !portalsSrc.includes('Igor Lozar') &&
     !portalsSrc.includes('OFFICE_PASSWORD') &&
     !portalsSrc.includes('INSTALLER_PINS') &&
     !portalsSrc.includes('GOOGLE_OFFICE_EMAILS') &&
     !portalsSrc.includes('GOOGLE_INSTALLER_EMAILS') &&
     !portalsSrc.includes('GOOGLE_CLIENT_ID') &&
-    robotsSrc.includes('Disallow: /portal'),
-    'api/access.js, js/portals.js & robots.txt P0: brez javnega izpisa demo gesel ali env spremenljivk ter Disallow: /portal'
+    robotsSrc.includes('Disallow: /portal') &&
+    robotsSrc.includes('Disallow: /osebje') &&
+    robotsSrc.includes('Disallow: /ponudba/'),
+    'api/access.js, js/portals.js & robots.txt P0: brez javnih demo gesel, imen monterjev ali env spremenljivk ter Disallow: /portal + /osebje + /ponudba/'
   );
   const accessHandler = reqCjs('../api/access.js');
   const callAccess = async (method, body = null, headers = { host: 'localhost:8000', origin: 'http://localhost:8000' }) => {

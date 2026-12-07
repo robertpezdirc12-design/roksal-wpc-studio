@@ -4,11 +4,20 @@
   "outputDirectory": "public",
   "rewrites": [
     { "source": "/portal", "destination": "/index.html" },
+    { "source": "/osebje", "destination": "/index.html" },
     { "source": "/izris", "destination": "/index.html" },
+    { "source": "/salon", "destination": "/index.html" },
     { "source": "/ponudba", "destination": "/index.html" },
+    { "source": "/ponudba/:code", "destination": "/index.html" },
     { "source": "/projekti", "destination": "/index.html" }
   ],
   "headers": [
+    {
+      "source": "/(portal|osebje|ponudba|ponudba/.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+      ]
+    },
     {
       "source": "/(.*)",
       "headers": [

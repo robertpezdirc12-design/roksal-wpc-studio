@@ -283,7 +283,7 @@ function renderPisarna() {
       <div class="row" style="gap:6px;flex-wrap:wrap">
         <label class="grow">Monter
           <select id="ord-wo-installer">
-            ${ROKSAL_INSTALLERS.map((nm) => `<option value="${esc(nm)}" ${(o.installer || '') === nm ? 'selected' : ''}>${esc(nm)}</option>`).join('')}
+            ${(ROKSAL_INSTALLERS.length ? ROKSAL_INSTALLERS : [o.installer || 'Monter']).map((nm) => `<option value="${esc(nm)}" ${(o.installer || '') === nm ? 'selected' : ''}>${esc(nm)}</option>`).join('')}
           </select>
         </label>
         <label>Termin montaže <input id="ord-wo-date" type="date" value="${esc(o.plannedDate || '')}"></label>

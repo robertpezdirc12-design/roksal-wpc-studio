@@ -88,8 +88,65 @@ async function ensurePortalSchema(pool) {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS portal_records_kind_idx ON portal_records(kind, updated_at DESC);
+    CREATE TABLE IF NOT EXISTS projects (
+      id TEXT PRIMARY KEY,
+      org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      number TEXT NOT NULL DEFAULT '',
+      state_json JSONB NOT NULL,
+      schema_ver INTEGER NOT NULL DEFAULT 2,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      deleted BOOLEAN NOT NULL DEFAULT false
+    );
+    CREATE INDEX IF NOT EXISTS projects_org_idx ON projects(org_id, updated_at DESC);
+    CREATE TABLE IF NOT EXISTS audit_log (
+      id BIGSERIAL PRIMARY KEY,
+      org_id TEXT,
+      user_id TEXT,
+      action TEXT NOT NULL,
+      object TEXT NOT NULL DEFAULT '',
+      detail JSONB,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS audit_org_idx ON audit_log(org_id, created_at DESC);
   `);
   _pgSchemaEnsured = true;
+}
+
+async function notifyNewInquiry(record) {
+  if (!record || typeof fetch !== 'function') return;
+  const tasks = [];
+  const webhookUrl = String(process.env.INQUIRY_WEBHOOK_URL || '').trim();
+  if (webhookUrl && /^https:\/\//i.test(webhookUrl)) {
+    tasks.push(fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: 'inquiry.created', inquiry: { ...record, sitePhotoDataUrl: record.hasSitePhoto ? '[attached]' : '' } }),
+      signal: AbortSignal.timeout(2500),
+    }).catch(() => {}));
+  }
+  const resendKey = String(process.env.RESEND_API_KEY || '').trim();
+  if (resendKey) {
+    const toEmail = String(process.env.NOTIFY_EMAIL || 'info@roksal.com').trim();
+    const fromEmail = String(process.env.NOTIFY_FROM_EMAIL || 'Roksal WoodCore <onboarding@resend.dev>').trim();
+    const lines = [
+      `Novo povpraševanje ${record.id} (${record.categoryLabel})`,
+      `Stranka: ${record.customerName} · Tel: ${record.phone}${record.email ? ' · E-pošta: ' + record.email : ''}`,
+      `Kraj: ${record.location || 'ni naveden'}`,
+      `Konstrukcija: ${record.categoryLabel} (${record.shape}-oblika) · ${record.lengthMm} × ${record.widthOrHeightMm} mm`,
+      `Profil: ${record.profileId} · Barva: ${record.wpcColor}`,
+      `Vzorec po pošti: ${record.wantSample ? ('DA – ' + (record.sampleAddress || 'naslov ob klicu')) : 'NE'}`,
+      `Montaža ekipe Roksal: ${record.wantMontage ? 'DA' : 'Samo material'}`,
+      record.note ? `Opomba: ${record.note}` : '',
+    ].filter(Boolean).join('\n');
+    tasks.push(fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: fromEmail, to: [toEmail], subject: `[WoodCore] Novo povpraševanje ${record.id} – ${record.customerName}`, text: lines }),
+      signal: AbortSignal.timeout(2500),
+    }).catch(() => {}));
+  }
+  if (tasks.length) await Promise.allSettled(tasks);
 }
 
 // ---- Vercel KV / Upstash REST pomočniki ----
@@ -382,6 +439,7 @@ module.exports = async function handler(req, res) {
       _inquiries.set(inquiryId, record);
       if (_inquiries.size > 300) _inquiries.delete(_inquiries.keys().next().value);
       const mode = await savePortalRecord('inquiry', inquiryId, record, record.email);
+      await notifyNewInquiry(record);
       return res.status(200).json({ ok: true, inquiry: record, mode });
     }
 
@@ -444,7 +502,7 @@ module.exports = async function handler(req, res) {
         ...woIn,
         id: woId,
         sourceInquiryId: String(woIn.sourceInquiryId || prevWo.sourceInquiryId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32),
-        installer: String(woIn.installer || prevWo.installer || 'Igor Lozar').slice(0, 80),
+        installer: String(woIn.installer || prevWo.installer || 'Monter').slice(0, 80),
         status: String(woIn.status || prevWo.status || 'dodeljen').slice(0, 40),
         issuedBy: String(callerSess.name || callerSess.email || 'Pisarna').slice(0, 80),
         updatedAt: nowIso,

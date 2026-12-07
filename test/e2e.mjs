@@ -102,15 +102,41 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
     'varnost vstopa na /: CAD Studio strogo zaklenjen in skrit (inert + visibility:hidden, Ctrl+K/Escape ne obideta zaklepa)'
   );
 
-  // Mobilna širina 390 px na promocijski strani: brez vodoravnega prelivanja
+  // Mobilna širina 390 px na promocijski strani: brez vodoravnega prelivanja + lepljiva spodnja vrstica (≥44 px)
+  const plankAndPhoneOk = await page.evaluate(() => {
+    const planks = document.querySelectorAll('#customer-portal .cp-plank-card[data-promo-sample-col]').length;
+    const phone = document.querySelector('#customer-portal .cp-top-phone');
+    return planks === 8 && !!phone && (phone.getAttribute('href') || '').includes('38664123020');
+  });
+  ok(plankAndPhoneOk, 'promocijska stran na /: 8 realističnih desk WoodCore® odtenkov in klikljiv telefon 064 123 020 v glavi');
+
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await sleep(250);
-  const promoMob = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
-  ok(promoMob.sw <= promoMob.cw + 1, `promocijska stran mobilno 390 px: brez vodoravnega prelivanja (${promoMob.sw} ≤ ${promoMob.cw})`);
+  const promoMob = await page.evaluate(() => {
+    const cta = document.getElementById('cp-sticky-start')?.getBoundingClientRect();
+    const call = document.querySelector('.cp-sticky-call')?.getBoundingClientRect();
+    return {
+      sw: document.documentElement.scrollWidth,
+      cw: document.documentElement.clientWidth,
+      stickyOk: !!(cta && call && cta.height >= 44 && call.height >= 44),
+    };
+  });
+  ok(promoMob.sw <= promoMob.cw + 1 && promoMob.stickyOk, `promocijska stran mobilno 390 px: brez prelivanja (${promoMob.sw} ≤ ${promoMob.cw}) + lepljiva vrstica Začni izris & Pokliči ≥ 44 px`);
   await page.setViewport({ width: 1280, height: 800 });
 
-  // Vhod za zaposlene na ločeni poti /portal: brez namigov za demo geslo, napačno geslo zavrnjeno (401)
-  await page.goto(BASE + '/portal', { waitUntil: 'networkidle2', timeout: 30000 });
+  // Čista pot /ponudba/<koda> + X-Robots-Tag: noindex, nofollow
+  const ponudbaDeepRes = await page.goto(BASE + '/ponudba/POV-TEST99', { waitUntil: 'domcontentloaded', timeout: 30000 });
+  const ponudbaHeaders = ponudbaDeepRes ? ponudbaDeepRes.headers() : {};
+  await page.waitForSelector('#cp-quote-input', { timeout: 8000 });
+  const ponudbaDeepOk = await page.evaluate(() => {
+    const inp = document.getElementById('cp-quote-input');
+    return !!inp && inp.value === 'POV-TEST99' && getComputedStyle(document.body).fontFamily.length > 0;
+  });
+  ok(ponudbaDeepOk && (ponudbaHeaders['x-robots-tag'] || '').includes('noindex'), 'čista pot /ponudba/<koda>: naloži slog/JS brez 404, predizpolni kodo in nastavi X-Robots-Tag: noindex');
+
+  // Vhod za zaposlene na ločeni poti /osebje (in /portal): X-Robots-Tag: noindex, brez namigov gesel, napačno geslo zavrnjeno (401)
+  const osebjeRes = await page.goto(BASE + '/osebje', { waitUntil: 'domcontentloaded', timeout: 30000 });
+  const osebjeNoIndex = ((osebjeRes && osebjeRes.headers()['x-robots-tag']) || '').includes('noindex');
   await page.waitForSelector('#pa-secret-input', { timeout: 5000 });
   await page.evaluate(() => {
     const inp = document.getElementById('pa-secret-input');
@@ -124,11 +150,11 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
   const wrongRejected = await page.evaluate(() => {
     const err = document.getElementById('pa-err');
     const modalTxt = document.getElementById('modal-portal-auth')?.textContent || '';
-    const noPasswordLeak = !modalTxt.includes('roksal-kranj') && !modalTxt.includes('OFFICE_PASSWORD');
+    const noPasswordLeak = !modalTxt.includes('roksal-kranj') && !modalTxt.includes('OFFICE_PASSWORD') && !document.getElementById('pa-google-auto');
     const cp = document.getElementById('customer-portal');
     return !!err && !err.hidden && noPasswordLeak && !!cp && !cp.hidden && document.querySelector('main')?.hasAttribute('inert');
   });
-  ok(wrongRejected, 'prijava Pisarne na /portal: brez javnega namiga gesla, napačno geslo zavrnjeno (401), CAD Studio ostane zaklenjen');
+  ok(osebjeNoIndex && wrongRejected, 'prijava Pisarne na /osebje (/portal): X-Robots-Tag: noindex, brez neaktivnega Googla in namigov gesla, napačno geslo zavrnjeno (401)');
 
   // Pravilna prijava Lastnika / Pisarne na /portal odklene CAD Studio
   const officeSecret = process.env.OFFICE_PASSWORD || 'roksal-kranj';
@@ -1011,15 +1037,15 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     const cp = document.getElementById('customer-portal');
     const mainInert = document.querySelector('main')?.hasAttribute('inert');
     const roleDisabled = document.getElementById('role-select')?.disabled;
-    const hasGoogleFill = !!document.getElementById('cp-google-fill');
+    const noDeadGoogleBtn = !document.getElementById('cp-google-fill');
     const hasMyProjectsTab = !!document.querySelector('[data-cp-tab="my"]');
     const primaryCount = cp ? cp.querySelectorAll('.btn.primary').length : 99;
     const zeroPrices = cp ? !/€|\bEUR\b/.test(cp.textContent || '') : false;
     const hasTrustProof = cp ? (cp.textContent || '').includes('9.321') && (cp.textContent || '').includes('Sunrose 7') && (cp.textContent || '').includes('1–2 delovnih dneh') : false;
     const reqFieldsOk = !!document.getElementById('cp-name')?.required && !!document.getElementById('cp-phone')?.required;
-    return cp && !cp.hidden && mainInert && roleDisabled && hasGoogleFill && hasMyProjectsTab && primaryCount <= 1 && zeroPrices && hasTrustProof && reqFieldsOk;
+    return cp && !cp.hidden && mainInert && roleDisabled && noDeadGoogleBtn && hasMyProjectsTab && primaryCount <= 1 && zeroPrices && hasTrustProof && reqFieldsOk;
   });
-  ok(custIsolated, 'portal Stranka (/izris | ?portal=stranka): PP ZÄUNE model BREZ javnih cen (0 €), required polji, ≤1 primary CTA in Roksal social proof (9.321, Sunrose 7)');
+  ok(custIsolated, 'portal Stranka (/izris | ?portal=stranka): PP ZÄUNE model BREZ javnih cen (0 €), brez neaktivnega Google gumba, required polji, ≤1 primary CTA in Roksal social proof (9.321, Sunrose 7)');
   const lShapeGateNoPrice = await custPortalPage.evaluate(() => {
     document.querySelector('[data-cp-cat="fence-horiz"]')?.click();
     document.querySelector('[data-cp-shape="L"]')?.click();
