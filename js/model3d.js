@@ -843,7 +843,7 @@ function renderData() {
   const e = allModelElements().find(x => x.id === ui.selected);
   if (!e) {
     const first = visibleElements()[0];
-    host.innerHTML = `<div class="empty-box">Kliknite element v modelu ali v drevesu za prikaz podatkov.${first ? `<div style="margin-top:8px"><button type="button" class="btn small primary" id="m3-empty-pick" aria-label="Izberi prvi element v 3D modelu">🎯 Izberi prvi kos (${first.tag})</button></div>` : ''}</div>`;
+    host.innerHTML = `<div class="empty-box">Kliknite element v modelu ali v drevesu za prikaz podatkov.${first ? `<div style="margin-top:8px"><button type="button" class="btn small primary" id="m3-empty-pick">🎯 Izberi prvi kos (${first.tag})</button></div>` : ''}</div>`;
     document.getElementById('m3-empty-pick')?.addEventListener('click', () => selectElement(first.id));
     return;
   }

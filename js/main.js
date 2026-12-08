@@ -1554,7 +1554,16 @@ function wireFocusTrap() {
       if (node === active || node.contains(active) || node.tagName === 'SCRIPT' || node.tagName === 'STYLE') return;
       if (active) node.setAttribute('inert', ''); else node.removeAttribute('inert');
     });
-    if (active && !active.contains(document.activeElement)) (active.querySelector('button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || active.querySelector('.modal-box'))?.focus?.();
+    if (active && !active.contains(document.activeElement)) {
+      const target = active.querySelector('button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || active.querySelector('.modal-box');
+      target?.focus?.();
+      // Some lazy modal modules finish opening after the class mutation; reassert focus after their handler.
+      setTimeout(() => {
+        if (active.classList.contains('open') && !active.contains(document.activeElement)) {
+          (active.querySelector('button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || active.querySelector('.modal-box'))?.focus?.();
+        }
+      }, 0);
+    }
   };
   const modalObserver = new document.defaultView.MutationObserver(syncModalA11y);
   document.querySelectorAll('.modal').forEach(m => modalObserver.observe(m, {attributes:true, attributeFilter:['class']}));
@@ -1565,6 +1574,13 @@ function wireFocusTrap() {
       _lastModalTrigger = btn;
     }
   }, true);
+  document.addEventListener('click', () => {
+    setTimeout(() => {
+      const modal = document.querySelector('.modal.open');
+      if (!modal || modal.contains(document.activeElement)) return;
+      (modal.querySelector('button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || modal.querySelector('.modal-box'))?.focus?.();
+    }, 0);
+  });
 
   const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   const getActiveTrap = () => {
@@ -2035,7 +2051,7 @@ function initA11yPolish() {
           if (!node.hasAttribute('aria-label')) {
             const fromTitle = (node.getAttribute('title') || '').trim();
             const cloneText = (node.textContent || '').replace(/\s+/g, ' ').trim();
-            node.setAttribute('aria-label', fromTitle || cloneText || ('Gumb ' + (++bn)));
+            node.setAttribute('aria-label', cloneText || fromTitle || ('Gumb ' + (++bn)));
           }
         }
         let c = node.firstElementChild;

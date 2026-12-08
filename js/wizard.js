@@ -152,7 +152,7 @@ function buildWizard(kind, formEl) {
     <span class="muted gs-where"></span>
     <span class="gs-layout-tools">
       <button type="button" class="mini" data-gs="expand" title="Prikaži vsa polja na eni strani (napredni način)">Vsa polja</button>
-      <button type="button" class="mini" data-gs="preview" title="Skrij ali prikaži desni stolpec s predogledom">Predogled</button>
+      <button type="button" class="mini" data-gs="preview" title="Skrij ali prikaži desni stolpec s predogledom" aria-label="Predogled – skrij ali prikaži desni stolpec">Predogled</button>
     </span>
     <button type="button" class="btn small" data-gs="next">Naprej →</button>`;
 
@@ -349,7 +349,7 @@ function initBuildPhotoCards() {
       <button type="button" class="mini" id="bpp-toggle" aria-expanded="true">Skrij slikovne kartice</button>
     </div>
     <div class="bpp-grid" id="bpp-grid">
-      ${PHOTO_CARDS.map(c => `<button type="button" class="photo-type-card ${c.sub === 'fence' ? 'active' : ''}" data-pick-sub="${c.sub}" aria-pressed="${c.sub === 'fence' ? 'true' : 'false'}">
+      ${PHOTO_CARDS.map(c => `<button type="button" class="photo-type-card ${c.sub === 'fence' ? 'active' : ''}" data-pick-sub="${c.sub}" aria-pressed="${c.sub === 'fence' ? 'true' : 'false'}" >
         <div class="ptc-art">${c.svg}<span class="ptc-badge">${c.sub === 'fence' ? '✓ Izbrano' : 'Izberi'}</span></div>
         <div class="ptc-body">
           <b>${c.title}</b>
@@ -366,6 +366,8 @@ function initBuildPhotoCards() {
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       const b = btn.querySelector('.ptc-badge');
       if (b) b.textContent = on ? '✓ Izbrano' : 'Izberi';
+      const visibleName = (btn.textContent || '').replace(/\\s+/g, ' ').trim();
+      btn.setAttribute('aria-label', visibleName);
     });
   };
 

@@ -110,7 +110,7 @@
   <div class="tb-spacer"></div>
 
   <div class="tb-cluster">
-    <button id="btn-palette" class="tb-search" title="Ukazna paleta (Ctrl+K)" aria-label="Ukazna paleta (Ctrl+K)"><span class="pal-text">Išči / ukazi</span><span class="pal-kbd">Ctrl K</span></button>
+    <button id="btn-palette" class="tb-search" title="Ukazna paleta (Ctrl+K)" aria-label="Išči / ukazi – ukazna paleta (Ctrl+K)"><span class="pal-text">Išči / ukazi</span><span class="pal-kbd">Ctrl K</span></button>
     <button id="value-badge" class="chip-badge val" title="Vrednost projekta z DDV – klik za ponudbo">—</button>
     <button id="qc-badge" class="chip-badge qc" title="Stanje kontrole kakovosti">Kontrola: —</button>
     <span class="tb-div" aria-hidden="true"></span>
@@ -231,7 +231,7 @@
       <div class="row bar">
         <h3 class="grow">Seznam meritev</h3>
         <input id="meas-search" placeholder="iskanje …">
-        <select id="meas-filter-conf">
+        <select id="meas-filter-conf" aria-label="Filter meritev po izvoru">
           <option value="all">vse</option>
           <option value="measured">samo merjene</option>
           <option value="estimated">samo ocenjene</option>
@@ -385,42 +385,42 @@
   <div class="ed-wrap">
     <aside class="ed-tools" aria-label="Orodja risalnika">
       <div class="tool-group"><div class="tg-title">Osnovna orodja (8)</div>
-        <button class="tool" data-tool="select" aria-label="Izberi element (V)">⬚ Izberi <kbd>V</kbd></button>
-        <button class="tool" data-tool="line" aria-label="Nariši črto (L)">╱ Črta <kbd>L</kbd></button>
-        <button class="tool" data-tool="rect" aria-label="Nariši pravokotnik (R)">▭ Pravokotnik <kbd>R</kbd></button>
-        <button class="tool" data-tool="poly" aria-label="Nariši polilinijo (P)">⌇ Polilinija <kbd>P</kbd></button>
-        <button class="tool" data-tool="dim-h" aria-label="Vodoravna kota (D)">↔ Kota <kbd>D</kbd></button>
-        <button class="tool" data-tool="label" aria-label="Oznaka materiala (O)">✎ Oznaka <kbd>O</kbd></button>
-        <button class="tool" data-tool="cut" aria-label="Izrez ali odprtina">✂ Izrez</button>
-        <button class="tool" data-tool="move" aria-label="Premakni izbrano (M)">✥ Premik <kbd>M</kbd></button>
+        <button class="tool" data-tool="select">⬚ Izberi <kbd>V</kbd></button>
+        <button class="tool" data-tool="line">╱ Črta <kbd>L</kbd></button>
+        <button class="tool" data-tool="rect">▭ Pravokotnik <kbd>R</kbd></button>
+        <button class="tool" data-tool="poly">⌇ Polilinija <kbd>P</kbd></button>
+        <button class="tool" data-tool="dim-h">↔ Kota <kbd>D</kbd></button>
+        <button class="tool" data-tool="label">✎ Oznaka <kbd>O</kbd></button>
+        <button class="tool" data-tool="cut">✂ Izrez</button>
+        <button class="tool" data-tool="move">✥ Premik <kbd>M</kbd></button>
       </div>
       <details class="ed-more-tools" id="ed-more-tools">
         <summary class="ed-more-summary" id="ed-more-summary">Več orodij (18)</summary>
         <div class="tool-group"><div class="tg-title">Geometrija</div>
-          <button class="tool" data-tool="polygon" aria-label="Poligon">⬡ Poligon</button>
-          <button class="tool" data-tool="circle" aria-label="Krog (C)">◯ Krog <kbd>C</kbd></button>
-          <button class="tool" data-tool="arc" aria-label="Lok (A)">◠ Lok <kbd>A</kbd></button>
-          <button class="tool" data-tool="fillet" aria-label="Zaobljen rob">◠ Zaobljen rob</button>
+          <button class="tool" data-tool="polygon">⬡ Poligon</button>
+          <button class="tool" data-tool="circle">◯ Krog <kbd>C</kbd></button>
+          <button class="tool" data-tool="arc">◠ Lok <kbd>A</kbd></button>
+          <button class="tool" data-tool="fillet">◠ Zaobljen rob</button>
         </div>
         <div class="tool-group"><div class="tg-title">Preoblikovanje</div>
-          <button class="tool" data-tool="copy" aria-label="Kopiraj (X)">❐ Kopiraj <kbd>X</kbd></button>
-          <button class="tool" data-tool="rotate" aria-label="Zavrti">⟳ Zavrti</button>
-          <button class="tool" data-tool="mirror" aria-label="Zrcali">⇄ Zrcali</button>
-          <button class="tool" data-tool="divide" aria-label="Razdeli črto">⋮ Razdeli črto</button>
-          <button class="tool" data-tool="offset" aria-label="Vzporednica">≣ Vzporednica</button>
+          <button class="tool" data-tool="copy">❐ Kopiraj <kbd>X</kbd></button>
+          <button class="tool" data-tool="rotate">⟳ Zavrti</button>
+          <button class="tool" data-tool="mirror">⇄ Zrcali</button>
+          <button class="tool" data-tool="divide">⋮ Razdeli črto</button>
+          <button class="tool" data-tool="offset">≣ Vzporednica</button>
         </div>
         <div class="tool-group"><div class="tg-title">Dodatne kote</div>
-          <button class="tool" data-tool="dim-v" aria-label="Navpična kota">↕ Navpična <kbd>⇧V</kbd></button>
-          <button class="tool" data-tool="dim-aligned" aria-label="Poševna kota (Q)">⤢ Poševna <kbd>Q</kbd></button>
-          <button class="tool" data-tool="dim-chain" aria-label="Verižna kota (T)">⇔ Verižna <kbd>T</kbd></button>
-          <button class="tool" data-tool="dim-angle" aria-label="Kotna kota (G)">∠ Kotna <kbd>G</kbd></button>
-          <button class="tool" data-tool="dim-rad" aria-label="Radij">◔ Radij</button>
-          <button class="tool" data-tool="dim-dia" aria-label="Premer">⊘ Premer</button>
-          <button class="tool" data-tool="dim-elev" aria-label="Višinska kota (E)">▽ Višinska <kbd>E</kbd></button>
+          <button class="tool" data-tool="dim-v">↕ Navpična <kbd>⇧V</kbd></button>
+          <button class="tool" data-tool="dim-aligned">⤢ Poševna <kbd>Q</kbd></button>
+          <button class="tool" data-tool="dim-chain">⇔ Verižna <kbd>T</kbd></button>
+          <button class="tool" data-tool="dim-angle">∠ Kotna <kbd>G</kbd></button>
+          <button class="tool" data-tool="dim-rad">◔ Radij</button>
+          <button class="tool" data-tool="dim-dia">⊘ Premer</button>
+          <button class="tool" data-tool="dim-elev">▽ Višinska <kbd>E</kbd></button>
         </div>
         <div class="tool-group"><div class="tg-title">Tehnične oznake</div>
-          <button class="tool" data-tool="section" aria-label="Oznaka prereza">✂ Oznaka prereza</button>
-          <button class="tool" data-tool="detail" aria-label="Oznaka detajla">🔍 Oznaka detajla</button>
+          <button class="tool" data-tool="section">✂ Oznaka prereza</button>
+          <button class="tool" data-tool="detail">🔍 Oznaka detajla</button>
         </div>
       </details>
     </aside>
@@ -1178,7 +1178,7 @@
   <div class="m3-wrap">
     <aside class="m3-side">
       <div class="row bar">
-        <select id="m3-filter">
+        <select id="m3-filter" aria-label="Filter komponent v 3D drevesu">
           <option value="all">Vsi moduli</option>
           <option value="wpcfence">WPC ograja</option>
           <option value="deck">Terasa</option>
