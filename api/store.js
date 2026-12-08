@@ -718,7 +718,7 @@ module.exports = async function handler(req, res) {
         ]);
         const issuedIds = new Set(issued.map((item) => item.shareId).filter(Boolean));
         return res.status(200).json({ ok: true, drafts: drafts.filter((d) => !issuedIds.has(d.shareId)).map((d) => ({
-          shareId: d.shareId, project: { name: d.project?.name || '', number: d.project?.number || '', client: d.project?.client || '' },
+          shareId: d.shareId, project: { name: d.project?.name || '', number: d.project?.number || '', client: d.project?.client || '', clientEmail: d.project?.clientEmail || '' },
           quoteFlow: { status: 'draft' }, updatedAt: d.updatedAt || '', sourceInquiryId: d.sourceInquiryId || '', revoked: false,
         })) });
       }
@@ -741,7 +741,7 @@ module.exports = async function handler(req, res) {
         if (!requireRole(res, callerSess, ['pisarna'])) return;
         const records = await listPortalRecords('share', _shares, 200);
         const quotes = records.map((s) => ({
-          shareId: s.shareId, project: { name: s.project?.name || '', number: s.project?.number || '', client: s.project?.client || '' },
+          shareId: s.shareId, project: { name: s.project?.name || '', number: s.project?.number || '', client: s.project?.client || '', clientEmail: s.project?.clientEmail || '' },
           quoteFlow: s.quoteFlow || {}, expiresAt: s.expiresAt || null, updatedAt: s.updatedAt || '',
           sourceInquiryId: s.sourceInquiryId || s.project?.sourceInquiryId || '', revoked: !!s.revoked,
         }));

@@ -9,7 +9,7 @@ const VIEWS = [
   { id: 'installers', label: 'Monterji in nalogi', description: 'Dodeljevanje terenskega dela in povezave za monterje.' },
   { id: 'procurement', label: 'Nabava in skladišče', description: 'Material, zaloga in nabavni seznam.' },
   { id: 'checks', label: 'Kontrola', description: 'Samodejna preverjanja pred izdajo.' },
-  { id: 'customers', label: 'Stranke', description: 'Stranke in kontaktni podatki.' },
+  { id: 'customers', label: 'Stranke', description: 'Stranke združene iz povpraševanj, naročil in ponudb.' },
   { id: 'reports', label: 'Poročila', description: 'Pregled poslovnih kazalnikov.' },
 ];
 
@@ -197,7 +197,7 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
   orderPage.append(orderList);
 
   const customerPage = pages.get('customers');
-  customerPage.append(el('p', { class: 'office-workspace-empty' }, 'Imenik strank se sestavlja iz prejetih povpraševanj. Podatki se združijo po e-pošti ali telefonu; urejanje osnovnega zapisa stranke še ni na voljo.'));
+  customerPage.append(el('p', { class: 'office-workspace-empty' }, 'Imenik združuje podatke iz povpraševanj, shranjenih naročil in ponudb, po e-pošti ali telefonu (kjer je podatek na voljo). Osnovnega zapisa stranke še ni mogoče urejati.'));
   customerPage.append(el('div', { class: 'office-customer-list', dataset: { officeCustomers: '' } }));
   const reportPage = pages.get('reports');
   reportPage.append(el('div', { class: 'office-report-metrics', dataset: { officeReportMetrics: '' } }));
@@ -281,14 +281,19 @@ export function updateOfficeWorkspaceCounts(host, counts = {}, { customerRecords
   const customerHost = host.querySelector('[data-office-customers]');
   if (customerHost) {
     customerHost.replaceChildren();
-    if (!customerRecords.length) customerHost.append(el('p', { class: 'muted' }, 'Ni strank v trenutno naloženih povpraševanjih. Osveži nabiralnik v pogledu Povpraševanja.'));
+    if (!customerRecords.length) customerHost.append(el('p', { class: 'muted' }, 'Ni strank v trenutno naloženih evidencah. Osveži podatke Pisarne.'));
     for (const customer of customerRecords) {
       const card = el('article', { class: 'office-customer-card' });
       card.append(el('strong', {}, customer.name || 'Neimenovana stranka'));
       const contact = [customer.phone, customer.email].filter(Boolean).join(' · ');
       if (contact) card.append(el('span', {}, contact));
       if (customer.location) card.append(el('span', { class: 'muted' }, customer.location));
-      card.append(el('span', { class: 'office-workspace-count' }, `${customer.requests || 1} povpraševanje`));
+      const activity = [
+        customer.requests ? `${customer.requests} povpraševanj` : '',
+        customer.orders ? `${customer.orders} naročil` : '',
+        customer.quotes ? `${customer.quotes} ponudb` : '',
+      ].filter(Boolean).join(' · ') || 'Stranka';
+      card.append(el('span', { class: 'office-workspace-count' }, activity));
       customerHost.append(card);
     }
   }

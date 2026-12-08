@@ -219,18 +219,29 @@ function officeWorkspaceData() {
   const pendingInquiries = inquiries.filter((item) => !item.status || item.status === 'novo');
   const activeWorkorders = workorders.filter((item) => item.status !== 'zaključeno');
   const customerMap = new Map();
-  for (const item of inquiries) {
-    const key = String(item.email || item.phone || item.id || '').trim().toLowerCase();
-    if (!key) continue;
-    const customer = customerMap.get(key) || {
-      name: item.customerName || 'Neimenovana stranka', phone: item.phone || '', email: item.email || '', location: item.location || '', requests: 0,
-    };
-    customer.requests += 1;
-    if (!customer.phone && item.phone) customer.phone = item.phone;
-    if (!customer.email && item.email) customer.email = item.email;
-    if (!customer.location && item.location) customer.location = item.location;
-    customerMap.set(key, customer);
-  }
+  const mergeCustomer = (record, source) => {
+    const name = String(record.name || record.customerName || record.customer || record.client || '').trim();
+    const email = String(record.email || record.customerEmail || record.clientEmail || '').trim();
+    const phone = String(record.phone || record.customerPhone || '').trim();
+    const location = String(record.location || record.object || record.objekt || '').trim();
+    const emailKey = email.toLowerCase();
+    const phoneKey = phone.replace(/[^+0-9]/g, '');
+    let entry = (emailKey && customerMap.get('email:' + emailKey)) || (phoneKey && customerMap.get('phone:' + phoneKey));
+    if (!entry && name) entry = [...customerMap.values()].find((candidate) => candidate.name.trim().toLocaleLowerCase('sl') === name.toLocaleLowerCase('sl'));
+    if (!entry) entry = { name: name || 'Neimenovana stranka', phone, email, location, requests: 0, orders: 0, quotes: 0 };
+    if (!entry.phone && phone) entry.phone = phone;
+    if (!entry.email && email) entry.email = email;
+    if (!entry.location && location) entry.location = location;
+    if (source === 'request') entry.requests += 1;
+    if (source === 'order') entry.orders += 1;
+    if (source === 'quote') entry.quotes += 1;
+    if (emailKey) customerMap.set('email:' + emailKey, entry);
+    if (phoneKey) customerMap.set('phone:' + phoneKey, entry);
+    if (!emailKey && !phoneKey) customerMap.set('name:' + entry.name.toLocaleLowerCase('sl'), entry);
+  };
+  for (const item of inquiries) mergeCustomer(item, 'request');
+  for (const item of _cachedOfficeOrders) mergeCustomer(item, 'order');
+  for (const item of _cachedOfficeQuotes) mergeCustomer(item.project || {}, 'quote');
   const priorities = [
     ...pendingInquiries.map((item) => ({
       title: `Novo povpraševanje · ${item.customerName || item.id}`,
@@ -247,16 +258,17 @@ function officeWorkspaceData() {
   let localProjects = [];
   try { localProjects = JSON.parse(localStorage.getItem('roksal-projects-v1') || '[]'); } catch { localProjects = []; }
   const projectCount = new Set([...localProjects, ..._cachedCloudProjects].map((project) => project?.id).filter(Boolean)).size;
+  const customerRecords = [...new Set(customerMap.values())].sort((a, b) => a.name.localeCompare(b.name, 'sl'));
   return {
-    counts: { requests: pendingInquiries.length, quotes: _cachedOfficeQuotes.length || (state.order?.offer?.status === 'izdelana' ? 1 : 0), projects: projectCount, order: _cachedOfficeOrders.length, installers: activeWorkorders.length, customers: customerMap.size },
-    customerRecords: [...customerMap.values()].sort((a, b) => a.name.localeCompare(b.name, 'sl')),
+    counts: { requests: pendingInquiries.length, quotes: _cachedOfficeQuotes.length || (state.order?.offer?.status === 'izdelana' ? 1 : 0), projects: projectCount, order: _cachedOfficeOrders.length, installers: activeWorkorders.length, customers: customerRecords.length },
+    customerRecords,
     priorities,
     reportMetrics: {
       'Nova povpraševanja': pendingInquiries.length,
       'Aktivni delovni nalogi': activeWorkorders.length,
       'Shranjena naročila': _cachedOfficeOrders.length,
       'Izdane ponudbe': _cachedOfficeQuotes.length,
-      'Stranke v naloženih povpraševanjih': customerMap.size,
+      'Stranke iz evidenc Pisarne': customerRecords.length,
       'Okvirna vrednost trenutnega projekta': `${offer.total.toLocaleString('sl-SI', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`,
     },
   };
