@@ -892,10 +892,26 @@ export async function saveOfficeOrder(order) {
 
 export async function listOfficeQuotes() {
   try {
-    const r = await fetch('/api/store', { method: 'POST', credentials: 'same-origin', headers: portalAuthHeaders(), body: JSON.stringify({ action: 'share.list' }) });
-    const j = r.ok ? await r.json() : null;
-    return Array.isArray(j?.quotes) ? j.quotes : [];
+    const [issuedResponse, draftsResponse] = await Promise.all([
+      fetch('/api/store', { method: 'POST', credentials: 'same-origin', headers: portalAuthHeaders(), body: JSON.stringify({ action: 'share.list' }) }),
+      fetch('/api/store', { method: 'POST', credentials: 'same-origin', headers: portalAuthHeaders(), body: JSON.stringify({ action: 'quote.draft.list' }) }),
+    ]);
+    const issued = issuedResponse.ok ? await issuedResponse.json() : {};
+    const drafts = draftsResponse.ok ? await draftsResponse.json() : {};
+    return [
+      ...(Array.isArray(issued.quotes) ? issued.quotes : []),
+      ...(Array.isArray(drafts.drafts) ? drafts.drafts.map((draft) => ({ ...draft, draft: true })) : []),
+    ].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
   } catch { return []; }
+}
+
+export async function saveOfficeQuoteDraft(snapshot) {
+  if (!snapshot?.shareId || !snapshot?.project) return { ok: false, error: 'Osnutek ponudbe nima projektnih podatkov.' };
+  try {
+    const r = await fetch('/api/store', { method: 'POST', credentials: 'same-origin', headers: portalAuthHeaders(), body: JSON.stringify({ action: 'quote.draft.save', shareId: snapshot.shareId, snapshot }) });
+    const j = await r.json().catch(() => ({}));
+    return r.ok ? j : { ok: false, error: j.error || `Napaka strežnika (${r.status}).` };
+  } catch { return { ok: false, error: 'Strežniška hramba trenutno ni dosegljiva.' }; }
 }
 
 export async function listOfficeInquiries() {

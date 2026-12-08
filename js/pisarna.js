@@ -11,11 +11,11 @@ import { DISCLAIMER } from './norms.js';
 import { mountOfficeWorkspace, updateOfficeWorkspaceCounts } from './office-workspace.js';
 import { GEN_FN } from './templates.js';
 import { kontrolaHTML, runChecks } from './kontrola.js';
-import { getArabaConfig, getQuoteFlow, copyShareLink, markQuotePaid, revokeShareLink, syncQuoteFlowFromServer } from './share.js';
+import { getArabaConfig, getQuoteFlow, copyShareLink, buildShareSnapshot, markQuotePaid, revokeShareLink, syncQuoteFlowFromServer } from './share.js';
 import {
   ROKSAL_INSTALLERS, issueInstallerWorkOrder, listOfficeInquiries,
   loadInquiryIntoStudio, fetchWorkOrdersForInstaller, updateOfficeInquiryStatus,
-  hasStaffPortalSession, isLockedInstallerSession, listOfficeOrders, listOfficeQuotes, saveOfficeOrder, listOfficeProjects, fetchOfficeProject,
+  hasStaffPortalSession, isLockedInstallerSession, listOfficeOrders, listOfficeQuotes, saveOfficeOrder, listOfficeProjects, fetchOfficeProject, saveOfficeQuoteDraft,
 } from './portals.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
@@ -282,6 +282,7 @@ function renderPisarna() {
     <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
       <h4 style="margin:0">Prodajni tok ponudbe (Poslano → Ogledano → Podpisano → Araba plačana)</h4>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin:0">
+        <button type="button" class="btn small" id="ord-save-quote-draft">Shrani osnutek</button>
         <button type="button" class="btn small" id="ord-send-share">📤 Pošlji / kopiraj prodajno povezavo</button>
         <button type="button" class="btn small" id="ord-preview-cv">👁 Odpri pogled kupca</button>
         <button type="button" class="btn small" id="ord-sync-share">🔄 Osveži stanje</button>
@@ -569,6 +570,22 @@ function renderPisarna() {
   for (const id of ['ord-araba-pct', 'ord-recipient', 'ord-iban', 'ord-stripe-url']) {
     el(id)?.addEventListener('change', saveArabaCfg);
   }
+  el('ord-save-quote-draft')?.addEventListener('click', async () => {
+    saveOrder();
+    const snapshot = buildShareSnapshot();
+    const draftId = state.order.quoteDraftId || `draft-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    state.order.quoteDraftId = draftId;
+    state.order.quoteFlow = { ...(state.order.quoteFlow || {}), status: 'draft' };
+    state.project.shareId = draftId;
+    snapshot.shareId = draftId;
+    snapshot.quoteFlow = { ...(snapshot.quoteFlow || {}), status: 'draft' };
+    commit();
+    const result = await saveOfficeQuoteDraft(snapshot);
+    if (!result.ok) { toast(result.error || 'Osnutka ni bilo mogoče shraniti.'); return; }
+    _cachedOfficeQuotes = await listOfficeQuotes();
+    toast('Osnutek ponudbe je shranjen. Povezava stranki še ni bila izdana.');
+    renderPisarna();
+  });
   el('ord-send-share')?.addEventListener('click', async () => {
     saveOrder();
     await copyShareLink();

@@ -170,7 +170,7 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
   for (const quote of quoteRecords) {
     const row = el('article', { class: 'office-record-summary' });
     row.append(el('div', { class: 'office-record-summary-heading' }, quote.project?.number || quote.project?.name || quote.shareId || 'Ponudba'));
-    const status = quote.revoked ? 'preklicana' : (quote.quoteFlow?.status || 'poslana');
+    const status = quote.draft ? 'osnutek' : (quote.revoked ? 'preklicana' : (quote.quoteFlow?.status || 'poslana'));
     row.append(el('div', { class: 'office-record-summary-meta' }, [quote.project?.client, status, quote.updatedAt].filter(Boolean).join(' · ')));
     quoteList.append(row);
   }

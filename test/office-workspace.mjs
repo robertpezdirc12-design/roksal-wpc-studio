@@ -28,7 +28,10 @@ mountOfficeWorkspace(host, {
   orderSummary: { number: 'NR-1', customer: 'Ana Novak', status: 'v delu' },
   savedProjects: [{ id: 'prj-test-1', name: 'Shranjena terasa', meta: { client: 'Ana Novak', number: 'RS-2', rev: 'B' }, updated: 'danes' }],
   orderRecords: [{ id: 'NR-2', number: 'NR-2', customer: 'Ana Novak', status: 'v delu', updatedAt: 'danes' }],
-  quoteRecords: [{ shareId: 'sh-2', project: { number: 'RS-2', client: 'Ana Novak' }, quoteFlow: { status: 'sent' }, updatedAt: 'danes' }],
+  quoteRecords: [
+    { shareId: 'sh-2', project: { number: 'RS-2', client: 'Ana Novak' }, quoteFlow: { status: 'sent' }, updatedAt: 'danes' },
+    { shareId: 'sh-draft', project: { number: 'RS-DRAFT', client: 'Borut' }, quoteFlow: { status: 'draft' }, draft: true, updatedAt: 'danes' },
+  ],
 });
 
 for (const view of ['overview', 'requests', 'quotes', 'projects', 'project', 'order', 'installers', 'procurement', 'checks', 'customers', 'reports']) {
@@ -50,6 +53,7 @@ ok(host.querySelector('[data-office-page="order"]').textContent.includes('NR-2')
 host.querySelector('[data-office-page="order"] .office-record-summary button').click();
 ok(openedOrderId === 'NR-2', 'gumb naročila posreduje izbran zapis za nalaganje');
 ok(host.querySelector('[data-office-page="quotes"]').textContent.includes('RS-2'), 'seznam izdanih ponudb je prikazan');
+ok(host.querySelector('[data-office-page="quotes"]').textContent.includes('osnutek'), 'seznam loči osnutek od izdane ponudbe');
 ok(host.querySelectorAll('[data-office-search]').length === 6, 'iskanje je prisotno samo v pogledih s seznami');
 
 const search = host.querySelector('[data-office-search="requests"]');

@@ -28,6 +28,7 @@ function isShareInactive(sh) {
 }
 
 const _shares = new Map();
+const _quoteDrafts = new Map();
 const _inquiries = new Map();
 const _workorders = new Map();
 const _orders = new Map();
@@ -705,6 +706,31 @@ module.exports = async function handler(req, res) {
         await syncLinkedInquiry(cleanWo.sourceInquiryId, { status: 'zaključeno', linkedWorkOrderId: woId });
       }
       return res.status(200).json({ ok: true, workorder: cleanWo, mode });
+    }
+
+    // ---- Evidenca osnutkov ponudb (osnutek se ne izda in ne ustvari javne povezave) ----
+    if (action === 'quote.draft.save' || action === 'quote.draft.list') {
+      if (!requireRole(res, callerSess, ['pisarna'])) return;
+      if (action === 'quote.draft.list') {
+        const [drafts, issued] = await Promise.all([
+          listPortalRecords('quote_draft', _quoteDrafts, 200),
+          listPortalRecords('share', _shares, 200),
+        ]);
+        const issuedIds = new Set(issued.map((item) => item.shareId).filter(Boolean));
+        return res.status(200).json({ ok: true, drafts: drafts.filter((d) => !issuedIds.has(d.shareId)).map((d) => ({
+          shareId: d.shareId, project: { name: d.project?.name || '', number: d.project?.number || '', client: d.project?.client || '' },
+          quoteFlow: { status: 'draft' }, updatedAt: d.updatedAt || '', sourceInquiryId: d.sourceInquiryId || '', revoked: false,
+        })) });
+      }
+      const snapshot = body.snapshot && typeof body.snapshot === 'object' ? body.snapshot : {};
+      const shareId = String(body.shareId || snapshot.shareId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+      if (!shareId || !snapshot.project) return res.status(400).json({ ok: false, error: 'pričakujem shareId in podatke projekta' });
+      const previous = await loadPortalRecord('quote_draft', shareId, _quoteDrafts);
+      const draft = { ...(previous || {}), ...snapshot, shareId, quoteFlow: { ...(snapshot.quoteFlow || {}), status: 'draft' }, updatedAt: new Date().toISOString() };
+      await savePortalRecord('quote_draft', shareId, draft, String(draft.project?.clientEmail || '').trim().toLowerCase());
+      _quoteDrafts.set(shareId, draft);
+      if (_quoteDrafts.size > 500) _quoteDrafts.delete(_quoteDrafts.keys().next().value);
+      return res.status(200).json({ ok: true, shareId, updatedAt: draft.updatedAt });
     }
 
     // ---- 4. Deljive ponudbe (Pisarna -> Stranka: sent -> viewed -> signed -> paid, s potekom in preklicem) ----

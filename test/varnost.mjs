@@ -248,9 +248,11 @@ console.log('6) Prodajni tok api/store.js (RBAC + Origin + HMAC ponudba) in ZBS 
   const rNoQuoteList = await callStore('POST', {}, { action: 'share.list' });
   const rNoProjectList = await callStore('POST', {}, { action: 'project.list' });
   const rNoProjectGet = await callStore('POST', {}, { action: 'project.get', id: 'RS-1' });
+  const rNoDraftList = await callStore('POST', {}, { action: 'quote.draft.list' });
   const rMonterOrderList = await callStore('POST', {}, { action: 'order.list' }, { token: monterMarkoTok });
   ok(rNoOrderList.code === 401 && rNoQuoteList.code === 401, 'store.js: naročila in ponudbe zahtevajo prijavo');
   ok(rNoProjectList.code === 401 && rNoProjectGet.code === 401, 'store.js: seznam in branje projektov zahtevata prijavo');
+  ok(rNoDraftList.code === 401, 'store.js: osnutki ponudb zahtevajo prijavo');
   ok(rMonterOrderList.code === 403, 'store.js: monter nima dostopa do evidence naročil');
 
   const sid = 'sh-test-flow-96bit-a1b2c3d4e5f6';
@@ -265,6 +267,12 @@ console.log('6) Prodajni tok api/store.js (RBAC + Origin + HMAC ponudba) in ZBS 
   const rQuoteList = await callStore('POST', {}, { action: 'share.list' }, { token: officeTok });
   ok(rQuoteList.code === 200 && rQuoteList.payload?.quotes?.some((q) => q.shareId === sid), 'store.js: Pisarna lahko našteje shranjene ponudbe');
   ok(!('offer' in rQuoteList.payload.quotes.find((q) => q.shareId === sid)), 'store.js: seznam ponudb vrača metapodatke, ne cene in celotne vsebine');
+  const draftId = sid + '-draft';
+  const rDraftSave = await callStore('POST', {}, { action: 'quote.draft.save', shareId: draftId, snapshot: { shareId: draftId, project: { name: 'Osnutek test', number: 'RS-DRAFT', client: 'Test' }, offer: { total: 9999 } } }, { token: officeTok });
+  const rDraftList = await callStore('POST', {}, { action: 'quote.draft.list' }, { token: officeTok });
+  ok(rDraftSave.code === 200 && rDraftSave.payload?.shareId === draftId, 'store.js: Pisarna shrani osnutek brez izdaje ponudbe');
+  ok(rDraftList.code === 200 && rDraftList.payload?.drafts?.some((q) => q.shareId === draftId), 'store.js: Pisarna našteje osnutke ponudb');
+  ok(!('offer' in rDraftList.payload.drafts.find((q) => q.shareId === draftId)), 'store.js: seznam osnutkov ne vrača cenovne vsebine');
   const orderRecord = { id: 'NR-TEST-1', number: 'NR-TEST-1', customer: 'Test stranka', status: 'v pripravi', projectNumber: 'RS-TEST', revision: 'A' };
   const rOrderSave = await callStore('POST', {}, { action: 'order.save', order: orderRecord }, { token: officeTok });
   const rOrderList = await callStore('POST', {}, { action: 'order.list' }, { token: officeTok });
