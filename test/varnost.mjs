@@ -244,6 +244,14 @@ console.log('6) Prodajni tok api/store.js (RBAC + Origin + HMAC ponudba) in ZBS 
   ok(rUnauthInq.code === 401 && rUnauthWo.code === 401, 'store.js P0: neavtenticiran inquiry.list in workorder.list zavrnjena s 401');
   const rMonterInq = await callStore('POST', {}, { action: 'inquiry.list' }, { token: monterMarkoTok });
   ok(rMonterInq.code === 403, 'store.js P0: monter nima dostopa do inquiry.list (403)');
+  const rNoOrderList = await callStore('POST', {}, { action: 'order.list' });
+  const rNoQuoteList = await callStore('POST', {}, { action: 'share.list' });
+  const rNoProjectList = await callStore('POST', {}, { action: 'project.list' });
+  const rNoProjectGet = await callStore('POST', {}, { action: 'project.get', id: 'RS-1' });
+  const rMonterOrderList = await callStore('POST', {}, { action: 'order.list' }, { token: monterMarkoTok });
+  ok(rNoOrderList.code === 401 && rNoQuoteList.code === 401, 'store.js: naročila in ponudbe zahtevajo prijavo');
+  ok(rNoProjectList.code === 401 && rNoProjectGet.code === 401, 'store.js: seznam in branje projektov zahtevata prijavo');
+  ok(rMonterOrderList.code === 403, 'store.js: monter nima dostopa do evidence naročil');
 
   const sid = 'sh-test-flow-96bit-a1b2c3d4e5f6';
   const snapObj = { v: 1, shareId: sid, project: { name: 'Ograja Novak' }, offer: { total: 4200 }, arabaCfg: { pct: 30, arabaEur: 1260 } };
@@ -254,6 +262,14 @@ console.log('6) Prodajni tok api/store.js (RBAC + Origin + HMAC ponudba) in ZBS 
 
   const rSave = await callStore('POST', {}, { action: 'share.save', shareId: sid, snapshot: snapObj, shareB64: snapB64 }, { token: officeTok });
   ok(rSave.code === 200 && rSave.payload?.quoteFlow?.status === 'sent' && !!rSave.payload?.shareSig, 'store.js: Pisarna shrani ponudbo in prejme strežniški HMAC podpis (shareSig)');
+  const rQuoteList = await callStore('POST', {}, { action: 'share.list' }, { token: officeTok });
+  ok(rQuoteList.code === 200 && rQuoteList.payload?.quotes?.some((q) => q.shareId === sid), 'store.js: Pisarna lahko našteje shranjene ponudbe');
+  ok(!('offer' in rQuoteList.payload.quotes.find((q) => q.shareId === sid)), 'store.js: seznam ponudb vrača metapodatke, ne cene in celotne vsebine');
+  const orderRecord = { id: 'NR-TEST-1', number: 'NR-TEST-1', customer: 'Test stranka', status: 'v pripravi', projectNumber: 'RS-TEST', revision: 'A' };
+  const rOrderSave = await callStore('POST', {}, { action: 'order.save', order: orderRecord }, { token: officeTok });
+  const rOrderList = await callStore('POST', {}, { action: 'order.list' }, { token: officeTok });
+  ok(rOrderSave.code === 200 && rOrderSave.payload?.order?.id === orderRecord.id, 'store.js: Pisarna shrani naročilo');
+  ok(rOrderList.code === 200 && rOrderList.payload?.orders?.some((o) => o.id === orderRecord.id), 'store.js: Pisarna lahko našteje shranjena naročila');
 
   const rFakeSign = await callStore('POST', {}, { action: 'share.sign', shareId: 'sh-neobstojeca-999', signature: { signerName: 'Napadalec' } });
   ok(rFakeSign.code === 404, 'store.js P0: share.sign za neobstoječi shareId zavrnjen s 404');

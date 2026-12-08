@@ -857,6 +857,47 @@ export async function issueInstallerWorkOrder({ installer, plannedDate, note }) 
   return wo;
 }
 
+export async function listOfficeProjects() {
+  try {
+    const r = await fetch('/api/store', { method: 'POST', credentials: 'same-origin', headers: portalAuthHeaders(), body: JSON.stringify({ action: 'project.list' }) });
+    const j = r.ok ? await r.json() : null;
+    return Array.isArray(j?.projects) ? j.projects : [];
+  } catch { return []; }
+}
+
+export async function fetchOfficeProject(id) {
+  try {
+    const r = await fetch('/api/store', { method: 'POST', credentials: 'same-origin', headers: portalAuthHeaders(), body: JSON.stringify({ action: 'project.get', id }) });
+    const j = r.ok ? await r.json() : null;
+    return j?.project || null;
+  } catch { return null; }
+}
+
+export async function listOfficeOrders() {
+  try {
+    const r = await fetch('/api/store', { method: 'POST', credentials: 'same-origin', headers: portalAuthHeaders(), body: JSON.stringify({ action: 'order.list' }) });
+    const j = r.ok ? await r.json() : null;
+    return Array.isArray(j?.orders) ? j.orders : [];
+  } catch { return []; }
+}
+
+export async function saveOfficeOrder(order) {
+  if (!order || !order.number) return { ok: false, error: 'Manjka številka naročila.' };
+  try {
+    const r = await fetch('/api/store', { method: 'POST', credentials: 'same-origin', headers: portalAuthHeaders(), body: JSON.stringify({ action: 'order.save', order }) });
+    const j = await r.json().catch(() => ({}));
+    return r.ok ? j : { ok: false, error: j.error || `Napaka strežnika (${r.status}).` };
+  } catch { return { ok: false, error: 'Strežniška hramba trenutno ni dosegljiva.' }; }
+}
+
+export async function listOfficeQuotes() {
+  try {
+    const r = await fetch('/api/store', { method: 'POST', credentials: 'same-origin', headers: portalAuthHeaders(), body: JSON.stringify({ action: 'share.list' }) });
+    const j = r.ok ? await r.json() : null;
+    return Array.isArray(j?.quotes) ? j.quotes : [];
+  } catch { return []; }
+}
+
 export async function listOfficeInquiries() {
   let srv = [];
   try {

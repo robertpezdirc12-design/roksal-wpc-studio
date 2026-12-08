@@ -3,7 +3,7 @@
 // (ponudba, nabava, skladišče, delavnica, montaža). Roksal ostaja glavni sistem;
 // projektantski modul se odpre znotraj njega in vanj vrača potrjene rezultate.
 import { round } from './geometry.js';
-import { state, profileById, commit, bus } from './state.js';
+import { state, profileById, commit, bus, importJSON } from './state.js';
 import { computeBOM, computeCut, estimateGenPrice } from './output.js';
 export { estimateGenPrice };
 import { downloadCSV, toast } from './measure.js';
@@ -15,7 +15,7 @@ import { getArabaConfig, getQuoteFlow, copyShareLink, markQuotePaid, revokeShare
 import {
   ROKSAL_INSTALLERS, issueInstallerWorkOrder, listOfficeInquiries,
   loadInquiryIntoStudio, fetchWorkOrdersForInstaller, updateOfficeInquiryStatus,
-  hasStaffPortalSession, isLockedInstallerSession,
+  hasStaffPortalSession, isLockedInstallerSession, listOfficeOrders, listOfficeQuotes, saveOfficeOrder, listOfficeProjects, fetchOfficeProject,
 } from './portals.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
@@ -244,13 +244,18 @@ function officeWorkspaceData() {
     })),
   ];
   const offer = computeOffer();
+  let localProjects = [];
+  try { localProjects = JSON.parse(localStorage.getItem('roksal-projects-v1') || '[]'); } catch { localProjects = []; }
+  const projectCount = new Set([...localProjects, ..._cachedCloudProjects].map((project) => project?.id).filter(Boolean)).size;
   return {
-    counts: { requests: pendingInquiries.length, quotes: state.order?.offer?.status === 'izdelana' ? 1 : 0, installers: activeWorkorders.length, customers: customerMap.size },
+    counts: { requests: pendingInquiries.length, quotes: _cachedOfficeQuotes.length || (state.order?.offer?.status === 'izdelana' ? 1 : 0), projects: projectCount, order: _cachedOfficeOrders.length, installers: activeWorkorders.length, customers: customerMap.size },
     customerRecords: [...customerMap.values()].sort((a, b) => a.name.localeCompare(b.name, 'sl')),
     priorities,
     reportMetrics: {
       'Nova povpraševanja': pendingInquiries.length,
       'Aktivni delovni nalogi': activeWorkorders.length,
+      'Shranjena naročila': _cachedOfficeOrders.length,
+      'Izdane ponudbe': _cachedOfficeQuotes.length,
       'Stranke v naloženih povpraševanjih': customerMap.size,
       'Okvirna vrednost trenutnega projekta': `${offer.total.toLocaleString('sl-SI', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`,
     },
@@ -387,6 +392,7 @@ function renderPisarna() {
         <label class="grow">Status <input id="ord-status" value="${esc(o.status)}"></label>
       </div>
       <p class="hint">Projekt <b>${esc(p.number)}</b> · revizija risb <b>${esc(p.rev)}</b> — povezava naročila z revizijo risb se ohrani v celotni dokumentaciji.</p>
+      <div class="row"><button type="button" class="btn small" id="ord-save-register">Shrani naročilo v evidenco</button><span class="muted" id="ord-save-state" role="status"></span></div>
     </div>
     <div data-office-block="quotes">
       <h4>Ponudba (samodejno iz kosovnice)</h4>
@@ -456,8 +462,39 @@ function renderPisarna() {
       number: state.order?.number || '', customer: state.order?.customer || state.project?.client || '',
       object: state.order?.object || state.project?.objekt || '', date: state.order?.date || '', status: state.order?.status || '',
     },
-    savedProjects: (() => { try { return JSON.parse(localStorage.getItem('roksal-projects-v1') || '[]'); } catch { return []; } })(),
-    onProjectOpen: (projectId) => {
+    savedProjects: (() => {
+      let local = [];
+      try { local = JSON.parse(localStorage.getItem('roksal-projects-v1') || '[]'); } catch { local = []; }
+      const seen = new Set(local.map((project) => project.id));
+      const cloud = _cachedCloudProjects.filter((project) => project?.id && !seen.has(project.id)).map((project) => ({
+        id: project.id, name: project.name, updated: project.updated_at || '', remote: true,
+        meta: { number: project.number || '', client: '', rev: '' },
+      }));
+      return [...local, ...cloud];
+    })(),
+    orderRecords: _cachedOfficeOrders,
+    quoteRecords: _cachedOfficeQuotes,
+    onOrderOpen: (record) => {
+      const savedOrder = record?.order && typeof record.order === 'object' ? record.order : record;
+      if (!savedOrder || !savedOrder.number) { toast('Zapis naročila nima veljavnih podatkov.'); return; }
+      state.order = { ...state.order, ...savedOrder };
+      state.order.id = savedOrder.id || record.id;
+      commit();
+      renderPisarna();
+    },
+    onProjectOpen: async (projectId, remote = false) => {
+      if (remote) {
+        const cloud = await fetchOfficeProject(projectId);
+        if (!cloud?.state) { toast('Projekt ni dosegljiv v strežniški hrambi.'); return; }
+        const stateJson = typeof cloud.state === 'string' ? cloud.state : JSON.stringify(cloud.state);
+        try {
+          importJSON(stateJson);
+          commit();
+          toast(`Odprt projekt iz oblaka: ${cloud.name || cloud.number || projectId}`);
+          renderPisarna();
+        } catch (error) { toast('Odprtje projekta iz oblaka ni uspelo: ' + (error?.message || 'neveljaven zapis')); }
+        return;
+      }
       el('btn-projects')?.click();
       queueMicrotask(() => {
         const openButton = [...(el('prj-gallery')?.querySelectorAll('[data-prj-open]') || [])]
@@ -506,6 +543,19 @@ function renderPisarna() {
   for (const id of ['ord-number', 'ord-date', 'ord-customer', 'ord-object', 'ord-product', 'ord-status']) {
     el(id)?.addEventListener('change', saveOrder);
   }
+  el('ord-save-register')?.addEventListener('click', async () => {
+    saveOrder();
+    const status = el('ord-save-state');
+    if (status) status.textContent = 'Shranjujem …';
+    const id = String(state.order.id || state.order.number || '').trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);
+    const result = await saveOfficeOrder({ ...state.order, id, projectNumber: state.project?.number || '', revision: state.project?.rev || 'A' });
+    if (!result.ok) { if (status) status.textContent = result.error || 'Shranjevanje ni uspelo.'; return; }
+    state.order.id = id;
+    _cachedOfficeOrders = await listOfficeOrders();
+    if (status) status.textContent = 'Shranjeno v strežniško evidenco.';
+    toast('Naročilo je shranjeno v strežniško evidenco.');
+    renderPisarna();
+  });
   const saveArabaCfg = () => {
     state.order.arabaCfg = {
       pct: Math.min(100, Math.max(5, parseFloat(el('ord-araba-pct')?.value || '30') || 30)),
@@ -522,6 +572,7 @@ function renderPisarna() {
   el('ord-send-share')?.addEventListener('click', async () => {
     saveOrder();
     await copyShareLink();
+    _cachedOfficeQuotes = await listOfficeQuotes();
     renderPisarna();
   });
   el('ord-preview-cv')?.addEventListener('click', () => {
@@ -603,6 +654,9 @@ function renderPisarna() {
 
 let _cachedInquiries = [];
 let _cachedWorkorders = [];
+let _cachedOfficeOrders = [];
+let _cachedOfficeQuotes = [];
+let _cachedCloudProjects = [];
 let _lastPortalFetchAt = 0;
 let _inqFilter = 'all'; // 'all' | 'new' | 'sample' | 'photo'
 let _selectedInquiryId = '';
@@ -754,15 +808,19 @@ async function renderOfficePortalBoxes(forceFetch = false) {
   }
   _lastPortalFetchAt = Date.now();
   try {
-    const [inquiries, workorders] = await Promise.all([
+    const [inquiries, workorders, orders, quotes, cloudProjects] = await Promise.all([
       listOfficeInquiries(),
       fetchWorkOrdersForInstaller('vsi'),
+      listOfficeOrders(),
+      listOfficeQuotes(),
+      listOfficeProjects(),
     ]);
     _cachedInquiries = inquiries;
     _cachedWorkorders = workorders;
-    paintOfficePortalDom(inquiries, workorders);
-    const workspaceData = officeWorkspaceData();
-    updateOfficeWorkspaceCounts(el('office-container'), workspaceData.counts, workspaceData);
+    _cachedOfficeOrders = orders;
+    _cachedOfficeQuotes = quotes;
+    _cachedCloudProjects = cloudProjects;
+    renderPisarna(); // osveži registre projektov, ponudb in naročil po branju strežnika
   } catch (e) { /* tiho */ }
 }
 

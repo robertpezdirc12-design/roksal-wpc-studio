@@ -30,6 +30,7 @@ function isShareInactive(sh) {
 const _shares = new Map();
 const _inquiries = new Map();
 const _workorders = new Map();
+const _orders = new Map();
 
 const FINANCIAL_KEYS = new Set([
   'cena', 'total', 'net', 'ddv', 'offer', 'araba', 'arabaCfg', 'arabaEur', 'arabaPct',
@@ -601,6 +602,31 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true, id, status: cur.status, sampleSentAt: cur.sampleSentAt, mode });
     }
 
+    // ---- 3. Evidenca naročil (samo Pisarna; monterji še naprej vidijo le delovne naloge) ----
+    if (action === 'order.save') {
+      if (!requireRole(res, callerSess, ['pisarna'])) return;
+      const input = body.order && typeof body.order === 'object' ? body.order : {};
+      const id = String(input.id || input.number || '').trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);
+      if (!id || !input.number) return res.status(400).json({ ok: false, error: 'pričakujem order.id in order.number' });
+      const previous = await loadPortalRecord('order', id, _orders);
+      const order = {
+        ...(previous || {}), ...input, id,
+        number: String(input.number).slice(0, 64),
+        status: String(input.status || 'v pripravi').slice(0, 40),
+        updatedAt: new Date().toISOString(),
+        createdAt: previous?.createdAt || new Date().toISOString(),
+      };
+      await savePortalRecord('order', id, order, String(order.customerEmail || '').trim().toLowerCase());
+      _orders.set(id, order);
+      if (_orders.size > 500) _orders.delete(_orders.keys().next().value);
+      return res.status(200).json({ ok: true, order });
+    }
+    if (action === 'order.list') {
+      if (!requireRole(res, callerSess, ['pisarna'])) return;
+      const orders = await listPortalRecords('order', _orders, 200);
+      return res.status(200).json({ ok: true, orders });
+    }
+
     // ---- 3. Delovni nalogi za monterje (Pisarna <-> Monter, STROGO BREZ CEN!) ----
     if (action === 'workorder.save') {
       if (!requireRole(res, callerSess, ['pisarna'])) return;
@@ -682,9 +708,19 @@ module.exports = async function handler(req, res) {
     }
 
     // ---- 4. Deljive ponudbe (Pisarna -> Stranka: sent -> viewed -> signed -> paid, s potekom in preklicem) ----
-    const SHARE_ACTIONS = ['share.save', 'share.revoke', 'share.feedback', 'share.viewed', 'share.sign', 'share.paid_notice', 'share.paid'];
+    const SHARE_ACTIONS = ['share.save', 'share.list', 'share.revoke', 'share.feedback', 'share.viewed', 'share.sign', 'share.paid_notice', 'share.paid'];
     if (SHARE_ACTIONS.includes(action)) {
       const shareId = String(body.shareId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+      if (action === 'share.list') {
+        if (!requireRole(res, callerSess, ['pisarna'])) return;
+        const records = await listPortalRecords('share', _shares, 200);
+        const quotes = records.map((s) => ({
+          shareId: s.shareId, project: { name: s.project?.name || '', number: s.project?.number || '', client: s.project?.client || '' },
+          quoteFlow: s.quoteFlow || {}, expiresAt: s.expiresAt || null, updatedAt: s.updatedAt || '',
+          sourceInquiryId: s.sourceInquiryId || s.project?.sourceInquiryId || '', revoked: !!s.revoked,
+        }));
+        return res.status(200).json({ ok: true, quotes });
+      }
       if (!shareId) return res.status(400).json({ error: 'manjka shareId' });
       const nowIso = new Date().toISOString();
 
@@ -877,7 +913,7 @@ module.exports = async function handler(req, res) {
     }
 
     // ---- 5. Oblačna hramba celotnih projektov Studia (samo Pisarna) ----
-    if (action === 'project.upsert' || action === 'project.list') {
+    if (action === 'project.upsert' || action === 'project.list' || action === 'project.get') {
       if (!requireRole(res, callerSess, ['pisarna'])) return;
       const pool = getDbPool();
       if (!pool) {
@@ -908,6 +944,14 @@ module.exports = async function handler(req, res) {
         return res.status(200).json({ ok: true, saved: p.id });
       }
       const orgId = String(body.orgId || 'default').slice(0, 64);
+      if (action === 'project.get') {
+        const id = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+        if (!id) return res.status(400).json({ ok: false, error: 'manjka project id' });
+        const r = await pool.query('SELECT id, name, number, state_json, schema_ver, updated_at FROM projects WHERE deleted = false AND org_id = $1 AND id = $2 LIMIT 1', [orgId, id]);
+        if (!r.rows.length) return res.status(404).json({ ok: false, error: 'Projekt ni najden.' });
+        const row = r.rows[0];
+        return res.status(200).json({ ok: true, project: { ...row, state: typeof row.state_json === 'string' ? JSON.parse(row.state_json) : row.state_json } });
+      }
       const r = await pool.query('SELECT id, name, number, updated_at FROM projects WHERE deleted = false AND org_id = $1 ORDER BY updated_at DESC LIMIT 50', [orgId]);
       return res.status(200).json({ ok: true, projects: r.rows });
     }

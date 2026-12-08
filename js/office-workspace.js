@@ -25,7 +25,7 @@ const BLOCK_VIEW = {
 
 function filterWorkspacePage(page, query, statusNode) {
   const needle = String(query || '').trim().toLocaleLowerCase('sl');
-  const candidates = [...page.querySelectorAll('.office-inq-row, .office-phase, .office-customer-card, table.data tbody tr')];
+  const candidates = [...page.querySelectorAll('.office-inq-row, .office-phase, .office-customer-card, .office-record-summary, table.data tbody tr')];
   let visible = 0;
   for (const candidate of candidates) {
     const match = !needle || candidate.textContent.toLocaleLowerCase('sl').includes(needle);
@@ -47,7 +47,7 @@ function el(tag, attrs = {}, text = '') {
   return node;
 }
 
-export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChange = () => {}, counts = {}, customerRecords = [], reportMetrics = {}, projectSummary = {}, orderSummary = {}, savedProjects = [], onProjectOpen = () => {} } = {}) {
+export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChange = () => {}, counts = {}, customerRecords = [], reportMetrics = {}, projectSummary = {}, orderSummary = {}, savedProjects = [], orderRecords = [], quoteRecords = [], onProjectOpen = () => {}, onOrderOpen = () => {} } = {}) {
   if (!host) return null;
   const safeView = VIEWS.some((view) => view.id === activeView) ? activeView : 'overview';
   const shell = el('div', { class: 'office-workspace' });
@@ -131,8 +131,8 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
     const row = el('article', { class: 'office-record-summary' });
     row.append(el('div', { class: 'office-record-summary-heading' }, saved.name || 'Projekt'));
     row.append(el('div', { class: 'office-record-summary-meta' }, [saved.meta?.client, saved.meta?.number, saved.meta?.rev ? `Rev. ${saved.meta.rev}` : '', saved.updated].filter(Boolean).join(' · ')));
-    const open = el('button', { type: 'button', class: 'btn small' }, 'Odpri projekt');
-    open.addEventListener('click', () => onProjectOpen(saved.id));
+    const open = el('button', { type: 'button', class: 'btn small' }, saved.remote ? 'Odpri iz oblaka' : 'Odpri projekt');
+    open.addEventListener('click', () => onProjectOpen(saved.id, !!saved.remote));
     row.append(open);
     projectLibrary.append(row);
   }
@@ -163,12 +163,38 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
   }
   projectPage.append(projectActions);
 
+  const quotePage = pages.get('quotes');
+  quotePage.append(el('h3', {}, 'Izdane ponudbe'));
+  quotePage.append(el('p', { class: 'office-workspace-empty' }, quoteRecords.length ? `${quoteRecords.length} ponudb v strežniški evidenci.` : 'Ni še izdanih ponudb v strežniški evidenci. Osnutek lahko izdate iz aktivnega naročila.'));
+  const quoteList = el('div', { class: 'office-customer-list' });
+  for (const quote of quoteRecords) {
+    const row = el('article', { class: 'office-record-summary' });
+    row.append(el('div', { class: 'office-record-summary-heading' }, quote.project?.number || quote.project?.name || quote.shareId || 'Ponudba'));
+    const status = quote.revoked ? 'preklicana' : (quote.quoteFlow?.status || 'poslana');
+    row.append(el('div', { class: 'office-record-summary-meta' }, [quote.project?.client, status, quote.updatedAt].filter(Boolean).join(' · ')));
+    quoteList.append(row);
+  }
+  quotePage.append(quoteList);
+
   const orderPage = pages.get('order');
   const orderCard = el('section', { class: 'office-record-summary', 'aria-label': 'Aktivno naročilo' });
   orderCard.append(el('div', { class: 'office-record-summary-heading' }, orderSummary.number || 'Naročilo v pripravi'));
   orderCard.append(el('div', { class: 'office-record-summary-meta' }, [orderSummary.customer, orderSummary.object, orderSummary.date].filter(Boolean).join(' · ') || 'Dodaj stranko in lokacijo objekta spodaj.'));
   if (orderSummary.status) orderCard.append(el('span', { class: 'wc-status-pill warn' }, orderSummary.status));
   orderPage.append(orderCard);
+  orderPage.append(el('h3', {}, 'Shranjena naročila'));
+  orderPage.append(el('p', { class: 'office-workspace-empty' }, orderRecords.length ? `${orderRecords.length} naročil v strežniški evidenci.` : 'Ni še shranjenih naročil. Uporabite »Shrani naročilo v evidenco« v podatkih naročila.'));
+  const orderList = el('div', { class: 'office-customer-list' });
+  for (const record of orderRecords) {
+    const row = el('article', { class: 'office-record-summary' });
+    row.append(el('div', { class: 'office-record-summary-heading' }, record.number || 'Naročilo'));
+    row.append(el('div', { class: 'office-record-summary-meta' }, [record.customer, record.object, record.status, record.updatedAt].filter(Boolean).join(' · ')));
+    const open = el('button', { type: 'button', class: 'btn small' }, 'Naloži naročilo');
+    open.addEventListener('click', () => onOrderOpen(record));
+    row.append(open);
+    orderList.append(row);
+  }
+  orderPage.append(orderList);
 
   const customerPage = pages.get('customers');
   customerPage.append(el('p', { class: 'office-workspace-empty' }, 'Imenik strank se sestavlja iz prejetih povpraševanj. Podatki se združijo po e-pošti ali telefonu; urejanje osnovnega zapisa stranke še ni na voljo.'));
