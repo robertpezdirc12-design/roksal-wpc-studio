@@ -9,7 +9,7 @@ import { AxePuppeteer } from '@axe-core/puppeteer';
 
 const PORT = Number(process.env.UI_AUDIT_PORT || 4175);
 const BASE_URL = process.env.UI_AUDIT_URL || `http://127.0.0.1:${PORT}`;
-const ROUTES = ['/', '/izris/terasa', '/ponudba', '/projekti'];
+const ROUTES = ['/', '/izris/terasa', '/izris/stopnice', '/izris?modul=stopnice', '/ponudba', '/projekti'];
 const VIEWPORTS = [
   { width: 1280, height: 800 },
   { width: 1440, height: 900 },
@@ -84,6 +84,10 @@ try {
       continue;
     }
     await page.waitForFunction(() => !!document.querySelector('h1'), { timeout: 15000 });
+    if ((route === '/izris/stopnice' || route.includes('modul=stopnice')) && !await page.$('#cp-stairs-title')) {
+      failed++;
+      console.error(`FAIL ${route}: stopnice ne prikažejo namenskega informativnega pogleda.`);
+    }
 
     for (const viewport of VIEWPORTS) {
       await page.setViewport(viewport);

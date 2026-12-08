@@ -2132,6 +2132,21 @@ function renderPromoHomeHTML() {
   `;
 }
 
+function renderStairsInquiryHTML() {
+  const subject = encodeURIComponent('Povpraševanje za zunanje WoodCore® stopnice');
+  const body = encodeURIComponent('Pozdravljeni,\n\nProsim za informativno ponudbo za zunanje stopnice.\n\nPribližne mere in opis objekta:\n\nIme in priimek:\nTelefon:\nKraj izvedbe:\n\nHvala.');
+  return `
+    <section class="cp-quote-box" aria-labelledby="cp-stairs-title">
+      <h1 id="cp-stairs-title" style="margin:0 0 8px;font-size:22px">Zunanje WoodCore® stopnice</h1>
+      <p class="muted">Javni spletni konfigurator stopnic trenutno ni na voljo, zato vas ta povezava ne bo preusmerila v konfigurator terase. Za pripravo ponudbe nam pošljite približne mere, število stopnic in kraj izvedbe.</p>
+      <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:16px">
+        <a class="btn primary" href="mailto:info@roksal.com?subject=${subject}&body=${body}">Pošlji mere po e-pošti →</a>
+        <a class="btn" href="tel:+38664123020">Pokliči 064 123 020</a>
+        <a class="btn" href="/">Nazaj na domov</a>
+      </div>
+    </section>`;
+}
+
 function renderCustomerPortal() {
   const host = el('customer-portal');
   if (!host) return;
@@ -2154,6 +2169,7 @@ function renderCustomerPortal() {
       config: 'Izris konstrukcije – ponudba v 1–2 delovnih dneh | Roksal WoodCore®',
       quote: 'Moja ponudba in sledenje povpraševanju | Roksal WoodCore®',
       my: 'Moji projekti in garancija | Roksal WoodCore®',
+      stairs: 'Zunanje WoodCore® stopnice – povpraševanje | Roksal Kranj',
     };
     document.title = TAB_TITLES[_cpState.tab] || TAB_TITLES.home;
   }
@@ -2182,7 +2198,7 @@ function renderCustomerPortal() {
       </header>
 
       <div class="cp-body">
-        ${_cpState.tab === 'home' ? renderPromoHomeHTML() : _cpState.tab === 'quote' || _cpState.tab === 'my' ? '' : `
+        ${_cpState.tab === 'stairs' ? renderStairsInquiryHTML() : _cpState.tab === 'home' ? renderPromoHomeHTML() : _cpState.tab === 'quote' || _cpState.tab === 'my' ? '' : `
             <div class="cp-grid">
               <div class="cp-form-card">
                 <h1 style="margin:0 0 6px;font-size:21px">Hitri izris konstrukcije WoodCore® — ponudba v 1–2 delovnih dneh</h1>
@@ -3067,7 +3083,8 @@ export function initPortals() {
         openPortalAuthModal(intent);
       } else if (p === '/izris' || p.startsWith('/izris/')) {
         const subSlug = p.startsWith('/izris/') ? decodeURIComponent(p.slice('/izris/'.length)) : (sp.get('cat') || '');
-        enterCustomerPortal('', { tab: 'config', category: subSlug, color: sp.get('barva') || '', wantSample: sp.get('vzorec') === '1' });
+        const stairsIntent = subSlug === 'stopnice' || sp.get('modul') === 'stopnice';
+        enterCustomerPortal('', { tab: stairsIntent ? 'stairs' : 'config', category: subSlug, color: sp.get('barva') || '', wantSample: sp.get('vzorec') === '1' });
       } else if (intent === 'stranka') {
         const directConfig = sp.get('portal') === 'stranka' || new URLSearchParams((location.hash || '').replace(/^#/, '')).get('portal') === 'stranka';
         enterCustomerPortal('', { tab: directConfig ? 'config' : 'home' });
@@ -3156,12 +3173,13 @@ export function initPortals() {
     if (cleanPath === '/izris' || cleanPath.startsWith('/izris/') || roleIntent === 'stranka' || oauthOk === 'stranka') {
       const subSlug = cleanPath.startsWith('/izris/') ? decodeURIComponent(cleanPath.slice('/izris/'.length)) : '';
       const catParam = subSlug || (sp ? (sp.get('cat') || '').trim() : '');
+      const stairsIntent = subSlug === 'stopnice' || catParam === 'stopnice' || (sp && sp.get('modul') === 'stopnice');
       const colorParam = sp ? (sp.get('barva') || '').trim() : '';
       const sampleParam = sp ? (sp.get('vzorec') === '1') : false;
       const hashPortal = new URLSearchParams(hash.replace(/^#/, '')).get('portal');
       const configIntent = cleanPath === '/izris' || cleanPath.startsWith('/izris/') || portalParam === 'stranka' || hashPortal === 'stranka' || oauthOk === 'stranka';
       document.getElementById('welcome-overlay')?.remove();
-      enterCustomerPortal('', { tab: configIntent ? 'config' : 'home', category: catParam, color: colorParam, wantSample: sampleParam });
+      enterCustomerPortal('', { tab: stairsIntent ? 'stairs' : (configIntent ? 'config' : 'home'), category: catParam, color: colorParam, wantSample: sampleParam });
       syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
       return;
     }
