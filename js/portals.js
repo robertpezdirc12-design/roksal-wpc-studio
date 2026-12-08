@@ -2132,6 +2132,18 @@ function renderPromoHomeHTML() {
   `;
 }
 
+function renderUnknownCategoryHTML(slug) {
+  return `
+    <section class="cp-quote-box" aria-labelledby="cp-unknown-category-title">
+      <h1 id="cp-unknown-category-title" style="margin:0 0 8px;font-size:22px">Tega izrisa nismo našli</h1>
+      <p class="muted">Kategorija »${esc(slug)}« ni na voljo. Izberite eno od podprtih konstrukcij ali nas kontaktirajte za individualno ponudbo.</p>
+      <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:16px">
+        <a class="btn primary" href="/izris">Izberi konstrukcijo →</a>
+        <a class="btn" href="mailto:info@roksal.com?subject=Povpra%C5%A1evanje%20za%20WPC%20konstrukcijo">Piši nam</a>
+      </div>
+    </section>`;
+}
+
 function renderStairsInquiryHTML() {
   const subject = encodeURIComponent('Povpraševanje za zunanje WoodCore® stopnice');
   const body = encodeURIComponent('Pozdravljeni,\n\nProsim za informativno ponudbo za zunanje stopnice.\n\nPribližne mere in opis objekta:\n\nIme in priimek:\nTelefon:\nKraj izvedbe:\n\nHvala.');
@@ -2170,6 +2182,7 @@ function renderCustomerPortal() {
       quote: 'Moja ponudba in sledenje povpraševanju | Roksal WoodCore®',
       my: 'Moji projekti in garancija | Roksal WoodCore®',
       stairs: 'Zunanje WoodCore® stopnice – povpraševanje | Roksal Kranj',
+      'not-found': 'Kategorije izrisa ni mogoče najti | Roksal WoodCore®',
     };
     document.title = TAB_TITLES[_cpState.tab] || TAB_TITLES.home;
   }
@@ -2198,7 +2211,7 @@ function renderCustomerPortal() {
       </header>
 
       <div class="cp-body">
-        ${_cpState.tab === 'stairs' ? renderStairsInquiryHTML() : _cpState.tab === 'home' ? renderPromoHomeHTML() : _cpState.tab === 'quote' || _cpState.tab === 'my' ? '' : `
+        ${_cpState.tab === 'stairs' ? renderStairsInquiryHTML() : _cpState.tab === 'not-found' ? renderUnknownCategoryHTML(_cpState.unknownCategorySlug) : _cpState.tab === 'home' ? renderPromoHomeHTML() : _cpState.tab === 'quote' || _cpState.tab === 'my' ? '' : `
             <div class="cp-grid">
               <div class="cp-form-card">
                 <h1 style="margin:0 0 6px;font-size:21px">Hitri izris konstrukcije WoodCore® — ponudba v 1–2 delovnih dneh</h1>
@@ -3083,8 +3096,11 @@ export function initPortals() {
         openPortalAuthModal(intent);
       } else if (p === '/izris' || p.startsWith('/izris/')) {
         const subSlug = p.startsWith('/izris/') ? decodeURIComponent(p.slice('/izris/'.length)) : (sp.get('cat') || '');
+        const category = subSlug || sp.get('cat') || '';
         const stairsIntent = subSlug === 'stopnice' || sp.get('modul') === 'stopnice';
-        enterCustomerPortal('', { tab: stairsIntent ? 'stairs' : 'config', category: subSlug, color: sp.get('barva') || '', wantSample: sp.get('vzorec') === '1' });
+        const unknownCategory = !!category && !stairsIntent && !findCategoryByIdOrSlug(category);
+        _cpState.unknownCategorySlug = unknownCategory ? category : '';
+        enterCustomerPortal('', { tab: stairsIntent ? 'stairs' : (unknownCategory ? 'not-found' : 'config'), category, color: sp.get('barva') || '', wantSample: sp.get('vzorec') === '1' });
       } else if (intent === 'stranka') {
         const directConfig = sp.get('portal') === 'stranka' || new URLSearchParams((location.hash || '').replace(/^#/, '')).get('portal') === 'stranka';
         enterCustomerPortal('', { tab: directConfig ? 'config' : 'home' });
@@ -3174,12 +3190,14 @@ export function initPortals() {
       const subSlug = cleanPath.startsWith('/izris/') ? decodeURIComponent(cleanPath.slice('/izris/'.length)) : '';
       const catParam = subSlug || (sp ? (sp.get('cat') || '').trim() : '');
       const stairsIntent = subSlug === 'stopnice' || catParam === 'stopnice' || (sp && sp.get('modul') === 'stopnice');
+      const unknownCategory = !!catParam && !stairsIntent && !findCategoryByIdOrSlug(catParam);
+      _cpState.unknownCategorySlug = unknownCategory ? catParam : '';
       const colorParam = sp ? (sp.get('barva') || '').trim() : '';
       const sampleParam = sp ? (sp.get('vzorec') === '1') : false;
       const hashPortal = new URLSearchParams(hash.replace(/^#/, '')).get('portal');
       const configIntent = cleanPath === '/izris' || cleanPath.startsWith('/izris/') || portalParam === 'stranka' || hashPortal === 'stranka' || oauthOk === 'stranka';
       document.getElementById('welcome-overlay')?.remove();
-      enterCustomerPortal('', { tab: stairsIntent ? 'stairs' : (configIntent ? 'config' : 'home'), category: catParam, color: colorParam, wantSample: sampleParam });
+      enterCustomerPortal('', { tab: stairsIntent ? 'stairs' : (unknownCategory ? 'not-found' : (configIntent ? 'config' : 'home')), category: catParam, color: colorParam, wantSample: sampleParam });
       syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
       return;
     }
