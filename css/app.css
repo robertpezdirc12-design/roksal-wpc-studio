@@ -2159,7 +2159,7 @@ body.portal-monter #tab-office {
   white-space: nowrap;
 }
 .cp-top-phone:hover { background: #8b5a34; color: #fff; }
-body.theme-dark .cp-top-phone { border-color: #d97706; color: #fff7ed; background: #7c2d12; }
+body.theme-dark .cp-top-phone { border-color: #d97706 !important; color: #fff7ed !important; background: #7c2d12 !important; }
 
 .cp-plank-grid {
   display: grid;
@@ -2619,3 +2619,20 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 .office-inquiry-detail-note { margin:12px 0; padding:10px; border-radius:8px; background:color-mix(in srgb,var(--accent,#2563eb) 5%,transparent); font-size:13px; }
 .office-inquiry-detail-actions { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:12px; }
 @media(max-width:920px) { .office-inquiries-layout{grid-template-columns:1fr}.office-inquiry-detail{position:static} }
+
+/* UX follow-up: constrain wide toolbars and make customer choices legible/tappable. */
+@media (min-width:701px) {
+  .topbar { height:auto; min-height:56px; flex-wrap:wrap; overflow:visible; row-gap:5px; padding-block:7px; }
+  .topbar .tb-spacer { flex:1 1 12px; }
+  .topbar .tb-cluster { max-width:100%; flex-wrap:wrap; }
+}
+@media (max-width:700px) {
+  .cp-step-label { font-size:14px; line-height:1.45; letter-spacing:.02em; }
+  .cp-form-card .muted { font-size:14px; line-height:1.55; }
+  .cp-form-card label,.cp-form-card .cp-dim-presets { font-size:14px; line-height:1.45; }
+  .cp-prof-card,.cp-swatch-tile,.cp-surface-card,.cp-shape-btn,.cp-cat-btn,.cp-preset-chip { min-height:48px; }
+  .cp-prof-card,.cp-surface-card,.cp-shape-btn { padding:10px; }
+  .cp-swatch-tile { padding:9px 11px; }
+  .cp-swatch-tile .cp-swatch { width:32px;height:32px;min-width:32px;min-height:32px; }
+  .cp-swatch-tile small { font-size:13px; }
+}
