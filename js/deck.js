@@ -10,6 +10,7 @@ import { stairsGeometry } from './stairs.js';
 import { elBox, finalizeModel } from './model3d.js';
 import { estimateGenPrice } from './output.js';
 import { symbolEntities } from './symbols.js';
+import { validateFields, validateRows, presentValidationErrors, clearValidationMarks, strictNumber } from './generator-validation.js';
 
 let idc = 0;
 const nid = (p) => `${p}-${Date.now().toString(36)}-${(idc++).toString(36)}`;
@@ -448,6 +449,7 @@ export function deckGeometry(o) {
 
 // ---- Vezava obrazca ----
 function val(id) { const e = document.getElementById(id); return e ? e.value : null; }
+const formNum = (id, fallback = 0) => strictNumber(val(id)) ?? fallback;
 function chk(id) { const e = document.getElementById(id); return e ? e.checked : true; }
 
 export function parsePolyText(text) {
@@ -473,22 +475,22 @@ export function deckParamsFromForm() {
     mode: val('d-shape') || 'rect',
     poly: parsePolyText(val('d-poly') || ''),
     obstacles: parseObstaclesText(val('d-obstacles') || ''),
-    length: parseFloat(val('d-l')) || 6000,
-    width: parseFloat(val('d-w')) || 4000,
+    length: formNum('d-l', 6000),
+    width: formNum('d-w', 4000),
     boardDir: val('d-board-dir') || 'length',
     boardProfile: val('d-board-profile') || 'wpc-deska-21x140',
     wpcColor: val('d-color') || 'amazon-wood',
-    gap: parseFloat(val('d-gap')) || 5,
-    stock: parseFloat(val('d-stock')) || 5800,
+    gap: formNum('d-gap', 5),
+    stock: formNum('d-stock', 5800),
     joistProfile: val('d-joist-profile') || 'wpc-letev-40x60',
-    joistSpacing: parseFloat(val('d-joist-spacing')) || 350,
-    supportSpacing: parseFloat(val('d-support-spacing')) || 500,
-    height: parseFloat(val('d-height')) || 150,
-    heightMax: parseFloat(val('d-hmax')) || parseFloat(val('d-height')) || 150,
+    joistSpacing: formNum('d-joist-spacing', 350),
+    supportSpacing: formNum('d-support-spacing', 500),
+    height: formNum('d-height', 150),
+    heightMax: formNum('d-hmax', formNum('d-height', 150)),
     fascia: chk('d-fascia'),
-    slopePct: val('d-slope') != null && val('d-slope') !== '' ? parseFloat(val('d-slope')) : null,
+    slopePct: val('d-slope') != null && val('d-slope').trim() !== '' ? strictNumber(val('d-slope')) : null,
     slopeDir: val('d-slope-dir') || 'x+',
-    wallGap: parseFloat(val('d-wallgap')) || 10,
+    wallGap: formNum('d-wallgap', 10),
   };
 }
 
@@ -504,13 +506,55 @@ function showGen(gen, previewId, warnId, notesId) {
   }
 }
 
+function validateDeckForm() {
+  const polyMode = val('d-shape') === 'poly';
+  const errors = validateFields([
+    ...(!polyMode ? [
+      { id: 'd-l', label: 'Dolžina terase', min: 1000, max: 50000, unit: 'mm' },
+      { id: 'd-w', label: 'Širina terase', min: 800, max: 50000, unit: 'mm' },
+    ] : []),
+    { id: 'd-gap', label: 'Reža med deskami', min: 0, exclusiveMin: true, unit: 'mm' },
+    { id: 'd-joist-spacing', label: 'Razmik letev', min: 150, max: 800, unit: 'mm' },
+    { id: 'd-support-spacing', label: 'Razmik podpor', min: 200, max: 1500, unit: 'mm' },
+    { id: 'd-height', label: 'Višina terase', min: 0, exclusiveMin: true, unit: 'mm' },
+    { id: 'd-hmax', label: 'Največja višina izravnave', min: 0, exclusiveMin: true, unit: 'mm' },
+    { id: 'd-wallgap', label: 'Dilatacija ob fasadi', min: 0, exclusiveMin: true, unit: 'mm' },
+    { id: 'd-stock', label: 'Dolžina palice', min: 0, exclusiveMin: true, unit: 'mm' },
+    { id: 'd-slope', label: 'Nagib', optional: true, unit: '%' },
+  ]);
+  const height = strictNumber(val('d-height'));
+  const maxHeight = strictNumber(val('d-hmax'));
+  if (height != null && maxHeight != null && maxHeight < height) errors.push({ id: 'd-hmax', message: 'Največja višina izravnave ne sme biti manjša od višine terase.' });
+
+  if (polyMode) {
+    const points = parsePolyText(val('d-poly') || '');
+    const rows = String(val('d-poly') || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    if (rows.length < 3) errors.push({ id: 'd-poly', message: 'Poligonska oblika potrebuje vsaj tri oglišča.' });
+    const pointErrors = validateRows('d-poly', { fields: 2, label: 'Poligon', validateRow: ([x, y]) => Math.abs(x) > 50000 || Math.abs(y) > 50000 ? 'koordinate so zunaj podprtega območja ±50000 mm.' : null });
+    errors.push(...pointErrors);
+    if (rows.length >= 3 && points.length === rows.length) {
+      const area2 = points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + p.x * q.y - q.x * p.y; }, 0);
+      if (Math.abs(area2) < 1) errors.push({ id: 'd-poly', message: 'Poligon nima uporabne površine; preverite oglišča in njihov vrstni red.' });
+    }
+  }
+  errors.push(...validateRows('d-obstacles', { fields: 4, minFields: 4, maxFields: 5, label: 'Ovira', validateRow: ([, , w, h]) => w <= 0 || h <= 0 ? 'širina in višina morata biti večji od 0 mm.' : null }));
+  return errors;
+}
+
 export function initDeck() {
-  const refresh = () => showGen(deckGeometry(deckParamsFromForm()), 'd-preview', 'd-warnings', 'd-notes');
+  const refresh = () => {
+    clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
+    showGen(deckGeometry(deckParamsFromForm()), 'd-preview', 'd-warnings', 'd-notes');
+  };
   for (const id of ['d-name', 'd-shape', 'd-poly', 'd-obstacles', 'd-l', 'd-w', 'd-board-dir', 'd-board-profile', 'd-color', 'd-gap', 'd-stock', 'd-joist-profile', 'd-joist-spacing', 'd-support-spacing', 'd-height', 'd-hmax', 'd-fascia', 'd-slope', 'd-slope-dir', 'd-wallgap']) {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }
-  document.getElementById('d-generate')?.addEventListener('click', () => {
+  document.getElementById('d-generate')?.addEventListener('click', (event) => {
+    clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
+    const errors = validateDeckForm();
+    presentValidationErrors('d-warnings', errors);
+    if (errors.length) { event.preventDefault(); event.stopImmediatePropagation(); return; }
     const p = deckParamsFromForm();
     const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const gen = deckGeometry(p);

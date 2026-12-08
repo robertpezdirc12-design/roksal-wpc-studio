@@ -8,6 +8,7 @@ import { checkFacade, FACADE_NORMS, DISCLAIMER, proofHTML } from './norms.js';
 import { elBox, finalizeModel } from './model3d.js';
 import { estimateGenPrice } from './output.js';
 import { symbolEntities } from './symbols.js';
+import { validateFields, validateRows, presentValidationErrors, clearValidationMarks, strictNumber } from './generator-validation.js';
 
 let idc = 0;
 const nid = (p) => `${p}-${Date.now().toString(36)}-${(idc++).toString(36)}`;
@@ -586,35 +587,67 @@ function stepW(step, gap) { return Math.max(20, step - gap); }
 
 // ---- Vezava obrazca ----
 function val(id) { const e = document.getElementById(id); return e ? e.value : null; }
+const formNum = (id, fallback = 0) => strictNumber(val(id)) ?? fallback;
 function chk(id) { const e = document.getElementById(id); return e ? e.checked : true; }
 
 export function facadeParamsFromForm() {
   return {
     name: val('fa-name') || 'Fasada',
-    length: parseFloat(val('fa-len')) || 8000,
-    height: parseFloat(val('fa-h')) || 6000,
+    length: formNum('fa-len', 8000),
+    height: formNum('fa-h', 6000),
     boardDir: val('fa-dir') || 'horizontal',
     boardProfile: val('fa-board') || 'wpc-deska-21x140',
     wpcColor: val('fa-color') || 'amazon-wood',
-    gap: parseFloat(val('fa-gap')) || 5,
+    gap: formNum('fa-gap', 5),
     battenProfile: val('fa-batten') || 'wpc-letev-40x60',
-    battenSpacing: parseFloat(val('fa-batten-spacing')) || 500,
+    battenSpacing: formNum('fa-batten-spacing', 500),
     counter: chk('fa-counter'),
     counterProfile: val('fa-counter-profile') || 'jeklo-40x40',
-    counterSpacing: parseFloat(val('fa-counter-spacing')) || 600,
-    vent: parseFloat(val('fa-vent')) || 30,
+    counterSpacing: formNum('fa-counter-spacing', 600),
+    vent: formNum('fa-vent', 30),
     substrate: val('fa-substrate') || 'beton',
-    anchorSpacing: parseFloat(val('fa-anchor-spacing')) || 500,
-    zoneWidth: parseFloat(val('fa-zone')) || 5000,
+    anchorSpacing: formNum('fa-anchor-spacing', 500),
+    zoneWidth: formNum('fa-zone', 5000),
     openings: parseBoxesText(val('fa-openings') || '', true),
     obstacles: parseBoxesText(val('fa-obstacles') || ''),
     corner: chk('fa-corner'),
-    cornerReturn: parseFloat(val('fa-corner-return')) || 300,
+    cornerReturn: formNum('fa-corner-return', 300),
     starter: chk('fa-starter'),
     finish: chk('fa-finish'),
     mesh: chk('fa-mesh'),
     stock: 5800,
   };
+}
+
+function validateFacadeForm() {
+  const errors = validateFields([
+    { id: 'fa-len', label: 'Dolžina fasade', min: 1000, max: 100000, unit: 'mm' },
+    { id: 'fa-h', label: 'Višina fasade', min: 1000, max: 15000, unit: 'mm' },
+    { id: 'fa-zone', label: 'Širina delovne površine', min: 1000, max: 30000, unit: 'mm' },
+    { id: 'fa-gap', label: 'Dilatacijska reža', min: 0, exclusiveMin: true, unit: 'mm' },
+    { id: 'fa-batten-spacing', label: 'Razmik nosilnih letev', min: 150, max: 1500, unit: 'mm' },
+    ...(chk('fa-counter') ? [{ id: 'fa-counter-spacing', label: 'Razmik prečnih letev', min: 200, max: 1500, unit: 'mm' }] : []),
+    { id: 'fa-vent', label: 'Prezračevalni prostor', min: 0, exclusiveMin: true, unit: 'mm' },
+    { id: 'fa-anchor-spacing', label: 'Razmik sidranja', min: 150, max: 1500, unit: 'mm' },
+    ...(chk('fa-corner') ? [{ id: 'fa-corner-return', label: 'Dolžina povratka', min: 0, exclusiveMin: true, unit: 'mm' }] : []),
+  ]);
+  const length = strictNumber(val('fa-len'));
+  const height = strictNumber(val('fa-h'));
+  const validateBox = (isOpening) => (values) => {
+    const [x, y, w, h] = values;
+    if (w <= 0 || h <= 0) return 'širina in višina morata biti večji od 0 mm.';
+    if (isOpening && (x < 0 || y < 0 || x + w > length || y + h > height)) return 'odprtina mora biti v mejah fasade (x/y ≥ 0 in x+w/y+h znotraj stene).';
+    return null;
+  };
+  const openings = validateRows('fa-openings', { fields: 4, minFields: 4, maxFields: 6, label: 'Odprtina', validateRow: validateBox(true) });
+  if (String(val('fa-openings') || '').trim() && String(val('fa-openings')).split(/\r?\n/).filter(line => line.trim()).length > 100) {
+    openings.push({ id: 'fa-openings', message: 'Vnesenih je več kot 100 odprtin; generator upošteva največ 100.' });
+  }
+  const obstacles = validateRows('fa-obstacles', { fields: 4, minFields: 4, maxFields: 6, label: 'Ovira', validateRow: validateBox(false) });
+  if (String(val('fa-obstacles') || '').trim() && String(val('fa-obstacles')).split(/\r?\n/).filter(line => line.trim()).length > 50) {
+    obstacles.push({ id: 'fa-obstacles', message: 'Vnesenih je več kot 50 ovir; generator upošteva največ 50.' });
+  }
+  return [...errors, ...openings, ...obstacles];
 }
 
 function showGen(gen, previewId, warnId, notesId) {
@@ -630,12 +663,19 @@ function showGen(gen, previewId, warnId, notesId) {
 }
 
 export function initFacade() {
-  const refresh = () => showGen(facadeGeometry(facadeParamsFromForm()), 'fa-preview', 'fa-warnings', 'fa-notes');
+  const refresh = () => {
+    clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
+    showGen(facadeGeometry(facadeParamsFromForm()), 'fa-preview', 'fa-warnings', 'fa-notes');
+  };
   for (const id of ['fa-name', 'fa-len', 'fa-h', 'fa-dir', 'fa-board', 'fa-color', 'fa-gap', 'fa-batten', 'fa-batten-spacing', 'fa-counter', 'fa-counter-profile', 'fa-counter-spacing', 'fa-vent', 'fa-substrate', 'fa-anchor-spacing', 'fa-zone', 'fa-openings', 'fa-obstacles', 'fa-corner', 'fa-corner-return', 'fa-starter', 'fa-finish', 'fa-mesh']) {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }
-  document.getElementById('fa-generate')?.addEventListener('click', () => {
+  document.getElementById('fa-generate')?.addEventListener('click', (event) => {
+    clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
+    const errors = validateFacadeForm();
+    presentValidationErrors('fa-warnings', errors);
+    if (errors.length) { event.preventDefault(); event.stopImmediatePropagation(); return; }
     const p = facadeParamsFromForm();
     const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const gen = facadeGeometry(p);

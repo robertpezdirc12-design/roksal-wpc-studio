@@ -32,6 +32,9 @@ const S = await import('../js/state.js');
 const { getSelection, cam } = await import('../js/editor.js');
 await import('../js/main.js');
 const { validateFenceForm } = await import('../js/wpcfence.js');
+const { deckParamsFromForm } = await import('../js/deck.js');
+const { stairsParamsFromForm } = await import('../js/stairs.js');
+const { facadeParamsFromForm } = await import('../js/facade.js');
 await new Promise(r => setTimeout(r, 200));
 cam.scale = 0.1; cam.cx = 3000; cam.cy = 0; // v brezglavem okolju ni postavitve
 
@@ -182,6 +185,24 @@ click(d.getElementById('wf-generate'));
 ok(S.state.views.some(v => v.id === 'wf-plan') && S.state.views.some(v => v.id === 'wf-corner'), 'ograja: generirani pogledi dodani');
 
 click(d.querySelector('.bsub[data-b="deck"]'));
+input(d.getElementById('d-gap'), '4,5');
+ok(deckParamsFromForm().gap === 4.5, 'terasa: decimalna vejica se pravilno pretvori v decimalno vrednost');
+input(d.getElementById('d-gap'), '5');
+const deckBeforeInvalid = JSON.stringify(S.state.generators.deck || null);
+input(d.getElementById('d-l'), '900');
+click(d.getElementById('d-generate'));
+ok(JSON.stringify(S.state.generators.deck || null) === deckBeforeInvalid, 'terasa validacija: mere pod spodnjo mejo ustavijo generiranje');
+input(d.getElementById('d-l'), '6000');
+input(d.getElementById('d-shape'), 'poly');
+input(d.getElementById('d-poly'), '0,0\\n5000junk,0\\n5000,4000');
+click(d.getElementById('d-generate'));
+ok(JSON.stringify(S.state.generators.deck || null) === deckBeforeInvalid, 'terasa validacija: neveljavna koordinata poligona ustavi generiranje');
+input(d.getElementById('d-shape'), 'rect');
+input(d.getElementById('d-poly'), '');
+input(d.getElementById('d-obstacles'), '1000,1000,800mmjunk,800,drevo');
+click(d.getElementById('d-generate'));
+ok(JSON.stringify(S.state.generators.deck || null) === deckBeforeInvalid, 'terasa validacija: neveljavna vrstica ovire ustavi generiranje');
+input(d.getElementById('d-obstacles'), '');
 input(d.getElementById('d-shape'), 'poly');
 input(d.getElementById('d-poly'), '0,0\n6000,0\n6000,2500\n3500,2500\n3500,4000\n0,4000');
 input(d.getElementById('d-joist-spacing'), '600');
@@ -195,6 +216,13 @@ ok(S.state.views.some(v => v.id === 'deck-plan'), 'terasa: generirani pogledi do
 ok(S.state.reports.deck && S.state.reports.deck.joints.length > 0, 'terasa: poročilo o spojih zapisano');
 
 click(d.querySelector('.bsub[data-b="stairs"]'));
+input(d.getElementById('s-slope'), '32,5');
+ok(stairsParamsFromForm().slope === 32.5, 'stopnice: decimalna vejica v naklonu se pravilno pretvori');
+input(d.getElementById('s-slope'), '0');
+const stairsBeforeInvalid = JSON.stringify(S.state.generators.stairs || null);
+input(d.getElementById('s-h'), '0');
+click(d.getElementById('s-generate'));
+ok(JSON.stringify(S.state.generators.stairs || null) === stairsBeforeInvalid, 'stopnice validacija: ničelna skupna višina ne uporabi privzete vrednosti');
 input(d.getElementById('s-h'), '2700');
 input(d.getElementById('s-w'), '700');
 await new Promise(r => setTimeout(r, 50));
@@ -205,6 +233,14 @@ click(d.getElementById('s-generate'));
 ok(S.state.views.some(v => v.id === 'stair-side'), 'stopnice: generirani pogledi dodani');
 
 click(d.querySelector('.bsub[data-b="facade"]'));
+input(d.getElementById('fa-vent'), '30,5');
+ok(facadeParamsFromForm().vent === 30.5, 'fasada: decimalna vejica v prezračevalnem prostoru se pravilno pretvori');
+input(d.getElementById('fa-vent'), '30');
+const facadeBeforeInvalid = JSON.stringify(S.state.generators.facade || null);
+input(d.getElementById('fa-openings'), '7900,0,500,1000,okno');
+click(d.getElementById('fa-generate'));
+ok(JSON.stringify(S.state.generators.facade || null) === facadeBeforeInvalid, 'fasada validacija: odprtina zunaj zidu ustavi generiranje');
+input(d.getElementById('fa-openings'), '');
 input(d.getElementById('fa-vent'), '10');
 input(d.getElementById('fa-batten-spacing'), '800');
 await new Promise(r => setTimeout(r, 50));
