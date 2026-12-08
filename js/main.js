@@ -479,11 +479,12 @@ function wireContextBar() {
   if (!navList || !subList) return;
   const tabBtns = [...document.querySelectorAll('.nav-host .tab-btn')];
   const clean = (b) => (b.textContent || '').trim().replace(/\s+/g, ' ').replace(/^\d+\s*/, '');
+  const cleanNextLabel = (node) => clean(node).replace(/["'`]\s*\+\s*IC\.go\s*\+\s*["'`]?/g, '').replace(/\s+/g, ' ').trim();
 
   const buildNav = () => {
     const next = document.querySelector('#flow-strip .next-chip');
     navList.innerHTML =
-      (next ? `<button class="tb-item tb-go" id="nav-menu-next" role="menuitem">${IC.go} ${next.textContent.trim().replace(/\s+/g, ' ')}</button><div class="tb-sep"></div>` : '') +
+      (next ? `<button class="tb-item tb-go" id="nav-menu-next" role="menuitem">${IC.go} ${cleanNextLabel(next)}</button><div class="tb-sep"></div>` : '') +
       tabBtns.map((b, i) => `<button class="tb-item ${b.classList.contains('active') ? 'on' : ''}" data-nav-idx="${i}" role="menuitem">${clean(b)}</button>`).join('');
     navList.querySelectorAll('[data-nav-idx]').forEach(x => x.addEventListener('click', () => {
       tabBtns[+x.dataset.navIdx]?.click();
@@ -537,7 +538,7 @@ function wireContextBar() {
     const steps = [...document.querySelectorAll('#flow-strip .flow-step')];
     const next = document.querySelector('#flow-strip .next-chip');
     flowList.innerHTML =
-      (next ? `<button class="tb-item tb-go" id="flow-menu-next" role="menuitem">${IC.go} ${next.textContent.trim().replace(/\s+/g, ' ')}</button><div class="tb-sep"></div>` : '') +
+      (next ? `<button class="tb-item tb-go" id="flow-menu-next" role="menuitem">${IC.go} ${cleanNextLabel(next)}</button><div class="tb-sep"></div>` : '') +
       steps.map((s, i) => {
         const done = s.classList.contains('done');
         const cur = s.classList.contains('current');
@@ -2061,6 +2062,18 @@ function initTopbarFit() {
       if (node.parentElement === moreList && info.parent) info.parent.insertBefore(node, info.next || null);
     }
     topbar.classList.remove('tb-compact');
+    // Na telefonu je ⋯ dejanski glavni meni: vanj prestavimo projekt, poglede in vsa orodja.
+    if (window.matchMedia?.('(max-width: 700px)').matches) {
+      const mobileItems = ['.tb-project', '#nav-menu', '#flow-menu', '#sub-menu', '#tb-menu', '#btn-palette', '#value-badge', '#qc-badge', '.tb-div', '#tb-undo', '#tb-redo', '#btn-field', '#btn-theme', '#btn-settings', '#btn-install', '#btn-portal-switch', '.tb-role', '#btn-help', '#sync-chip', '#save-indicator'];
+      for (const sel of mobileItems) {
+        const node = pick(sel);
+        if (!node || node === moreBtn || node.parentElement === moreList) continue;
+        if (!homes.has(node)) homes.set(node, { parent: node.parentElement, next: node.nextSibling });
+        moreList.appendChild(node);
+      }
+      if (moreBtn) moreBtn.hidden = false;
+      return;
+    }
     if (moreBtn) moreBtn.hidden = true;
 
     // 2) če je širina tesna, najprej zlagamo sekundarne elemente (#btn-portal-switch, #sync-chip, .tb-role …)

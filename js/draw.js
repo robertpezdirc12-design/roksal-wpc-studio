@@ -192,7 +192,7 @@ export function genPreviewSVG(gen, which = 'plan') {
       const pts = e.pts.map(p => `${p.x},${-p.y}`).join(' ');
       body.push(`<polygon points="${pts}" fill="${col}" fill-opacity="0.12" stroke="${col}" stroke-width="${2 / S}"/>`);
     }
-    else if (e.type === 'text') body.push(`<text x="${e.pts[0].x}" y="${-e.pts[0].y}" font-size="${(e.height || 120) * S}" fill="${col}" font-family="sans-serif">${String(e.text || '').replace(/</g, '&lt;')}</text>`);
+    else if (e.type === 'text') body.push(`<text x="${e.pts[0].x}" y="${-e.pts[0].y}" font-size="${Math.max(e.height || 120, 220) * S}" fill="${col}" font-family="sans-serif">${String(e.text || '').replace(/</g, '&lt;')}</text>`);
     else if (e.type === 'arc') body.push(`<circle cx="${e.pts[1].x}" cy="${-e.pts[1].y}" r="140" fill="none" stroke="${col}" stroke-width="${2 / S}"/>`);
     else if (e.type === 'point') body.push(`<circle cx="${e.pts[0].x}" cy="${-e.pts[0].y}" r="${6 / S}" fill="${col}"/>`);
   }
