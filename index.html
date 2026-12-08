@@ -95,7 +95,7 @@
       <button id="btn-export" class="tb-item" role="menuitem">Izvozi JSON</button>
       <button id="btn-print" class="tb-item" role="menuitem">Tiskaj / PDF</button>
       <button id="btn-customer" class="tb-item" role="menuitem">Pogled za stranko (poenostavljen)</button>
-      <button id="btn-portal-menu" class="tb-item" role="menuitem">🔑 Dostopi: Pisarna / Monter / Stranka</button>
+      <button id="btn-portal-menu" class="tb-item" role="menuitem">🔑 Portali: Pisarna / Monter / Stranka</button>
       <div class="tb-sep"></div>
       <label class="tb-item tb-row">Prikaz enot
         <select id="unit-select">
@@ -120,9 +120,9 @@
     <button id="btn-theme" class="btn tb-ghost" data-more-label="Preklopi temo" title="Preklop teme: sistemsko → svetlo → temno" aria-label="Preklop teme"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" stroke="none"/></svg></button>
     <button id="btn-settings" class="btn tb-ghost" data-more-label="Nastavitve" title="Nastavitve: tema, zvok, gibanje" aria-label="Nastavitve"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
     <button id="btn-install" class="btn tb-ghost" hidden title="Namesti aplikacijo na napravo (deluje tudi brez povezave)">Namesti</button>
-    <button type="button" id="btn-portal-switch" class="btn tb-ghost portal-chip" data-more-label="Dostopi (Pisarna / Monter / Stranka)" title="Ločeni dostopi za Pisarno, Monterje in Stranke">🔑 Dostopi (3)</button>
-    <label class="tb-role" for="role-select" title="Vloga uporabnika (pravice)">
-      <select id="role-select" aria-label="Vloga uporabnika">
+    <button type="button" id="btn-portal-switch" class="btn tb-ghost portal-chip" data-more-label="Portali (Pisarna / Monter / Stranka)" title="Odpri portal za Pisarno, Monterja ali Stranko">🔑 Portali (3)</button>
+    <label class="tb-role" for="role-select" title="Profil pravic v projektantskem okolju">
+      <select id="role-select" aria-label="Profil pravic v CAD-u">
         <option value="upravitelj">Upravitelj</option>
         <option value="projektant">Projektant</option>
         <option value="monter">Monter</option>
@@ -178,11 +178,12 @@
           </label>
           <label>Ime / oznaka <input id="meas-name" placeholder="npr. Dolžina ograje A"></label>
           <div class="row">
-            <label class="grow">Vrednost <input id="meas-value" placeholder="npr. 4500 ali 4,5"></label>
+            <label class="grow" for="meas-value">Vrednost <input id="meas-value" aria-describedby="meas-error" placeholder="npr. 4500 ali 4,5"></label>
             <label>Enota
               <select id="meas-unit"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select>
             </label>
           </div>
+          <p id="meas-error" class="field-err" role="alert" hidden></p>
           <div class="row">
             <label class="grow">Vir
               <select id="meas-source"></select>

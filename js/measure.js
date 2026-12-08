@@ -13,6 +13,55 @@ const SOURCES = [['manual', 'Ročni vnos'], ['laser', 'Laserski merilnik'], ['ph
 
 function el(id) { return document.getElementById(id); }
 
+function parseManualMeasurement(raw, type, unit) {
+  const text = String(raw || '').trim();
+  if (!text) return { error: 'Vnesite vrednost meritve.' };
+
+  let value;
+  if (type === 'kot' || type === 'naklon' || type === 'povrsina') {
+    const suffixPattern = type === 'kot' ? '°?' : type === 'naklon' ? '%?' : '(?:m²|m2)?';
+    const match = text.match(new RegExp(`^([+-]?(?:\\d+(?:[.,]\\d*)?|[.,]\\d+))\\s*${suffixPattern}$`, 'i'));
+    if (!match) return { error: type === 'kot' ? 'Vnesite kot kot število stopinj (npr. 90°).' : type === 'naklon' ? 'Vnesite naklon kot število ali odstotek (npr. 2,5 %).' : 'Vnesite površino v m² (npr. 12,5).'};
+    value = Number(match[1].replace(',', '.'));
+    if (!Number.isFinite(value)) return { error: 'Vrednost meritve ni veljavno število.' };
+    if (type === 'kot' && (value < 0 || value > 360)) return { error: 'Kot mora biti med 0° in 360°.' };
+    if (type === 'povrsina' && value <= 0) return { error: 'Površina mora biti večja od 0 m².' };
+    return { value };
+  }
+
+  const match = text.match(/^([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+))\s*(mm|cm|m)?$/i);
+  if (!match) return { error: 'Vnesite samo število z enoto mm, cm ali m (npr. 4500, 450 cm ali 4,5 m).' };
+  const sourceUnit = (match[2] || unit).toLowerCase();
+  const mm = parseLen(`${match[1]}${sourceUnit}`);
+  if (!Number.isFinite(mm)) return { error: 'Vrednost meritve ni veljavna.' };
+  if (type !== 'visinska-razlika' && mm <= 0) return { error: 'Vrednost mora biti večja od 0; za višinsko razliko je dovoljen tudi predznak.' };
+  value = unit === 'm' ? mm / 1000 : unit === 'cm' ? mm / 10 : mm;
+  return { value };
+}
+
+function setManualMeasurementError(message) {
+  const input = el('meas-value');
+  const error = el('meas-error');
+  if (input) {
+    input.classList.add('invalid');
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
+  }
+  if (error) {
+    error.textContent = message;
+    error.hidden = false;
+  }
+  toast(message);
+}
+
+function clearManualMeasurementError() {
+  const input = el('meas-value');
+  const error = el('meas-error');
+  input?.classList.remove('invalid');
+  input?.removeAttribute('aria-invalid');
+  if (error) { error.textContent = ''; error.hidden = true; }
+}
+
 export function initMeasure() {
   const laserInput = el('laser-paste');
   const laserPreview = el('laser-preview');
@@ -47,21 +96,15 @@ export function initMeasure() {
   const srcSel = el('meas-source');
   if (srcSel) srcSel.innerHTML = SOURCES.map(s => `<option value="${s[0]}">${s[1]}</option>`).join('');
 
+  el('meas-value')?.addEventListener('input', clearManualMeasurementError);
   el('meas-add')?.addEventListener('click', () => {
-    const raw = el('meas-value').value.trim();
+    const input = el('meas-value');
     const unit = el('meas-unit').value;
     const type = el('meas-type').value;
-    let value = null;
-    if (['kot', 'naklon'].includes(type)) {
-      value = parseFloat(raw.replace(',', '.'));
-    } else if (type === 'povrsina') {
-      value = parseFloat(raw.replace(',', '.'));
-    } else {
-      const mm = parseLen(raw + (raw.match(/(mm|cm|m)$/i) ? '' : unit));
-      if (mm == null) { toast('Neveljavna vrednost mere'); return; }
-      value = unit === 'm' ? mm / 1000 : unit === 'cm' ? mm / 10 : mm;
-    }
-    if (!isFinite(value)) { toast('Neveljavna vrednost'); return; }
+    const parsed = parseManualMeasurement(input.value, type, unit);
+    if (parsed.error) { setManualMeasurementError(parsed.error); return; }
+    clearManualMeasurementError();
+    const value = parsed.value;
     const src = el('meas-source').value;
     addMeasurement({
       name: el('meas-name').value || (TYPES.find(t => t[0] === type) || [])[1] || 'Meritev',
@@ -69,7 +112,7 @@ export function initMeasure() {
       source: src, confidence: src === 'photo' ? 'estimated' : el('meas-conf').value,
       note: el('meas-note').value || '',
     });
-    el('meas-value').value = ''; el('meas-name').value = ''; el('meas-note').value = '';
+    input.value = ''; el('meas-name').value = ''; el('meas-note').value = '';
     renderMeasTable();
   });
 

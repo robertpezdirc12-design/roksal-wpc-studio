@@ -1858,6 +1858,8 @@ function enhanceFormInputs() {
     if (inp.dataset.smart) return;
     inp.dataset.smart = '1';
     inp.addEventListener('change', () => {
+      // Ročni vnos mer ima strogo parser-validacijo v measure.js; ne normaliziraj ga s parseFloat/parseLen, ki sprejme pripone kot "10mmxyz".
+      if (inp.id === 'meas-value') return;
       const raw = inp.value;
       // dovolimo preproste izraze: 2*900, 1800+50, (4000-200)/2
       const expr = raw.trim();

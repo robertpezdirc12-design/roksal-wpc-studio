@@ -289,7 +289,7 @@ export function syncRoleBodyClasses() {
       pBtn.textContent = sess.email ? `🏠 ${sess.name || sess.email}${gBadge}` : '🏠 Portal stranke';
       pBtn.className = 'btn tb-ghost portal-chip stranka';
     } else {
-      pBtn.textContent = '🔑 Dostopi (3)';
+      pBtn.textContent = '🔑 Portali (3)';
       pBtn.className = 'btn tb-ghost portal-chip';
     }
   }
