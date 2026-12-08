@@ -1113,7 +1113,7 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
 // Površine desk WoodCore® (roksal.com: 3 vrste profilacije za terase)
 const CP_SURFACES = [
   { id: 'gosto-rebrasto', label: 'Gosto rebrasta', sub: 'Klasična, najbolj pogosta – 150 × 25 mm' },
-  { id: 'siroko-rebrasto', label: 'Široko rebrasta', sub: 'Večja rebra, manj fug – 200 × 25 mm' },
+  { id: 'siroko-rebrasto', label: 'Široko rebrasta', sub: 'Širša rebra – razpoložljivost profila preverimo ob pripravi ponudbe' },
   { id: 'gladko', label: 'Gladko', sub: 'Enakomerna površina brez reber – 150 × 25 mm' },
 ];
 
@@ -1795,7 +1795,7 @@ function renderPrivacyModalHTML() {
         <ul style="margin:0 0 10px 18px;padding:0;font-size:12.8px;line-height:1.5">
           <li><b>Namen in pravna podlaga (člen 6(1)(a) in (b) GDPR):</b> izključno priprava neobvezujoče ponudbe po vaših merah, svetovanje, morebitno pošiljanje brezplačnega vzorca WoodCore® po pošti ter priprava informativne fotomontaže ob priloženi fotografiji objekta.</li>
           <li><b>Obdelovani podatki:</b> ime, telefon, izbirno e-naslov, kraj/naslov za vzorec, mere konstrukcije in neobvezna fotografija lokacije (GPS/EXIF metapodatki se ob pomanjšavi v brskalniku samodejno odstranijo).</li>
-          <li><b>Hramba in uporabniki:</b> podatki se hranijo v EU regiji (Frankfurt) izključno za čas obdelave povpraševanja, veljavnosti ponudbe oziroma 15-letne garancije ob sklenjenem naročilu in se ne posredujejo tretjim osebam za trženje.</li>
+          <li><b>Hramba in obdelovalci:</b> podatke lahko obdela strežniška hramba in ponudniki, ki zagotavljajo gostovanje, prijavo ali druge funkcije aplikacije. Regija gostovanja, roki hrambe in morebitni prenosi podatkov morajo biti navedeni v uradni politiki zasebnosti; pred oddajo podatkov preverite <a href="https://roksal.com/pravno-obvestilo/" target="_blank" rel="noopener">uradno pravno obvestilo</a>.</li>
           <li><b>Vaše pravice:</b> kadarkoli lahko zahtevate dostop, popravek, omejitev ali izbris podatkov z zahtevo na <a href="mailto:info@roksal.com">info@roksal.com</a> ter vložite pritožbo pri Informacijskem pooblaščencu RS.</li>
         </ul>
         <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -2021,14 +2021,14 @@ function renderPromoHomeHTML() {
           <p class="cp-lp-eyebrow">FAQ</p>
           <h2>Pogosta vprašanja o WoodCore®</h2>
         </div>
-        <p class="cp-lp-sub">Odgovori na najpogosteja vprašanja o materialu, montaži in garanciji.</p>
+        <p class="cp-lp-sub">Odgovori na najpogostejša vprašanja o materialu, montaži in garanciji.</p>
       </div>
       <div class="cp-faq">
         <details><summary>Ali WoodCore® potrebuje barvanje ali oljenje?</summary><p>Ne. WoodCore® je kompozit (60 % bambusova vlakna + 30 % recikliran HDPE + 10 % aditivi) z vgrajeno barvo. Ne potrebuje barvanja, oljenja ali impregnacije. V prvem letu barva enakomerno posvetli za 5–10 %, nato ostane stabilna.</p></details>
         <details><summary>Pri kateri temperaturi je dovoljena montaža?</summary><p>Montaža ni primerna pod +5 °C. Pri nižjih temperaturah se material krči, kar lahko vpliva na dilatacije in dolgoročno stabilnost.</p></details>
         <details><summary>Kako čistim teraso ali ograjo?</summary><p>Redno čiščenje z vodo do 60 barov (visokotlačni čistilec z razpršilno konico). Ne uporabljajte abrazivnih sredstev. Za trdovratne madeže uporabite blago detergentno raztopino in mehko krtačo.</p></details>
         <details><summary>Kako shranjujem deske pred montažo?</summary><p>V suhem, zračnem prostoru, zaščitene pred direktnim soncem in vlago. Deske naj bodo podprte po celotni dolžini, da se ne ukrivijo.</p></details>
-        <details><summary>Koliko traja 15-letna garancija?</summary><p>WoodCore® ima 15-letno pisno garancijo na strukturno integriteto in stabilnost barve (ob upoštevanju montažnih navodil). Garancija zahteva kontrolno izmero in primopredajni zapisnik ob zaključku montaže.</p></details>
+        <details><summary>Kaj krije 15-letna garancija?</summary><p>WoodCore® ima 15-letno pisno garancijo na strukturno integriteto in stabilnost barve (ob upoštevanju montažnih navodil). Garancija zahteva kontrolno izmero in primopredajni zapisnik ob zaključku montaže.</p></details>
         <details><summary>Ali dostavljate po Sloveniji?</summary><p>Da. Dostava po Sloveniji z izračunom cene po naslovu in teži. Osebni prevzem je možen v salonu Savska loka 21, Kranj. Za natančno ceno dostave nas kontaktirajte.</p></details>
         <details><summary>Kako dobim vzorec odtenka?</summary><p>Označite želeni odtenek v konfiguratorju in oddajte povpraševanje — vzorec vam brezplačno pošljemo po pošti skupaj s ponudbo. Ogled v živo je možen v salonu v Kranju.</p></details>
       </div>

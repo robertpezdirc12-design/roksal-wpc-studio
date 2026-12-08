@@ -42,8 +42,12 @@ console.log('0) Neposredno usmerjanje portalov in varno deljenje ponudb');
   for (const [path, search, hash, expected] of routeCases) {
     ok(resolvePortalIntent(path, search, hash) === expected, `vloga se pravilno usmeri: ${path}${search}${hash}`);
   }
-  const routes = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')).rewrites.map((rule) => rule.source);
+  const routeRules = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')).rewrites;
+  const routes = routeRules.map((rule) => rule.source);
   ok(['/monter', '/pisarna', '/stranka'].every((path) => routes.includes(path)), 'Vercel rewrites: vse tri neposredne poti vrnejo aplikacijski shell');
+  ok(['/izris', '/izris/:slug', '/ponudba', '/ponudba/:code', '/projekti'].every((path) => routes.includes(path)), 'Vercel rewrites: javni konfigurator, ponudba po kodi in projekti stranke so usmerjeni v aplikacijo');
+  const sourceFor = (path) => routeRules.find((rule) => rule.source === path)?.destination;
+  ok(sourceFor('/monter') === '/index.html', 'Vercel /monter odpre aplikacijski shell za obstoječi monterjev prijavni tok');
 }
 
 console.log('1) Katalog WoodCore® profilov in barvnih odtenkov');

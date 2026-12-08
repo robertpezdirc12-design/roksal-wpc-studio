@@ -189,7 +189,8 @@ function boot() {
     /[?&]oauth_ok=(stranka|monter)\b/i.test(location.search || '')
   );
   if (hasStaffPortalSession() && !isDirectExternalLink) {
-    if (!loadLocal()) {
+    const loaded = loadLocal();
+    if (!loaded || !(state.views || []).some(view => (view.entities || []).length)) {
       buildDemo();
       setTimeout(() => toast('Naložen demo projekt: WPC ograja + terasa. Raziščite zavihke 1–4.'), 400);
     }
