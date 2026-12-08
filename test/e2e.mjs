@@ -36,7 +36,13 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 const jsErrors = [];
+const accessRequestOrigins = [];
 page.on('pageerror', (e) => jsErrors.push(String(e).slice(0, 120)));
+page.on('request', (request) => {
+  if (request.url().includes('/api/access') && request.method() === 'POST') {
+    accessRequestOrigins.push(request.headers().origin || '(missing)');
+  }
+});
 await page.setViewport({ width: 1440, height: 900 });
 console.log('E2E →', BASE);
 
@@ -189,7 +195,7 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
     modalOpen: document.getElementById('modal-portal-auth')?.classList.contains('open') || false,
     portalVisible: !!document.getElementById('customer-portal') && !document.getElementById('customer-portal').hidden,
   }));
-  console.log('E2E pisarna prijava:', JSON.stringify(officeLoginFeedback));
+  console.log('E2E pisarna prijava:', JSON.stringify({ ...officeLoginFeedback, accessRequestOrigins }));
   await page.waitForFunction(() => {
     const cp = document.getElementById('customer-portal');
     const mainEl = document.querySelector('main');
