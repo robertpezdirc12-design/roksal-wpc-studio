@@ -2729,3 +2729,26 @@ body.theme-dark .qc-err{color:#f87171}
 body.theme-dark .portal-chip.monter{color:#fbbf24}
 body.theme-dark .portal-chip.pisarna{color:#34d399}
 body.theme-dark .portal-chip.stranka{color:#93c5fd}
+
+/* Keep office workspace grid items shrinkable on narrow screens; data tables scroll inside their own view. */
+.office-workspace,.office-workspace-main,.office-workspace-page{min-width:0;max-width:100%;}
+.office-workspace-main,.office-workspace-page{width:100%;}
+.office-workspace-page table.data{display:block;width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;}
+/* Force office grid's main track to respect the available container width. */
+.office-workspace{grid-template-columns:220px minmax(0,1fr)}
+@media(min-width:761px){.office-workspace-sidebar{min-width:0}.office-workspace-main{width:100%;max-width:100%;}}
+@media(max-width:760px){.office-workspace{grid-template-columns:minmax(0,1fr)}}
+
+/* ArcSite-inspired clarity: make the existing office workflow visible without hiding any tool. */
+.office-workflow{margin-top:20px;padding:18px;border:1px solid var(--v2-line,#dbe3ef);border-radius:14px;background:var(--v2-surface-2,#fff)}
+.office-workflow-heading h3{margin:0;font-size:17px}
+.office-workflow-heading p{margin:4px 0 12px;color:var(--muted);font-size:13px}
+.office-workflow-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:0;padding:0;list-style:none;counter-reset:none}
+.office-workflow-action{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:2px 9px;width:100%;height:100%;min-height:72px;padding:10px;border:1px solid var(--v2-line,#dbe3ef);border-radius:10px;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
+.office-workflow-action:hover{border-color:var(--accent,#2563eb);background:color-mix(in srgb,var(--accent,#2563eb) 5%,transparent);transform:translateY(-1px)}
+.office-workflow-action:focus-visible{outline:3px solid color-mix(in srgb,var(--accent,#2563eb) 45%,transparent);outline-offset:2px}
+.office-workflow-number{grid-row:1 / span 2;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:color-mix(in srgb,var(--accent,#2563eb) 12%,transparent);color:var(--accent,#2563eb);font-size:13px;font-weight:800}
+.office-workflow-action strong{font-size:14px}
+.office-workflow-action>span:last-child{color:var(--muted);font-size:12px}
+@media(max-width:760px){.office-workflow-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.office-workflow{padding:14px}}
+@media(max-width:420px){.office-workflow-steps{grid-template-columns:1fr}.office-workflow-action{min-height:60px}}

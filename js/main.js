@@ -2027,7 +2027,15 @@ function makeSortable(table) {
   });
 }
 function enhanceTables() {
-  document.querySelectorAll('table.data').forEach(makeSortable);
+  document.querySelectorAll('table.data').forEach((table) => {
+    makeSortable(table);
+    // CSS-rendered data tables can scroll horizontally; make the scroll region keyboard reachable.
+    if (!table.hasAttribute('tabindex')) table.setAttribute('tabindex', '0');
+    if (!table.hasAttribute('aria-label') && !table.caption) {
+      const title = table.closest('.panel, .office-workspace-page, .tab-page')?.querySelector('h3, h4, h2');
+      table.setAttribute('aria-label', title?.textContent?.trim() ? `Tabela: ${title.textContent.trim()}` : 'Podatkovna tabela');
+    }
+  });
 }
 
 
@@ -2173,6 +2181,7 @@ function updateValueBadge() {
     annotateLatestChangePrice(off.total);
     const bars = computeCut().groups.reduce((s, g) => s + g.barsCount, 0);
     b.innerHTML = `<span class="vb-pre">Projekt: </span><b>${fmtEurSl(off.total)} €</b><span class="vb-bars"> · ${bars} palic</span>`;
+    b.setAttribute('aria-label', `Projekt: ${fmtEurSl(off.total)} € · ${bars} palic`);
   } catch (e) { b.textContent = '—'; }
 }
 

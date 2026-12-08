@@ -1,4 +1,6 @@
 // Office workspace shell: each daily task lives in its own focused view.
+const OFFICE_TABLE_OBSERVERS = new WeakMap();
+
 const VIEWS = [
   { id: 'overview', label: 'Pregled', description: 'Kratke poti do dela, ki potrebuje pozornost.' },
   { id: 'requests', label: 'Povpraševanja', description: 'Prejeta povpraševanja strank.' },
@@ -118,6 +120,29 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
     shortcuts.append(button);
   }
   overview.append(shortcuts);
+  const workflow = el('section', { class: 'office-workflow', 'aria-labelledby': 'office-workflow-title' });
+  const workflowHeading = el('div', { class: 'office-workflow-heading' });
+  workflowHeading.append(el('h3', { id: 'office-workflow-title' }, 'Potek dela'), el('p', {}, 'Do naslednjega koraka lahko skočiš neposredno; vsi obstoječi pogledi in orodja ostanejo na voljo.'));
+  workflow.append(workflowHeading);
+  const workflowSteps = el('ol', { class: 'office-workflow-steps' });
+  const steps = [
+    ['project', 'Projektiranje', 'Model, meritve in risbe'],
+    ['checks', 'Preverjanje', 'Kontrola pred izdajo'],
+    ['quotes', 'Ponudba', 'Priprava in spremljanje'],
+    ['order', 'Naročilo', 'Podatki in faze izvedbe'],
+    ['procurement', 'Material', 'Nabava in zaloga'],
+    ['installers', 'Montaža', 'Delovni nalogi za teren'],
+  ];
+  steps.forEach(([view, title, description], index) => {
+    const item = el('li', { class: 'office-workflow-step' });
+    const action = el('button', { type: 'button', class: 'office-workflow-action', dataset: { officeWorkflowView: view } });
+    action.append(el('span', { class: 'office-workflow-number', 'aria-hidden': 'true' }, String(index + 1)), el('strong', {}, title), el('span', {}, description));
+    action.addEventListener('click', () => { onViewChange(view); activate(view); });
+    item.append(action);
+    workflowSteps.append(item);
+  });
+  workflow.append(workflowSteps);
+  overview.append(workflow);
   const priorityPanel = el('section', { class: 'office-overview-priorities', 'aria-labelledby': 'office-priorities-title' });
   priorityPanel.append(el('h3', { id: 'office-priorities-title' }, 'Za pozornost'));
   priorityPanel.append(el('div', { class: 'muted', dataset: { officePriorities: '' } }, 'Nalagam današnje povpraševanje in terenske naloge …'));
@@ -227,7 +252,23 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
   pruneEmptyGrids(shell);
   // Preserve any remaining legacy content rather than dropping it.
   while (host.firstChild) orderPage.append(host.firstChild);
+  // Several office panels are rendered dynamically, after the global table enhancer runs.
+  // Make horizontally scrollable data tables keyboard reachable and give them a useful name.
+  const enhanceOfficeTables = (root) => root.querySelectorAll?.('.office-workspace-page table.data').forEach((table) => {
+    if (!table.hasAttribute('tabindex')) table.setAttribute('tabindex', '0');
+    if (!table.hasAttribute('aria-label') && !table.caption) {
+      const title = table.closest('.office-workspace-page')?.querySelector('.office-workspace-title')?.textContent?.trim();
+      table.setAttribute('aria-label', title ? `Tabela – ${title}` : 'Podatkovna tabela');
+    }
+  });
+  enhanceOfficeTables(shell);
   host.replaceChildren(shell);
+  if (typeof MutationObserver !== 'undefined') {
+    OFFICE_TABLE_OBSERVERS.get(host)?.disconnect();
+    const tableObserver = new MutationObserver(() => enhanceOfficeTables(host));
+    tableObserver.observe(host, { childList: true, subtree: true });
+    OFFICE_TABLE_OBSERVERS.set(host, tableObserver);
+  }
   return shell;
 }
 
@@ -256,6 +297,8 @@ export function updateOfficeWorkspaceCounts(host, counts = {}, { customerRecords
     if (!key) return;
     const count = Number(counts[key]) || 0;
     const badge = button.querySelector('.office-workspace-count');
+    // Keep the native button name derived from its visible title, description, and count.
+    button.removeAttribute('aria-label');
     if (count > 0) {
       if (badge) badge.textContent = `${count} odprto`;
       else button.append(el('span', { class: 'office-workspace-count' }, `${count} odprto`));

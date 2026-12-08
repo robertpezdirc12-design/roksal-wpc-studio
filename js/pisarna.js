@@ -148,7 +148,7 @@ export function renderSOV() {
         <td>${i + 1}</td><td>${esc(r.title)}</td>
         <td class="num" data-sov-val="${i}">${money(vals[i])}</td>
         <td class="num">0,00</td>
-        <td class="num"><input data-sov-cur="${i}" value="0,00" size="8"></td>
+        <td class="num"><input data-sov-cur="${i}" aria-label="Opravljeno v tem obdobju: ${esc(r.title)}" value="0,00" size="8"></td>
         <td class="num" data-sov-sum="${i}">0,00</td>
         <td class="num" data-sov-pct="${i}">0 %</td>
         <td class="num" data-sov-bal="${i}">${money(vals[i])}</td>

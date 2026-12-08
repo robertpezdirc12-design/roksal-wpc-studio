@@ -44,7 +44,7 @@ export function kpiSnapshot() {
 }
 
 function card(label, value, note, ok = null) {
-  const color = ok === true ? '#16a34a' : ok === false ? '#d97706' : '#1d4ed8';
+  const color = ok === true ? '#16a34a' : ok === false ? '#8a4b08' : '#1d4ed8';
   return `<div class="kpi-k"><b style="color:${color}">${value}</b><span><b>${label}</b><br>${note}</span></div>`;
 }
 
