@@ -457,6 +457,14 @@ function renderPisarna() {
       object: state.order?.object || state.project?.objekt || '', date: state.order?.date || '', status: state.order?.status || '',
     },
     savedProjects: (() => { try { return JSON.parse(localStorage.getItem('roksal-projects-v1') || '[]'); } catch { return []; } })(),
+    onProjectOpen: (projectId) => {
+      el('btn-projects')?.click();
+      queueMicrotask(() => {
+        const openButton = [...(el('prj-gallery')?.querySelectorAll('[data-prj-open]') || [])]
+          .find((button) => button.dataset.prjOpen === String(projectId));
+        openButton?.click();
+      });
+    },
     onViewChange: (view) => {
       activeOfficeView = view;
       try { sessionStorage.setItem(OFFICE_VIEW_STORAGE_KEY, view); } catch { /* session storage optional */ }

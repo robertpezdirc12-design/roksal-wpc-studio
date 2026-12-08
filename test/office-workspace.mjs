@@ -17,14 +17,17 @@ const dom = new JSDOM(`<!doctype html><main id="office">
 globalThis.document = dom.window.document;
 const host = document.querySelector('#office');
 let selected = 'overview';
+let openedProjectId = '';
 mountOfficeWorkspace(host, {
   activeView: 'overview',
   onViewChange: (view) => { selected = view; },
+  onProjectOpen: (id) => { openedProjectId = id; },
   projectSummary: { name: 'Terasa Novak', number: 'RS-1', revision: 'B', stats: { Meritve: 4 } },
   orderSummary: { number: 'NR-1', customer: 'Ana Novak', status: 'v delu' },
+  savedProjects: [{ id: 'prj-test-1', name: 'Shranjena terasa', meta: { client: 'Ana Novak', number: 'RS-2', rev: 'B' }, updated: 'danes' }],
 });
 
-for (const view of ['overview', 'requests', 'quotes', 'project', 'order', 'installers', 'procurement', 'checks', 'customers', 'reports']) {
+for (const view of ['overview', 'requests', 'quotes', 'projects', 'project', 'order', 'installers', 'procurement', 'checks', 'customers', 'reports']) {
   ok(!!host.querySelector(`[data-office-page="${view}"]`), `view ${view} obstaja`);
 }
 ok(host.querySelector('[data-office-page="overview"]').hidden === false, 'Pregled je začetni prikaz');
@@ -35,6 +38,9 @@ ok(host.querySelector('[data-office-page="order"] .office-phase'), 'potek naroč
 ok(!host.querySelector('[data-office-page="order"] table.data'), 'tabela ponudbe ni znotraj naročila');
 ok(host.querySelectorAll('.office-workspace-page .grid-2').length === 0, 'premaknjeni moduli ne pustijo praznih mrežnih ovojev');
 ok(host.querySelector('[data-office-page="project"]').textContent.includes('Terasa Novak'), 'projektni povzetek je izrisan');
+ok(host.querySelector('[data-office-page="projects"]').textContent.includes('Shranjena terasa'), 'register pokaže shranjeni projekt');
+host.querySelector('[data-office-page="projects"] .office-record-summary button').click();
+ok(openedProjectId === 'prj-test-1', 'register odpre izbrani shranjeni projekt prek povratnega klica');
 ok(host.querySelector('[data-office-page="order"]').textContent.includes('NR-1'), 'povzetek naročila je izrisan');
 ok(host.querySelectorAll('[data-office-search]').length === 6, 'iskanje je prisotno samo v pogledih s seznami');
 

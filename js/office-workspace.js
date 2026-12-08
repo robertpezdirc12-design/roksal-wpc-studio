@@ -47,7 +47,7 @@ function el(tag, attrs = {}, text = '') {
   return node;
 }
 
-export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChange = () => {}, counts = {}, customerRecords = [], reportMetrics = {}, projectSummary = {}, orderSummary = {}, savedProjects = [] } = {}) {
+export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChange = () => {}, counts = {}, customerRecords = [], reportMetrics = {}, projectSummary = {}, orderSummary = {}, savedProjects = [], onProjectOpen = () => {} } = {}) {
   if (!host) return null;
   const safeView = VIEWS.some((view) => view.id === activeView) ? activeView : 'overview';
   const shell = el('div', { class: 'office-workspace' });
@@ -131,8 +131,8 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
     const row = el('article', { class: 'office-record-summary' });
     row.append(el('div', { class: 'office-record-summary-heading' }, saved.name || 'Projekt'));
     row.append(el('div', { class: 'office-record-summary-meta' }, [saved.meta?.client, saved.meta?.number, saved.meta?.rev ? `Rev. ${saved.meta.rev}` : '', saved.updated].filter(Boolean).join(' · ')));
-    const open = el('button', { type: 'button', class: 'btn small' }, 'Odpri knjižnico');
-    open.addEventListener('click', () => document.getElementById('btn-projects')?.click());
+    const open = el('button', { type: 'button', class: 'btn small' }, 'Odpri projekt');
+    open.addEventListener('click', () => onProjectOpen(saved.id));
     row.append(open);
     projectLibrary.append(row);
   }
