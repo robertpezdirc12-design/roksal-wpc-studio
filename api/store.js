@@ -229,8 +229,12 @@ async function savePortalRecord(kind, id, payload, ownerRef = '') {
         ['ZADD', `roksal:idx:${kind}`, Date.now(), key],
       ]);
       return 'kv';
-    } catch (e) { /* padec na spomin */ }
+    } catch (e) {
+      // Produkcija nikoli ne sme potrditi zapisa, ki je ostal samo v pomnilniku procesa.
+      if (isProdEnv()) throw new Error('durable_storage_write_failed');
+    }
   }
+  if (isProdEnv()) throw new Error('durable_storage_not_configured');
   return 'edge-ephemeral';
 }
 
@@ -432,6 +436,14 @@ module.exports = async function handler(req, res) {
     };
 
     if (action === 'inquiry.submit') {
+      // Povpraševanja vsebujejo osebne podatke in so poslovni zapisi: produkcija jih ne sme
+      // potrditi, če ni trajnega backend-a (ali če je backend nedosegljiv).
+      if (isProdEnv() && !getDbPool() && !hasKv()) {
+        return res.status(503).json({
+          ok: false,
+          error: 'Oddaja povpraševanja je začasno nedosegljiva, ker trajna hramba ni nastavljena. Poskusite pozneje ali nas pokličite.',
+        });
+      }
       const nowIso = new Date().toISOString();
       const inqIn = body.inquiry && typeof body.inquiry === 'object' ? body.inquiry : {};
       const customerName = String(inqIn.customerName || '').trim().slice(0, 120);
@@ -678,7 +690,7 @@ module.exports = async function handler(req, res) {
 
       if (action === 'share.save') {
         if (!requireRole(res, callerSess, ['pisarna'])) return;
-        if (isProdEnv() && !getDbPool() && !hasKv() && process.env.ALLOW_EPHEMERAL_SHARES !== '1') {
+        if (isProdEnv() && !getDbPool() && !hasKv()) {
           return res.status(503).json({
             ok: false,
             error: 'Za izdajo pravno zavezujoče ponudbe s podpisom v produkciji nastavite trajno bazo (DATABASE_URL ali KV_REST_API_URL).',
@@ -713,10 +725,11 @@ module.exports = async function handler(req, res) {
           quoteFlow,
           feedback: prev.feedback && prev.feedback.length ? prev.feedback : (snapIn.feedback || []),
         };
-        _shares.set(shareId, snap);
-        if (_shares.size > 500) _shares.delete(_shares.keys().next().value);
         const ownerEmail = String(snap?.project?.clientEmail || '').trim().toLowerCase();
         const mode = await savePortalRecord('share', shareId, snap, ownerEmail);
+        // Cache šele po uspešnem trajnem zapisu, da napaka ne pusti navidezno veljavne ponudbe.
+        _shares.set(shareId, snap);
+        if (_shares.size > 500) _shares.delete(_shares.keys().next().value);
         const srcInqId = snap?.sourceInquiryId || snap?.project?.sourceInquiryId || '';
         if (srcInqId) {
           await syncLinkedInquiry(srcInqId, { status: 'ponudba pripravljena', linkedShareId: shareId });
@@ -920,6 +933,10 @@ module.exports = async function handler(req, res) {
     }
 
     if (action === 'contractor.register') {
+      // Registracija podizvajalca je poslovni zapis; trenutno se trajno zapisuje samo v Postgres.
+      if (isProdEnv() && !getDbPool()) {
+        return res.status(503).json({ ok: false, error: 'Registracija je začasno nedosegljiva, ker trajna hramba ni nastavljena. Poskusite pozneje ali nas pokličite.' });
+      }
       const name = String(body.name || '').trim().slice(0, 120);
       const company = String(body.company || '').trim().slice(0, 160);
       const phone = String(body.phone || '').trim().slice(0, 40);
@@ -934,7 +951,7 @@ module.exports = async function handler(req, res) {
       const pool = getDbPool();
       if (pool) {
         await ensurePortalSchema(pool);
-        await pool.query(`INSERT INTO portal_records (key, kind, owner_ref, payload, updated_at) VALUES ($1, 'contractor', $2, $3, now()) ON CONFLICT (key) DO NOTHING`, [`contractor_${id}`, email || phone, JSON.stringify(rec)]).catch(() => {});
+        await pool.query(`INSERT INTO portal_records (key, kind, owner_ref, payload, updated_at) VALUES ($1, 'contractor', $2, $3, now()) ON CONFLICT (key) DO NOTHING`, [`contractor_${id}`, email || phone, JSON.stringify(rec)]);
       } else {
         if (!global._contractors) global._contractors = new Map();
         global._contractors.set(id, rec);
