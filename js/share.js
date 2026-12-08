@@ -221,7 +221,7 @@ export function buildShareHTML() {
   @media print{header{background:#fff;color:#17202e;border-bottom:2px solid #17202e}}
 </style></head><body>
 <header><div class="in">
-  <div style="font-size:12px;letter-spacing:.8px;text-transform:uppercase;opacity:.8">Roksal WPC Studio · povzetek projekta za stranko</div>
+  <div style="font-size:12px;letter-spacing:.8px;text-transform:uppercase;opacity:.8">WoodCore® · ponudba Roksal</div>
   <h1>${esc(p.name || 'WPC projekt')}</h1>
   <div class="meta">
     <span>Št. projekta: <b>${esc(p.number || '—')}</b></span>
@@ -271,7 +271,7 @@ export function buildShareHTML() {
   </div>
 </div>
 <footer>
-  Izdelal: ${esc(p.author || 'Roksal')} · Roksal WPC Studio · ${DISCL_SHORT}<br>
+  Izdelal: ${esc(p.author || 'Roksal')} · WoodCore® · Roksal · ${DISCL_SHORT}<br>
   Dokument je informativen – tehnične risbe, kosovnica in montažna dokumentacija so del celotnega projektnega paketa.
 </footer>
 </body></html>`;
@@ -391,18 +391,39 @@ function asciiAlnumUpn(s, maxLen = 34) {
   return String(s || '').replace(/\s+/g, '').replace(/[^A-Za-z0-9-]/g, '').toUpperCase().slice(0, maxLen);
 }
 
+export function normalizeIban(value = '') {
+  const iban = String(value || '').replace(/\s+/g, '').toUpperCase();
+  if (!/^SI\d{17}$/.test(iban)) return '';
+  const rearranged = iban.slice(4) + iban.slice(0, 4);
+  let remainder = 0;
+  for (const ch of rearranged) {
+    const digits = /[A-Z]/.test(ch) ? String(ch.charCodeAt(0) - 55) : ch;
+    for (const digit of digits) remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  return remainder === 1 ? iban : '';
+}
+
+export function buildUpnReference(projectNumber = '') {
+  const digits = String(projectNumber || '').replace(/\D/g, '').slice(-12);
+  return `SI00 ${digits.padStart(12, '0')}`;
+}
+
+export function validUpnReference(value = '') {
+  return /^SI00\s?\d{12}$/i.test(String(value || '').replace(/\s+/g, ''));
+}
+
 export function getArabaConfig(snapOverride = null) {
   if (snapOverride && snapOverride.arabaCfg) return snapOverride.arabaCfg;
   const o = state.order || {};
   const cfg = o.arabaCfg || {};
   const pct = Math.min(100, Math.max(5, Number(cfg.pct ?? 30) || 30));
-  const iban = String(cfg.iban || 'SI56 0201 0000 0000 000').trim();
+  const iban = String(cfg.iban || '').trim();
   const recipient = String(cfg.recipient || 'Roksal d.o.o.').trim();
   const recipientStreet = String(cfg.recipientStreet || 'Savska Loka 21').trim();
   const recipientCity = String(cfg.recipientCity || '4000 Kranj').trim();
   const stripeUrl = String(cfg.stripeUrl || '').trim();
-  const refNum = String(o.number || state.project?.number || '2026-001').replace(/[^0-9-]/g, '') || '2026-001';
-  const reference = `SI00 ${refNum}`;
+  const refNum = String(o.number || state.project?.number || '2026001');
+  const reference = buildUpnReference(refNum);
   return { pct, iban, recipient, recipientStreet, recipientCity, stripeUrl, reference };
 }
 
@@ -527,7 +548,7 @@ export function buildShareSnapshot() {
     sourceInquiryId: o.sourceInquiryId || '',
     createdAt: new Date().toISOString(),
     project: {
-      name: p.name || 'Projekt',
+      name: (!p.name || p.name === 'Nov projekt') ? [p.objekt, p.client, o.number || p.number].filter(Boolean).join(' · ') || 'Ponudba WoodCore' : p.name,
       number: p.number || '',
       orderNumber: o.number || '',
       sourceInquiryId: o.sourceInquiryId || '',
@@ -561,18 +582,33 @@ export function buildShareSnapshot() {
 
 export function buildShareUrl(baseHref = null, snapOverride = null) {
   const snap = snapOverride || buildShareSnapshot();
-  const base = (baseHref || (typeof location !== 'undefined' ? location.href.split('#')[0].split('?')[0] : 'https://roksal-wpc-studio.vercel.app/'));
+  // Shared customer quotes must always open from the public app entry, never from a staff-only route.
+  const base = baseHref || (typeof location !== 'undefined' ? `${location.origin}/` : 'https://roksal-wpc-studio.vercel.app/');
   const tok = encodeSharePayload(snap);
   return `${base}#share=${tok}`;
 }
 
 export async function copyShareLink() {
+  const payment = getArabaConfig();
+  if (!normalizeIban(payment.iban)) {
+    const msg = 'Ponudbe ni mogoče izdati: v nastavitvah vnesite veljaven IBAN prejemnika (kontrolna vsota mod-97).';
+    toast(msg);
+    return { ok: false, url: '', snap: null, error: 'invalid_iban' };
+  }
+  if (!validUpnReference(payment.reference)) {
+    const msg = 'Ponudbe ni mogoče izdati: referenca UPN mora biti SI00 in natanko 12 števk.';
+    toast(msg);
+    return { ok: false, url: '', snap: null, error: 'invalid_reference' };
+  }
   const qf = getQuoteFlow();
   const nowIso = new Date().toISOString();
   if (!qf.status || qf.status === 'draft') qf.status = 'sent';
   qf.sentAt = qf.sentAt || nowIso;
   commit();
   const snap = buildShareSnapshot();
+  state.order = state.order || {};
+  state.order.publishedShareId = snap.shareId;
+  commit();
   const b64Payload = encodeSharePayload(snap);
   let url = buildShareUrl(null, snap);
   try {
@@ -591,20 +627,22 @@ export async function copyShareLink() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'share.save', shareId: snap.shareId, snapshot: snap, shareB64: b64Payload }),
       });
-      if (r.status === 503) {
-        const jErr = await r.json().catch(() => ({}));
-        toast(jErr.error || 'Za izdajo ponudbe v produkciji nastavite trajno bazo (DATABASE_URL ali KV).');
-        return { ok: false, url: '', snap: null, error: 'storage_not_configured' };
+      const saved = await r.json().catch(() => ({}));
+      if (!r.ok || !saved?.shareSig) {
+        const error = saved.error || `Centralna hramba ni potrdila izdaje ponudbe (${r.status}).`;
+        toast(error);
+        return { ok: false, url: '', snap: null, error: 'storage_not_confirmed' };
       }
-      if (r.ok) {
-        const j = await r.json().catch(() => ({}));
-        if (j && j.expiresAt) snap.expiresAt = j.expiresAt;
-        if (j && j.shareSig) {
-          snap._shareSig = j.shareSig;
-          url = buildShareUrl(null, snap);
-        }
-      }
-    } catch (e) { /* offline fallback */ }
+      if (saved.expiresAt) snap.expiresAt = saved.expiresAt;
+      snap._shareSig = saved.shareSig;
+      url = buildShareUrl(null, snap);
+    } catch (e) {
+      toast('Centralna hramba ni dosegljiva. Ponudba ni izdana in povezave ni mogoče deliti.');
+      return { ok: false, url: '', snap: null, error: 'storage_unreachable' };
+    }
+  } else {
+    toast('Centralna hramba ni dosegljiva. Ponudba ni izdana.');
+    return { ok: false, url: '', snap: null, error: 'storage_unreachable' };
   }
   let ok = false;
   try {
@@ -636,46 +674,38 @@ export async function copyShareLink() {
   return { ok, url, snap };
 }
 
-export function recordShareViewed(activeSnap = null) {
-  const nowIso = new Date().toISOString();
-  const qf = getQuoteFlow();
-  qf.sentAt = qf.sentAt || activeSnap?.quoteFlow?.sentAt || nowIso;
-  qf.viewedCount = (qf.viewedCount || 0) + 1;
-  qf.firstViewedAt = qf.firstViewedAt || nowIso;
-  qf.lastViewedAt = nowIso;
-  if (!qf.status || qf.status === 'draft' || qf.status === 'sent') qf.status = 'viewed';
-  if (activeSnap) {
-    activeSnap.quoteFlow = { ...(activeSnap.quoteFlow || {}), ...qf };
-  }
-  commit();
-  appendOpLog('quote.viewed', { shareId: activeSnap?.shareId || state.project?.shareId || '', count: qf.viewedCount }).catch(() => {});
+export async function recordShareViewed(activeSnap = null) {
   const sid = activeSnap?.shareId || state.project?.shareId;
-  if (typeof fetch !== 'undefined' && sid) {
-    fetch('/api/store', {
-      method: 'POST',
-      credentials: 'same-origin',
+  if (!sid || typeof fetch === 'undefined') return null;
+  let response;
+  let result;
+  try {
+    response = await fetch('/api/store', {
+      method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'share.viewed', shareId: sid }),
-    }).catch(() => {});
-  }
+    });
+    result = await response.json().catch(() => ({}));
+  } catch { return null; }
+  if (!response.ok || !result?.quoteFlow) return null;
+  const qf = { ...getQuoteFlow(), ...result.quoteFlow };
+  if (activeSnap) activeSnap.quoteFlow = { ...(activeSnap.quoteFlow || {}), ...qf };
+  state.order = state.order || {};
+  state.order.quoteFlow = { ...(state.order.quoteFlow || {}), ...qf };
+  commit();
+  appendOpLog('quote.viewed', { shareId: sid, count: qf.viewedCount }).catch(() => {});
   return qf;
 }
 
-export function recordQuoteSignature({
+export async function recordQuoteSignature({
   signerName, comment = '', sigData = '', arabaPct = 30, arabaEur = 0, arabaMethod = 'upn', paidNow = false,
   verifiedEmail = '', verifiedSub = '', authProvider = '',
 } = {}, activeSnap = null) {
   const nowIso = new Date().toISOString();
   const author = String(signerName || state.project?.client || 'Stranka').trim() || 'Stranka';
-  const qf = getQuoteFlow();
-  qf.sentAt = qf.sentAt || nowIso;
-  qf.viewedCount = Math.max(1, qf.viewedCount || 0);
-  qf.firstViewedAt = qf.firstViewedAt || nowIso;
-  qf.lastViewedAt = nowIso;
-  qf.status = paidNow ? 'paid' : 'signed';
-  qf.signedAt = nowIso;
-  if (paidNow) qf.paidAt = nowIso;
-  qf.signature = {
+  const snap = activeSnap || buildShareSnapshot();
+  if (!snap?.shareId) return { ok: false, error: 'Ponudba nima veljavne strežniške oznake.' };
+  const signature = {
     signerName: author,
     comment: String(comment || '').trim(),
     sigData: String(sigData || ''),
@@ -685,59 +715,77 @@ export function recordQuoteSignature({
     signedAt: nowIso,
     ...(verifiedEmail ? { verifiedEmail: String(verifiedEmail).trim().toLowerCase(), verifiedSub: String(verifiedSub || ''), authProvider: String(authProvider || 'google') } : {}),
   };
-  if (state.order) {
-    state.order.status = paidNow ? 'potrjeno – araba plačana' : 'podpisana ponudba';
-    state.order.offer = { ...(state.order.offer || {}), status: 'izdelana', signedBy: author, signedAt: nowIso };
-  }
-  const fbText = comment
-    ? `${comment} (podpisano · araba ${arabaPct} % = ${arabaEur.toFixed(2).replace('.', ',')} €)`
-    : `Ponudba elektronsko podpisana · potrjena araba ${arabaPct} % (${arabaEur.toFixed(2).replace('.', ',')} € prek ${arabaMethod === 'stripe' ? 'Stripe' : 'UPN QR'})`;
-  const { entry, snap } = recordClientFeedback({ author, status: 'approved', comment: fbText }, activeSnap);
-  snap.quoteFlow = { ...(snap.quoteFlow || {}), ...qf, signature: { ...qf.signature, sigData: '' } };
-  appendOpLog('quote.signed', { signerName: author, arabaEur, arabaMethod, paidNow }).catch(() => {});
-
-  if (typeof fetch !== 'undefined' && snap.shareId) {
-    fetch('/api/store', {
+  let response;
+  let result;
+  try {
+    response = await fetch('/api/store', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        action: 'share.sign',
-        shareId: snap.shareId,
-        signature: qf.signature,
+        action: 'share.sign', shareId: snap.shareId, signature,
         shareSig: activeSnap?._shareSig || snap._shareSig || '',
-        shareB64: activeSnap?._shareB64 || '',
+        shareB64: activeSnap?._shareB64 || snap._shareB64 || '',
       }),
-    }).catch(() => {});
+    });
+    result = await response.json().catch(() => ({}));
+  } catch {
+    return { ok: false, error: 'Centralna hramba trenutno ni dosegljiva. Ponudba ni podpisana.' };
   }
-  return { entry, snap, quoteFlow: qf };
+  if (!response.ok || !result?.quoteFlow) {
+    return { ok: false, error: result?.error || `Centralna hramba ni potrdila podpisa (${response.status}).` };
+  }
+
+  const qf = { ...getQuoteFlow(), ...result.quoteFlow };
+  const canonical = qf.signature || signature;
+  const fbText = comment
+    ? `${comment} (podpisano · araba ${canonical.arabaPct} % = ${Number(canonical.arabaEur || 0).toFixed(2).replace('.', ',')} €)`
+    : `Ponudba elektronsko podpisana · potrjena araba ${canonical.arabaPct} % (${Number(canonical.arabaEur || 0).toFixed(2).replace('.', ',')} € prek ${canonical.arabaMethod === 'stripe' ? 'Stripe' : 'UPN QR'})`;
+  const entry = { author, status: 'approved', comment: fbText, iso: canonical.signedAt || nowIso };
+  state.project = state.project || {};
+  state.project.clientFeedback = Array.isArray(state.project.clientFeedback) ? state.project.clientFeedback : [];
+  state.project.clientFeedback.push(entry);
+  snap.feedback = [...(snap.feedback || []), entry].slice(-15);
+  snap.quoteFlow = { ...(snap.quoteFlow || {}), ...qf };
+  if (state.order) {
+    state.order.status = canonical.paidVerified ? 'potrjeno – araba plačana' : 'podpisana ponudba';
+    state.order.offer = { ...(state.order.offer || {}), status: 'izdelana', signedBy: author, signedAt: canonical.signedAt || nowIso };
+  }
+  if (typeof history !== 'undefined' && history.replaceState && typeof location !== 'undefined' && location.hash.startsWith('#share=')) {
+    try { history.replaceState(null, '', '#share=' + encodeSharePayload(snap)); } catch { /* tiho */ }
+  }
+  commit();
+  appendOpLog('quote.signed', { signerName: author, arabaEur: canonical.arabaEur, arabaMethod: canonical.arabaMethod, paidNow }).catch(() => {});
+  return { ok: true, entry, snap, quoteFlow: qf };
 }
 
-export function markQuotePaid(paidRef = 'Potrjeno plačilo arabe', activeSnap = null, { byCustomer = false } = {}) {
-  const nowIso = new Date().toISOString();
-  const qf = getQuoteFlow();
-  qf.sentAt = qf.sentAt || nowIso;
-  qf.status = 'paid';
-  qf.paidAt = nowIso;
-  qf.paidRef = String(paidRef || 'Potrjeno plačilo arabe');
-  if (state.order) state.order.status = 'potrjeno – araba plačana';
-  commit();
-  appendOpLog('quote.paid', { paidRef: qf.paidRef, paidAt: nowIso }).catch(() => {});
-  if (activeSnap) activeSnap.quoteFlow = { ...(activeSnap.quoteFlow || {}), ...qf };
+export async function markQuotePaid(paidRef = 'Potrjeno plačilo arabe', activeSnap = null, { byCustomer = false } = {}) {
   const sid = activeSnap?.shareId || state.project?.shareId;
-  if (typeof fetch !== 'undefined' && sid) {
-    fetch('/api/store', {
-      method: 'POST',
-      credentials: 'same-origin',
+  if (!sid || typeof fetch === 'undefined') return { ok: false, error: 'Ponudba ni dosegljiva v centralni hrambi.' };
+  const ref = String(paidRef || 'Potrjeno plačilo arabe').slice(0, 160);
+  let response;
+  let result;
+  try {
+    response = await fetch('/api/store', {
+      method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: byCustomer ? 'share.paid_notice' : 'share.paid',
-        shareId: sid,
-        paidRef: qf.paidRef,
-      }),
-    }).catch(() => {});
+      body: JSON.stringify({ action: byCustomer ? 'share.paid_notice' : 'share.paid', shareId: sid, paidRef: ref }),
+    });
+    result = await response.json().catch(() => ({}));
+  } catch {
+    return { ok: false, error: 'Centralna hramba trenutno ni dosegljiva. Plačilno stanje ni posodobljeno.' };
   }
-  return qf;
+  if (!response.ok || !result?.quoteFlow) {
+    return { ok: false, error: result?.error || `Centralna hramba ni potrdila spremembe (${response.status}).` };
+  }
+  const qf = { ...getQuoteFlow(), ...result.quoteFlow };
+  if (!byCustomer && qf.paidVerified) {
+    if (state.order) state.order.status = 'potrjeno – araba plačana';
+  }
+  if (activeSnap) activeSnap.quoteFlow = { ...(activeSnap.quoteFlow || {}), ...qf };
+  commit();
+  appendOpLog(byCustomer ? 'quote.paid-notice' : 'quote.paid', { paidRef: ref, paidAt: qf.paidAt || null }).catch(() => {});
+  return { ok: true, quoteFlow: qf };
 }
 
 export async function revokeShareLink() {
@@ -746,31 +794,40 @@ export async function revokeShareLink() {
     toast('Za ta projekt še ni izdane deljive povezave.');
     return false;
   }
-  const nowIso = new Date().toISOString();
+  if (typeof fetch === 'undefined') {
+    toast('Preklic ni potrjen: centralna hramba ni dosegljiva.');
+    return false;
+  }
+  let response;
+  let body = {};
+  try {
+    response = await fetch('/api/store', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'share.revoke', shareId: sid }),
+    });
+    body = await response.json().catch(() => ({}));
+  } catch {
+    toast('Preklic ni potrjen: centralna hramba trenutno ni dosegljiva.');
+    return false;
+  }
+  if (!response.ok) {
+    toast(body.error || `Preklic ni potrjen (${response.status}).`);
+    return false;
+  }
   const qf = getQuoteFlow();
   qf.status = 'revoked';
-  qf.revokedAt = nowIso;
+  qf.revokedAt = new Date().toISOString();
   commit();
-  if (typeof fetch !== 'undefined') {
-    try {
-      const r = await fetch('/api/store', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'share.revoke', shareId: sid }),
-      });
-      if (!r.ok) return false;
-    } catch (e) { /* lokalno preklicano */ }
-  }
-  toast('🚫 Deljiva povezava ponudbe je preklicana (stranka nima več dostopa).');
+  toast('🚫 Deljiva povezava je preklicana v centralni hrambi.');
   return true;
 }
 
 export async function syncQuoteFlowFromServer() {
-  const sid = state.project?.shareId;
+  const sid = state.order?.publishedShareId || state.project?.shareId || state.order?.quoteDraftId;
   if (!sid || typeof fetch === 'undefined') return null;
   try {
-    const r = await fetch('/api/store?share=' + encodeURIComponent(sid), { credentials: 'same-origin' });
+    const r = await fetch('/api/store?share=' + encodeURIComponent(sid) + '&_=' + Date.now(), { credentials: 'same-origin', cache: 'no-store' });
     if (!r.ok) return null;
     const d = await r.json();
     if (d && d.share && d.share.quoteFlow) {
@@ -786,33 +843,41 @@ export async function syncQuoteFlowFromServer() {
   return null;
 }
 
-export function recordClientFeedback({ author, status, comment }, activeSnap = null) {
+export async function recordClientFeedback({ author, status, comment }, activeSnap = null) {
   const entry = {
     author: String(author || state.project?.client || 'Stranka').trim() || 'Stranka',
     status: status === 'approved' ? 'approved' : 'comment',
     comment: String(comment || '').trim(),
     iso: new Date().toISOString(),
   };
+  const snap = activeSnap || buildShareSnapshot();
+  if (!snap?.shareId || typeof fetch === 'undefined') {
+    return { ok: false, error: 'Ponudba ni dosegljiva v centralni hrambi.' };
+  }
+  let response;
+  let result;
+  try {
+    response = await fetch('/api/store', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'share.feedback', shareId: snap.shareId, entry }),
+    });
+    result = await response.json().catch(() => ({}));
+  } catch {
+    return { ok: false, error: 'Centralna hramba ni dosegljiva. Odziv ni bil poslan.' };
+  }
+  if (!response.ok) return { ok: false, error: result?.error || `Centralna hramba ni potrdila odziva (${response.status}).` };
+
   state.project = state.project || {};
   state.project.clientFeedback = Array.isArray(state.project.clientFeedback) ? state.project.clientFeedback : [];
   state.project.clientFeedback.push(entry);
   commit();
   appendOpLog('client.feedback', entry).catch(() => {});
-
-  const snap = activeSnap || buildShareSnapshot();
   snap.feedback = [...(snap.feedback || []), entry].slice(-15);
   if (typeof history !== 'undefined' && history.replaceState && typeof location !== 'undefined' && location.hash.startsWith('#share=')) {
-    try { history.replaceState(null, '', '#share=' + encodeSharePayload(snap)); } catch (e) { /* tiho */ }
+    try { history.replaceState(null, '', '#share=' + encodeSharePayload(snap)); } catch { /* tiho */ }
   }
-  if (typeof fetch !== 'undefined' && snap.shareId) {
-    fetch('/api/store', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'share.feedback', shareId: snap.shareId, entry }),
-    }).catch(() => {});
-  }
-  return { entry, snap };
+  return { ok: true, entry, snap };
 }
 
 // ---- zagon ----

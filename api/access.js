@@ -26,10 +26,11 @@ const _PROCESS_EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 const _attempts = new Map();
 async function rateLimited(ip, max = 24, bucket = 'access') {
   const now = Date.now();
-  const recent = (_attempts.get(ip) || []).filter((t) => now - t < 60000);
+  const attemptKey = `${bucket}:${ip}`;
+  const recent = (_attempts.get(attemptKey) || []).filter((t) => now - t < 60000);
   const limited = recent.length >= max;
   recent.push(now);
-  _attempts.set(ip, recent);
+  _attempts.set(attemptKey, recent);
   if (_attempts.size > 2000) _attempts.clear();
   if (limited) return true;
 
@@ -93,12 +94,12 @@ function verifySecretCandidate(candidate, configured) {
 }
 
 function hasProdSecretConfigured() {
-  return !!(process.env.ACCESS_SECRET || process.env.AI_TOKEN_SECRET || process.env.AI_SAFETY_SECRET);
+  return !!(process.env.ACCESS_SECRET || process.env.TAJNA_DOSTOPA || process.env.AI_TOKEN_SECRET || process.env.AI_SAFETY_SECRET);
 }
 
 function getSecret() {
-  // V kodi NI trdo kodirane skrivnosti: če ACCESS_SECRET ni nastavljen, se ob zagonu ustvari 256-bitni naključni ključ.
-  return process.env.ACCESS_SECRET || process.env.AI_TOKEN_SECRET || process.env.AI_SAFETY_SECRET || _PROCESS_EPHEMERAL_SECRET;
+  // Podpiramo tudi obstoječe slovensko ime TAJNA_DOSTOPA; vrednost mora biti enaka v vseh produkcijskih instancah.
+  return process.env.ACCESS_SECRET || process.env.TAJNA_DOSTOPA || process.env.AI_TOKEN_SECRET || process.env.AI_SAFETY_SECRET || _PROCESS_EPHEMERAL_SECRET;
 }
 
 function signDetachedHmac(dataStr) {
@@ -463,7 +464,7 @@ module.exports = async function handler(req, res) {
 
   if (req.method !== 'POST') return res.status(405).json({ error: 'GET ali POST' });
   const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'anon');
-  if (await rateLimited(ip, 24, 'access')) return res.status(429).json({ error: 'Preveč poskusov prijave – počakajte minuto.' });
+  if (await rateLimited(ip, 24, 'access')) return res.status(429).json({ error: 'Preveč zahtevkov – počakajte minuto.' });
 
   let body = {};
   try {
@@ -485,11 +486,12 @@ module.exports = async function handler(req, res) {
   }
 
   if (action === 'login.office') {
+    if (await rateLimited(ip, 8, 'login:office')) return res.status(429).json({ ok: false, error: 'Preveč poskusov prijave v Pisarno. Poskusite znova čez minuto.' });
     if (isProdEnv() && !hasProdSecretConfigured()) {
       return res.status(503).json({ ok: false, error: 'V produkciji obvezno nastavite ACCESS_SECRET.' });
     }
     const devPass = (!isProdEnv() && process.env.ROKSAL_DISABLE_DEV_DEFAULTS !== '1') ? 'roksal-kranj' : '';
-    const officePass = String(process.env.OFFICE_PASSWORD !== undefined ? process.env.OFFICE_PASSWORD : devPass).trim();
+    const officePass = String(process.env.GESLO_PISARNICE || process.env.OFFICE_PASSWORD || devPass).trim();
     if (!officePass) {
       return res.status(503).json({ ok: false, error: 'Geslo pisarne v produkciji ni nastavljeno — prijavite se z Googlom ali nastavite OFFICE_PASSWORD.' });
     }

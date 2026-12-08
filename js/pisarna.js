@@ -3,18 +3,19 @@
 // (ponudba, nabava, skladišče, delavnica, montaža). Roksal ostaja glavni sistem;
 // projektantski modul se odpre znotraj njega in vanj vrača potrjene rezultate.
 import { round } from './geometry.js';
-import { state, profileById, commit, bus } from './state.js';
+import { state, profileById, commit, bus, importJSON } from './state.js';
 import { computeBOM, computeCut, estimateGenPrice } from './output.js';
 export { estimateGenPrice };
 import { downloadCSV, toast } from './measure.js';
 import { DISCLAIMER } from './norms.js';
+import { mountOfficeWorkspace, updateOfficeWorkspaceCounts } from './office-workspace.js';
 import { GEN_FN } from './templates.js';
 import { kontrolaHTML, runChecks } from './kontrola.js';
-import { getArabaConfig, getQuoteFlow, copyShareLink, markQuotePaid, revokeShareLink, syncQuoteFlowFromServer } from './share.js';
+import { getArabaConfig, getQuoteFlow, copyShareLink, buildShareSnapshot, markQuotePaid, revokeShareLink, syncQuoteFlowFromServer, normalizeIban, validUpnReference } from './share.js';
 import {
   ROKSAL_INSTALLERS, issueInstallerWorkOrder, listOfficeInquiries,
   loadInquiryIntoStudio, fetchWorkOrdersForInstaller, updateOfficeInquiryStatus,
-  hasStaffPortalSession, isLockedInstallerSession,
+  hasStaffPortalSession, isLockedInstallerSession, listOfficeOrders, listOfficeQuotes, saveOfficeOrder, listOfficeProjects, fetchOfficeProject, saveOfficeQuoteDraft,
 } from './portals.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
@@ -147,7 +148,7 @@ export function renderSOV() {
         <td>${i + 1}</td><td>${esc(r.title)}</td>
         <td class="num" data-sov-val="${i}">${money(vals[i])}</td>
         <td class="num">0,00</td>
-        <td class="num"><input data-sov-cur="${i}" value="0,00" size="8"></td>
+        <td class="num"><input data-sov-cur="${i}" aria-label="Opravljeno v tem obdobju: ${esc(r.title)}" value="0,00" size="8"></td>
         <td class="num" data-sov-sum="${i}">0,00</td>
         <td class="num" data-sov-pct="${i}">0 %</td>
         <td class="num" data-sov-bal="${i}">${money(vals[i])}</td>
@@ -201,15 +202,88 @@ export function renderSOV() {
       const cur = parseFloat(String(host.querySelector(`[data-sov-cur="${i}"]`)?.value ?? '0').replace(',', '.')) || 0;
       lines.push([i + 1, r.title, money(val), money(cur), money(cur), Math.round(cur / val * 100) + ' %', money(val - cur), money(Math.round(cur * ret) / 100)]);
     });
-    downloadCSV(lines.map(r => r.join(';')).join('\\n'), 'schedule-of-values.csv');
+    downloadCSV(lines.map(r => r.join(';')).join('\n'), 'schedule-of-values.csv');
   });
   recalc();
 }
 
+const OFFICE_VIEW_STORAGE_KEY = 'roksal-office-workspace-view-v1';
+let activeOfficeView = (() => {
+  try { return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(OFFICE_VIEW_STORAGE_KEY) || 'overview' : 'overview'; }
+  catch { return 'overview'; }
+})();
+
+function officeWorkspaceData() {
+  const inquiries = _cachedInquiries || [];
+  const workorders = _cachedWorkorders || [];
+  const pendingInquiries = inquiries.filter((item) => !item.status || item.status === 'novo');
+  const activeWorkorders = workorders.filter((item) => item.status !== 'zaključeno');
+  const customerMap = new Map();
+  const mergeCustomer = (record, source) => {
+    const name = String(record.name || record.customerName || record.customer || record.client || '').trim();
+    const email = String(record.email || record.customerEmail || record.clientEmail || '').trim();
+    const phone = String(record.phone || record.customerPhone || '').trim();
+    const location = String(record.location || record.object || record.objekt || '').trim();
+    const emailKey = email.toLowerCase();
+    const phoneKey = phone.replace(/[^+0-9]/g, '');
+    let entry = (emailKey && customerMap.get('email:' + emailKey)) || (phoneKey && customerMap.get('phone:' + phoneKey));
+    if (!entry && name) entry = [...customerMap.values()].find((candidate) => candidate.name.trim().toLocaleLowerCase('sl') === name.toLocaleLowerCase('sl'));
+    if (!entry) entry = { name: name || 'Neimenovana stranka', phone, email, location, requests: 0, orders: 0, quotes: 0 };
+    if (!entry.phone && phone) entry.phone = phone;
+    if (!entry.email && email) entry.email = email;
+    if (!entry.location && location) entry.location = location;
+    if (source === 'request') entry.requests += 1;
+    if (source === 'order') entry.orders += 1;
+    if (source === 'quote') entry.quotes += 1;
+    if (emailKey) customerMap.set('email:' + emailKey, entry);
+    if (phoneKey) customerMap.set('phone:' + phoneKey, entry);
+    if (!emailKey && !phoneKey) customerMap.set('name:' + entry.name.toLocaleLowerCase('sl'), entry);
+  };
+  for (const item of inquiries) mergeCustomer(item, 'request');
+  for (const item of _cachedOfficeOrders) mergeCustomer(item, 'order');
+  for (const item of _cachedOfficeQuotes) mergeCustomer(item.project || {}, 'quote');
+  const priorities = [
+    ...pendingInquiries.map((item) => ({
+      title: `Novo povpraševanje · ${item.customerName || item.id}`,
+      detail: `${item.categoryLabel || item.category || 'Projekt'}${item.location ? ` · ${item.location}` : ''}`,
+      view: 'requests', viewLabel: 'Preglej',
+    })),
+    ...activeWorkorders.map((item) => ({
+      title: `Delovni nalog · ${item.installer || 'Monter'}`,
+      detail: `${item.customer || item.projectName || item.id}${item.plannedDate ? ` · rok ${item.plannedDate}` : ''}`,
+      view: 'installers', viewLabel: 'Odpri teren',
+    })),
+  ];
+  const offer = computeOffer();
+  let localProjects = [];
+  try { localProjects = JSON.parse(localStorage.getItem('roksal-projects-v1') || '[]'); } catch { localProjects = []; }
+  const projectCount = new Set([...localProjects, ..._cachedCloudProjects].map((project) => project?.id).filter(Boolean)).size;
+  const customerRecords = [...new Set(customerMap.values())].sort((a, b) => a.name.localeCompare(b.name, 'sl'));
+  return {
+    counts: { requests: pendingInquiries.length, quotes: _cachedOfficeQuotes.length || (state.order?.offer?.status === 'izdelana' ? 1 : 0), projects: projectCount, order: _cachedOfficeOrders.length, installers: activeWorkorders.length, customers: customerRecords.length },
+    customerRecords,
+    priorities,
+    reportMetrics: {
+      'Nova povpraševanja': pendingInquiries.length,
+      'Aktivni delovni nalogi': activeWorkorders.length,
+      'Shranjena naročila': _cachedOfficeOrders.length,
+      'Izdane ponudbe': _cachedOfficeQuotes.length,
+      'Stranke iz evidenc Pisarne': customerRecords.length,
+      'Okvirna vrednost trenutnega projekta': `${offer.total.toLocaleString('sl-SI', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`,
+    },
+  };
+}
+
 function renderPisarna() {
-  renderSOV();
   const host = el('office-container');
   if (!host) return;
+  const restrictedPortal = isLockedInstallerSession()
+    || (typeof document !== 'undefined' && document.body?.classList.contains('portal-stranka'));
+  if (restrictedPortal) {
+    host.replaceChildren();
+    return;
+  }
+  renderSOV();
   const o = state.order || {};
   const phases = phaseStatus();
   const offer = computeOffer();
@@ -222,10 +296,11 @@ function renderPisarna() {
   const fmtIso = (iso) => iso ? new Date(iso).toLocaleString('sl-SI', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
   host.innerHTML = `
-  <div class="office-sales-box" id="office-sales-box">
+  <div class="office-sales-box" id="office-sales-box" data-office-block="quotes">
     <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
       <h4 style="margin:0">Prodajni tok ponudbe (Poslano → Ogledano → Podpisano → Araba plačana)</h4>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin:0">
+        <button type="button" class="btn small" id="ord-save-quote-draft">Shrani osnutek</button>
         <button type="button" class="btn small" id="ord-send-share">📤 Pošlji / kopiraj prodajno povezavo</button>
         <button type="button" class="btn small" id="ord-preview-cv">👁 Odpri pogled kupca</button>
         <button type="button" class="btn small" id="ord-sync-share">🔄 Osveži stanje</button>
@@ -253,7 +328,7 @@ function renderPisarna() {
     <div class="row" style="gap:8px;flex-wrap:wrap">
       <label style="width:110px">Araba (%) <input id="ord-araba-pct" type="number" min="5" max="100" value="${esc(arabaCfg.pct)}"></label>
       <label class="grow">Prejemnik (UPN) <input id="ord-recipient" value="${esc(arabaCfg.recipient)}"></label>
-      <label class="grow">TRR / IBAN za UPN QR <input id="ord-iban" value="${esc(arabaCfg.iban)}"></label>
+      <label class="grow">TRR / IBAN za UPN QR <input id="ord-iban" value="${esc(arabaCfg.iban)}" aria-describedby="ord-iban-error"><small id="ord-iban-error" class="field-error" role="status" style="display:block;color:#b91c1c"${normalizeIban(arabaCfg.iban) && validUpnReference(arabaCfg.reference) ? ' hidden' : ''}>${!normalizeIban(arabaCfg.iban) ? 'Vnesite veljaven IBAN (mod-97), da omogočite izdajo ponudbe.' : 'Referenca UPN mora biti SI00 + 12 števk.'}</small></label>
       <label class="grow">Stripe plačilna povezava (izbirno) <input id="ord-stripe-url" value="${esc(arabaCfg.stripeUrl)}" placeholder="https://buy.stripe.com/..."></label>
     </div>
     ${qf.signature ? `<div class="office-sig-receipt" id="office-sig-receipt">
@@ -268,14 +343,14 @@ function renderPisarna() {
   </div>
 
   <div class="grid-2" style="margin-bottom:12px">
-    <div class="office-portal-card" id="office-inquiries-box">
+    <div class="office-portal-card" id="office-inquiries-box" data-office-block="requests">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
         <h4 style="margin:0">🏠 Povpraševanja strank (WoodCore portal)</h4>
         <button type="button" class="btn small" id="ord-refresh-inquiries">🔄 Osveži nabiralnik</button>
       </div>
       <div id="office-inquiries-list" class="muted">Nalagam povpraševanja strank …</div>
     </div>
-    <div class="office-portal-card" id="office-workorders-box">
+    <div class="office-portal-card" id="office-workorders-box" data-office-block="installers">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
         <h4 style="margin:0">🔧 Monterji & delovni nalogi (strogo brez cen)</h4>
         <button type="button" class="btn small" id="ord-refresh-wo">🔄 Osveži teren</button>
@@ -298,7 +373,7 @@ function renderPisarna() {
     </div>
   </div>
 
-  <h4>1–5 · Potek naročila (enoten sistem Roksal)</h4>
+  <div data-office-block="order"><h4>1–5 · Potek naročila (enoten sistem Roksal)</h4>
   <div class="office-flow">
     ${phases.map(f => `
       <div class="office-phase ${f.done ? 'done' : ''}">
@@ -317,7 +392,7 @@ function renderPisarna() {
       </div>`).join('')}
   </div>
   <div class="grid-2" style="margin-top:12px">
-    <div>
+    <div data-office-block="order">
       <h4>Naročilo in stranka (glavni sistem Roksal)</h4>
       <div class="row">
         <label class="grow">Št. naročila <input id="ord-number" value="${esc(o.number)}"></label>
@@ -336,8 +411,9 @@ function renderPisarna() {
         <label class="grow">Status <input id="ord-status" value="${esc(o.status)}"></label>
       </div>
       <p class="hint">Projekt <b>${esc(p.number)}</b> · revizija risb <b>${esc(p.rev)}</b> — povezava naročila z revizijo risb se ohrani v celotni dokumentaciji.</p>
+      <div class="row"><button type="button" class="btn small" id="ord-save-register">Shrani naročilo v evidenco</button><span class="muted" id="ord-save-state" role="status"></span></div>
     </div>
-    <div>
+    <div data-office-block="quotes">
       <h4>Ponudba (samodejno iz kosovnice)</h4>
       <table class="data"><thead><tr><th>Št</th><th>Koda</th><th>Naziv</th><th>Kol.</th><th>En.</th><th>Cena</th><th>Vrednost</th></tr></thead>
         <tbody>${offer.items.slice(0, 12).map(i => `<tr><td>${i.pos}</td><td><code>${esc(i.code)}</code></td><td>${esc(i.name)}</td>
@@ -353,7 +429,7 @@ function renderPisarna() {
     </div>
   </div>
   <div class="grid-2" style="margin-top:12px">
-    <div>
+    <div data-office-block="procurement">
       <h4>Nabava (potrebno − skladišče)</h4>
       <table class="data"><thead><tr><th>Profil</th><th>Potrebno (m)</th><th>V skladišču (m)</th><th>Za naročilo (m)</th><th>Palic</th></tr></thead>
         <tbody>${proc.map(r => `<tr><td>${esc(r.profile)}</td><td class="num">${String(r.need).replace('.', ',')}</td>
@@ -361,7 +437,7 @@ function renderPisarna() {
           <td class="num"><b>${String(r.order).replace('.', ',')}</b></td><td class="num">${r.bars}</td></tr>`).join('')}</tbody></table>
       <button class="btn small" id="ord-make-proc">Izdelaj nabavni seznam</button>
     </div>
-    <div>
+    <div data-office-block="procurement">
       <h4>Skladišče</h4>
       <div class="row">
         <label class="grow">Profil <select id="stk-profile">${PROFILES_SEL()}</select></label>
@@ -378,10 +454,82 @@ function renderPisarna() {
       </div>
     </div>
   </div>
-  <div style="margin-top:12px">
+  <div data-office-block="checks" style="margin-top:12px">
     <h4>Kontrola pravilnosti pred izdajo (samodejno)</h4>
     <div id="office-qc">${kontrolaHTML()}</div>
   </div>`;
+
+  const workspaceData = officeWorkspaceData();
+  mountOfficeWorkspace(host, {
+    activeView: activeOfficeView,
+    counts: workspaceData.counts,
+    customerRecords: workspaceData.customerRecords,
+    reportMetrics: workspaceData.reportMetrics,
+    projectSummary: {
+      name: state.project?.name || 'Aktivni projekt',
+      number: state.project?.number || '',
+      client: state.project?.client || '',
+      revision: state.project?.rev || '',
+      stats: {
+        'Meritve': state.measurements?.length || 0,
+        'Pogledi risb': state.views?.filter((view) => view.entities?.length).length || 0,
+        '3D elementi': Object.values(state.models || {}).reduce((sum, model) => sum + (model.elements?.length || 0), 0),
+        'Postavke kosovnice': computeBOM().length,
+      },
+    },
+    orderSummary: {
+      number: state.order?.number || '', customer: state.order?.customer || state.project?.client || '',
+      object: state.order?.object || state.project?.objekt || '', date: state.order?.date || '', status: state.order?.status || '',
+    },
+    savedProjects: (() => {
+      let local = [];
+      try { local = JSON.parse(localStorage.getItem('roksal-projects-v1') || '[]'); } catch { local = []; }
+      const seen = new Set(local.map((project) => project.id));
+      const seenNames = new Set(local.map((project) => String(project.name || '').trim().toLowerCase()).filter(Boolean));
+      const cloud = _cachedCloudProjects.filter((project) => project?.id && !seen.has(project.id) && !seenNames.has(String(project.name || '').trim().toLowerCase())).map((project) => ({
+        id: project.id, name: project.name, updated: project.updated_at || '', remote: true,
+        meta: { number: project.number || '', client: '', rev: '' },
+      }));
+      return [...local, ...cloud];
+    })(),
+    orderRecords: _cachedOfficeOrders,
+    quoteRecords: _cachedOfficeQuotes,
+    onOrderOpen: (record) => {
+      const savedOrder = record?.order && typeof record.order === 'object' ? record.order : record;
+      if (!savedOrder || !savedOrder.number) { toast('Zapis naročila nima veljavnih podatkov.'); return; }
+      state.order = { ...state.order, ...savedOrder };
+      state.order.id = savedOrder.id || record.id;
+      commit();
+      renderPisarna();
+    },
+    onProjectOpen: async (projectId, remote = false) => {
+      if (remote) {
+        const cloud = await fetchOfficeProject(projectId);
+        if (!cloud?.state) { toast('Projekt ni dosegljiv v strežniški hrambi.'); return; }
+        const stateJson = typeof cloud.state === 'string' ? cloud.state : JSON.stringify(cloud.state);
+        try {
+          importJSON(stateJson);
+          state.project.cloudId = cloud.id || projectId;
+          commit();
+          bus.emit('cloud-project-loaded', { id: cloud.id || projectId, updatedAt: cloud.updated_at });
+          toast(`Odprt projekt iz oblaka: ${cloud.name || cloud.number || projectId}`);
+          renderPisarna();
+        } catch (error) { toast('Odprtje projekta iz oblaka ni uspelo: ' + (error?.message || 'neveljaven zapis')); }
+        return;
+      }
+      el('btn-projects')?.click();
+      queueMicrotask(() => {
+        const openButton = [...(el('prj-gallery')?.querySelectorAll('[data-prj-open]') || [])]
+          .find((button) => button.dataset.prjOpen === String(projectId));
+        openButton?.click();
+      });
+    },
+    onViewChange: (view) => {
+      activeOfficeView = view;
+      try { sessionStorage.setItem(OFFICE_VIEW_STORAGE_KEY, view); } catch { /* session storage optional */ }
+    },
+  });
+  updateOfficeWorkspaceCounts(host, workspaceData.counts, workspaceData);
 
   // povezave
   host.querySelectorAll('[data-confirm]').forEach(b => b.addEventListener('click', () => {
@@ -417,22 +565,62 @@ function renderPisarna() {
   for (const id of ['ord-number', 'ord-date', 'ord-customer', 'ord-object', 'ord-product', 'ord-status']) {
     el(id)?.addEventListener('change', saveOrder);
   }
+  el('ord-save-register')?.addEventListener('click', async () => {
+    saveOrder();
+    const status = el('ord-save-state');
+    if (status) status.textContent = 'Shranjujem …';
+    const id = String(state.order.id || state.order.number || '').trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);
+    const result = await saveOfficeOrder({ ...state.order, id, projectNumber: state.project?.number || '', revision: state.project?.rev || 'A' });
+    if (!result.ok) { if (status) status.textContent = result.error || 'Shranjevanje ni uspelo.'; return; }
+    state.order.id = id;
+    _cachedOfficeOrders = await listOfficeOrders();
+    if (status) status.textContent = 'Shranjeno v strežniško evidenco.';
+    toast('Naročilo je shranjeno v strežniško evidenco.');
+    renderPisarna();
+  });
+  const validatePayment = () => {
+    const ibanOk = !!normalizeIban(el('ord-iban')?.value || '');
+    const referenceOk = validUpnReference(getArabaConfig().reference);
+    const error = el('ord-iban-error');
+    if (error) { error.hidden = ibanOk && referenceOk; error.textContent = !ibanOk ? 'IBAN ni veljaven (mod-97). Ponudbe ni mogoče izdati.' : (!referenceOk ? 'Referenca UPN ni v obliki SI00 + 12 števk.' : ''); }
+    el('ord-send-share')?.toggleAttribute('aria-invalid', !(ibanOk && referenceOk));
+    return ibanOk && referenceOk;
+  };
   const saveArabaCfg = () => {
     state.order.arabaCfg = {
       pct: Math.min(100, Math.max(5, parseFloat(el('ord-araba-pct')?.value || '30') || 30)),
       recipient: el('ord-recipient')?.value?.trim() || 'Roksal d.o.o.',
-      iban: el('ord-iban')?.value?.trim() || 'SI56 0201 0000 0000 000',
+      iban: el('ord-iban')?.value?.trim() || '',
       stripeUrl: el('ord-stripe-url')?.value?.trim() || '',
     };
     commit();
+    validatePayment();
     renderPisarna();
   };
   for (const id of ['ord-araba-pct', 'ord-recipient', 'ord-iban', 'ord-stripe-url']) {
     el(id)?.addEventListener('change', saveArabaCfg);
   }
+  el('ord-save-quote-draft')?.addEventListener('click', async () => {
+    saveOrder();
+    const snapshot = buildShareSnapshot();
+    const draftId = state.order.quoteDraftId || `draft-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    state.order.quoteDraftId = draftId;
+    state.order.quoteFlow = { ...(state.order.quoteFlow || {}), status: 'draft' };
+    state.project.shareId = draftId;
+    snapshot.shareId = draftId;
+    snapshot.quoteFlow = { ...(snapshot.quoteFlow || {}), status: 'draft' };
+    commit();
+    const result = await saveOfficeQuoteDraft(snapshot);
+    if (!result.ok) { toast(result.error || 'Osnutka ni bilo mogoče shraniti.'); return; }
+    _cachedOfficeQuotes = await listOfficeQuotes();
+    toast('Osnutek ponudbe je shranjen. Povezava stranki še ni bila izdana.');
+    renderPisarna();
+  });
   el('ord-send-share')?.addEventListener('click', async () => {
+    if (!validatePayment()) { toast('Ponudba ni izdana. Popravite IBAN in preverite referenco UPN.'); el('ord-iban')?.focus(); return; }
     saveOrder();
     await copyShareLink();
+    _cachedOfficeQuotes = await listOfficeQuotes();
     renderPisarna();
   });
   el('ord-preview-cv')?.addEventListener('click', () => {
@@ -443,10 +631,11 @@ function renderPisarna() {
     renderPisarna();
     toast(synced ? `Stanje ponudbe osveženo (${synced.status})` : 'Prikazano je zadnje lokalno zabeleženo stanje ponudbe');
   });
-  el('ord-mark-paid')?.addEventListener('click', () => {
-    markQuotePaid('Potrjeno v Roksal Pisarni');
+  el('ord-mark-paid')?.addEventListener('click', async () => {
+    const result = await markQuotePaid('Potrjeno v Roksal Pisarni');
+    if (!result.ok) { toast(result.error || 'Plačila ni bilo mogoče potrditi v centralni bazi.'); return; }
     renderPisarna();
-    toast('Araba označena kot plačana – naročilo pripravljeno za delavnico');
+    toast('Araba potrjena v centralni bazi – naročilo pripravljeno za delavnico.');
   });
   el('ord-revoke-share')?.addEventListener('click', async () => {
     await revokeShareLink();
@@ -498,9 +687,20 @@ function renderPisarna() {
     const installer = el('ord-wo-installer')?.value || ROKSAL_INSTALLERS[0];
     const plannedDate = el('ord-wo-date')?.value || '';
     const note = el('ord-wo-note')?.value || '';
+    const customer = String(state.order.customer || state.project?.client || '').trim();
+    if (!customer || !plannedDate) {
+      toast('Za izdajo naloga vnesite stranko in načrtovani datum.');
+      return;
+    }
+    if (!window.confirm(`Izdati delovni nalog za ${customer} dne ${plannedDate}?`)) return;
     state.order.plannedDate = plannedDate;
     state.order.woNote = note;
+    const orderId = String(state.order.id || state.order.number || '').trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);
+    const orderSave = await saveOfficeOrder({ ...state.order, id: orderId, projectNumber: state.project?.number || '', revision: state.project?.rev || 'A' });
+    if (!orderSave.ok) { toast(orderSave.error || 'Naročila ni mogoče izdati brez potrditve centralne hrambe.'); return; }
+    state.order.id = orderId;
     const wo = await issueInstallerWorkOrder({ installer, plannedDate, note });
+    if (!wo) return;
     const base = typeof location !== 'undefined' ? location.href.split('#')[0].split('?')[0] : '';
     const link = `${base}#nalog=${encodeURIComponent(wo.id)}`;
     try { await navigator.clipboard?.writeText(link); } catch (e) { /* tiho */ }
@@ -514,8 +714,12 @@ function renderPisarna() {
 
 let _cachedInquiries = [];
 let _cachedWorkorders = [];
+let _cachedOfficeOrders = [];
+let _cachedOfficeQuotes = [];
+let _cachedCloudProjects = [];
 let _lastPortalFetchAt = 0;
 let _inqFilter = 'all'; // 'all' | 'new' | 'sample' | 'photo'
+let _selectedInquiryId = '';
 
 function paintOfficePortalDom(inquiries, workorders) {
   const inqHost = el('office-inquiries-list');
@@ -529,7 +733,7 @@ function paintOfficePortalDom(inquiries, workorders) {
       const cntPhoto = inquiries.filter((q) => !!(q.sitePhotoDataUrl || q.hasSitePhoto)).length;
       const filtered = inquiries.filter((q) => {
         if (_inqFilter === 'new') return !q.status || q.status === 'novo';
-        if (_inqFilter === 'sample') return !!q.wantSample;
+        if (_inqFilter === 'sample') return !!q.wantSample && !q.sampleSentAt;
         if (_inqFilter === 'photo') return !!(q.sitePhotoDataUrl || q.hasSitePhoto);
         return true;
       });
@@ -539,10 +743,13 @@ function paintOfficePortalDom(inquiries, workorders) {
         <button type="button" class="btn small ${_inqFilter === 'sample' ? 'active' : ''}" data-inq-filter="sample">📦 Vzorci (${cntSample})</button>
         <button type="button" class="btn small ${_inqFilter === 'photo' ? 'active' : ''}" data-inq-filter="photo">📷 S sliko (${cntPhoto})</button>
       </div>`;
-      const rowsHtml = filtered.length ? filtered.slice(0, 10).map((q) => {
+      const visibleInquiries = filtered.slice(0, 10);
+      if (!visibleInquiries.some((q) => q.id === _selectedInquiryId)) _selectedInquiryId = visibleInquiries[0]?.id || '';
+      const selectedInquiry = visibleInquiries.find((q) => q.id === _selectedInquiryId);
+      const rowsHtml = visibleInquiries.length ? visibleInquiries.map((q) => {
         const hasValidPhoto = typeof q.sitePhotoDataUrl === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(q.sitePhotoDataUrl);
         return `
-        <div class="office-inq-row">
+        <div class="office-inq-row ${_selectedInquiryId === q.id ? 'selected' : ''}" data-inq-select="${esc(q.id)}" tabindex="0" aria-current="${_selectedInquiryId === q.id ? 'true' : 'false'}">
           <div style="display:flex;gap:10px;align-items:flex-start">
             ${hasValidPhoto ? `<img class="office-inq-thumb" src="${esc(q.sitePhotoDataUrl)}" alt="Fotografija objekta ${esc(q.customerName)}">` : ''}
             <div>
@@ -562,7 +769,35 @@ function paintOfficePortalDom(inquiries, workorders) {
         </div>
       `;
       }).join('') : '<div class="muted" style="font-size:12.5px;padding:6px 0">V izbranem filtru ni povpraševanj.</div>';
-      inqHost.innerHTML = filterBar + rowsHtml;
+      const selectedHasPhoto = typeof selectedInquiry?.sitePhotoDataUrl === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(selectedInquiry.sitePhotoDataUrl);
+      const detailHtml = selectedInquiry ? `
+        <div class="office-inquiry-detail-head">
+          <div><span class="office-detail-eyebrow">POVPRAŠEVANJE · ${esc(selectedInquiry.id)}</span><h3>${esc(selectedInquiry.customerName || 'Neimenovana stranka')}</h3></div>
+          <span class="wc-status-pill ${selectedInquiry.status === 'novo' ? 'warn' : 'ok'}">${esc(selectedInquiry.status || 'novo')}</span>
+        </div>
+        ${selectedHasPhoto ? `<img class="office-inquiry-detail-photo" src="${esc(selectedInquiry.sitePhotoDataUrl)}" alt="Fotografija objekta ${esc(selectedInquiry.customerName)}">` : ''}
+        <dl class="office-inquiry-detail-facts">
+          <div><dt>Izdelek</dt><dd>${esc(selectedInquiry.categoryLabel || selectedInquiry.category || '—')}</dd></div>
+          <div><dt>Mere</dt><dd>${Math.round(selectedInquiry.lengthMm || 0)} × ${Math.round(selectedInquiry.widthOrHeightMm || 0)} mm${selectedInquiry.shape && selectedInquiry.shape !== 'I' ? ` · ${esc(selectedInquiry.shape)} oblika` : ''}</dd></div>
+          <div><dt>Odtenek / površina</dt><dd>${esc(selectedInquiry.wpcColor || '—')}${selectedInquiry.surface ? ` · ${esc(selectedInquiry.surface)}` : ''}</dd></div>
+          <div><dt>Kontakt</dt><dd>${esc(selectedInquiry.phone || '—')}${selectedInquiry.email ? ` · ${esc(selectedInquiry.email)}` : ''}</dd></div>
+          <div><dt>Lokacija</dt><dd>${esc(selectedInquiry.location || 'Ni navedena')}</dd></div>
+          ${selectedInquiry.wantSample ? `<div><dt>Vzorec</dt><dd>${selectedInquiry.sampleSentAt ? 'Označen kot odposlan' : 'Zahtevan'}${selectedInquiry.sampleAddress ? ` · ${esc(selectedInquiry.sampleAddress)}` : ''}</dd></div>` : ''}
+        </dl>
+        ${selectedInquiry.note ? `<p class="office-inquiry-detail-note"><b>Opomba stranke</b><br>${esc(selectedInquiry.note)}</p>` : ''}
+        <div class="office-inquiry-detail-actions">
+          ${selectedHasPhoto ? `<button type="button" class="btn small" data-photoview-inq="${esc(selectedInquiry.id)}">Odpri fotomontažo</button>` : ''}
+          <button type="button" class="btn primary small" data-load-inq="${esc(selectedInquiry.id)}">Prenesi v projekt</button>
+        </div>
+      ` : '<p class="muted">Izberi povpraševanje za podrobnosti.</p>';
+      inqHost.innerHTML = filterBar + `<div class="office-inquiries-layout"><div class="office-inquiries-list">${rowsHtml}</div><aside class="office-inquiry-detail" aria-label="Podrobnosti izbranega povpraševanja">${detailHtml}</aside></div>`;
+      inqHost.querySelectorAll('[data-inq-select]').forEach((row) => {
+        const selectRow = () => { _selectedInquiryId = row.dataset.inqSelect; paintOfficePortalDom(inquiries, workorders); };
+        row.addEventListener('click', (ev) => { if (!ev.target.closest('button,a,input,select')) selectRow(); });
+        row.addEventListener('keydown', (ev) => {
+          if ((ev.key === 'Enter' || ev.key === ' ') && !ev.target.closest('button,a,input,select')) { ev.preventDefault(); selectRow(); }
+        });
+      });
       inqHost.querySelectorAll('[data-inq-filter]').forEach((b) => {
         b.addEventListener('click', () => {
           _inqFilter = b.dataset.inqFilter || 'all';
@@ -603,7 +838,7 @@ function paintOfficePortalDom(inquiries, workorders) {
           <div>
             <b><code class="wo-code-id">${esc(w.id)}</code> · ${esc(w.installer)}</b> · <span class="wc-status-pill ${w.status === 'zaključeno' ? 'ok' : 'warn'}">${esc(w.status || 'dodeljen')}</span>
             <div class="muted">${esc(w.customer || w.projectName || 'Projekt')} ${w.location ? `· ${esc(w.location)}` : ''} ${w.plannedDate ? `· rok: ${esc(w.plannedDate)}` : ''}</div>
-            ${w.handover ? `<div class="ok-txt" style="font-size:12px;margin-top:2px">✓ Primopredaja podpisana: <b>${esc(w.handover.signerName)}</b> (${esc((w.handover.checklist || []).length)}/5 garancijskih točk)${w.handover.note ? ` · »${esc(w.handover.note)}«` : ''}</div>` : ''}
+            ${w.handover ? `<div class="${w.handover.sigData ? 'ok-txt' : 'warn-txt'}" style="font-size:12px;margin-top:2px">${w.handover.sigData ? '✓ Primopredaja podpisana' : '⚠ Ime prevzemnika – podpis manjka'}: <b>${esc(w.handover.signerName || '—')}</b> (${esc((w.handover.checklist || []).length)}/5 garancijskih točk)${w.handover.note ? ` · »${esc(w.handover.note)}«` : ''}</div>` : ''}
           </div>
           <button type="button" class="btn small" data-copy-wo="${esc(w.id)}" title="Kopiraj povezavo za monterja (#nalog=...)">🔗 Povezava</button>
         </div>
@@ -633,13 +868,19 @@ async function renderOfficePortalBoxes(forceFetch = false) {
   }
   _lastPortalFetchAt = Date.now();
   try {
-    const [inquiries, workorders] = await Promise.all([
+    const [inquiries, workorders, orders, quotes, cloudProjects] = await Promise.all([
       listOfficeInquiries(),
       fetchWorkOrdersForInstaller('vsi'),
+      listOfficeOrders(),
+      listOfficeQuotes(),
+      listOfficeProjects(),
     ]);
     _cachedInquiries = inquiries;
     _cachedWorkorders = workorders;
-    paintOfficePortalDom(inquiries, workorders);
+    _cachedOfficeOrders = orders;
+    _cachedOfficeQuotes = quotes;
+    _cachedCloudProjects = cloudProjects;
+    renderPisarna(); // osveži registre projektov, ponudb in naročil po branju strežnika
   } catch (e) { /* tiho */ }
 }
 

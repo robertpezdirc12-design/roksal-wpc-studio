@@ -329,6 +329,8 @@ export function initPhotoView() {
       im.src = state.photoCalib.img;
     }
     drawPhotoView();
+    // Move keyboard focus into the dialog after its controls are measured and rendered.
+    (document.getElementById('pv-calib') || modal.querySelector('.modal-box'))?.focus?.();
   };
   document.getElementById('btn-photoview')?.addEventListener('click', open);
   document.getElementById('pv-close')?.addEventListener('click', () => document.getElementById('modal-photoview')?.classList.remove('open'));

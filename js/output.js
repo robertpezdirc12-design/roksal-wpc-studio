@@ -195,7 +195,11 @@ function renderBOM() {
   };
   let bodyHtml;
   if (!sorted.length) {
-    bodyHtml = '';
+    bodyHtml = `<tr class="empty-row"><td colspan="15"><div class="empty-box" style="margin:6px 0;text-align:center">
+      <b>Kosovnica se prikaže po izrisu konstrukcije.</b>
+      <div class="muted" style="margin:4px 0 8px">Začni z ograjo, teraso, stopnicami ali fasado; količine in razrez se nato izračunajo iz istega modela.</div>
+      <button type="button" class="btn small" id="bom-empty-open">Odpri generator ograje</button>
+    </div></td></tr>`;
   } else if (bomSort === 'pos') {
     const groups = new Map();
     for (const r of sorted) {
@@ -218,6 +222,7 @@ function renderBOM() {
     bodyHtml = sorted.map(renderRow).join('');
   }
   tb.innerHTML = bodyHtml;
+  el('bom-empty-open')?.addEventListener('click', () => document.querySelector('.tab-btn[data-sub="fence"]')?.click());
   const sum = el('bom-summary');
   if (sum) {
     const totalMass = filteredRows.reduce((s, r) => s + (r.mass || 0), 0);
@@ -757,7 +762,12 @@ function renderSheets() {
     : warns.length > 1
       ? `<div class="warn-box"><b>Merilo: ${warns.length} pogledov se ne prilega izbranemu formatu</b> – ${compactWarns.map(esc).join(' · ')}</div>`
       : '';
-  host.innerHTML = warnBox + body;
+  host.innerHTML = warnBox + `<div class="sheet-nav" aria-label="Navigacija po tehničnih risbah"><label>List <select id="sheet-page-select" aria-label="Izberi list tehnične risbe">${views.map((v,i)=>`<option value="${i}">${i+1} / ${views.length} · ${esc(v.name)}</option>`).join('')}</select></label><button type="button" class="btn small" id="sheet-prev" aria-label="Prejšnji list">←</button><button type="button" class="btn small" id="sheet-next" aria-label="Naslednji list">→</button><span>${views.length} listov</span></div>` + body;
+  const sheets = [...host.querySelectorAll('.sheet')];
+  const goToSheet = (index) => { const i=Math.max(0,Math.min(sheets.length-1,index)); sheets[i]?.scrollIntoView({behavior:'smooth',block:'start'}); const select=el('sheet-page-select'); if(select) select.value=String(i); };
+  el('sheet-prev')?.addEventListener('click',()=>goToSheet((+(el('sheet-page-select')?.value||0))-1));
+  el('sheet-next')?.addEventListener('click',()=>goToSheet((+(el('sheet-page-select')?.value||0))+1));
+  el('sheet-page-select')?.addEventListener('change',ev=>goToSheet(+ev.target.value));
 }
 
 // ================= TISKANJE =================

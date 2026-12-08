@@ -1,7 +1,7 @@
 -- Roksal WPC Studio – shema baze (Postgres 15+, Neon/EU regija)
 -- Večuporabniška infrastruktura: organizacije, vloge, projekti, revizije, audit log,
 -- ceniki z veljavnostjo in katalog profilov (namesto cen v kodi).
--- Aplikacija deluje tudi brez baze (lokalno); ta shema je pripravljena za vklop.
+-- Produkcija zahteva centralni PostgreSQL; lokalni način je namenjen razvoju/testom.
 
 CREATE TABLE IF NOT EXISTS organizations (
   id            TEXT PRIMARY KEY,
@@ -102,3 +102,9 @@ CREATE TABLE IF NOT EXISTS portal_records (
 );
 CREATE INDEX IF NOT EXISTS portal_records_kind_idx ON portal_records(kind, updated_at DESC);
 CREATE INDEX IF NOT EXISTS portal_records_owner_idx ON portal_records(owner_ref, updated_at DESC);
+
+-- Sled enkratnega uvoza stare KV evidence v centralni PostgreSQL.
+CREATE TABLE IF NOT EXISTS portal_migrations (
+  name          TEXT PRIMARY KEY,
+  completed_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);

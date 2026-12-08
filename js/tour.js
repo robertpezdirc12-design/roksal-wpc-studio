@@ -8,27 +8,32 @@ const SEEN_KEY = 'roksal-tour-v1';
 
 export const TOUR_STEPS = [
   {
-    sel: '#flow-strip',
+    sel: '#flow-menu > summary',
+    activate: () => {},
     title: '1 · Tok dela',
     text: 'Od naročila do kontrole v petih korakih. Kazalnik pokaže, kaj je opravljeno, čipek »Naprej« pa predlaga naslednji korak.',
   },
   {
-    sel: '.tab-btn[data-tab="measure"]',
+    sel: '#tab-measure .panel',
+    activate: () => document.querySelector('.tab-btn[data-tab="measure"]')?.click(),
     title: '2 · Meritve in geometrija',
     text: 'Mere vnesite ročno (mm/cm/m), z laserjem ali iz fotografije (vedno označene kot ocenjene). Mere so vezane na geometrijo – sprememba samodejno posodobi risbe in kosovnico.',
   },
   {
-    sel: '.bsub[data-b="fence"]',
+    sel: '#build-photo-picker',
+    activate: () => { document.querySelector('.tab-btn[data-tab="build"]')?.click(); document.querySelector('.bsub[data-b="fence"]')?.click(); },
     title: '3 · Generatorji konstrukcij',
     text: 'Štirje moduli (ograje, terase, stopnice, fasade) vodijo po korakih: mere → obloga → podkonstrukcija → detajli → generiranje. Živa cena je ves čas vidna.',
   },
   {
     sel: '#btn-palette',
+    fallback: '#tb-more > summary',
     title: '4 · Ukazna paleta in pomoč',
     text: 'Ctrl+K odpre iskanje vseh ukazov, modulov in elementov. SOMA pomočnik (✦ spodaj desno) razume ukaze v naravnem jeziku in predlaga spremembe s predogledom.',
   },
   {
-    sel: '.tab-btn[data-tab="model"]',
+    sel: '.m3-canvas-wrap',
+    activate: () => document.querySelector('.tab-btn[data-tab="model"]')?.click(),
     title: '5 · 3D, risbe in kontrola',
     text: '3D model nastane iz istih podatkov kot tehnične risbe – nikoli se ne razhajata. Kontrola pred izdajo pri vsaki nepravilnosti predlaga ukrep, ki ga izvedete z enim klikom.',
   },
@@ -36,16 +41,26 @@ export const TOUR_STEPS = [
 
 let step = -1;
 let overlay = null;
+let activatedStep = -1;
 
 function renderStep() {
   const s = TOUR_STEPS[step];
+  if (activatedStep !== step) {
+    activatedStep = step;
+    s?.activate?.();
+  }
   if (!s) return;
-  const target = document.querySelector(s.sel);
+  let target = document.querySelector(s.sel);
   const vw = window.innerWidth, vh = window.innerHeight;
   let rect = { left: vw / 2 - 150, top: vh / 2 - 60, width: 300, height: 90 };
-  if (target && target.getBoundingClientRect) {
-    const r = target.getBoundingClientRect();
-    if (r.width > 0) rect = { left: r.left, top: r.top, width: r.width, height: r.height };
+  const targetRect = (node) => node?.getBoundingClientRect?.();
+  let measured = targetRect(target);
+  if ((!measured || measured.width <= 0 || measured.height <= 0) && s.fallback) {
+    target = document.querySelector(s.fallback);
+    measured = targetRect(target);
+  }
+  if (measured && measured.width > 0 && measured.height > 0) {
+    rect = { left: measured.left, top: measured.top, width: measured.width, height: measured.height };
   }
   const pad = 7;
   const spot = overlay.querySelector('.tour-spot');
@@ -85,6 +100,7 @@ export function startTour(fromStart = true) {
   if (typeof document === 'undefined') return;
   endTour(false, true);
   step = fromStart ? 0 : Math.max(0, step);
+  activatedStep = -1;
   overlay = document.createElement('div');
   overlay.className = 'tour-overlay';
   overlay.setAttribute('role', 'dialog');

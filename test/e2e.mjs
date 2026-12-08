@@ -1,6 +1,7 @@
 // E2E preizkus v pravem brskalniku: postavitev, workflowi, izračuni, orodja, AI.
 // Uporaba: node test/e2e.mjs [naslov]   (privzeto http://localhost:8000)
 import puppeteer from 'puppeteer';
+import chromium from '@sparticuz/chromium';
 import { spawn } from 'child_process';
 
 const BASE = process.argv[2] || 'http://localhost:8000';
@@ -28,7 +29,11 @@ if (!(await waitReady(6))) {
 }
 process.on('exit', () => { try { serverProc && serverProc.kill(); } catch (e) { /* tiho */ } });
 
-const browser = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+const browser = await puppeteer.launch({
+  executablePath: await chromium.executablePath(),
+  headless: true,
+  args: [...chromium.args, '--no-sandbox', '--disable-setuid-sandbox'],
+});
 const page = await browser.newPage();
 const jsErrors = [];
 page.on('pageerror', (e) => jsErrors.push(String(e).slice(0, 120)));
@@ -78,7 +83,7 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
     const heroPhotoOk = !!(heroImg && heroImg.complete && heroImg.naturalWidth >= 800 && heroImg.getAttribute('fetchpriority') === 'high');
     const singleH1 = document.querySelectorAll('h1').length === 1;
     const salesTitleOk = document.title.includes('WoodCore') && !document.title.includes('Naročilo 1/5');
-    const realMetricsOk = (cp?.textContent || '').includes('9.321') && (cp?.textContent || '').includes('419.445') && (cp?.textContent || '').includes('1–2 delovnih dneh');
+    const realMetricsOk = (cp?.textContent || '').includes('Več kot 9.000') && (cp?.textContent || '').includes('Več kot 419.000') && (cp?.textContent || '').includes('1–2 delovnih dneh');
     const zeroPrices = cp ? !/€|\bEUR\b/.test(cp.textContent || '') : false;
     const primaryCount = cp ? cp.querySelectorAll('.btn.primary').length : 99;
     const mainLocked = !!mainEl?.hasAttribute('inert') && getComputedStyle(mainEl).visibility === 'hidden';
@@ -95,7 +100,7 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
   });
   ok(
     promoCheck.open && promoCheck.homeActive && promoCheck.prodCards === 4 && promoCheck.noPublicStaffBtns && promoCheck.heroPhotoOk && promoCheck.singleH1 && promoCheck.salesTitleOk && promoCheck.realMetricsOk && promoCheck.zeroPrices && promoCheck.primaryOk,
-    'promocijska stran na /: čista prodajna stran WoodCore® s pravo referenčno fotografijo, 1× h1, 9.321 strank / 419.445 desk, 1–2 delovna dneva, brez javnih gumbov Pisarna/Monter in 0 €'
+    'promocijska stran na /: čista prodajna stran WoodCore® s pravo referenčno fotografijo, 1× h1, zaokrožena social proof podatka, 1–2 delovna dneva, brez javnih gumbov Pisarna/Monter in 0 €'
   );
   ok(
     promoCheck.mainLocked && promoCheck.tbLocked && promoCheck.paletteBlocked && promoCheck.stillLocked,
@@ -1061,11 +1066,11 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     const hasMyProjectsTab = !!document.querySelector('[data-cp-tab="my"]');
     const primaryCount = cp ? cp.querySelectorAll('.btn.primary').length : 99;
     const zeroPrices = cp ? !/€|\bEUR\b/.test(cp.textContent || '') : false;
-    const hasTrustProof = cp ? (cp.textContent || '').includes('9.321') && (cp.textContent || '').includes('Sunrose 7') && (cp.textContent || '').includes('1–2 delovnih dneh') : false;
+    const hasTrustProof = cp ? (cp.textContent || '').includes('Več kot 9.000') && (cp.textContent || '').includes('Sunrose 7') && (cp.textContent || '').includes('1–2 delovnih dneh') : false;
     const reqFieldsOk = !!document.getElementById('cp-name')?.required && !!document.getElementById('cp-phone')?.required;
     return cp && !cp.hidden && mainInert && roleDisabled && noDeadGoogleBtn && hasMyProjectsTab && primaryCount <= 1 && zeroPrices && hasTrustProof && reqFieldsOk;
   });
-  ok(custIsolated, 'portal Stranka (/izris | ?portal=stranka): PP ZÄUNE model BREZ javnih cen (0 €), brez neaktivnega Google gumba, required polji, ≤1 primary CTA in Roksal social proof (9.321, Sunrose 7)');
+  ok(custIsolated, 'portal Stranka (/izris | ?portal=stranka): PP ZÄUNE model BREZ javnih cen (0 €), brez neaktivnega Google gumba, required polji, ≤1 primary CTA in zaokrožen Roksal social proof (Sunrose 7)');
   const lShapeGateNoPrice = await custPortalPage.evaluate(() => {
     document.querySelector('[data-cp-cat="fence-horiz"]')?.click();
     document.querySelector('[data-cp-shape="L"]')?.click();
@@ -1236,9 +1241,22 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   );
   await monterPage.evaluate(() => document.getElementById('mpb-open-handover')?.click());
   await sleep(250);
+  const initialHandoverChecks = await monterPage.evaluate(() => ({
+    total: document.querySelectorAll('#handover-body .ho-chk').length,
+    checked: document.querySelectorAll('#handover-body .ho-chk:checked').length,
+  }));
+  ok(initialHandoverChecks.total === 5 && initialHandoverChecks.checked === 0,
+    'primopredaja: vseh pet garancijskih potrdil je ob odprtju neoznačenih');
+  await monterPage.evaluate(() => document.getElementById('ho-submit-btn')?.click());
+  await sleep(80);
+  const blankSignatureBlocked = await monterPage.evaluate(() =>
+    document.getElementById('modal-handover')?.classList.contains('open')
+    && (document.getElementById('toast')?.textContent || '').includes('podpis'));
+  ok(blankSignatureBlocked, 'primopredaja: prazen podpis prepreči oddajo in modal ostane odprt');
   await monterPage.evaluate(() => {
     const inp = document.getElementById('ho-signer');
     if (inp) inp.value = 'Janez Kranjski';
+    document.querySelectorAll('#handover-body .ho-chk').forEach(box => { box.checked = true; });
     const c = document.getElementById('ho-sig-canvas');
     if (c) {
       const r = c.getBoundingClientRect();

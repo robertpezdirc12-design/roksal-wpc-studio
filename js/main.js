@@ -3,7 +3,7 @@ import {
   state, bus, newState, setState, loadLocal, saveLocal, exportJSON, importJSON,
   undo, redo, undoCount, redoCount, peekUndoLabel, peekRedoLabel,
   commit, pushUndo, activeView, layerById, findEntity, findDim, entityLength,
-  fmtM, PROFILES, profileById, annotateLatestChangePrice,
+  fmtM, PROFILES, profileById, annotateLatestChangePrice, WOODCORE_COLORS, woodcoreColorsForProfile,
 } from './state.js';
 import { initEditor, requestRender, fitView, getSelection, setSelection, clearSelection, getSnapSettings, setToolHandlers } from './editor.js';
 import { initTools, setTool, getTool, handleCommand, getDrawState } from './tools.js';
@@ -27,7 +27,7 @@ import { initSync, syncStatus } from './sync.js';
 import { applyParamsToForm, generateFromForm } from './formmap.js';
 import {
   initShare, viewSVG, buildShareSnapshot, decodeSharePayload, recordClientFeedback,
-  BUILD_STAGES, buildUpnQrSVG, getArabaConfig, getQuoteFlow,
+  BUILD_STAGES, buildUpnQrSVG, getArabaConfig, getQuoteFlow, normalizeIban, validUpnReference,
   recordShareViewed, recordQuoteSignature, markQuotePaid,
 } from './share.js';
 import { initCopilot } from './copilot.js';
@@ -61,7 +61,39 @@ const IC = {
   unlock: '<svg class="ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7-2.6"/></svg>',
 };
 
+function syncWoodCoreColorOptions() {
+  const forms = [
+    ['wf-board', 'wf-color'],
+    ['d-board-profile', 'd-color'],
+    ['fa-board', 'fa-color'],
+  ];
+  const legacyNames = { teak: 'golden-teak', oak: 'oak' };
+  for (const [profileId, colorId] of forms) {
+    const profile = el(profileId);
+    const color = el(colorId);
+    if (!profile || !color) continue;
+    const sync = () => {
+      const current = legacyNames[color.value] || color.value;
+      const woodCoreProfile = profile.value.startsWith('wc-');
+      const choices = woodCoreProfile
+        ? woodcoreColorsForProfile(profile.value)
+        : WOODCORE_COLORS.filter((shade) => !shade.fenceOnly);
+      const available = choices.length ? choices : WOODCORE_COLORS.filter((shade) => !shade.fenceOnly);
+      color.replaceChildren(...available.map((shade) => {
+        const option = document.createElement('option');
+        option.value = shade.id;
+        option.textContent = shade.name;
+        return option;
+      }));
+      color.value = available.some((shade) => shade.id === current) ? current : (available[0]?.id || 'amazon-wood');
+    };
+    profile.addEventListener('change', sync);
+    sync();
+  }
+}
+
 function boot() {
+  syncWoodCoreColorOptions();
   registerStudioBridge({ applyParamsToForm, generateFromForm, computeBOM, computeCut, decodeSharePayload, applyPermissions });
   initEditor(el('cad-canvas'));
   initTools();
@@ -146,6 +178,9 @@ function boot() {
   // Demo projekt in pozdravni zaslon CAD Studia se naložita LE ob aktivni seji osebja (Pisarna)!
   // Neprijavljeni obiskovalci na '/' vidijo čisto promocijsko vstopno stran brez demo cen v ozadju.
   const isDirectExternalLink = typeof location !== 'undefined' && (
+    ['/monter', '/pisarna', '/stranka'].includes((location.pathname || '/').replace(/\/+$/, '') || '/') ||
+    /[?&](vloga|pogled|portal)=(monter|pisarna|stranka)\b/i.test(location.search || '') ||
+    /^#(?:vloga|pogled|portal)=(?:monter|pisarna|stranka)\b/i.test(location.hash || '') ||
     (location.hash || '').startsWith('#share=') ||
     (location.hash || '').startsWith('#nalog=') ||
     (location.hash || '').startsWith('#portal=stranka') ||
@@ -154,7 +189,8 @@ function boot() {
     /[?&]oauth_ok=(stranka|monter)\b/i.test(location.search || '')
   );
   if (hasStaffPortalSession() && !isDirectExternalLink) {
-    if (!loadLocal()) {
+    const loaded = loadLocal();
+    if (!loaded || !(state.views || []).some(view => (view.entities || []).length)) {
       buildDemo();
       setTimeout(() => toast('Naložen demo projekt: WPC ograja + terasa. Raziščite zavihke 1–4.'), 400);
     }
@@ -479,11 +515,12 @@ function wireContextBar() {
   if (!navList || !subList) return;
   const tabBtns = [...document.querySelectorAll('.nav-host .tab-btn')];
   const clean = (b) => (b.textContent || '').trim().replace(/\s+/g, ' ').replace(/^\d+\s*/, '');
+  const cleanNextLabel = (node) => clean(node).replace(/(?:['"`]\s*)?\+\s*IC\.go\s*\+\s*(?:['"`]\s*)?/gi, '').replace(/IC\.go/gi, '').replace(/['"`]/g, '').replace(/\s+/g, ' ').trim();
 
   const buildNav = () => {
     const next = document.querySelector('#flow-strip .next-chip');
     navList.innerHTML =
-      (next ? `<button class="tb-item tb-go" id="nav-menu-next" role="menuitem">${IC.go} ${next.textContent.trim().replace(/\s+/g, ' ')}</button><div class="tb-sep"></div>` : '') +
+      (next ? `<button class="tb-item tb-go" id="nav-menu-next" role="menuitem">${IC.go} ${cleanNextLabel(next)}</button><div class="tb-sep"></div>` : '') +
       tabBtns.map((b, i) => `<button class="tb-item ${b.classList.contains('active') ? 'on' : ''}" data-nav-idx="${i}" role="menuitem">${clean(b)}</button>`).join('');
     navList.querySelectorAll('[data-nav-idx]').forEach(x => x.addEventListener('click', () => {
       tabBtns[+x.dataset.navIdx]?.click();
@@ -523,7 +560,10 @@ function wireContextBar() {
       buildSub();
       setTimeout(buildSub, 45);
     }
-    // zapri odprta spustna menija ob kliku zunaj
+    // Zapri meni po izbiri ukaza (tudi če ta odpre modal) ali ob kliku zunaj.
+    if (ev.target.closest && ev.target.closest('.tb-menu .tb-item')) {
+      document.querySelectorAll('.tb-menu[open]').forEach(d => d.removeAttribute('open'));
+    }
     if (!(ev.target.closest && ev.target.closest('.tb-menu'))) {
       document.querySelectorAll('.tb-menu[open]').forEach(d => d.removeAttribute('open'));
     }
@@ -537,7 +577,7 @@ function wireContextBar() {
     const steps = [...document.querySelectorAll('#flow-strip .flow-step')];
     const next = document.querySelector('#flow-strip .next-chip');
     flowList.innerHTML =
-      (next ? `<button class="tb-item tb-go" id="flow-menu-next" role="menuitem">${IC.go} ${next.textContent.trim().replace(/\s+/g, ' ')}</button><div class="tb-sep"></div>` : '') +
+      (next ? `<button class="tb-item tb-go" id="flow-menu-next" role="menuitem">${IC.go} ${cleanNextLabel(next)}</button><div class="tb-sep"></div>` : '') +
       steps.map((s, i) => {
         const done = s.classList.contains('done');
         const cur = s.classList.contains('current');
@@ -624,6 +664,8 @@ function initShareUrlOnBoot() {
       openCustomerView(snap);
       return;
     }
+    toast('Povezava je bila spremenjena in ni več veljavna. Kontaktirajte pisarno.');
+    return;
   }
   const sp = typeof URLSearchParams !== 'undefined' ? new URLSearchParams(location.search || '') : null;
   const shareId = sp ? sp.get('share') : '';
@@ -765,7 +807,8 @@ function renderCustomerView(sharedSnap = null) {
   const offerItems = snap.offer ? snap.offer.itemCount : 0;
   const arabaEur = Math.round(offerTotal * (arabaCfg.pct || 30)) / 100;
   const restEur = Math.max(0, offerTotal - arabaEur);
-  el('cv-title').textContent = `${p.name || 'Projekt'} · ${p.number || ''} · rev. ${p.rev || 'A'}`;
+  const customerTitle = (!p.name || p.name === 'Nov projekt') ? [p.objekt, p.client, p.orderNumber || p.number].filter(Boolean).join(' · ') || 'Ponudba WoodCore' : p.name;
+  el('cv-title').textContent = `${customerTitle} · ${p.number || ''} · rev. ${p.rev || 'A'}`;
 
   const cardsHtml = (snap.cards || []).map((c, idx) => `<div class="cv-card" data-card-idx="${idx}">
       <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
@@ -786,14 +829,15 @@ function renderCustomerView(sharedSnap = null) {
     </div>`).join('');
 
   const fbList = Array.isArray(snap.feedback) ? snap.feedback : [];
-  const upn = buildUpnQrSVG({
+  const paymentValid = !!normalizeIban(arabaCfg.iban) && validUpnReference(arabaCfg.reference);
+  const upn = paymentValid ? buildUpnQrSVG({
     payerName: p.client || 'Kupec',
     amountEur: arabaEur,
     iban: arabaCfg.iban,
     reference: arabaCfg.reference,
     recipientName: arabaCfg.recipient,
     purpose: `Araba ${arabaCfg.pct}% ponudba ${p.orderNumber || p.number || 'WPC'}`,
-  });
+  }) : { svg: '' };
 
   const renderFbRows = (rows) => rows.length
     ? rows.slice().reverse().map(f => `<div class="cv-fb-item ${f.status === 'approved' ? 'ok' : ''}">
@@ -851,13 +895,14 @@ function renderCustomerView(sharedSnap = null) {
           <b style="font-size:13px;display:block;margin-bottom:6px">2. Plačilo arabe (${arabaCfg.pct} % = ${fmtMoneySl(arabaEur)} €)</b>
           <div class="cv-upn-wrap">
             <div class="cv-upn-qr" id="cv-upn-qr" aria-label="Slovenski UPN QR nalog za mobilno banko">${upn.svg || ''}</div>
+            ${!paymentValid && !arabaCfg.stripeUrl ? '<p class="warn-box red" role="alert">Plačilo trenutno ni mogoče: podatki UPN (IBAN ali sklic) niso veljavni. Obrnite se na Roksal, da vam pošlje popravljeno ponudbo.</p>' : ''}
             <div class="cv-upn-meta">
               <div><span class="muted">Prejemnik:</span> <b>${escC(arabaCfg.recipient)}</b></div>
               <div><span class="muted">TRR (IBAN):</span> <code id="cv-iban-txt">${escC(arabaCfg.iban)}</code></div>
               <div><span class="muted">Sklic:</span> <code id="cv-ref-txt">${escC(arabaCfg.reference)}</code></div>
               <div><span class="muted">Znesek arabe:</span> <b>${fmtMoneySl(arabaEur)} €</b></div>
               <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">
-                <button type="button" class="mini" id="cv-copy-upn">📋 Kopiraj TRR in sklic</button>
+                ${paymentValid ? '<button type="button" class="mini" id="cv-copy-upn">📋 Kopiraj TRR in sklic</button>' : ''}
                 ${arabaCfg.stripeUrl ? `<a class="btn small" id="cv-stripe-btn" href="${escC(arabaCfg.stripeUrl)}" target="_blank" rel="noopener noreferrer">💳 Plačaj aro prek Stripe</a>` : ''}
               </div>
             </div>
@@ -980,17 +1025,25 @@ function renderCustomerView(sharedSnap = null) {
     if (oldPipe) oldPipe.outerHTML = renderQuotePipelineHTML(flowObj);
   };
 
-  el('cv-sign-btn')?.addEventListener('click', () => {
+  el('cv-sign-btn')?.addEventListener('click', async () => {
     const signerName = el('cv-client-name')?.value?.trim() || p.client || 'Stranka';
     const comment = el('cv-client-comment')?.value?.trim() || '';
+    if (!sigHasInk || !sigCanvas || !sigCanvas.toDataURL) {
+      const rec = el('cv-sign-receipt');
+      if (rec) rec.textContent = 'Za podpis ponudbe morate podpis ročno narisati v podpisnem polju.';
+      toast('Podpis manjka. Podpišite se ročno v polje.');
+      return;
+    }
     let sigData = '';
-    try {
-      sigData = (sigHasInk && sigCanvas && sigCanvas.toDataURL) ? sigCanvas.toDataURL('image/png') : buildFallbackSignatureSvgDataUrl(signerName);
-    } catch (e) {
-      sigData = buildFallbackSignatureSvgDataUrl(signerName);
+    try { sigData = sigCanvas.toDataURL('image/png'); } catch (e) {
+      const rec = el('cv-sign-receipt');
+      if (rec) rec.textContent = 'Podpisa ni bilo mogoče prebrati. Poskusite znova.';
+      return;
     }
     const gId = getVerifiedGoogleIdentity();
-    const { snap: updated, quoteFlow } = recordQuoteSignature({
+    const signBtn = el('cv-sign-btn');
+    if (signBtn) { signBtn.disabled = true; signBtn.textContent = 'Shranjujem podpis …'; }
+    const signResult = await recordQuoteSignature({
       signerName, comment, sigData,
       arabaPct: arabaCfg.pct, arabaEur,
       arabaMethod: usedStripe ? 'stripe' : 'upn',
@@ -999,6 +1052,15 @@ function renderCustomerView(sharedSnap = null) {
       verifiedSub: gId?.sub || '',
       authProvider: gId?.email ? 'google' : '',
     }, _activeSharedSnap || snap);
+    if (!signResult.ok) {
+      if (signBtn) { signBtn.disabled = false; signBtn.textContent = 'Podpiši ponudbo'; }
+      const rec = el('cv-sign-receipt');
+      if (rec) rec.textContent = signResult.error || 'Centralna hramba ni potrdila podpisa.';
+      toast(signResult.error || 'Centralna hramba ni potrdila podpisa.');
+      return;
+    }
+    const { snap: updated, quoteFlow } = signResult;
+    if (signBtn) signBtn.textContent = 'Podpis shranjen';
     if (_activeSharedSnap) _activeSharedSnap = updated;
     if (el('cv-client-comment')) el('cv-client-comment').value = '';
     refreshPipelineUI(quoteFlow);
@@ -1011,21 +1073,24 @@ function renderCustomerView(sharedSnap = null) {
     toast(`Ponudba podpisana (${signerName}) – stanje: Podpisano`);
   });
 
-  el('cv-paid-btn')?.addEventListener('click', () => {
+  el('cv-paid-btn')?.addEventListener('click', async () => {
     const signerName = el('cv-client-name')?.value?.trim() || p.client || 'Stranka';
     if (!getQuoteFlow(_activeSharedSnap).signedAt) {
-      el('cv-sign-btn')?.click();
+      toast('Pred prijavo plačila najprej podpišite ponudbo.');
+      el('cv-sign-btn')?.focus();
+      return;
     }
-    const qfUpdated = markQuotePaid(`Sporočilo kupca o nakazilu (${signerName})`, _activeSharedSnap || snap, { byCustomer: true });
-    refreshPipelineUI(qfUpdated);
+    const notice = await markQuotePaid(`Sporočilo kupca o nakazilu (${signerName})`, _activeSharedSnap || snap, { byCustomer: true });
+    if (!notice.ok) { toast(notice.error); return; }
+    refreshPipelineUI(notice.quoteFlow);
     const rec = el('cv-sign-receipt');
     if (rec) {
-      rec.innerHTML = `<div class="gs-gen-ok">💶 Araba (${fmtMoneySl(arabaEur)} €) označena kot nakazana — naročilo gre v pripravo!</div>`;
+      rec.innerHTML = `<div class="gs-gen-ok">💶 Sporočilo o nakazilu (${fmtMoneySl(arabaEur)} €) je poslano. Plačilo bo potrdila Pisarna.</div>`;
     }
-    toast('Plačilo arabe potrjeno – stanje: Araba plačana');
+    toast('Obvestilo o nakazilu je shranjeno; čaka na potrditev Pisarne.');
   });
 
-  const submitFb = (status) => {
+  const submitFb = async (status) => {
     const author = el('cv-client-name')?.value?.trim() || p.client || 'Stranka';
     const comment = el('cv-client-comment')?.value?.trim() || '';
     if (status === 'comment' && !comment) {
@@ -1033,7 +1098,9 @@ function renderCustomerView(sharedSnap = null) {
       el('cv-client-comment')?.focus();
       return;
     }
-    const { snap: updated } = recordClientFeedback({ author, status, comment }, _activeSharedSnap || snap);
+    const feedback = await recordClientFeedback({ author, status, comment }, _activeSharedSnap || snap);
+    if (!feedback.ok) { toast(feedback.error || 'Centralna hramba ni potrdila odziva.'); return; }
+    const { snap: updated } = feedback;
     if (_activeSharedSnap) _activeSharedSnap = updated;
     if (el('cv-client-comment')) el('cv-client-comment').value = '';
     const logHost = el('cv-feedback-log');
@@ -1532,12 +1599,51 @@ function wireModals() {
 let _lastModalTrigger = null;
 function wireFocusTrap() {
   if (typeof document === 'undefined') return;
+  // Normalize every modal (including those opened by feature modules): label, focus, and isolate the background.
+  const syncModalA11y = () => {
+    const open = [...document.querySelectorAll('.modal.open')];
+    if (open.length > 1) open.slice(0, -1).forEach(modal => modal.classList.remove('open'));
+    document.querySelectorAll('.modal').forEach((modal) => {
+      const title = modal.querySelector('.modal-box h1, .modal-box h2, .modal-box h3');
+      if (!modal.hasAttribute('aria-label') && !modal.hasAttribute('aria-labelledby') && title) {
+        if (!title.id) title.id = `${modal.id || 'modal'}-title`;
+        modal.setAttribute('aria-labelledby', title.id);
+      }
+      modal.querySelector('.modal-box')?.setAttribute('tabindex', '-1');
+    });
+    document.querySelectorAll('.tb-menu[open]').forEach(menu => menu.removeAttribute('open'));
+    const active = open.at(-1) || null;
+    document.querySelectorAll('body > *').forEach(node => {
+      if (node === active || node.contains(active) || node.tagName === 'SCRIPT' || node.tagName === 'STYLE') return;
+      if (active) node.setAttribute('inert', ''); else node.removeAttribute('inert');
+    });
+    if (active && !active.contains(document.activeElement)) {
+      const target = active.querySelector('button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || active.querySelector('.modal-box');
+      target?.focus?.();
+      // Some lazy modal modules finish opening after the class mutation; reassert focus after their handler.
+      setTimeout(() => {
+        if (active.classList.contains('open') && !active.contains(document.activeElement)) {
+          (active.querySelector('button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || active.querySelector('.modal-box'))?.focus?.();
+        }
+      }, 0);
+    }
+  };
+  const modalObserver = new document.defaultView.MutationObserver(syncModalA11y);
+  document.querySelectorAll('.modal').forEach(m => modalObserver.observe(m, {attributes:true, attributeFilter:['class']}));
+  syncModalA11y();
   document.addEventListener('click', (ev) => {
     const btn = ev.target && ev.target.closest ? ev.target.closest('button, [role="button"]') : null;
     if (btn && !btn.closest('.modal') && !btn.closest('#customer-view')) {
       _lastModalTrigger = btn;
     }
   }, true);
+  document.addEventListener('click', () => {
+    setTimeout(() => {
+      const modal = document.querySelector('.modal.open');
+      if (!modal || modal.contains(document.activeElement)) return;
+      (modal.querySelector('button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || modal.querySelector('.modal-box'))?.focus?.();
+    }, 0);
+  });
 
   const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   const getActiveTrap = () => {
@@ -1763,6 +1869,8 @@ function enhanceFormInputs() {
     if (inp.dataset.smart) return;
     inp.dataset.smart = '1';
     inp.addEventListener('change', () => {
+      // Ročni vnos mer ima strogo parser-validacijo v measure.js; ne normaliziraj ga s parseFloat/parseLen, ki sprejme pripone kot "10mmxyz".
+      if (inp.id === 'meas-value') return;
       const raw = inp.value;
       // dovolimo preproste izraze: 2*900, 1800+50, (4000-200)/2
       const expr = raw.trim();
@@ -1984,7 +2092,15 @@ function makeSortable(table) {
   });
 }
 function enhanceTables() {
-  document.querySelectorAll('table.data').forEach(makeSortable);
+  document.querySelectorAll('table.data').forEach((table) => {
+    makeSortable(table);
+    // CSS-rendered data tables can scroll horizontally; make the scroll region keyboard reachable.
+    if (!table.hasAttribute('tabindex')) table.setAttribute('tabindex', '0');
+    if (!table.hasAttribute('aria-label') && !table.caption) {
+      const title = table.closest('.panel, .office-workspace-page, .tab-page')?.querySelector('h3, h4, h2');
+      table.setAttribute('aria-label', title?.textContent?.trim() ? `Tabela: ${title.textContent.trim()}` : 'Podatkovna tabela');
+    }
+  });
 }
 
 
@@ -2008,7 +2124,7 @@ function initA11yPolish() {
           if (!node.hasAttribute('aria-label')) {
             const fromTitle = (node.getAttribute('title') || '').trim();
             const cloneText = (node.textContent || '').replace(/\s+/g, ' ').trim();
-            node.setAttribute('aria-label', fromTitle || cloneText || ('Gumb ' + (++bn)));
+            node.setAttribute('aria-label', cloneText || fromTitle || ('Gumb ' + (++bn)));
           }
         }
         let c = node.firstElementChild;
@@ -2061,6 +2177,18 @@ function initTopbarFit() {
       if (node.parentElement === moreList && info.parent) info.parent.insertBefore(node, info.next || null);
     }
     topbar.classList.remove('tb-compact');
+    // Na telefonu je ⋯ dejanski glavni meni: vanj prestavimo projekt, poglede in vsa orodja.
+    if (window.matchMedia?.('(max-width: 700px)').matches) {
+      const mobileItems = ['.tb-project', '#nav-menu', '#flow-menu', '#sub-menu', '#tb-menu', '#btn-palette', '#value-badge', '#qc-badge', '.tb-div', '#tb-undo', '#tb-redo', '#btn-field', '#btn-theme', '#btn-settings', '#btn-install', '#btn-portal-switch', '.tb-role', '#btn-help', '#sync-chip', '#save-indicator'];
+      for (const sel of mobileItems) {
+        const node = pick(sel);
+        if (!node || node === moreBtn || node.parentElement === moreList) continue;
+        if (!homes.has(node)) homes.set(node, { parent: node.parentElement, next: node.nextSibling });
+        moreList.appendChild(node);
+      }
+      if (moreBtn) moreBtn.hidden = false;
+      return;
+    }
     if (moreBtn) moreBtn.hidden = true;
 
     // 2) če je širina tesna, najprej zlagamo sekundarne elemente (#btn-portal-switch, #sync-chip, .tb-role …)
@@ -2118,6 +2246,7 @@ function updateValueBadge() {
     annotateLatestChangePrice(off.total);
     const bars = computeCut().groups.reduce((s, g) => s + g.barsCount, 0);
     b.innerHTML = `<span class="vb-pre">Projekt: </span><b>${fmtEurSl(off.total)} €</b><span class="vb-bars"> · ${bars} palic</span>`;
+    b.setAttribute('aria-label', `Projekt: ${fmtEurSl(off.total)} € · ${bars} palic`);
   } catch (e) { b.textContent = '—'; }
 }
 

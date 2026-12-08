@@ -238,22 +238,54 @@ console.log('6) Prodajni tok api/store.js (RBAC + Origin + HMAC ponudba) in ZBS 
 
   // P0: klic POST brez glave Origin (curl) in nepooblaščeno branje seznamov / potrjevanje plačil
   const rNoOrigin = await callStore('POST', {}, { action: 'inquiry.submit', inquiry: { customerName: 'Test', phone: '040' } }, { origin: null });
+  const rSampleWithoutAddress = await callStore('POST', {}, { action: 'inquiry.submit', inquiry: { customerName: 'Test', phone: '041123456', lengthMm: 4000, widthOrHeightMm: 3000, consentPrivacy: true, wantSample: true, sampleAddress: '' } });
   ok(rNoOrigin.code === 403, 'store.js P0: POST brez glave Origin (curl) zavrnjen s 403');
+  ok(rSampleWithoutAddress.code === 400, 'store.js: vzorec brez naslova za dostavo je zavrnjen na strežniku');
   const rUnauthInq = await callStore('POST', {}, { action: 'inquiry.list' });
   const rUnauthWo = await callStore('POST', {}, { action: 'workorder.list' });
   ok(rUnauthInq.code === 401 && rUnauthWo.code === 401, 'store.js P0: neavtenticiran inquiry.list in workorder.list zavrnjena s 401');
   const rMonterInq = await callStore('POST', {}, { action: 'inquiry.list' }, { token: monterMarkoTok });
   ok(rMonterInq.code === 403, 'store.js P0: monter nima dostopa do inquiry.list (403)');
+  const rNoOrderList = await callStore('POST', {}, { action: 'order.list' });
+  const rNoQuoteList = await callStore('POST', {}, { action: 'share.list' });
+  const rNoProjectList = await callStore('POST', {}, { action: 'project.list' });
+  const rNoProjectGet = await callStore('POST', {}, { action: 'project.get', id: 'RS-1' });
+  const rNoDraftList = await callStore('POST', {}, { action: 'quote.draft.list' });
+  const rMonterOrderList = await callStore('POST', {}, { action: 'order.list' }, { token: monterMarkoTok });
+  ok(rNoOrderList.code === 401 && rNoQuoteList.code === 401, 'store.js: naročila in ponudbe zahtevajo prijavo');
+  ok(rNoProjectList.code === 401 && rNoProjectGet.code === 401, 'store.js: seznam in branje projektov zahtevata prijavo');
+  ok(rNoDraftList.code === 401, 'store.js: osnutki ponudb zahtevajo prijavo');
+  ok(rMonterOrderList.code === 403, 'store.js: monter nima dostopa do evidence naročil');
 
   const sid = 'sh-test-flow-96bit-a1b2c3d4e5f6';
-  const snapObj = { v: 1, shareId: sid, project: { name: 'Ograja Novak' }, offer: { total: 4200 }, arabaCfg: { pct: 30, arabaEur: 1260 } };
+  const snapObj = { v: 1, shareId: sid, project: { name: 'Ograja Novak' }, offer: { total: 4200 }, arabaCfg: { pct: 30, arabaEur: 1260, iban: 'SI11 0201 0000 0000 000', reference: 'SI00 000020260001' } };
   const snapB64 = Buffer.from(JSON.stringify(snapObj), 'utf8').toString('base64url');
 
   const rUnauthSave = await callStore('POST', {}, { action: 'share.save', shareId: sid, snapshot: snapObj });
   ok(rUnauthSave.code === 401, 'store.js P0: neavtenticiran share.save zavrnjen s 401');
 
+  const invalidPaymentSnap = { ...snapObj, arabaCfg: { ...snapObj.arabaCfg, iban: 'SI56 0201 0000 0000 000' } };
+  const rInvalidIban = await callStore('POST', {}, { action: 'share.save', shareId: sid, snapshot: invalidPaymentSnap }, { token: officeTok });
+  const invalidRefSnap = { ...snapObj, arabaCfg: { ...snapObj.arabaCfg, reference: 'SI00 -2026-001' } };
+  const rInvalidRef = await callStore('POST', {}, { action: 'share.save', shareId: sid, snapshot: invalidRefSnap }, { token: officeTok });
+  ok(rInvalidIban.code === 400 && rInvalidRef.code === 400, 'store.js P0: ponudba z IBAN-om ali UPN referenco, ki ne prestaneta validacije, ni izdana');
+
   const rSave = await callStore('POST', {}, { action: 'share.save', shareId: sid, snapshot: snapObj, shareB64: snapB64 }, { token: officeTok });
   ok(rSave.code === 200 && rSave.payload?.quoteFlow?.status === 'sent' && !!rSave.payload?.shareSig, 'store.js: Pisarna shrani ponudbo in prejme strežniški HMAC podpis (shareSig)');
+  const rQuoteList = await callStore('POST', {}, { action: 'share.list' }, { token: officeTok });
+  ok(rQuoteList.code === 200 && rQuoteList.payload?.quotes?.some((q) => q.shareId === sid), 'store.js: Pisarna lahko našteje shranjene ponudbe');
+  ok(!('offer' in rQuoteList.payload.quotes.find((q) => q.shareId === sid)), 'store.js: seznam ponudb vrača metapodatke, ne cene in celotne vsebine');
+  const draftId = sid + '-draft';
+  const rDraftSave = await callStore('POST', {}, { action: 'quote.draft.save', shareId: draftId, snapshot: { shareId: draftId, project: { name: 'Osnutek test', number: 'RS-DRAFT', client: 'Test' }, offer: { total: 9999 } } }, { token: officeTok });
+  const rDraftList = await callStore('POST', {}, { action: 'quote.draft.list' }, { token: officeTok });
+  ok(rDraftSave.code === 200 && rDraftSave.payload?.shareId === draftId, 'store.js: Pisarna shrani osnutek brez izdaje ponudbe');
+  ok(rDraftList.code === 200 && rDraftList.payload?.drafts?.some((q) => q.shareId === draftId), 'store.js: Pisarna našteje osnutke ponudb');
+  ok(!('offer' in rDraftList.payload.drafts.find((q) => q.shareId === draftId)), 'store.js: seznam osnutkov ne vrača cenovne vsebine');
+  const orderRecord = { id: 'NR-TEST-1', number: 'NR-TEST-1', customer: 'Test stranka', status: 'v pripravi', projectNumber: 'RS-TEST', revision: 'A' };
+  const rOrderSave = await callStore('POST', {}, { action: 'order.save', order: orderRecord }, { token: officeTok });
+  const rOrderList = await callStore('POST', {}, { action: 'order.list' }, { token: officeTok });
+  ok(rOrderSave.code === 200 && rOrderSave.payload?.order?.id === orderRecord.id, 'store.js: Pisarna shrani naročilo');
+  ok(rOrderList.code === 200 && rOrderList.payload?.orders?.some((o) => o.id === orderRecord.id), 'store.js: Pisarna lahko našteje shranjena naročila');
 
   const rFakeSign = await callStore('POST', {}, { action: 'share.sign', shareId: 'sh-neobstojeca-999', signature: { signerName: 'Napadalec' } });
   ok(rFakeSign.code === 404, 'store.js P0: share.sign za neobstoječi shareId zavrnjen s 404');
@@ -270,7 +302,7 @@ console.log('6) Prodajni tok api/store.js (RBAC + Origin + HMAC ponudba) in ZBS 
   // Stranka poskusi poslati ponarejeno arabo 0.01 €, strežnik pa uveljavi uradnih 1260 €
   const rSign = await callStore('POST', {}, {
     action: 'share.sign', shareId: sid, shareB64: snapB64, shareSig: rSave.payload.shareSig,
-    signature: { signerName: 'Janez Novak', arabaPct: 5, arabaEur: 0.01, arabaMethod: 'upn', sigData: 'data:image/png;base64,iVBOR' },
+    signature: { signerName: 'Janez Novak', arabaPct: 5, arabaEur: 0.01, arabaMethod: 'upn', sigData: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pS8AAAAASUVORK5CYII=' },
   });
   ok(
     rSign.code === 200 &&
@@ -293,7 +325,7 @@ console.log('6) Prodajni tok api/store.js (RBAC + Origin + HMAC ponudba) in ZBS 
   const rAfterRevokeSign = await callStore('POST', {}, { action: 'share.sign', shareId: sid, signature: { signerName: 'Pozno' } });
   ok(rUnauthRevoke.code === 401 && rRevoke.code === 200 && rAfterRevokeGet.code === 410 && rAfterRevokeSign.code === 410, 'store.js P1: share.revoke dovoljen le Pisarni; preklicana ponudba vrne 410 Gone stranki');
 
-  await callStore('POST', {}, { action: 'share.save', shareId: 'sh-expired-test', expiresAt: '2020-01-01T00:00:00.000Z', snapshot: { project: { name: 'Potekla' } } }, { token: officeTok });
+  await callStore('POST', {}, { action: 'share.save', shareId: 'sh-expired-test', expiresAt: '2020-01-01T00:00:00.000Z', snapshot: { project: { name: 'Potekla' }, arabaCfg: { iban: 'SI11 0201 0000 0000 000', reference: 'SI00 000020260001' } } }, { token: officeTok });
   const rExpiredGet = await callStore('GET', { share: 'sh-expired-test' }, null, { origin: null });
   ok(rExpiredGet.code === 410 && rExpiredGet.payload?.expired === true, 'store.js P1: potekla ponudba (expiresAt < zdaj) vrne 410 Gone');
 
@@ -315,6 +347,9 @@ console.log('6) Prodajni tok api/store.js (RBAC + Origin + HMAC ponudba) in ZBS 
 
   // Uradni ZBS UPN QR test: 19 polj + 20. vrstica kontrolna vsota + neodvisno branje z jsQR (Version 15, ECC_M, ECI=4 ISO-8859-2)
   const { buildUpnQrPayload, buildUpnQrSVG, encodeIso88592 } = await import('../js/share.js');
+  const { normalizeIban, buildUpnReference, validUpnReference } = await import('../js/share.js');
+  ok(!normalizeIban('SI56 0201 0000 0000 000') && normalizeIban('SI11 0201 0000 0000 000') === 'SI11020100000000000', 'UPN ponudbe: IBAN preverjen z mod-97; napačen IBAN je zavrnjen');
+  ok(buildUpnReference('RS-2026-001') === 'SI00 000002026001' && validUpnReference('SI00 000020260001') && !validUpnReference('SI00 -2026-001'), 'UPN ponudbe: referenca SI00 je normalizirana v 12 števk');
   const { qrMatrix } = await import('../js/qr.js');
 
   const zbsRef = buildUpnQrPayload({
@@ -651,8 +686,8 @@ console.log('8) Ločeni dostopi (Pisarna / Monter) + stripFinancials za delovne 
     const rMajaSub = await callStore({ action: 'inquiry.submit', inquiry: { id: 'POV-MAJA1', customerName: 'Maja Novak', phone: '041111222', lengthMm: 5000, widthOrHeightMm: 3000, consentPrivacy: true } }, custCookie);
     const majaAssignedId = rMajaSub.payload?.inquiry?.id || '';
     await callStore({ action: 'inquiry.submit', inquiry: { id: 'POV-DRUGI', customerName: 'Drug Kupec', phone: '041999888', email: 'drug@primer.si', lengthMm: 4000, widthOrHeightMm: 2000, consentPrivacy: true } }, '');
-    await callStore({ action: 'share.save', shareId: 'sh-maja-1', snapshot: { project: { name: 'Terasa Maja' } } }, officeCookie);
-    const rSigned = await callStore({ action: 'share.sign', shareId: 'sh-maja-1', signature: { signerName: 'Maja Novak', arabaEur: 950 } }, custCookie);
+    await callStore({ action: 'share.save', shareId: 'sh-maja-1', snapshot: { project: { name: 'Terasa Maja' }, arabaCfg: { iban: 'SI11 0201 0000 0000 000', reference: 'SI00 000020260001' } } }, officeCookie);
+    const rSigned = await callStore({ action: 'share.sign', shareId: 'sh-maja-1', signature: { signerName: 'Maja Novak', arabaEur: 950, sigData: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pS8AAAAASUVORK5CYII=' } }, custCookie);
     ok(
       rSigned.payload?.quoteFlow?.signature?.verifiedEmail === 'maja.novak@gmail.com' &&
       rSigned.payload?.quoteFlow?.signature?.verifiedSub === 'cust-77',

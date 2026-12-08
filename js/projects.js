@@ -1,16 +1,17 @@
-// Projektna knjižnica: upravljanje več projektov v brskalniku – shranjevanje,
-// odpiranje, podvajanje in brisanje z vizualnimi podobami in povzetki.
-// Podatki ostanejo lokalno (zasebnost naročnikov); izvoz/uvoz JSON ostaja
-// glavni način prenosa med računalniki.
+// Projektna knjižnica: upravljanje več projektov v brskalniku – lokalni predpomnilnik,
+// odpiranje, podvajanje in brisanje z vizualnimi podobami in povzetki. V seji Pisarne
+// se knjižnica sinhronizira s centralnim PostgreSQL; izvoz/uvoz JSON ostaja prenosna kopija.
 import { toast } from './measure.js';
 import { state, setState, exportJSON, importJSON, commit, bus } from './state.js';
 import { computeOffer } from './pisarna.js';
-import { openLocalFirstDB, appendOpLog } from './sync.js';
+import { openLocalFirstDB, appendOpLog, syncSavedProjectToCloud } from './sync.js';
+import { getPortalSession } from './portals.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const LIB_KEY = 'roksal-projects-v1';
 const DATA_KEY = (id) => 'roksal-project-data-' + id;
 let memLib = [];
+let _libraryCloudSync = null;
 const memData = {}; // hitri predpomnilnik + IndexedDB primarna hramba za velike projekte
 
 async function idbSaveProject(entry, data) {
@@ -159,6 +160,34 @@ function relAge(tsOrIso) {
 
 export function listProjects() { return loadLib(); }
 
+export async function syncLocalLibraryToCloud() {
+  if (getPortalSession()?.portal !== 'pisarna') return { synced: 0, skipped: true };
+  if (_libraryCloudSync) return _libraryCloudSync;
+  _libraryCloudSync = (async () => {
+    await hydrateProjectsFromIDB();
+    let synced = 0;
+    let conflicts = 0;
+    const currentProject = state.project || {};
+    const activeCloudId = String(currentProject.cloudId || currentProject.number || currentProject.name || 'default').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64) || 'default';
+    for (const entry of loadLib()) {
+      const raw = getData(entry.id);
+      if (!raw) continue;
+      let snapshot;
+      try { snapshot = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { continue; }
+      const project = snapshot?.project || {};
+      const cloudId = String(project.cloudId || project.number || project.name || 'default').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64) || 'default';
+      if (cloudId === activeCloudId) continue; // Active project is synchronized by js/sync.js.
+      const result = await syncSavedProjectToCloud({ id: cloudId, name: project.name || entry.name, number: project.number || '', data: snapshot });
+      if (result.reason === 'ok') synced++;
+      else if (result.reason.includes('conflict') || result.reason === 'remote-changed' || result.reason === 'remote-missing') conflicts++;
+      else if (result.reason === 'offline' || result.reason === 'network' || result.reason.startsWith('http-')) break;
+    }
+    return { synced, conflicts };
+  })();
+  try { return await _libraryCloudSync; }
+  finally { _libraryCloudSync = null; }
+}
+
 export function saveProjectToLibrary(name) {
   const key = (name || state.project?.name || 'Nov projekt').trim();
   const list = loadLib();
@@ -181,6 +210,16 @@ export function saveProjectToLibrary(name) {
   else list.push(stored);
   saveLib(list);
   appendOpLog('library.save', { id, name: key }).catch(() => {});
+  if (getPortalSession()?.portal === 'pisarna') {
+    const snapshot = JSON.parse(data);
+    const project = snapshot.project || {};
+    const cloudId = String(project.cloudId || project.number || project.name || 'default').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64) || 'default';
+    syncSavedProjectToCloud({ id: cloudId, name: project.name || key, number: project.number || '', data: snapshot })
+      .then((result) => {
+        if (result.reason !== 'ok') toast('Lokalna kopija je shranjena, vendar centralna baza zapisa še ni potrdila. Preverite sinhronizacijo.');
+      })
+      .catch(() => toast('Lokalna kopija je shranjena; centralna sinhronizacija ni uspela.'));
+  }
   return entry;
 }
 
@@ -206,9 +245,17 @@ export function duplicateProject(id) {
     name: p.name + ' (kopija)',
     updated: new Date().toISOString().slice(0, 16).replace('T', ' '),
   };
-  saveData(newId, data, copy);
+  let duplicateData = data;
+  try {
+    const snapshot = typeof data === 'string' ? JSON.parse(data) : { ...data };
+    snapshot.project = { ...(snapshot.project || {}), name: copy.name, number: '', cloudId: '' };
+    duplicateData = JSON.stringify(snapshot);
+    copy.meta = { ...(copy.meta || {}), number: '' };
+  } catch { /* invalid local data remains an unmodified local copy */ }
+  saveData(newId, duplicateData, copy);
   list.push(copy);
   saveLib(list);
+  if (getPortalSession()?.portal === 'pisarna') syncLocalLibraryToCloud().catch(() => {});
   return copy;
 }
 
@@ -287,7 +334,12 @@ export function safeThumb(thumb) {
 // ---- zagon ----
 export function initProjects() {
   if (typeof document === 'undefined') return;
-  hydrateProjectsFromIDB().catch(() => {});
+  hydrateProjectsFromIDB().then(() => {
+    if (getPortalSession()?.portal === 'pisarna') syncLocalLibraryToCloud().catch(() => {});
+  }).catch(() => {});
+  bus.on('role-change', () => {
+    if (getPortalSession()?.portal === 'pisarna') syncLocalLibraryToCloud().catch(() => {});
+  });
   el('btn-projects')?.addEventListener('click', () => {
     renderLibrary();
     el('modal-projects')?.classList.add('open');

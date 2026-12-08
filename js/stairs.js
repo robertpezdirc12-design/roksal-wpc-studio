@@ -7,6 +7,7 @@ import { checkStairs, STAIR_NORMS, DISCLAIMER, proofHTML } from './norms.js';
 import { elBox, finalizeModel } from './model3d.js';
 import { estimateGenPrice } from './output.js';
 import { symbolEntities } from './symbols.js';
+import { validateFields, presentValidationErrors, clearValidationMarks, strictNumber } from './generator-validation.js';
 
 let idc = 0;
 const nid = (p) => `${p}-${Date.now().toString(36)}-${(idc++).toString(36)}`;
@@ -388,28 +389,29 @@ export function stairsGeometry(o) {
 
 // ---- Vezava obrazca ----
 function val(id) { const e = document.getElementById(id); return e ? e.value : null; }
+const formNum = (id, fallback = 0) => strictNumber(val(id)) ?? fallback;
 function chk(id) { const e = document.getElementById(id); return e ? e.checked : true; }
 
 export function stairsParamsFromForm() {
   return {
     name: val('s-name') || 'Stopnice',
-    totalHeight: parseFloat(val('s-h')) || 2800,
-    availableLength: parseFloat(val('s-len')) || 0,
-    width: parseFloat(val('s-w')) || 1000,
+    totalHeight: formNum('s-h', 2800),
+    availableLength: formNum('s-len', 0),
+    width: formNum('s-w', 1000),
     turn: val('s-turn') || 'straight',
     landing: chk('s-landing'),
-    slope: parseFloat(val('s-slope')) || 0,
-    openingL: parseFloat(val('s-opening')) || 0,
-    floorThickness: parseFloat(val('s-floor')) || 200,
-    wallOffset: parseFloat(val('s-wall')) || 0,
-    startX: parseFloat(val('s-startx')) || 0,
-    startY: parseFloat(val('s-starty')) || 0,
+    slope: formNum('s-slope', 0),
+    openingL: formNum('s-opening', 0),
+    floorThickness: formNum('s-floor', 200),
+    wallOffset: formNum('s-wall', 0),
+    startX: formNum('s-startx', 0),
+    startY: formNum('s-starty', 0),
     handrail: chk('s-rail'),
     handrailSides: parseInt(val('s-rail-sides') || '1', 10),
     treadMode: val('s-tread') || 'boards',
     boardProfile: val('s-board') || 'wpc-deska-21x140',
-    gap: parseFloat(val('s-gap')) || 5,
-    overhang: parseFloat(val('s-overhang')) || 30,
+    gap: formNum('s-gap', 5),
+    overhang: formNum('s-overhang', 30),
   };
 }
 
@@ -426,13 +428,38 @@ function showGen(gen, previewId, warnId, notesId) {
   }
 }
 
+function validateStairsForm() {
+  const errors = validateFields([
+    { id: 's-h', label: 'Skupna višina', min: 300, max: 20000, unit: 'mm' },
+    { id: 's-w', label: 'Širina stopnic', min: 500, unit: 'mm' },
+    { id: 's-len', label: 'Razpoložljiva dolžina', min: 0, optional: true, unit: 'mm' },
+    { id: 's-slope', label: 'Naklon', min: 0, unit: '°' },
+    { id: 's-opening', label: 'Dolžina odprtine', min: 0, optional: true, unit: 'mm' },
+    { id: 's-floor', label: 'Debelina plošče', min: 0, exclusiveMin: true, unit: 'mm' },
+    { id: 's-wall', label: 'Oddaljenost od sten', min: 0, unit: 'mm' },
+    { id: 's-gap', label: 'Reža med deskami', min: 0, exclusiveMin: true, unit: 'mm' },
+    { id: 's-overhang', label: 'Prednji previs', min: 0, unit: 'mm' },
+  ]);
+  const slope = strictNumber(val('s-slope'));
+  if (slope != null && slope >= 90) errors.push({ id: 's-slope', message: 'Naklon mora biti manjši od 90°, da stopnišče ohrani pozitivno vodoravno globino.' });
+  if (slope != null && slope > 0 && slope <= 5) errors.push({ id: 's-slope', message: 'Vrednosti 1–5° generator ne uporabi kot ročni naklon; vnesite 0 za samodejno ali kot nad 5°.' });
+  return errors;
+}
+
 export function initStairs() {
-  const refresh = () => showGen(stairsGeometry(stairsParamsFromForm()), 's-preview', 's-warnings', 's-notes');
+  const refresh = () => {
+    clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
+    showGen(stairsGeometry(stairsParamsFromForm()), 's-preview', 's-warnings', 's-notes');
+  };
   for (const id of ['s-name', 's-h', 's-len', 's-w', 's-turn', 's-landing', 's-slope', 's-opening', 's-floor', 's-wall', 's-startx', 's-starty', 's-rail', 's-rail-sides', 's-tread', 's-board', 's-gap', 's-overhang']) {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }
-  document.getElementById('s-generate')?.addEventListener('click', () => {
+  document.getElementById('s-generate')?.addEventListener('click', (event) => {
+    clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
+    const errors = validateStairsForm();
+    presentValidationErrors('s-warnings', errors);
+    if (errors.length) { event.preventDefault(); event.stopImmediatePropagation(); return; }
     const p = stairsParamsFromForm();
     const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const gen = stairsGeometry(p);

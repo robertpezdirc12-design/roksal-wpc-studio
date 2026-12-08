@@ -53,7 +53,7 @@ export const PROFILES = [
   { id: 'wc-rocaj-92x45', name: 'WoodCore ročaj ograje 92×45', spec: '92×45', stock: 5800, unit: 'kos', kind: 'rail', code: 'WC-ROC-92', kgPerM: 2.35, note: 'Zgornji pokrivni ročaj ograje (notranji utor 53×30 mm)', cena: 9.8 },
   { id: 'wc-alu-steber-60', name: 'Alu steber prašno barvan 60×60', spec: '60×60×2', stock: 6000, unit: 'kos', kind: 'post', code: 'WC-STE-A60', kgPerM: 1.28, note: 'Prašno barvan ALU steber s prirobnico ali za vbetoniranje', cena: 14.5 },
   { id: 'wc-ojacitev-vmesna', name: 'Kovinska vmesna vertikalna ojačitev', spec: '30×15×2', stock: 6000, unit: 'kos', kind: 'rail', code: 'WC-OJA-V', kgPerM: 1.12, note: 'Proti upogibu desk pri večjem razmiku obstoječih stebrov', cena: 4.8 },
-  { id: 'wc-macesen-40x60', name: 'Macesnov moral 40×60 (fasada / napušč)', spec: '40×60', stock: 4000, unit: 'kos', kind: 'rail', code: 'WC-MAC-4060', kgPerM: 1.35, note: 'Lesena podkonstrukcija za WoodCore Romb / Polna-100', cena: 3.4 },
+  { id: 'wc-macesen-40x60', name: 'Macesnov nosilec (moral) 40×60 (fasada / napušč)', spec: '40×60', stock: 4000, unit: 'kos', kind: 'rail', code: 'WC-MAC-4060', kgPerM: 1.35, note: 'Lesena podkonstrukcija za WoodCore Romb / Polna-100', cena: 3.4 },
   { id: 'wpc-letev-40x60', name: 'WPC letev 40×60', spec: '40×60', stock: 5800, unit: 'kos', kind: 'rail', code: 'WPC-L40-60', kgPerM: 2.76 , cena: 4.2},
   { id: 'wpc-profil-50x50', name: 'WPC profil 50×50', spec: '50×50', stock: 5800, unit: 'kos', kind: 'post', code: 'WPC-P50-50', kgPerM: 2.88 , cena: 4.5},
   { id: 'wpc-konec-21x140', name: 'WPC zaključna letev 10×60', spec: '10×60', stock: 3000, unit: 'kos', kind: 'trim', code: 'WPC-K10-60', kgPerM: 0.69 , cena: 2.2},

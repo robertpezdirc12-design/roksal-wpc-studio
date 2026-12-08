@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>WoodCore® WPC terase, ograje in fasade po meri | Ponudba v 1–2 delovnih dneh · Roksal Kranj</title>
-<meta name="description" content="Izrišite WPC teraso, prečno/pokončno ograjo ali fasado WoodCore® v 4 korakih. 20 let na trgu, 15 let pisne garancije, 9.321 zadovoljnih strank, brezplačen vzorec barve in osebna ponudba v 1–2 delovnih dneh.">
+<meta name="description" content="Izrišite WPC teraso, prečno/pokončno ograjo ali fasado WoodCore® v preglednem konfiguratorju. 20 let na trgu, 15 let pisne garancije, več kot 9.000 naročnikov, brezplačen vzorec barve in osebna ponudba v 1–2 delovnih dneh.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://roksal-wpc-studio.vercel.app/">
 <meta property="og:type" content="website">
@@ -41,6 +41,11 @@
     "postalCode": "4000",
     "addressCountry": "SI"
   },
+  "hasMap": "https://www.google.com/maps/search/?api=1&query=Savska+Loka+21%2C+4000+Kranj%2C+Slovenia",
+  "sameAs": [
+    "https://www.facebook.com/roksal",
+    "https://www.instagram.com/roksal"
+  ],
   "areaServed": {
     "@type": "Country",
     "name": "Slovenija"
@@ -95,9 +100,9 @@
       <button id="btn-export" class="tb-item" role="menuitem">Izvozi JSON</button>
       <button id="btn-print" class="tb-item" role="menuitem">Tiskaj / PDF</button>
       <button id="btn-customer" class="tb-item" role="menuitem">Pogled za stranko (poenostavljen)</button>
-      <button id="btn-portal-menu" class="tb-item" role="menuitem">🔑 Dostopi: Pisarna / Monter / Stranka</button>
+      <button id="btn-portal-menu" class="tb-item" role="menuitem">🔑 Portali: Pisarna / Monter / Stranka</button>
       <div class="tb-sep"></div>
-      <label class="tb-item tb-row">Enote
+      <label class="tb-item tb-row">Prikaz enot
         <select id="unit-select">
           <option value="mm">mm</option>
           <option value="cm">cm</option>
@@ -110,7 +115,7 @@
   <div class="tb-spacer"></div>
 
   <div class="tb-cluster">
-    <button id="btn-palette" class="tb-search" title="Ukazna paleta (Ctrl+K)" aria-label="Ukazna paleta (Ctrl+K)"><span class="pal-text">Išči / ukazi</span><span class="pal-kbd">Ctrl K</span></button>
+    <button id="btn-palette" class="tb-search" title="Ukazna paleta (Ctrl+K)" aria-label="Išči / ukazi, Ctrl K – ukazna paleta"><span class="pal-text">Išči / ukazi</span><span class="pal-kbd">Ctrl K</span></button>
     <button id="value-badge" class="chip-badge val" title="Vrednost projekta z DDV – klik za ponudbo">—</button>
     <button id="qc-badge" class="chip-badge qc" title="Stanje kontrole kakovosti">Kontrola: —</button>
     <span class="tb-div" aria-hidden="true"></span>
@@ -120,9 +125,9 @@
     <button id="btn-theme" class="btn tb-ghost" data-more-label="Preklopi temo" title="Preklop teme: sistemsko → svetlo → temno" aria-label="Preklop teme"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" stroke="none"/></svg></button>
     <button id="btn-settings" class="btn tb-ghost" data-more-label="Nastavitve" title="Nastavitve: tema, zvok, gibanje" aria-label="Nastavitve"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
     <button id="btn-install" class="btn tb-ghost" hidden title="Namesti aplikacijo na napravo (deluje tudi brez povezave)">Namesti</button>
-    <button type="button" id="btn-portal-switch" class="btn tb-ghost portal-chip" data-more-label="Dostopi (Pisarna / Monter / Stranka)" title="Ločeni dostopi za Pisarno, Monterje in Stranke">🔑 Dostopi (3)</button>
-    <label class="tb-role" for="role-select" title="Vloga uporabnika (pravice)">
-      <select id="role-select" aria-label="Vloga uporabnika">
+    <button type="button" id="btn-portal-switch" class="btn tb-ghost portal-chip" data-more-label="Portali (Pisarna / Monter / Stranka)" title="Odpri portal za Pisarno, Monterja ali Stranko">🔑 Portali (3)</button>
+    <label class="tb-role" for="role-select" title="Profil pravic v projektantskem okolju">
+      <select id="role-select" aria-label="Profil pravic v CAD-u">
         <option value="upravitelj">Upravitelj</option>
         <option value="projektant">Projektant</option>
         <option value="monter">Monter</option>
@@ -178,11 +183,12 @@
           </label>
           <label>Ime / oznaka <input id="meas-name" placeholder="npr. Dolžina ograje A"></label>
           <div class="row">
-            <label class="grow">Vrednost <input id="meas-value" placeholder="npr. 4500 ali 4,5"></label>
+            <label class="grow" for="meas-value">Vrednost <input id="meas-value" aria-describedby="meas-error" placeholder="npr. 4500 ali 4,5"></label>
             <label>Enota
               <select id="meas-unit"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select>
             </label>
           </div>
+          <p id="meas-error" class="field-err" role="alert" hidden></p>
           <div class="row">
             <label class="grow">Vir
               <select id="meas-source"></select>
@@ -231,7 +237,7 @@
       <div class="row bar">
         <h3 class="grow">Seznam meritev</h3>
         <input id="meas-search" placeholder="iskanje …">
-        <select id="meas-filter-conf">
+        <select id="meas-filter-conf" aria-label="Filter meritev po izvoru">
           <option value="all">vse</option>
           <option value="measured">samo merjene</option>
           <option value="estimated">samo ocenjene</option>
@@ -327,7 +333,8 @@
           </div>
           <div class="big-stat">Tekoča veriga: <b id="laser-chain">—</b></div>
           <h4>Uvoz zapisa meritev</h4>
-          <textarea id="laser-paste" rows="4" placeholder="Prilepite vrstice, npr.:&#10;8.632 m&#10;2.450 m&#10;1.150 m"></textarea>
+          <textarea id="laser-paste" rows="4" placeholder="Prilepite vrstice, npr.:&#10;8.632 m&#10;2.450 m&#10;1.150 m" aria-describedby="laser-preview"></textarea>
+          <div id="laser-preview" class="laser-preview" role="status" aria-live="polite">Vnesene vrednosti bodo pred uvozom prikazane v milimetrih.</div>
           <button id="laser-parse" class="btn">Uvozi branja</button>
         </div>
       </div>
@@ -385,42 +392,42 @@
   <div class="ed-wrap">
     <aside class="ed-tools" aria-label="Orodja risalnika">
       <div class="tool-group"><div class="tg-title">Osnovna orodja (8)</div>
-        <button class="tool" data-tool="select" aria-label="Izberi element (V)">⬚ Izberi <kbd>V</kbd></button>
-        <button class="tool" data-tool="line" aria-label="Nariši črto (L)">╱ Črta <kbd>L</kbd></button>
-        <button class="tool" data-tool="rect" aria-label="Nariši pravokotnik (R)">▭ Pravokotnik <kbd>R</kbd></button>
-        <button class="tool" data-tool="poly" aria-label="Nariši polilinijo (P)">⌇ Polilinija <kbd>P</kbd></button>
-        <button class="tool" data-tool="dim-h" aria-label="Vodoravna kota (D)">↔ Kota <kbd>D</kbd></button>
-        <button class="tool" data-tool="label" aria-label="Oznaka materiala (O)">✎ Oznaka <kbd>O</kbd></button>
-        <button class="tool" data-tool="cut" aria-label="Izrez ali odprtina">✂ Izrez</button>
-        <button class="tool" data-tool="move" aria-label="Premakni izbrano (M)">✥ Premik <kbd>M</kbd></button>
+        <button class="tool" data-tool="select">⬚ Izberi <kbd>V</kbd></button>
+        <button class="tool" data-tool="line">╱ Črta <kbd>L</kbd></button>
+        <button class="tool" data-tool="rect">▭ Pravokotnik <kbd>R</kbd></button>
+        <button class="tool" data-tool="poly">⌇ Polilinija <kbd>P</kbd></button>
+        <button class="tool" data-tool="dim-h">↔ Kota <kbd>D</kbd></button>
+        <button class="tool" data-tool="label">✎ Oznaka <kbd>O</kbd></button>
+        <button class="tool" data-tool="cut">✂ Izrez</button>
+        <button class="tool" data-tool="move">✥ Premik <kbd>M</kbd></button>
       </div>
       <details class="ed-more-tools" id="ed-more-tools">
         <summary class="ed-more-summary" id="ed-more-summary">Več orodij (18)</summary>
         <div class="tool-group"><div class="tg-title">Geometrija</div>
-          <button class="tool" data-tool="polygon" aria-label="Poligon">⬡ Poligon</button>
-          <button class="tool" data-tool="circle" aria-label="Krog (C)">◯ Krog <kbd>C</kbd></button>
-          <button class="tool" data-tool="arc" aria-label="Lok (A)">◠ Lok <kbd>A</kbd></button>
-          <button class="tool" data-tool="fillet" aria-label="Zaobljen rob">◠ Zaobljen rob</button>
+          <button class="tool" data-tool="polygon">⬡ Poligon</button>
+          <button class="tool" data-tool="circle">◯ Krog <kbd>C</kbd></button>
+          <button class="tool" data-tool="arc">◠ Lok <kbd>A</kbd></button>
+          <button class="tool" data-tool="fillet">◠ Zaobljen rob</button>
         </div>
         <div class="tool-group"><div class="tg-title">Preoblikovanje</div>
-          <button class="tool" data-tool="copy" aria-label="Kopiraj (X)">❐ Kopiraj <kbd>X</kbd></button>
-          <button class="tool" data-tool="rotate" aria-label="Zavrti">⟳ Zavrti</button>
-          <button class="tool" data-tool="mirror" aria-label="Zrcali">⇄ Zrcali</button>
-          <button class="tool" data-tool="divide" aria-label="Razdeli črto">⋮ Razdeli črto</button>
-          <button class="tool" data-tool="offset" aria-label="Vzporednica">≣ Vzporednica</button>
+          <button class="tool" data-tool="copy">❐ Kopiraj <kbd>X</kbd></button>
+          <button class="tool" data-tool="rotate">⟳ Zavrti</button>
+          <button class="tool" data-tool="mirror">⇄ Zrcali</button>
+          <button class="tool" data-tool="divide">⋮ Razdeli črto</button>
+          <button class="tool" data-tool="offset">≣ Vzporednica</button>
         </div>
         <div class="tool-group"><div class="tg-title">Dodatne kote</div>
-          <button class="tool" data-tool="dim-v" aria-label="Navpična kota">↕ Navpična <kbd>⇧V</kbd></button>
-          <button class="tool" data-tool="dim-aligned" aria-label="Poševna kota (Q)">⤢ Poševna <kbd>Q</kbd></button>
-          <button class="tool" data-tool="dim-chain" aria-label="Verižna kota (T)">⇔ Verižna <kbd>T</kbd></button>
-          <button class="tool" data-tool="dim-angle" aria-label="Kotna kota (G)">∠ Kotna <kbd>G</kbd></button>
-          <button class="tool" data-tool="dim-rad" aria-label="Radij">◔ Radij</button>
-          <button class="tool" data-tool="dim-dia" aria-label="Premer">⊘ Premer</button>
-          <button class="tool" data-tool="dim-elev" aria-label="Višinska kota (E)">▽ Višinska <kbd>E</kbd></button>
+          <button class="tool" data-tool="dim-v">↕ Navpična <kbd>⇧V</kbd></button>
+          <button class="tool" data-tool="dim-aligned">⤢ Poševna <kbd>Q</kbd></button>
+          <button class="tool" data-tool="dim-chain">⇔ Verižna <kbd>T</kbd></button>
+          <button class="tool" data-tool="dim-angle">∠ Kotna <kbd>G</kbd></button>
+          <button class="tool" data-tool="dim-rad">◔ Radij</button>
+          <button class="tool" data-tool="dim-dia">⊘ Premer</button>
+          <button class="tool" data-tool="dim-elev">▽ Višinska <kbd>E</kbd></button>
         </div>
         <div class="tool-group"><div class="tg-title">Tehnične oznake</div>
-          <button class="tool" data-tool="section" aria-label="Oznaka prereza">✂ Oznaka prereza</button>
-          <button class="tool" data-tool="detail" aria-label="Oznaka detajla">🔍 Oznaka detajla</button>
+          <button class="tool" data-tool="section">✂ Oznaka prereza</button>
+          <button class="tool" data-tool="detail">🔍 Oznaka detajla</button>
         </div>
       </details>
     </aside>
@@ -554,14 +561,13 @@
             <label class="grow chk-inline" title="Stranka že ima kovinske ali betonske stebričke – obračunajo se samo deske, nosilci in morebitna vmesna kovinska ojačitev"><input type="checkbox" id="wf-existing-posts"> Obstoječi stebrički stranke (samo menjava desk)</label>
             <label class="grow">Odtenek WoodCore®
               <select id="wf-color">
-                <option value="amazon-wood">Amazon Wood</option>
-                <option value="rustic-walnut">Rustic Walnut</option>
-                <option value="teak">Teak</option>
-                <option value="oak">Natural Oak</option>
-                <option value="anthracite">Anthracite</option>
-                <option value="light-grey">Light Grey</option>
-                <option value="cedar">Red Cedar</option>
-                <option value="chocolate">Dark Chocolate</option>
+                <option value="amazon-wood">Amazon wood</option>
+                <option value="ash-wood">Ash wood</option>
+                <option value="golden-teak">Golden teak</option>
+                <option value="burma-teak">Burma teak</option>
+                <option value="oak">Oak wood</option>
+                <option value="rustic-oak">Rustic oak</option>
+                <option value="rustic-walnut">Rustic walnut</option>
               </select>
             </label>
           </div>
@@ -661,13 +667,13 @@
             </label>
             <label class="grow">Odtenek WoodCore®
               <select id="d-color">
-                <option value="amazon-wood">Amazon Wood</option>
-                <option value="rustic-walnut">Rustic Walnut</option>
-                <option value="teak">Teak</option>
-                <option value="oak">Natural Oak</option>
-                <option value="anthracite">Anthracite</option>
-                <option value="light-grey">Light Grey</option>
-                <option value="chocolate">Dark Chocolate</option>
+                <option value="amazon-wood">Amazon wood</option>
+                <option value="ash-wood">Ash wood</option>
+                <option value="golden-teak">Golden teak</option>
+                <option value="burma-teak">Burma teak</option>
+                <option value="oak">Oak wood</option>
+                <option value="rustic-oak">Rustic oak</option>
+                <option value="rustic-walnut">Rustic walnut</option>
               </select>
             </label>
           </div>
@@ -690,7 +696,7 @@
           <div class="row">
             <label class="grow">Razmik podpor (mm) <input id="d-support-spacing" value="500"></label>
             <label class="grow">Višina terase (mm) <input id="d-height" value="150"></label>
-            <label class="grow">Največja višina (izravnava) <input id="d-hmax" value="150"></label>
+            <label class="grow">Največja višina izravnave (mm) <input id="d-hmax" value="150"></label>
             <label class="grow chk-inline"><input type="checkbox" id="d-fascia" checked> Zaključne letve</label>
           </div>
           <details class="adv-params" id="d-advanced">
@@ -833,12 +839,13 @@
             </label>
             <label class="grow">Odtenek WoodCore®
               <select id="fa-color">
-                <option value="amazon-wood">Amazon Wood</option>
-                <option value="rustic-walnut">Rustic Walnut</option>
-                <option value="teak">Teak</option>
-                <option value="oak">Natural Oak</option>
-                <option value="anthracite">Anthracite</option>
-                <option value="light-grey">Light Grey</option>
+                <option value="amazon-wood">Amazon wood</option>
+                <option value="ash-wood">Ash wood</option>
+                <option value="golden-teak">Golden teak</option>
+                <option value="burma-teak">Burma teak</option>
+                <option value="oak">Oak wood</option>
+                <option value="rustic-oak">Rustic oak</option>
+                <option value="rustic-walnut">Rustic walnut</option>
               </select>
             </label>
             <label class="grow">Dilatacijska reža (mm) <input id="fa-gap" value="5"></label>
@@ -847,7 +854,7 @@
             <label class="grow">Profil nosilnih letev
               <select id="fa-batten">
                 <option value="wpc-letev-40x60">WPC letev 40×60</option>
-                <option value="wc-macesen-40x60">Macesnov moral 40×60 (WoodCore)</option>
+                <option value="wc-macesen-40x60">Macesnov nosilec (moral) 40×60 (WoodCore)</option>
                 <option value="jeklo-40x40">Jekleni nosilec 40×40</option>
               </select>
             </label>
@@ -1178,7 +1185,7 @@
   <div class="m3-wrap">
     <aside class="m3-side">
       <div class="row bar">
-        <select id="m3-filter">
+        <select id="m3-filter" aria-label="Filter komponent v 3D drevesu">
           <option value="all">Vsi moduli</option>
           <option value="wpcfence">WPC ograja</option>
           <option value="deck">Terasa</option>
@@ -1384,15 +1391,19 @@
       <p>Roksal WPC Studio je lastniško orodje za projektiranje WPC konstrukcij. Uporaba je dovoljena v skladu
       z licenčnimi pogoji. Program je informativnega značaja: tehnične rešitve, izračuni (vključno z ocenami
       vetra, snega in razponov) so <b>informativni</b> in ne nadomeščajo presoje pooblaščenega projektanta.</p>
-      <h4>Politika zasebnosti</h4>
-      <p>Vsi podatki projektov, meritev in fotografij se obdelujejo <b>lokalno v vašem brskalniku</b> (localStorage /
-      IndexedDB) in se ne pošiljajo na strežnike Roksal. Edina izjema so <b>zahtevki za AI pomoč</b> (SOMA): besedilo
-      ukazov se za namen odgovora pošlje izbranemu zunanjemu ponudniku AI (Kado / CrowLLM). Ne vnašajte osebnih
-      podatkov, gesel ali zaupnih podatkov v sporočila AI. Povezava z AI je zaščitena z omejitvami izvora in
-      hitrostnimi omejitvami.</p>
+      <h4>Obdelava podatkov in zasebnost</h4>
+      <p>Roksal WPC Studio uporablja lokalno shrambo brskalnika za nastavitve, osnutke in delo brez povezave.
+      Podatki, ki jih stranka pošlje kot povpraševanje, ponudba, projekti ter delovni nalogi, se lahko obdelujejo
+      tudi v strežniški hrambi, kadar je ta storitev vključena. Podatki zahtevkov za AI pomoč se posredujejo
+      strežniku aplikacije in lahko izbranemu ponudniku AI zaradi priprave odgovora. V obrazce AI ne vnašajte
+      gesel ali podatkov, ki niso potrebni za zahtevo. Podatki se obdelujejo skladno z veljavnimi pravnimi
+      obvestili podjetja ROKSAL d.o.o.; informacije o upravljavcu, namenu, pravni podlagi, rokih hrambe,
+      prejemnikih in pravicah posameznikov preverite v uradni politiki zasebnosti.</p>
       <h4>Piškotki in lokalna shramba</h4>
-      <p>Program uporablja izključno lokalno shrambo brskalnika (nastavitve, projekti, varnostne kopije) in
-      service worker za delo brez povezave. Sledilnih piškotkov ni.</p>
+      <p>Aplikacija uporablja lokalno shrambo brskalnika in service worker za nastavitve, predpomnjenje ter
+      delo brez povezave. Strežniške funkcije lahko uporabljajo nujne sej­ne piškotke. Podrobnosti o piškotkih
+      in obdelovalcih so navedene v uradnem pravnem obvestilu; sledilnih piškotkov aplikacija ne namerava
+      uporabljati.</p>
       <h4>Omejitev odgovornosti</h4>
       <p>Program se dobavi „tako, kot je“. Roksal ne odgovarja za posredno ali posredno škodo, nastalo z uporabo
       programa. Nosilnost, statična ustreznost in skladnost z lokalnimi predpisi so v odgovornosti projektanta

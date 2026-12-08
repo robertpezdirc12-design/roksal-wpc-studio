@@ -15,6 +15,13 @@ function markSeen() {
   try { if (typeof localStorage !== 'undefined') localStorage.setItem(SEEN_KEY, '1'); } catch (e) { /* tiho */ }
 }
 
+// Portal/direct-route transitions dismiss onboarding deliberately; persist that dismissal
+// so reinitializing the welcome module after a role switch cannot resurrect the overlay.
+export function dismissWelcomeOverlay() {
+  markSeen();
+  if (typeof document !== 'undefined') document.getElementById('welcome-overlay')?.remove();
+}
+
 const ICONS = {
   wand: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 4V2M15 10V8M8 5h2M20 5h2M18.5 7.5 20 9M18.5 2.5 20 1M3 21l9-9M12.5 8.5l3 3"/></svg>',
   cube: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 12l9-5M12 12v10M12 12 3 7"/></svg>',
@@ -112,7 +119,7 @@ export function showWelcome(force = false) {
     <div class="w-portals" aria-label="Ločeni dostopi za Stranko, Monterja in Pisarno">
       <button type="button" class="w-portal-btn w-portal-hero" data-portal-entry="stranka">
         <b>🏠 Konfigurator za stranke · brezplačna ponudba & vzorec</b>
-        <span>4 koraki (L/U oblika, barva WoodCore®, vrata) · 15 let garancije · 9.321 zadovoljnih strank</span>
+        <span>Konfigurator za L/U oblike, WoodCore® barve in vrata · 15 let garancije · več kot 9.000 zadovoljnih strank</span>
       </button>
       <button type="button" class="w-portal-btn" data-portal-entry="monter">
         <b>🔧 Vstop za monterja (PIN)</b>

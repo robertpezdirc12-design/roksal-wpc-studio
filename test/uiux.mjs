@@ -33,6 +33,24 @@ console.log('Zagon aplikacije ...');
 await import('../js/main.js');
 await sleep(250);
 
+const expectedWoodCoreShades = ['amazon-wood', 'ash-wood', 'golden-teak', 'burma-teak', 'oak', 'rustic-oak', 'rustic-walnut'];
+for (const id of ['wf-color', 'd-color', 'fa-color']) {
+  const values = [...d.getElementById(id).options].map((option) => option.value);
+  ok(expectedWoodCoreShades.every((shade) => values.includes(shade)) && values.length === 7, `${id}: dejanska javna WoodCore paleta (7 odtenkov)`);
+}
+const fenceProfile = d.getElementById('wf-board');
+fenceProfile.value = 'wc-polna-100'; fenceProfile.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+ok([...d.getElementById('wf-color').options].some((option) => option.value === 'white'), 'wf-color: White ponujen za POLNA-100');
+fenceProfile.value = 'wpc-deska-21x140'; fenceProfile.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+ok(![...d.getElementById('wf-color').options].some((option) => option.value === 'white'), 'wf-color: White skrit za profile, ki ga ne podpirajo');
+const laserInput = d.getElementById('laser-paste');
+laserInput.value = '8.632 m\n45,5 cm\nnot a measurement';
+laserInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+const laserPreview = d.getElementById('laser-preview').textContent;
+ok(laserPreview.includes('8.632 m → 8632 mm') && laserPreview.includes('45,5 cm → 455 mm'), 'laser: decimalne pike/vejice se takoj pokažejo pretvorjene v mm');
+ok(laserPreview.includes('Vrstica 3') && d.getElementById('laser-preview').querySelector('.invalid'), 'laser: napačen zapis je označen pred uvozom');
+laserInput.value = ''; laserInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+
 // ================= 1. UKAZNA PALETA =================
 console.log('1) Ukazna paleta (Ctrl+K)');
 const P = await import('../js/palette.js');
@@ -219,7 +237,7 @@ await sleep(50);
 ok(Y.syncStatus().pending >= 0, 'sprememba zabeležena');
 await sleep(750);
 ok(Y.syncStatus().pending === 0, 'po umiritvi ni čakajočih sprememb');
-ok(d.getElementById('sync-text').textContent.includes('Shranjeno'), 'značka kaže shranjeno: ' + d.getElementById('sync-text').textContent);
+ok(d.getElementById('sync-text').textContent.includes('Centralna hramba ni potrjena'), 'značka ne trdi, da je projekt centralno shranjen brez strežniške potrditve: ' + d.getElementById('sync-text').textContent);
 // offline dogodek
 dom.window.dispatchEvent(new dom.window.Event('offline'));
 await sleep(30);
@@ -697,8 +715,9 @@ ok(d.querySelectorAll('#qc-container [data-ai-explain]').length >= 12, 'AI: gumb
 localStorage.setItem('roksal-copilot-cloud', 'on');
 localStorage.setItem('roksal-copilot-provider', 'auto');
 global.fetch = async (url, opts) => {
+  if (String(url).includes('/api/store')) return { ok: false, status: 503, json: async () => ({ error: 'test storage unavailable' }) };
+  if (String(url).includes('/api/ai/models')) return { ok: false, json: async () => ({}) };
   const body = JSON.parse(opts.body);
-  if (url.includes('/api/ai/models')) return { ok: false, json: async () => ({}) };
   ok(body.prompt_id === 'review' || body.prompt_id === 'explain' || body.prompt_id === 'customer', 'AI: prompt_id poslan strežniku (' + body.prompt_id + ')');
   const payloads = {
     review: '{"verdict":"Soliden projekt.","strengths":["Dobre dimenzije"],"risks":[{"title":"Ni meritev","detail":"Izmerite na terenu.","severity":"visoka"}],"suggestions":[{"title":"Meritve","detail":"Opravite terenski izmer."}],"questions":["Kakšna je podlaga?"]}',
@@ -1195,6 +1214,10 @@ console.log('31) Pozdravni zaslon: CTA, preskok, vračajoči uporabnik');
   ok(W.showWelcome(true) === true && d.getElementById('welcome-overlay') !== null, 'welcome: ponovni prikaz prek pomoči');
   d.getElementById('welcome-overlay').querySelector('[data-w="demo"]').click();
   ok(d.getElementById('welcome-overlay') === null, 'welcome: izbira akcije zapre zaslon');
+  W.showWelcome(true);
+  W.dismissWelcomeOverlay();
+  ok(W.welcomeSeen() === true && d.getElementById('welcome-overlay') === null && W.showWelcome(false) === false,
+    'welcome: portalni prehod trajno zabeleži zaprtje, overlay se po ponovni init ne vrne');
   ok(typeof W.initWelcome === 'function', 'welcome: init funkcija za zagon');
 }
 
@@ -1492,13 +1515,22 @@ console.log('36) Nadgradnje 1–6: agentni Ctrl+K dry-run, IndexedDB op-log, WCA
   // 6) Deljiva spletna povezava za stranko (#share=...) + komentar in potrditev stranke
   const snap = Sh.buildShareSnapshot();
   const shareUrl = Sh.buildShareUrl('https://roksal-wpc-studio.vercel.app/', snap);
+  const oldLocation = global.location;
+  global.location = new URL('https://roksal-wpc-studio.vercel.app/portal?tab=pisarna');
+  const canonicalShareUrl = Sh.buildShareUrl(undefined, snap);
+  if (oldLocation === undefined) delete global.location; else global.location = oldLocation;
+  ok(canonicalShareUrl.startsWith('https://roksal-wpc-studio.vercel.app/#share='), 'deljiva ponudba vedno izhaja iz javnega korena, ne iz poti /portal');
   const tok = shareUrl.split('#share=')[1];
   const decoded = Sh.decodeSharePayload(tok);
   ok(decoded && decoded.v === 1 && decoded.project.name === snap.project.name, 'deljiva povezava: kodiranje in dekodiranje #share= žetona ohrani projekt');
   click(d.getElementById('btn-customer'));
   d.getElementById('cv-client-name').value = 'Maja Kovač';
   d.getElementById('cv-client-comment').value = 'Potrjeno, barva antracit.';
+  const feedbackFetch = global.fetch;
+  global.fetch = async () => ({ ok: true, status: 200, json: async () => ({ ok: true, feedbackCount: 1 }) });
   click(d.getElementById('cv-approve-btn'));
+  await sleep(10);
+  global.fetch = feedbackFetch;
   ok(d.getElementById('cv-feedback-log').textContent.includes('Maja Kovač') && d.getElementById('cv-feedback-log').textContent.includes('Potrjeno'),
     'pogled za stranko: oddaja potrditve in komentarja stranke z imenom in časovnim žigom');
   click(d.getElementById('cv-close'));
@@ -1535,6 +1567,14 @@ console.log('REGRESIJA: izris portala za stranke');
   const portalMod = await import('../js/portals.js');
   const host = d.getElementById('customer-portal');
   ok(!!host, 'portal: <main id="customer-portal"> obstaja v index.html');
+  portalMod.syncPublicSeo('/izris/terasa');
+  ok(document.title.includes('terasa') && document.querySelector('link[rel="canonical"]').href.endsWith('/izris/terasa'),
+    'SEO: stran terase nastavi lasten title in canonical');
+  portalMod.syncPublicSeo('/ponudba/POV-TEST');
+  ok(document.querySelector('meta[name="robots"]').content === 'noindex, nofollow'
+    && document.querySelector('link[rel="canonical"]').href.endsWith('/ponudba'),
+    'SEO: osebne ponudbe izključene iz indeksiranja in canonical ne vsebuje kode');
+  portalMod.syncPublicSeo('/');
 
   portalMod.enterCustomerPortal('', { tab: 'home' });
   await sleep(120);
@@ -1557,6 +1597,21 @@ console.log('REGRESIJA: izris portala za stranke');
   ok(host.querySelectorAll('.cp-swatch-tile').length >= 3, 'config: barvni odtenki so izrisani');
   ok(host.querySelectorAll('[data-cp-surface]').length >= 2, 'config: izbirnik površine deske (terase) je viden');
   ok(host.querySelectorAll('[data-cp-delivery]').length >= 2, 'config: izbira dostava/prevzem je vidna');
+  ok(!!host.querySelector('#cp-copy-design-link'), 'config: gumb za varno deljenje konfiguracije je viden');
+  host.querySelector('#cp-len').value = '6200';
+  const configUrl = new URL(portalMod.buildCustomerConfigLink(), 'https://example.test');
+  const sharedCfg = JSON.parse(configUrl.searchParams.get('cfg'));
+  ok(configUrl.pathname === '/izris/terasa' && sharedCfg.l === '6200'
+    && !/name|phone|email|address|note/i.test(configUrl.search),
+    'konfiguracijska povezava ohrani mere, ne vsebuje osebnih podatkov');
+  try { sessionStorage.removeItem('roksal-cp-draft-v1'); } catch {}
+  ok(portalMod.applySharedCustomerConfig(JSON.stringify({ c: 'deck', p: 'wc-klasik-4000', k: 'amazon-wood', l: 6100, w: 3400, m: false })),
+    'konfiguracijska povezava se varno dekodira in validira');
+  portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
+  ok(host.querySelector('#cp-len')?.value === '6100' && host.querySelector('#cp-dim2')?.value === '3400',
+    'odprta deljena povezava obnovi konfiguracijo');
+  ok(!portalMod.applySharedCustomerConfig(JSON.stringify({ c: 'invalid', p: 'unknown' })),
+    'konfiguracijska povezava zavrne neznano kategorijo');
   ok(host.querySelector('#cp-side-b').closest('label').hidden && host.querySelector('#cp-side-c').closest('label').hidden,
     'config: pri navadni obliki sta stranici B in C skriti (hidden premaga .grow display:flex)');
 

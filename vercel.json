@@ -3,6 +3,9 @@
   "installCommand": "npm install --omit=dev --ignore-scripts",
   "outputDirectory": "public",
   "rewrites": [
+    { "source": "/monter", "destination": "/index.html" },
+    { "source": "/pisarna", "destination": "/index.html" },
+    { "source": "/stranka", "destination": "/index.html" },
     { "source": "/portal", "destination": "/index.html" },
     { "source": "/osebje", "destination": "/index.html" },
     { "source": "/izris", "destination": "/index.html" },
@@ -14,7 +17,7 @@
   ],
   "headers": [
     {
-      "source": "/(portal|osebje|ponudba|ponudba/.*)",
+      "source": "/(portal|osebje|monter|pisarna|stranka|ponudba|ponudba/.*)",
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
       ]

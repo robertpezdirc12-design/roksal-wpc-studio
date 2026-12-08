@@ -20,7 +20,7 @@ const dl = (name, content, mime = 'text/plain') => {
 
 // ================= DXF (izvoz 2D) =================
 function dxfPair(code, value) { return `${code}\n${value}\n`; }
-export function exportDXF(viewId = null) {
+export function exportDXF(viewId = null, download = true) {
   const views = viewId ? [state.views.find(v => v.id === viewId)] : state.views;
   let out = dxfPair(0, 'SECTION') + dxfPair(2, 'ENTITIES');
   for (const v of views) {
@@ -56,7 +56,7 @@ export function exportDXF(viewId = null) {
     }
   }
   out += dxfPair(0, 'ENDSEC') + dxfPair(0, 'EOF');
-  dl(`risbe-${state.project.number || 'projekt'}.dxf`, out, 'application/dxf');
+  if (download) dl(`risbe-${state.project.number || 'projekt'}.dxf`, out, 'application/dxf');
   return out;
 }
 
@@ -147,7 +147,7 @@ function triNormal(t) {
   const l = Math.hypot(n[0], n[1], n[2]) || 1;
   return [n[0] / l, n[1] / l, n[2] / l];
 }
-export function exportSTL() {
+export function exportSTL(download = true) {
   const els = allElements3D();
   let out = `solid roksal_${state.project.number || 'model'}\n`;
   for (const e of els) {
@@ -159,7 +159,7 @@ export function exportSTL() {
     }
   }
   out += `endsolid roksal\n`;
-  dl(`model-${state.project.number || '3d'}.stl`, out, 'model/stl');
+  if (download) dl(`model-${state.project.number || '3d'}.stl`, out, 'model/stl');
   return out;
 }
 
@@ -248,7 +248,7 @@ export function export3MF() {
 }
 
 // ================= STEP (površinski FACETED – POLY_LOOP) =================
-export function exportSTEP() {
+export function exportSTEP(download = true) {
   const els = allElements3D();
   let id = 100;
   const lines = [];
@@ -287,7 +287,7 @@ DATA;
 ${lines.join('\n')}
 ENDSEC;
 END-ISO-10303-21;`;
-  dl(`model-${state.project.number || '3d'}.step`, content, 'application/step');
+  if (download) dl(`model-${state.project.number || '3d'}.step`, content, 'application/step');
   return content;
 }
 
@@ -389,9 +389,9 @@ export function exportPackage() {
     { name: 'projekt.json', content: exportJSONSafe() },
     { name: 'kosovnica.csv', content: bomCSV },
     { name: 'razrez.csv', content: cutCSV },
-    { name: 'risbe.dxf', content: exportDXF() },
-    { name: 'model.stl', content: exportSTL() },
-    { name: 'model.step', content: exportSTEP() },
+    { name: 'risbe.dxf', content: exportDXF(null, false) },
+    { name: 'model.stl', content: exportSTL(false) },
+    { name: 'model.step', content: exportSTEP(false) },
     { name: 'PREBERI-ME.txt', content: readme },
   ]);
   dl(`paket-${p.number || 'projekt'}-${p.rev || 'A'}.zip`, zip);
@@ -891,7 +891,7 @@ export function buildXLSX() {
   return zipStore(buildXLSXFiles(buildXLSXSheetData()));
 }
 export function exportXLSX() {
-  dl(`kosovnica-${state.project.number || 'projekt'}.xlsx`, zipStore(buildXLSX()));
+  dl(`kosovnica-${state.project.number || 'projekt'}.xlsx`, buildXLSX());
   return true;
 }
 

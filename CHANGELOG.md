@@ -3,6 +3,12 @@
 Vse pomembnejše spremembe projekta. Format sledi [Keep a Changelog](https://keepachangelog.com/sl/1.1.0/),
 številčenje izdaj pa [SemVer](https://semver.org/lang/sl/).
 
+## [Unreleased]
+
+- Usklajena javna WoodCore paleta s katalogom v aplikaciji; konfiguratorji zdaj prikazujejo prave profile/odtenke, vključno z omejitvijo White samo za pokončni POLNA-100.
+- Odstranjeni zastareli datumi akcij/kolektivnega dopusta; trditve o obsegu zaokrožene za manj hitro zastaranje.
+- Izboljšani oznaki enot in višine izravnave ter pojasnjen naziv macesnovega nosilca.
+
 ## [1.7.0] – 2026-12-06
 
 ### Fotografija objekta → 1-klik Fotomontaža, 4-stopenjski sledilnik `POV-...` (0 €) in odprema vzorcev v Pisarni
@@ -21,7 +27,7 @@ Vse pomembnejše spremembe projekta. Format sledi [Keep a Changelog](https://kee
 
 ### Javna promocijska vstopna stran na `/` in strogo zaklenjen CAD Studio do prijave
 - **Promocijska vstopna stran Roksal `WoodCore®` na osnovnem naslovu `/` (`js/portals.js`, `css/app.css`):**
-  - Obiskovalec na `/` ne pade več v surovi inženirski CAD generator ali demo cene, temveč najprej vidi predstavitveno stran **Roksal `WoodCore®` Kranj** z arhitekturnim prikazom terase/ograje/fasade, 4 klikljivimi programskimi karticami (*Terase*, *Prečne L/U ograje*, *Pokončne ograje*, *Prezračevane fasade & nadstreški*), 8-barvno paleto za takojšnje naročilo brezplačnega vzorca po pošti, mnenji naročnikov in 3 ločenimi vstopnimi karticami (**Stranka** · **Monter** · **Lastnik / Pisarna Kranj**).
+  - Obiskovalec na `/` ne pade več v surovi inženirski CAD generator ali demo cene, temveč najprej vidi predstavitveno stran **Roksal `WoodCore®` Kranj** z arhitekturnim prikazom terase/ograje/fasade, 4 klikljivimi programskimi karticami (*Terase*, *Prečne L/U ograje*, *Pokončne ograje*, *Prezračevane fasade & nadstreški*), 7 standardnih odtenkov (5 KLASIK + 2 RUSTIK) ter White, omejen na pokončni profil POLNA-100, mnenji naročnikov in 3 ločenimi vstopnimi karticami (**Stranka** · **Monter** · **Lastnik / Pisarna Kranj**).
 - **Stroga zaklenjenost CAD Studia za neprijavljene (`js/portals.js`, `js/main.js`, `js/palette.js`, `css/app.css`):**
   - Dokler uporabnik ne opravi veljavne strežniške prijave kot **Lastnik / Pisarna** (`geslo` ali pooblaščen `Google SSO`) oz. **Monter** (`PIN` ali `Google SSO`), sta `.topbar` in `main` zaklenjena tako z `inert` kot s CSS `visibility: hidden; pointer-events: none`, globalne bližnjice (`Ctrl+K`, `Ctrl+S`, `Ctrl+P`, `?`) so blokirane, v ozadju pa se ne nalagajo demo kalkulacije cen (`0 €`).
   - Klik na **»Odjava«** v katerikoli vlogi počisti sejo in piškotek ter takoj znova zaklene CAD Studio nazaj na javno promocijsko stran.
@@ -104,7 +110,7 @@ Vse pomembnejše spremembe projekta. Format sledi [Keep a Changelog](https://kee
   - **Monter (`?portal=monter` / osebni PIN `INSTALLER_PINS` ali povezava `#nalog=...`):** zaklenjena vloga in **strogo odstranjene vse cene, marže, ponudbe in TRR podatki** tako na strežniku (`stripFinancials`) kot v DOM/CSS; prikaz dodeljenega naloga, terenskih meritev, kosovnice količin, razreza z QR nalepkami, WoodCore kontrolnega lista ter oddaja podpisanega primopredajnega zapisnika in fotografije nazaj v Pisarno.
   - **Stranka (`?portal=stranka` / `#share=...`):** samostojen javni WoodCore® konfigurator za hitro povpraševanje (terasa, vodoravna/pokončna ograja, pregradna stena nadstreška, fasada, napušč; izbira profila, barvnega odtenka in možnosti *obstoječih stebričkov*) ter vstop v osebno ponudbo s podpisom in UPN QR / Stripe plačilom arabe, popolnoma ločen od pisarniškega CAD vmesnika.
 - **Sistem Roksal `WoodCore®` in 15-letna garancijska pravila:**
-  - Katalog 14 realnih `WoodCore®` profilov (`KLASIK 150×25` in `RUSTIC 150×25` v kombinaciji `4000 + 2200 mm`, WPC podložna letev `40×30×2200`, Alu podložna cev `40×20×6000` za nizke terase `45 mm`, zaključna letev `45×55`, `ROMB 67×26×5800` z obvezno notranjo ALU cevjo, `POLNA DESKA-100 100×12×5800` samo pokončno, `POLNA DESKA-128 128×16×2200`, ročaj `92×45×5800`, `KUBO 80×42×5800` z ALU jedrom, macesnov moral `40×60`, vmesna kovinska ojačitev) ter 8 WoodCore barvnih odtenkov (*Amazon Wood*, *Rustic Walnut*, *Teak*, *Natural Oak*, *Anthracite*, *Light Grey*, *Red Cedar*, *Dark Chocolate*).
+  - Katalog 14 realnih `WoodCore®` profilov (`KLASIK 150×25` in `RUSTIC 150×25` v kombinaciji `4000 + 2200 mm`, WPC podložna letev `40×30×2200`, Alu podložna cev `40×20×6000` za nizke terase `45 mm`, zaključna letev `45×55`, `ROMB 67×26×5800` z obvezno notranjo ALU cevjo, `POLNA DESKA-100 100×12×5800` samo pokončno, `POLNA DESKA-128 128×16×2200`, ročaj `92×45×5800`, `KUBO 80×42×5800` z ALU jedrom, macesnov nosilec (moral) `40×60`, vmesna kovinska ojačitev) ter 7 standardnih WoodCore odtenkov (*Amazon wood*, *Ash wood*, *Golden teak*, *Burma teak*, *Oak wood*, *Rustic oak*, *Rustic walnut*) in poseben *White* odtenek samo za pokončni `POLNA-100`.
   - Način ograje **»Obstoječi stebrički stranke (samo menjava desk)«** brez obračuna novih stebrov/temeljev in s samodejno vertikalno kovinsko ojačitvijo pri širokih poljih (`> 1500 mm`), mešana optimizacija razreza `4,0 m + 2,2 m` ter 5 novih vgrajenih `WoodCore®` predlog (vključno s pregradno steno nadstreška in napuščem).
   - Garancijska kontrola `runWoodCoreChecks()` v `js/kontrola.js` (prepoved vodoravne vgradnje `POLNA-100` na ograjah, padec terase `≥ 1 %`, čelni rez `5°` in drenažne luknje `Ø 4,2 mm` `50 mm` od roba, predvrtanje `Ø 4,2–4,5 mm` in vgradna globina fasade `71 / 75 mm`).
 
