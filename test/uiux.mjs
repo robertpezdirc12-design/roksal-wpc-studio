@@ -1527,5 +1527,66 @@ console.log('36) Nadgradnje 1–6: agentni Ctrl+K dry-run, IndexedDB op-log, WCA
   click(d.getElementById('hist-close'));
 }
 
+// ================= REGRESIJA: IZRIS PORTALA (v2.2.x) =================
+// Prepreči tiho regresijo, ko se pogled ne izriše (prazen DOM, manjkajoča
+// funkcija ali vezave dogodkov zunaj renderCustomerPortal()).
+console.log('REGRESIJA: izris portala za stranke');
+{
+  const portalMod = await import('../js/portals.js');
+  const host = d.getElementById('customer-portal');
+  ok(!!host, 'portal: <main id="customer-portal"> obstaja v index.html');
+
+  portalMod.enterCustomerPortal('', { tab: 'home' });
+  await sleep(120);
+  const homeHtml = host.innerHTML;
+  ok(homeHtml.length > 5000, 'home: izrisana vsebina (' + homeHtml.length + ' znakov, mora biti > 5000)');
+  ok(!!host.querySelector('h1'), 'home: vsebuje H1 (promocijska stran se izriše)');
+  ok(host.querySelectorAll('section').length >= 5, 'home: vsaj 5 sekcij (najdenih ' + host.querySelectorAll('section').length + ')');
+  ok(host.querySelectorAll('img').length >= 5, 'home: vsaj 5 slik (najdenih ' + host.querySelectorAll('img').length + ')');
+
+  portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
+  await sleep(120);
+  ok(host.innerHTML.length > 5000, 'config: izrisana vsebina (' + host.innerHTML.length + ' znakov)');
+  const grid = host.querySelector('.cp-grid');
+  ok(!!grid, 'config: mreža .cp-grid obstaja');
+  ok(!!grid && grid.children.length === 2 && grid.children[0].classList.contains('cp-form-card') && grid.children[1].classList.contains('cp-preview-card'),
+    'config: .cp-grid ima točno obrazec + predogled v pravilnem vrstnem redu');
+  ok(!!host.querySelector('#cp-len') && !!host.querySelector('#cp-dim2'), 'config: vnosni polji Dolžina in druga mera sta prisotni');
+  ok(!!host.querySelector('#cp-submit-inq'), 'config: gumb za oddajo povpraševanja obstaja');
+  ok(host.querySelectorAll('.cp-prof-card').length >= 2, 'config: kartice WoodCore profila so izrisane');
+  ok(host.querySelectorAll('.cp-swatch-tile').length >= 3, 'config: barvni odtenki so izrisani');
+  ok(host.querySelectorAll('[data-cp-surface]').length >= 2, 'config: izbirnik površine deske (terase) je viden');
+  ok(host.querySelectorAll('[data-cp-delivery]').length >= 2, 'config: izbira dostava/prevzem je vidna');
+  ok(host.querySelector('#cp-side-b').closest('label').hidden && host.querySelector('#cp-side-c').closest('label').hidden,
+    'config: pri navadni obliki sta stranici B in C skriti (hidden premaga .grow display:flex)');
+
+  portalMod.enterCustomerPortal('', { tab: 'my' });
+  await sleep(120);
+  ok(host.innerHTML.length > 800, 'my: izrisana vsebina (' + host.innerHTML.length + ' znakov)');
+  ok(!!host.querySelector('h1'), 'my: vsebuje H1');
+
+  const views = ['home', 'config', 'my', 'quote'];
+  for (const tab of views) {
+    portalMod.enterCustomerPortal('', { tab });
+    await sleep(80);
+    ok(host.innerHTML.trim().length > 500, 'pogled "' + tab + '": ni prazen (' + host.innerHTML.trim().length + ' znakov)');
+  }
+
+  portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
+  await sleep(120);
+  const lenInp = host.querySelector('#cp-len');
+  const submitBtn = host.querySelector('#cp-submit-inq');
+  if (lenInp && submitBtn) {
+    lenInp.value = '100';
+    submitBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    await sleep(250);
+    const errLen = host.querySelector('#cp-err-len');
+    ok(errLen && errLen.textContent.trim().length > 0, 'ponudba: neveljavna mera sproži vidno napako POD poljem (#cp-err-len)');
+    ok(lenInp.getAttribute('aria-invalid') === 'true', 'ponudba: polje dobi aria-invalid="true"');
+  } else {
+    ok(false, 'ponudba: gumb in polje za dolžino morata obstajati za test vezav');
+  }
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

@@ -1984,10 +1984,13 @@ body.theme-dark .cp-prof-card.active { background: #1e3a5f; border-color: #60a5f
 .cp-prof-meta b { display: block; font-size: 12px; }
 .cp-prof-meta span { display: block; font-size: 11px; opacity: .82; line-height: 1.25; }
 .cp-prof-meta small.cp-prof-stock { display: block; font-size: 10px; color: #16a34a; margin-top: 2px; font-weight: 600; }
-.cp-surface-cards { display: flex; gap: 8px; flex-wrap: wrap; }
+.cp-surface-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .cp-surface-card { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 1.5px solid var(--v2-line,#e2e8f0); border-radius: 8px; background: var(--v2-surface-2,#f8fafc); cursor: pointer; font-size: 12px; }
 .cp-surface-card.active { border-color: var(--v2-accent,#0f4c5c); background: var(--v2-accent-soft,rgba(15,76,92,.08)); }
 .cp-surface-card small { font-size: 10px; opacity: .7; }
+.cp-delivery { border: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.cp-delivery legend { font-size: 12.5px; font-weight: 600; padding: 0; margin-bottom: 4px; }
+body.theme-dark .cp-delivery legend { color: #f1f5f9; }
 .cp-swatches-labeled { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 7px; }
 .cp-swatch-tile { display: flex; align-items: center; gap: 7px; border: 1.5px solid var(--v2-line, #cbd5e1); background: var(--v2-surface-2, #f8fafc); color: inherit; border-radius: 9px; padding: 5px 7px; cursor: pointer; text-align: left; }
 body.theme-dark .cp-swatch-tile { background: #1e293b; border-color: #334155; color: #f1f5f9; }
@@ -2008,8 +2011,10 @@ body.theme-dark .cp-review { background: #1e293b; border-left-color: #d97706; }
 .wf-shape-bar .btn.active { background: #2563eb; border-color: #2563eb; color: #ffffff; }
 
 /* v1.8.0: Prave referenčne fotografije Roksal WoodCore®, čista prodajna vstopna stran na '/' in ločen '/portal' */
+/* LEGACY CAD (studio) chrome: #main-content je <div> (v2.1.2) – prej <main>, kar je skrivalo tudi
+   <main id="customer-portal"> in s tem odvzelo glavno oznako (main) bralnikom zaslona. */
 body.portal-stranka .topbar,
-body.portal-stranka main,
+body.portal-stranka #main-content,
 body.portal-stranka #monter-portal-bar { visibility: hidden !important; pointer-events: none !important; }
 body.portal-stranka .soma-fab,
 body.portal-stranka .soma-panel { display: none !important; }
@@ -2335,6 +2340,7 @@ body.theme-dark .cp-consent-box { background: #1e293b; border-color: #334155; }
   display: inline !important;
   font-size: inherit !important;
 }
+.cp-form-card label.grow[hidden], .cp-form-card input[hidden] { display: none !important; }
 .cp-form-card label.grow {
   display: flex;
   flex-direction: column;
