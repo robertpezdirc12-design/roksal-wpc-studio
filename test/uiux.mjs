@@ -237,7 +237,7 @@ await sleep(50);
 ok(Y.syncStatus().pending >= 0, 'sprememba zabeležena');
 await sleep(750);
 ok(Y.syncStatus().pending === 0, 'po umiritvi ni čakajočih sprememb');
-ok(d.getElementById('sync-text').textContent.includes('Shranjeno'), 'značka kaže shranjeno: ' + d.getElementById('sync-text').textContent);
+ok(d.getElementById('sync-text').textContent.includes('Centralna hramba ni potrjena'), 'značka ne trdi, da je projekt centralno shranjen brez strežniške potrditve: ' + d.getElementById('sync-text').textContent);
 // offline dogodek
 dom.window.dispatchEvent(new dom.window.Event('offline'));
 await sleep(30);
@@ -715,8 +715,9 @@ ok(d.querySelectorAll('#qc-container [data-ai-explain]').length >= 12, 'AI: gumb
 localStorage.setItem('roksal-copilot-cloud', 'on');
 localStorage.setItem('roksal-copilot-provider', 'auto');
 global.fetch = async (url, opts) => {
+  if (String(url).includes('/api/store')) return { ok: false, status: 503, json: async () => ({ error: 'test storage unavailable' }) };
+  if (String(url).includes('/api/ai/models')) return { ok: false, json: async () => ({}) };
   const body = JSON.parse(opts.body);
-  if (url.includes('/api/ai/models')) return { ok: false, json: async () => ({}) };
   ok(body.prompt_id === 'review' || body.prompt_id === 'explain' || body.prompt_id === 'customer', 'AI: prompt_id poslan strežniku (' + body.prompt_id + ')');
   const payloads = {
     review: '{"verdict":"Soliden projekt.","strengths":["Dobre dimenzije"],"risks":[{"title":"Ni meritev","detail":"Izmerite na terenu.","severity":"visoka"}],"suggestions":[{"title":"Meritve","detail":"Opravite terenski izmer."}],"questions":["Kakšna je podlaga?"]}',
@@ -1521,7 +1522,11 @@ console.log('36) Nadgradnje 1–6: agentni Ctrl+K dry-run, IndexedDB op-log, WCA
   click(d.getElementById('btn-customer'));
   d.getElementById('cv-client-name').value = 'Maja Kovač';
   d.getElementById('cv-client-comment').value = 'Potrjeno, barva antracit.';
+  const feedbackFetch = global.fetch;
+  global.fetch = async () => ({ ok: true, status: 200, json: async () => ({ ok: true, feedbackCount: 1 }) });
   click(d.getElementById('cv-approve-btn'));
+  await sleep(10);
+  global.fetch = feedbackFetch;
   ok(d.getElementById('cv-feedback-log').textContent.includes('Maja Kovač') && d.getElementById('cv-feedback-log').textContent.includes('Potrjeno'),
     'pogled za stranko: oddaja potrditve in komentarja stranke z imenom in časovnim žigom');
   click(d.getElementById('cv-close'));

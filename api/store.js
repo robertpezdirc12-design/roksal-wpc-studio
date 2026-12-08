@@ -6,7 +6,8 @@
 //       * pisarna | monter: workorder.list (monter vidi izključno svoje dodeljene naloge, 100 % brez cen)
 //       * stranka (Google seja): customer.my_items (izključno lastni e-naslov)
 //       * capability žetoni: inquiry.submit, GET/POST nalog (obstoječ neuganljiv DN-...), GET/POST share (obstoječ sh-... ali HMAC podpis)
-//   - 3-stopenjska trajna hramba: Postgres Pool (portal_records) -> Vercel KV / Upstash REST -> pomnilnik instance.
+//   - Produkcija: izključno centralni PostgreSQL za poslovne zapise; brez KV/pomnilniškega potrjevanja.
+//     Lokalna IndexedDB je odjemalski predpomnilnik in lahko čaka na sinhronizacijo, ni vir resnice.
 const crypto = require('crypto');
 const {
   getSessionFromReq,
@@ -56,13 +57,18 @@ function stripFinancials(val) {
 let _pgPool = null;
 let _pgSchemaEnsured = false;
 
+function getDatabaseUrl() {
+  return String(process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || process.env.POSTGRES_URL_NON_POOLING || '').trim();
+}
+
 function getDbPool() {
-  if (!process.env.DATABASE_URL) return null;
+  const connectionString = getDatabaseUrl();
+  if (!connectionString) return null;
   if (_pgPool) return _pgPool;
   try {
     const { Pool } = require('pg');
     _pgPool = new Pool({
-      connectionString: process.env.DATABASE_URL,
+      connectionString,
       max: 3,
       idleTimeoutMillis: 15000,
       connectionTimeoutMillis: 5000,
@@ -111,6 +117,10 @@ async function ensurePortalSchema(pool) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS audit_org_idx ON audit_log(org_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS portal_migrations (
+      name TEXT PRIMARY KEY,
+      completed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
   `);
   _pgSchemaEnsured = true;
 }
@@ -209,19 +219,95 @@ async function kvPipeline(cmds) {
   return r.json();
 }
 
-// ---- Enotni vmesnik za portal_records (Postgres -> KV -> spomin) ----
+// Enkratni uvoz stare produkcijske KV evidence v PostgreSQL. Po uspehu se zapisi
+// berejo izključno iz PostgreSQL; ob napaki se migracija ponovi pri naslednjem klicu.
+async function migrateLegacyKvKind(pool, kind) {
+  if (!isProdEnv() || !pool || !hasKv()) return;
+  const migrationName = `kv-to-postgres:${kind}:v1`;
+  const done = await pool.query('SELECT 1 FROM portal_migrations WHERE name = $1 LIMIT 1', [migrationName]);
+  if (done.rows.length) return;
+  try {
+    const pageSize = 500;
+    let start = 0;
+    while (true) {
+      const index = await kvPipeline([['ZREVRANGE', `roksal:idx:${kind}`, start, start + pageSize - 1]]);
+      const keys = index?.[0]?.result;
+      if (!Array.isArray(keys) || !keys.length) break;
+      for (let offset = 0; offset < keys.length; offset += 50) {
+        const page = keys.slice(offset, offset + 50);
+        const records = await kvPipeline(page.map((key) => ['GET', `roksal:rec:${key}`]));
+        for (let i = 0; i < page.length; i++) {
+          const raw = records?.[i]?.result;
+          if (!raw) continue; // KV TTL may have expired before migration.
+          const payload = JSON.parse(raw);
+          if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('legacy_record_invalid');
+          const recordKey = String(page[i]).slice(0, 200);
+          const ownerRef = String(payload.verifiedEmail || payload.email || payload.installer || payload.project?.clientEmail || '').trim().toLowerCase().slice(0, 160);
+          await pool.query(
+            `INSERT INTO portal_records (key, kind, owner_ref, payload, updated_at)
+             VALUES ($1, $2, $3, $4, now()) ON CONFLICT (key) DO NOTHING`,
+            [recordKey, kind, ownerRef, JSON.stringify(payload)]
+          );
+        }
+      }
+      start += keys.length;
+      if (keys.length < pageSize) break;
+    }
+    await pool.query('INSERT INTO portal_migrations (name) VALUES ($1) ON CONFLICT (name) DO NOTHING', [migrationName]);
+  } catch (error) {
+    throw durableStorageError(error);
+  }
+}
+
+async function importLegacyKvRecord(pool, kind, id) {
+  if (!isProdEnv() || !pool || !hasKv()) return null;
+  const key = `${kind}_${id}`;
+  try {
+    const result = await kvPipeline([['GET', `roksal:rec:${key}`]]);
+    const raw = result?.[0]?.result;
+    if (!raw) return null;
+    const payload = JSON.parse(raw);
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('legacy_record_invalid');
+    const ownerRef = String(payload.verifiedEmail || payload.email || payload.installer || payload.project?.clientEmail || '').trim().toLowerCase().slice(0, 160);
+    await pool.query(
+      `INSERT INTO portal_records (key, kind, owner_ref, payload, updated_at)
+       VALUES ($1, $2, $3, $4, now()) ON CONFLICT (key) DO NOTHING`,
+      [key, kind, ownerRef, JSON.stringify(payload)]
+    );
+    const stored = await pool.query('SELECT payload FROM portal_records WHERE key = $1', [key]);
+    if (!stored.rows.length) return null;
+    return typeof stored.rows[0].payload === 'string' ? JSON.parse(stored.rows[0].payload) : stored.rows[0].payload;
+  } catch (error) {
+    throw durableStorageError(error);
+  }
+}
+
+// ---- portal_records: PostgreSQL v produkciji; KV/pomnilnik samo v neprodukcijskem okolju ----
+function durableStorageError(cause = null) {
+  const error = new Error('Centralni PostgreSQL hramba ni nastavljena ali dosegljiva.');
+  error.code = 'DURABLE_STORAGE_UNAVAILABLE';
+  if (cause) error.cause = cause;
+  return error;
+}
+
 async function savePortalRecord(kind, id, payload, ownerRef = '') {
   const key = `${kind}_${id}`;
   const pool = getDbPool();
+  if (isProdEnv() && !pool) throw durableStorageError();
   if (pool) {
-    await ensurePortalSchema(pool);
-    await pool.query(
-      `INSERT INTO portal_records (key, kind, owner_ref, payload, updated_at)
-       VALUES ($1, $2, $3, $4, now())
-       ON CONFLICT (key) DO UPDATE SET owner_ref = $3, payload = $4, updated_at = now()`,
-      [key, kind, String(ownerRef || '').toLowerCase().slice(0, 160), JSON.stringify(payload)]
-    );
-    return 'postgres';
+    try {
+      await ensurePortalSchema(pool);
+      await pool.query(
+        `INSERT INTO portal_records (key, kind, owner_ref, payload, updated_at)
+         VALUES ($1, $2, $3, $4, now())
+         ON CONFLICT (key) DO UPDATE SET owner_ref = $3, payload = $4, updated_at = now()`,
+        [key, kind, String(ownerRef || '').toLowerCase().slice(0, 160), JSON.stringify(payload)]
+      );
+      return 'postgres';
+    } catch (error) {
+      if (isProdEnv()) throw durableStorageError(error);
+      throw error;
+    }
   }
   if (hasKv()) {
     try {
@@ -241,18 +327,26 @@ async function savePortalRecord(kind, id, payload, ownerRef = '') {
 }
 
 async function loadPortalRecord(kind, id, memMap) {
-  if (memMap && memMap.has(id)) return memMap.get(id);
-  const key = `${kind}_${id}`;
   const pool = getDbPool();
+  if (isProdEnv() && !pool) throw durableStorageError();
+  if (!isProdEnv() && memMap && memMap.has(id)) return memMap.get(id);
+  const key = `${kind}_${id}`;
   if (pool) {
-    await ensurePortalSchema(pool);
-    const rs = await pool.query('SELECT payload FROM portal_records WHERE key = $1', [key]);
-    if (rs.rows.length) {
-      const val = typeof rs.rows[0].payload === 'string' ? JSON.parse(rs.rows[0].payload) : rs.rows[0].payload;
-      if (memMap) memMap.set(id, val);
-      return val;
+    try {
+      await ensurePortalSchema(pool);
+      const rs = await pool.query('SELECT payload FROM portal_records WHERE key = $1', [key]);
+      if (rs.rows.length) {
+        const val = typeof rs.rows[0].payload === 'string' ? JSON.parse(rs.rows[0].payload) : rs.rows[0].payload;
+        if (memMap) memMap.set(id, val);
+        return val;
+      }
+      const legacy = await importLegacyKvRecord(pool, kind, id);
+      if (legacy && memMap) memMap.set(id, legacy);
+      return legacy;
+    } catch (error) {
+      if (isProdEnv()) throw durableStorageError(error);
+      throw error;
     }
-    return null;
   }
   if (hasKv()) {
     try {
@@ -270,13 +364,20 @@ async function loadPortalRecord(kind, id, memMap) {
 
 async function listPortalRecords(kind, memMap, limit = 100) {
   const pool = getDbPool();
+  if (isProdEnv() && !pool) throw durableStorageError();
   if (pool) {
-    await ensurePortalSchema(pool);
-    const rs = await pool.query(
-      'SELECT payload FROM portal_records WHERE kind = $1 ORDER BY updated_at DESC LIMIT $2',
-      [kind, limit]
-    );
-    return rs.rows.map((r) => (typeof r.payload === 'string' ? JSON.parse(r.payload) : r.payload));
+    try {
+      await ensurePortalSchema(pool);
+      await migrateLegacyKvKind(pool, kind);
+      const rs = await pool.query(
+        'SELECT payload FROM portal_records WHERE kind = $1 ORDER BY updated_at DESC LIMIT $2',
+        [kind, limit]
+      );
+      return rs.rows.map((r) => (typeof r.payload === 'string' ? JSON.parse(r.payload) : r.payload));
+    } catch (error) {
+      if (isProdEnv()) throw durableStorageError(error);
+      throw error;
+    }
   }
   if (hasKv()) {
     try {
@@ -356,12 +457,17 @@ module.exports = async function handler(req, res) {
 
     if (!requireRole(res, callerSess, ['pisarna'])) return;
     const pool = getDbPool();
-    if (!pool && !hasKv()) {
-      return res.status(501).json({
+    if (!pool && isProdEnv()) {
+      return res.status(503).json({
+        ok: false,
         configured: false,
-        message: 'Trajna baza (DATABASE_URL ali KV_REST_API_URL) ni nastavljena. Projekti se shranjujejo lokalno (IndexedDB).',
+        mode: 'unavailable',
+        message: 'Centralni PostgreSQL (DATABASE_URL ali POSTGRES_URL) ni nastavljen. Strežniška hramba ni na voljo.',
         schema: 'docs/postgres-schema.sql',
       });
+    }
+    if (!pool && !hasKv()) {
+      return res.status(501).json({ configured: false, message: 'Strežniška hramba ni nastavljena.', schema: 'docs/postgres-schema.sql' });
     }
     if (pool) {
       try {
@@ -440,7 +546,7 @@ module.exports = async function handler(req, res) {
     if (action === 'inquiry.submit') {
       // Povpraševanja vsebujejo osebne podatke in so poslovni zapisi: produkcija jih ne sme
       // potrditi, če ni trajnega backend-a (ali če je backend nedosegljiv).
-      if (isProdEnv() && !getDbPool() && !hasKv()) {
+      if (isProdEnv() && !getDbPool()) {
         return res.status(503).json({
           ok: false,
           error: 'Oddaja povpraševanja je začasno nedosegljiva, ker trajna hramba ni nastavljena. Poskusite pozneje ali nas pokličite.',
@@ -752,10 +858,10 @@ module.exports = async function handler(req, res) {
 
       if (action === 'share.save') {
         if (!requireRole(res, callerSess, ['pisarna'])) return;
-        if (isProdEnv() && !getDbPool() && !hasKv()) {
+        if (isProdEnv() && !getDbPool()) {
           return res.status(503).json({
             ok: false,
-            error: 'Za izdajo pravno zavezujoče ponudbe s podpisom v produkciji nastavite trajno bazo (DATABASE_URL ali KV_REST_API_URL).',
+            error: 'Za izdajo ponudbe v produkciji mora biti nastavljen centralni PostgreSQL (DATABASE_URL ali POSTGRES_URL).',
           });
         }
         const prev = (await loadPortalRecord('share', shareId, _shares)) || { shareId, feedback: [] };
@@ -943,9 +1049,10 @@ module.exports = async function handler(req, res) {
       if (!requireRole(res, callerSess, ['pisarna'])) return;
       const pool = getDbPool();
       if (!pool) {
-        return res.status(501).json({
+        return res.status(503).json({
+          ok: false,
           configured: false,
-          message: 'Strežniška hramba projektov zahteva DATABASE_URL.',
+          message: 'Centralni PostgreSQL (DATABASE_URL ali POSTGRES_URL) ni nastavljen. Projekt ni shranjen.',
           schema: 'docs/postgres-schema.sql',
         });
       }
@@ -955,10 +1062,11 @@ module.exports = async function handler(req, res) {
         if (!p.id || !p.name) return res.status(400).json({ error: 'pričakujem project.id in project.name' });
         const orgId = String(p.orgId || 'default').slice(0, 64);
         await pool.query('INSERT INTO organizations (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING', [orgId, orgId === 'default' ? 'Roksal d.o.o.' : orgId]);
-        await pool.query(
+        const savedProject = await pool.query(
           `INSERT INTO projects (id, org_id, name, number, state_json, schema_ver, updated_at)
            VALUES ($1, $2, $3, $4, $5, $6, now())
-           ON CONFLICT (id) DO UPDATE SET name = $3, number = $4, state_json = $5, schema_ver = $6, updated_at = now()`,
+           ON CONFLICT (id) DO UPDATE SET name = $3, number = $4, state_json = $5, schema_ver = $6, updated_at = now()
+           RETURNING updated_at`,
           [String(p.id).slice(0, 64), orgId, String(p.name).slice(0, 200), String(p.number || '').slice(0, 64), JSON.stringify(p.state || {}), +p.schemaVer || 2]
         );
         await pool.query('INSERT INTO audit_log (org_id, user_id, action, object) VALUES ($1, $2, $3, $4)', [
@@ -967,7 +1075,7 @@ module.exports = async function handler(req, res) {
           'project.upsert',
           String(p.id).slice(0, 64),
         ]).catch(() => {});
-        return res.status(200).json({ ok: true, saved: p.id });
+        return res.status(200).json({ ok: true, saved: p.id, updatedAt: savedProject.rows[0]?.updated_at || new Date().toISOString() });
       }
       const orgId = String(body.orgId || 'default').slice(0, 64);
       if (action === 'project.get') {
@@ -991,11 +1099,11 @@ module.exports = async function handler(req, res) {
       const id = 'NL-' + crypto.randomBytes(4).toString('hex').toUpperCase();
       const rec = { id, email, name, createdAt: new Date().toISOString(), kind: 'newsletter' };
       const pool = getDbPool();
+      if (isProdEnv() && !pool) throw durableStorageError();
       if (pool) {
         await ensurePortalSchema(pool);
-        await pool.query(`INSERT INTO portal_records (key, kind, owner_ref, payload, updated_at) VALUES ($1, 'newsletter', $2, $3, now()) ON CONFLICT (key) DO NOTHING`, [`newsletter_${id}`, email, JSON.stringify(rec)]).catch(() => {});
+        await pool.query(`INSERT INTO portal_records (key, kind, owner_ref, payload, updated_at) VALUES ($1, 'newsletter', $2, $3, now()) ON CONFLICT (key) DO NOTHING`, [`newsletter_${id}`, email, JSON.stringify(rec)]);
       } else {
-        // in-memory fallback
         if (!global._newsletter) global._newsletter = new Map();
         global._newsletter.set(id, rec);
       }
@@ -1031,6 +1139,10 @@ module.exports = async function handler(req, res) {
 
     return res.status(400).json({ error: 'neznan action: ' + action.slice(0, 40) });
   } catch (e) {
+    if (e && e.code === 'DURABLE_STORAGE_UNAVAILABLE') {
+      console.error('[store:durable]', e.cause && e.cause.code ? e.cause.code : 'unavailable');
+      return res.status(503).json({ ok: false, error: 'Centralna hramba je trenutno nedosegljiva. Sprememba ni potrjena; poskusite znova.' });
+    }
     console.error('[store:error]', e && e.code ? e.code : 'internal_err');
     return res.status(500).json({ error: 'Napaka strežniške shrambe.' });
   }

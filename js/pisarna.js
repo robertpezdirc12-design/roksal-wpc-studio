@@ -479,7 +479,8 @@ function renderPisarna() {
       let local = [];
       try { local = JSON.parse(localStorage.getItem('roksal-projects-v1') || '[]'); } catch { local = []; }
       const seen = new Set(local.map((project) => project.id));
-      const cloud = _cachedCloudProjects.filter((project) => project?.id && !seen.has(project.id)).map((project) => ({
+      const seenNames = new Set(local.map((project) => String(project.name || '').trim().toLowerCase()).filter(Boolean));
+      const cloud = _cachedCloudProjects.filter((project) => project?.id && !seen.has(project.id) && !seenNames.has(String(project.name || '').trim().toLowerCase())).map((project) => ({
         id: project.id, name: project.name, updated: project.updated_at || '', remote: true,
         meta: { number: project.number || '', client: '', rev: '' },
       }));
@@ -502,7 +503,9 @@ function renderPisarna() {
         const stateJson = typeof cloud.state === 'string' ? cloud.state : JSON.stringify(cloud.state);
         try {
           importJSON(stateJson);
+          state.project.cloudId = cloud.id || projectId;
           commit();
+          bus.emit('cloud-project-loaded', { id: cloud.id || projectId, updatedAt: cloud.updated_at });
           toast(`Odprt projekt iz oblaka: ${cloud.name || cloud.number || projectId}`);
           renderPisarna();
         } catch (error) { toast('Odprtje projekta iz oblaka ni uspelo: ' + (error?.message || 'neveljaven zapis')); }
@@ -612,10 +615,11 @@ function renderPisarna() {
     renderPisarna();
     toast(synced ? `Stanje ponudbe osveženo (${synced.status})` : 'Prikazano je zadnje lokalno zabeleženo stanje ponudbe');
   });
-  el('ord-mark-paid')?.addEventListener('click', () => {
-    markQuotePaid('Potrjeno v Roksal Pisarni');
+  el('ord-mark-paid')?.addEventListener('click', async () => {
+    const result = await markQuotePaid('Potrjeno v Roksal Pisarni');
+    if (!result.ok) { toast(result.error || 'Plačila ni bilo mogoče potrditi v centralni bazi.'); return; }
     renderPisarna();
-    toast('Araba označena kot plačana – naročilo pripravljeno za delavnico');
+    toast('Araba potrjena v centralni bazi – naročilo pripravljeno za delavnico.');
   });
   el('ord-revoke-share')?.addEventListener('click', async () => {
     await revokeShareLink();
@@ -669,7 +673,12 @@ function renderPisarna() {
     const note = el('ord-wo-note')?.value || '';
     state.order.plannedDate = plannedDate;
     state.order.woNote = note;
+    const orderId = String(state.order.id || state.order.number || '').trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);
+    const orderSave = await saveOfficeOrder({ ...state.order, id: orderId, projectNumber: state.project?.number || '', revision: state.project?.rev || 'A' });
+    if (!orderSave.ok) { toast(orderSave.error || 'Naročila ni mogoče izdati brez potrditve centralne hrambe.'); return; }
+    state.order.id = orderId;
     const wo = await issueInstallerWorkOrder({ installer, plannedDate, note });
+    if (!wo) return;
     const base = typeof location !== 'undefined' ? location.href.split('#')[0].split('?')[0] : '';
     const link = `${base}#nalog=${encodeURIComponent(wo.id)}`;
     try { await navigator.clipboard?.writeText(link); } catch (e) { /* tiho */ }

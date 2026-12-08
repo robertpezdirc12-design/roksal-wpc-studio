@@ -1019,7 +1019,7 @@ function renderCustomerView(sharedSnap = null) {
     if (oldPipe) oldPipe.outerHTML = renderQuotePipelineHTML(flowObj);
   };
 
-  el('cv-sign-btn')?.addEventListener('click', () => {
+  el('cv-sign-btn')?.addEventListener('click', async () => {
     const signerName = el('cv-client-name')?.value?.trim() || p.client || 'Stranka';
     const comment = el('cv-client-comment')?.value?.trim() || '';
     let sigData = '';
@@ -1029,7 +1029,9 @@ function renderCustomerView(sharedSnap = null) {
       sigData = buildFallbackSignatureSvgDataUrl(signerName);
     }
     const gId = getVerifiedGoogleIdentity();
-    const { snap: updated, quoteFlow } = recordQuoteSignature({
+    const signBtn = el('cv-sign-btn');
+    if (signBtn) { signBtn.disabled = true; signBtn.textContent = 'Shranjujem podpis …'; }
+    const signResult = await recordQuoteSignature({
       signerName, comment, sigData,
       arabaPct: arabaCfg.pct, arabaEur,
       arabaMethod: usedStripe ? 'stripe' : 'upn',
@@ -1038,6 +1040,15 @@ function renderCustomerView(sharedSnap = null) {
       verifiedSub: gId?.sub || '',
       authProvider: gId?.email ? 'google' : '',
     }, _activeSharedSnap || snap);
+    if (!signResult.ok) {
+      if (signBtn) { signBtn.disabled = false; signBtn.textContent = 'Podpiši ponudbo'; }
+      const rec = el('cv-sign-receipt');
+      if (rec) rec.textContent = signResult.error || 'Centralna hramba ni potrdila podpisa.';
+      toast(signResult.error || 'Centralna hramba ni potrdila podpisa.');
+      return;
+    }
+    const { snap: updated, quoteFlow } = signResult;
+    if (signBtn) signBtn.textContent = 'Podpis shranjen';
     if (_activeSharedSnap) _activeSharedSnap = updated;
     if (el('cv-client-comment')) el('cv-client-comment').value = '';
     refreshPipelineUI(quoteFlow);
@@ -1050,21 +1061,24 @@ function renderCustomerView(sharedSnap = null) {
     toast(`Ponudba podpisana (${signerName}) – stanje: Podpisano`);
   });
 
-  el('cv-paid-btn')?.addEventListener('click', () => {
+  el('cv-paid-btn')?.addEventListener('click', async () => {
     const signerName = el('cv-client-name')?.value?.trim() || p.client || 'Stranka';
     if (!getQuoteFlow(_activeSharedSnap).signedAt) {
-      el('cv-sign-btn')?.click();
+      toast('Pred prijavo plačila najprej podpišite ponudbo.');
+      el('cv-sign-btn')?.focus();
+      return;
     }
-    const qfUpdated = markQuotePaid(`Sporočilo kupca o nakazilu (${signerName})`, _activeSharedSnap || snap, { byCustomer: true });
-    refreshPipelineUI(qfUpdated);
+    const notice = await markQuotePaid(`Sporočilo kupca o nakazilu (${signerName})`, _activeSharedSnap || snap, { byCustomer: true });
+    if (!notice.ok) { toast(notice.error); return; }
+    refreshPipelineUI(notice.quoteFlow);
     const rec = el('cv-sign-receipt');
     if (rec) {
-      rec.innerHTML = `<div class="gs-gen-ok">💶 Araba (${fmtMoneySl(arabaEur)} €) označena kot nakazana — naročilo gre v pripravo!</div>`;
+      rec.innerHTML = `<div class="gs-gen-ok">💶 Sporočilo o nakazilu (${fmtMoneySl(arabaEur)} €) je poslano. Plačilo bo potrdila Pisarna.</div>`;
     }
-    toast('Plačilo arabe potrjeno – stanje: Araba plačana');
+    toast('Obvestilo o nakazilu je shranjeno; čaka na potrditev Pisarne.');
   });
 
-  const submitFb = (status) => {
+  const submitFb = async (status) => {
     const author = el('cv-client-name')?.value?.trim() || p.client || 'Stranka';
     const comment = el('cv-client-comment')?.value?.trim() || '';
     if (status === 'comment' && !comment) {
@@ -1072,7 +1086,9 @@ function renderCustomerView(sharedSnap = null) {
       el('cv-client-comment')?.focus();
       return;
     }
-    const { snap: updated } = recordClientFeedback({ author, status, comment }, _activeSharedSnap || snap);
+    const feedback = await recordClientFeedback({ author, status, comment }, _activeSharedSnap || snap);
+    if (!feedback.ok) { toast(feedback.error || 'Centralna hramba ni potrdila odziva.'); return; }
+    const { snap: updated } = feedback;
     if (_activeSharedSnap) _activeSharedSnap = updated;
     if (el('cv-client-comment')) el('cv-client-comment').value = '';
     const logHost = el('cv-feedback-log');

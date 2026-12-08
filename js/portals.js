@@ -808,7 +808,25 @@ function openHandoverModal() {
         sigData,
         photoData: _hoPhotoData,
       };
-      // Lokalni zapis + strežnik
+      let serverSaved = false;
+      let serverError = '';
+      try {
+        const response = await fetch('/api/store', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: portalAuthHeaders(),
+          body: JSON.stringify({ action: 'workorder.complete', id: woId, report }),
+        });
+        serverSaved = response.ok;
+        if (!serverSaved) {
+          const responseBody = await response.json().catch(() => ({}));
+          serverError = responseBody.error || `Napaka strežnika (${response.status}).`;
+        }
+      } catch { serverError = 'Strežniška hramba trenutno ni dosegljiva.'; }
+      if (!serverSaved) {
+        toast(`Primopredaja ni potrjena v centralni bazi. Podpis in fotografija ostaneta v obrazcu; poskusite znova. ${serverError}`);
+        return;
+      }
       const list = readLsList(WO_LS_KEY);
       const idx = list.findIndex((x) => x.id === woId);
       const updated = stripClientFinancials({
@@ -821,16 +839,6 @@ function openHandoverModal() {
       if (idx >= 0) list[idx] = updated; else list.unshift(updated);
       writeLsList(WO_LS_KEY, list);
       _activeWorkOrder = updated;
-      let serverSaved = false;
-      try {
-        const response = await fetch('/api/store', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: portalAuthHeaders(),
-          body: JSON.stringify({ action: 'workorder.complete', id: woId, report }),
-        });
-        serverSaved = response.ok;
-      } catch (e) { /* lokalni zapis ostane na voljo brez povezave */ }
       state.order = state.order || {};
       state.order.assembly = 'zaključeno (' + report.installer + ')';
       commit();
@@ -864,6 +872,26 @@ export async function issueInstallerWorkOrder({ installer, plannedDate, note }) 
     projectState: cleanState,
     updatedAt: new Date().toISOString(),
   });
+  let response;
+  let responseBody = {};
+  try {
+    response = await fetch('/api/store', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: portalAuthHeaders(),
+      body: JSON.stringify({ action: 'workorder.save', workorder: wo }),
+    });
+    responseBody = await response.json().catch(() => ({}));
+  } catch {
+    toast('Delovni nalog ni izdan: centralna hramba ni dosegljiva. Poskusite znova, ko bo povezava na voljo.');
+    return null;
+  }
+  if (!response.ok) {
+    toast(response.status === 401 || response.status === 403
+      ? 'Za strežniško izdajo delovnega naloga se prijavite v Pisarno (🔑 Dostopi).'
+      : `Delovni nalog ni izdan: ${responseBody.error || `strežnik je vrnil ${response.status}`}.`);
+    return null;
+  }
   state.order = state.order || {};
   state.order.workOrderId = woId;
   state.order.installer = wo.installer;
@@ -873,18 +901,6 @@ export async function issueInstallerWorkOrder({ installer, plannedDate, note }) 
   const idx = list.findIndex((x) => x.id === woId);
   if (idx >= 0) list[idx] = wo; else list.unshift(wo);
   writeLsList(WO_LS_KEY, list);
-
-  try {
-    const r = await fetch('/api/store', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: portalAuthHeaders(),
-      body: JSON.stringify({ action: 'workorder.save', workorder: wo }),
-    });
-    if (r.status === 401 || r.status === 403) {
-      toast('Za strežniško izdajo delovnega naloga se prijavite v Pisarno (🔑 Dostopi).');
-    }
-  } catch (e) { /* lokalno shranjeno */ }
   commit();
   bus.emit('portal-data-change');
   return wo;

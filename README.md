@@ -34,7 +34,7 @@ Od terenskih meritev in slikovne izbire tipa konstrukcije → prek parametrične
 | **Izhodi in BIM** | tehnične risbe (PDF, SVG, DXF), strežniški arhivski **PDF/A-2b s podpisnim poljem** (`api/pdfa.js`), ovrednotena kosovnica (XLSX), razrez (CSV), 3D/AR (**GLB** v metrih + **USDZ** poravnan na 64 B), BIM (**IFC4** + **BCF 2.1** na istih `IfcGuid`) |
 | **Kontrola in obtežbe** | kontrola kakovosti z enokliknimi ukrepi (`js/kontrola.js`), informativni izračun vetra (**SIST EN 1991-1-4 + SI NA A101**) in snega (**SIST EN 1991-1-3 + SI NA A101**) z navedbo členov |
 | **Poslovni in prodajni del** | naročilo, ponudba, e-podpis stranke, ZBS `UPNQR` za arabo (Version 15 · `ISO-8859-2` `ECI=4`), Stripe povezava, prodajni tok `sent → viewed → signed → paid`, nabava, skladišče, revizije, primerjava variant, KPI |
-| **Hramba podatkov** | lokalno-prvo shranjevanje v **IndexedDB** z varnostno kopijo v `localStorage` (`schemaVersion = 2` z migracijami) ter 3-stopenjska strežniška hramba (**Postgres Pool `portal_records` → Vercel KV REST → pomnilnik**, `api/store.js`, `docs/postgres-schema.sql`) |
+| **Hramba podatkov** | v produkciji je centralni PostgreSQL (`DATABASE_URL` ali `POSTGRES_URL`) vir resnice za projekte in poslovne zapise; API ob manjkajoči/nedosegljivi bazi ne potrdi zapisa in ne preklopi na KV ali pomnilnik. IndexedDB/localStorage sta odjemalski predpomnilnik in offline delovni prostor; ob vzpostavljeni seji Pisarne se trenutni projekt sinhronizira s konfliktno zaščito (`api/store.js`, `js/sync.js`, `docs/postgres-schema.sql`). |
 | **Jezik in oblikovanje** | primarni uporabniški vmesnik v **slovenščini** (`sl`), z `Intl` oblikovanjem števil/datumov in slovarjem osnovnih oznak (`sl`/`en`/`hr`/`de`) v `js/i18n.js` |
 
 ---
