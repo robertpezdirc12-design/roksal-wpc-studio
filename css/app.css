@@ -2021,11 +2021,11 @@ body.theme-dark .cp-review { background: #1e293b; border-left-color: #d97706; }
 .wf-shape-bar .btn.active { background: #2563eb; border-color: #2563eb; color: #ffffff; }
 
 /* v1.8.0: Prave referenčne fotografije Roksal WoodCore®, čista prodajna vstopna stran na '/' in ločen '/portal' */
-/* LEGACY CAD (studio) chrome: #main-content je <div> (v2.1.2) – prej <main>, kar je skrivalo tudi
-   <main id="customer-portal"> in s tem odvzelo glavno oznako (main) bralnikom zaslona. */
+/* Skrij neaktivni CAD chrome v portalu; display:none prepreči tudi njegov nevidni horizontalni preliv
+   (glavni #customer-portal ostane samostojen <main> landmark za bralnike zaslona). */
 body.portal-stranka .topbar,
 body.portal-stranka #main-content,
-body.portal-stranka #monter-portal-bar { visibility: hidden !important; pointer-events: none !important; }
+body.portal-stranka #monter-portal-bar { display: none !important; }
 body.portal-stranka .soma-fab,
 body.portal-stranka .soma-panel { display: none !important; }
 #cp-brand-home { cursor: pointer; }
