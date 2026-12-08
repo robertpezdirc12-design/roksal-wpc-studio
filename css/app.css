@@ -2590,3 +2590,22 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 .office-record-summary-stat strong { font-size:17px; }
 .office-workspace-page table.data tbody tr[hidden],.office-workspace-page .office-inq-row[hidden],.office-workspace-page .office-phase[hidden],.office-workspace-page .office-customer-card[hidden] { display:none !important; }
 @media(max-width:600px) { .office-workspace-toolbar{align-items:flex-start;flex-direction:column}.office-workspace-search{max-width:none;width:100%}.office-record-summary{padding:14px}.office-record-summary-stats{grid-template-columns:repeat(2,minmax(0,1fr))} }
+
+/* CRM-style split view: keep request list in context while inspecting one record */
+.office-inquiries-layout { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr); align-items:start; gap:14px; }
+.office-inquiries-list { min-width:0; }
+.office-inquiries-list .office-inq-row { cursor:pointer; border:1px solid transparent; border-radius:9px; padding:10px; }
+.office-inquiries-list .office-inq-row:hover,.office-inquiries-list .office-inq-row:focus-visible { border-color:var(--v2-line,#cbd5e1); outline:none; }
+.office-inquiries-list .office-inq-row.selected { border-color:var(--accent,#2563eb); background:color-mix(in srgb,var(--accent,#2563eb) 6%,var(--v2-surface-2,#fff)); }
+.office-inquiry-detail { position:sticky; top:12px; min-width:0; padding:16px; border:1px solid var(--v2-line,#dbe3ef); border-radius:12px; background:var(--v2-surface-2,#fff); }
+.office-inquiry-detail-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.office-inquiry-detail-head h3 { margin:4px 0 0; font-size:18px; }
+.office-detail-eyebrow { color:var(--muted); font-size:10px; font-weight:750; letter-spacing:.09em; }
+.office-inquiry-detail-photo { display:block; width:100%; max-height:210px; object-fit:cover; border-radius:9px; margin-bottom:12px; }
+.office-inquiry-detail-facts { display:grid; gap:0; margin:0; }
+.office-inquiry-detail-facts div { padding:8px 0; border-top:1px solid var(--v2-line,#e2e8f0); }
+.office-inquiry-detail-facts dt { color:var(--muted); font-size:11px; }
+.office-inquiry-detail-facts dd { margin:2px 0 0; overflow-wrap:anywhere; font-size:13px; }
+.office-inquiry-detail-note { margin:12px 0; padding:10px; border-radius:8px; background:color-mix(in srgb,var(--accent,#2563eb) 5%,transparent); font-size:13px; }
+.office-inquiry-detail-actions { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:12px; }
+@media(max-width:920px) { .office-inquiries-layout{grid-template-columns:1fr}.office-inquiry-detail{position:static} }

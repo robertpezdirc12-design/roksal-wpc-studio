@@ -596,6 +596,7 @@ let _cachedInquiries = [];
 let _cachedWorkorders = [];
 let _lastPortalFetchAt = 0;
 let _inqFilter = 'all'; // 'all' | 'new' | 'sample' | 'photo'
+let _selectedInquiryId = '';
 
 function paintOfficePortalDom(inquiries, workorders) {
   const inqHost = el('office-inquiries-list');
@@ -619,10 +620,13 @@ function paintOfficePortalDom(inquiries, workorders) {
         <button type="button" class="btn small ${_inqFilter === 'sample' ? 'active' : ''}" data-inq-filter="sample">📦 Vzorci (${cntSample})</button>
         <button type="button" class="btn small ${_inqFilter === 'photo' ? 'active' : ''}" data-inq-filter="photo">📷 S sliko (${cntPhoto})</button>
       </div>`;
-      const rowsHtml = filtered.length ? filtered.slice(0, 10).map((q) => {
+      const visibleInquiries = filtered.slice(0, 10);
+      if (!visibleInquiries.some((q) => q.id === _selectedInquiryId)) _selectedInquiryId = visibleInquiries[0]?.id || '';
+      const selectedInquiry = visibleInquiries.find((q) => q.id === _selectedInquiryId);
+      const rowsHtml = visibleInquiries.length ? visibleInquiries.map((q) => {
         const hasValidPhoto = typeof q.sitePhotoDataUrl === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(q.sitePhotoDataUrl);
         return `
-        <div class="office-inq-row">
+        <div class="office-inq-row ${_selectedInquiryId === q.id ? 'selected' : ''}" data-inq-select="${esc(q.id)}" tabindex="0" aria-current="${_selectedInquiryId === q.id ? 'true' : 'false'}">
           <div style="display:flex;gap:10px;align-items:flex-start">
             ${hasValidPhoto ? `<img class="office-inq-thumb" src="${esc(q.sitePhotoDataUrl)}" alt="Fotografija objekta ${esc(q.customerName)}">` : ''}
             <div>
@@ -642,7 +646,35 @@ function paintOfficePortalDom(inquiries, workorders) {
         </div>
       `;
       }).join('') : '<div class="muted" style="font-size:12.5px;padding:6px 0">V izbranem filtru ni povpraševanj.</div>';
-      inqHost.innerHTML = filterBar + rowsHtml;
+      const selectedHasPhoto = typeof selectedInquiry?.sitePhotoDataUrl === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(selectedInquiry.sitePhotoDataUrl);
+      const detailHtml = selectedInquiry ? `
+        <div class="office-inquiry-detail-head">
+          <div><span class="office-detail-eyebrow">POVPRAŠEVANJE · ${esc(selectedInquiry.id)}</span><h3>${esc(selectedInquiry.customerName || 'Neimenovana stranka')}</h3></div>
+          <span class="wc-status-pill ${selectedInquiry.status === 'novo' ? 'warn' : 'ok'}">${esc(selectedInquiry.status || 'novo')}</span>
+        </div>
+        ${selectedHasPhoto ? `<img class="office-inquiry-detail-photo" src="${esc(selectedInquiry.sitePhotoDataUrl)}" alt="Fotografija objekta ${esc(selectedInquiry.customerName)}">` : ''}
+        <dl class="office-inquiry-detail-facts">
+          <div><dt>Izdelek</dt><dd>${esc(selectedInquiry.categoryLabel || selectedInquiry.category || '—')}</dd></div>
+          <div><dt>Mere</dt><dd>${Math.round(selectedInquiry.lengthMm || 0)} × ${Math.round(selectedInquiry.widthOrHeightMm || 0)} mm${selectedInquiry.shape && selectedInquiry.shape !== 'I' ? ` · ${esc(selectedInquiry.shape)} oblika` : ''}</dd></div>
+          <div><dt>Odtenek / površina</dt><dd>${esc(selectedInquiry.wpcColor || '—')}${selectedInquiry.surface ? ` · ${esc(selectedInquiry.surface)}` : ''}</dd></div>
+          <div><dt>Kontakt</dt><dd>${esc(selectedInquiry.phone || '—')}${selectedInquiry.email ? ` · ${esc(selectedInquiry.email)}` : ''}</dd></div>
+          <div><dt>Lokacija</dt><dd>${esc(selectedInquiry.location || 'Ni navedena')}</dd></div>
+          ${selectedInquiry.wantSample ? `<div><dt>Vzorec</dt><dd>${selectedInquiry.sampleSentAt ? 'Označen kot odposlan' : 'Zahtevan'}${selectedInquiry.sampleAddress ? ` · ${esc(selectedInquiry.sampleAddress)}` : ''}</dd></div>` : ''}
+        </dl>
+        ${selectedInquiry.note ? `<p class="office-inquiry-detail-note"><b>Opomba stranke</b><br>${esc(selectedInquiry.note)}</p>` : ''}
+        <div class="office-inquiry-detail-actions">
+          ${selectedHasPhoto ? `<button type="button" class="btn small" data-photoview-inq="${esc(selectedInquiry.id)}">Odpri fotomontažo</button>` : ''}
+          <button type="button" class="btn primary small" data-load-inq="${esc(selectedInquiry.id)}">Prenesi v projekt</button>
+        </div>
+      ` : '<p class="muted">Izberi povpraševanje za podrobnosti.</p>';
+      inqHost.innerHTML = filterBar + `<div class="office-inquiries-layout"><div class="office-inquiries-list">${rowsHtml}</div><aside class="office-inquiry-detail" aria-label="Podrobnosti izbranega povpraševanja">${detailHtml}</aside></div>`;
+      inqHost.querySelectorAll('[data-inq-select]').forEach((row) => {
+        const selectRow = () => { _selectedInquiryId = row.dataset.inqSelect; paintOfficePortalDom(inquiries, workorders); };
+        row.addEventListener('click', (ev) => { if (!ev.target.closest('button,a,input,select')) selectRow(); });
+        row.addEventListener('keydown', (ev) => {
+          if ((ev.key === 'Enter' || ev.key === ' ') && !ev.target.closest('button,a,input,select')) { ev.preventDefault(); selectRow(); }
+        });
+      });
       inqHost.querySelectorAll('[data-inq-filter]').forEach((b) => {
         b.addEventListener('click', () => {
           _inqFilter = b.dataset.inqFilter || 'all';
