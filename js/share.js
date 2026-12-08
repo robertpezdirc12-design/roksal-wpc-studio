@@ -561,7 +561,8 @@ export function buildShareSnapshot() {
 
 export function buildShareUrl(baseHref = null, snapOverride = null) {
   const snap = snapOverride || buildShareSnapshot();
-  const base = (baseHref || (typeof location !== 'undefined' ? location.href.split('#')[0].split('?')[0] : 'https://roksal-wpc-studio.vercel.app/'));
+  // Shared customer quotes must always open from the public app entry, never from a staff-only route.
+  const base = baseHref || (typeof location !== 'undefined' ? `${location.origin}/` : 'https://roksal-wpc-studio.vercel.app/');
   const tok = encodeSharePayload(snap);
   return `${base}#share=${tok}`;
 }

@@ -8,6 +8,28 @@
 import { state, commit, bus, WOODCORE_COLORS, woodcoreColorById, woodcoreColorsForProfile, woodcoreColorAvailable, profileById, importJSON, exportJSON } from './state.js';
 
 let _studioBridge = {};
+
+const normalizePortalRole = (value) => ({
+  monter: 'monter', installer: 'monter',
+  pisarna: 'pisarna', office: 'pisarna',
+  stranka: 'stranka', customer: 'stranka',
+})[String(value || '').trim().toLowerCase()] || '';
+
+export function resolvePortalIntent(pathname = '/', search = '', hash = '') {
+  const path = String(pathname || '/').replace(/\/+$/, '') || '/';
+  if (path === '/monter') return 'monter';
+  if (path === '/pisarna') return 'pisarna';
+  if (path === '/stranka') return 'stranka';
+  const query = new URLSearchParams(String(search || '').replace(/^\?/, ''));
+  const fragment = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+  for (const key of ['vloga', 'pogled', 'portal']) {
+    const role = normalizePortalRole(query.get(key) || fragment.get(key));
+    if (role) return role;
+  }
+  if (path === '/osebje' || path === '/portal') return 'pisarna';
+  return '';
+}
+
 export function registerStudioBridge(fns = {}) {
   _studioBridge = { ..._studioBridge, ...fns };
 }
@@ -1831,7 +1853,7 @@ function renderPromoHomeHTML() {
           <p class="cp-lp-eyebrow">Program</p>
           <h2>Izberite konstrukcijo in izrišite svoje mere</h2>
         </div>
-        <p class="cp-lp-sub">Vsaka kartica odpre voden konfigurator s 4 koraki — brez registracije.</p>
+        <p class="cp-lp-sub">Vsaka kartica odpre pregleden obrazec v 4 sklopih, brez registracije.</p>
       </div>
       <div class="cp-lp-products">
         <a href="/izris/terasa" class="cp-lp-card" data-promo-cat="deck">
@@ -2113,7 +2135,7 @@ function renderCustomerPortal() {
   if (typeof document !== 'undefined') {
     const TAB_TITLES = {
       home: 'WoodCore® WPC terase, ograje in fasade | Roksal Kranj – ponudba v 1–2 dneh',
-      config: 'Izris v 4 korakih – ponudba v 1–2 delovnih dneh | Roksal WoodCore®',
+      config: 'Izris konstrukcije – ponudba v 1–2 delovnih dneh | Roksal WoodCore®',
       quote: 'Moja ponudba in sledenje povpraševanju | Roksal WoodCore®',
       my: 'Moji projekti in garancija | Roksal WoodCore®',
     };
@@ -2132,7 +2154,7 @@ function renderCustomerPortal() {
         </a>
         <nav class="cp-nav" aria-label="Glavna navigacija">
           <a href="/" class="cp-tab ${_cpState.tab === 'home' ? 'active' : ''}" data-cp-tab="home" ${_cpState.tab === 'home' ? 'aria-current="page"' : ''}>Domov</a>
-          <a href="/izris/${esc(cat.slug)}" class="cp-tab ${_cpState.tab === 'config' ? 'active' : ''}" data-cp-tab="config" ${_cpState.tab === 'config' ? 'aria-current="page"' : ''}>Izris v 4 korakih</a>
+          <a href="/izris/${esc(cat.slug)}" class="cp-tab ${_cpState.tab === 'config' ? 'active' : ''}" data-cp-tab="config" ${_cpState.tab === 'config' ? 'aria-current="page"' : ''}>Izris konstrukcije</a>
           <a href="/ponudba" class="cp-tab ${_cpState.tab === 'quote' ? 'active' : ''}" data-cp-tab="quote" ${_cpState.tab === 'quote' ? 'aria-current="page"' : ''}>Moja ponudba</a>
           <a href="/projekti" class="cp-tab ${_cpState.tab === 'my' ? 'active' : ''}" data-cp-tab="my" ${_cpState.tab === 'my' ? 'aria-current="page"' : ''}>Moji projekti${gIdent?.email ? ' ✓' : ''}</a>
           <a href="tel:+38664123020" class="cp-top-phone" aria-label="Pokličite svetovanje Roksal 064 123 020">📞 064 123 020</a>
@@ -2213,7 +2235,7 @@ function renderCustomerPortal() {
                 <label class="chk-inline" for="cp-want-montage"><input type="checkbox" id="cp-want-montage" ${_cpState.wantMontage ? 'checked' : ''}> Želim ponudbo z montažo Roksal</label>
                 <label class="chk-inline" for="cp-want-sample"><input type="checkbox" id="cp-want-sample" ${_cpState.wantSample ? 'checked' : ''}> Želim vzorec izbrane barve po pošti</label>
               </div>
-              ${_cpState.wantSample ? `<div style="margin-top:8px"><label for="cp-sample-addr" style="display:block;font-size:12.5px">Naslov za pošiljanje vzorca WoodCore® (ulica, poštna št. in kraj)<input id="cp-sample-addr" autocomplete="street-address" value="${esc(_cpState.sampleAddr || '')}" placeholder="npr. Prešernova 12, 4000 Kranj"></label></div>` : ''}
+              ${_cpState.wantSample ? `<div style="margin-top:8px"><label for="cp-sample-addr" style="display:block;font-size:12.5px">Naslov za pošiljanje vzorca WoodCore® (ulica, poštna št. in kraj)<input id="cp-sample-addr" autocomplete="street-address" aria-describedby="cp-err-sample-addr" value="${esc(_cpState.sampleAddr || '')}" placeholder="npr. Prešernova 12, 4000 Kranj"></label><small id="cp-err-sample-addr" class="field-error" hidden></small></div>` : ''}
 
               <hr style="border:none;border-top:1px solid var(--v2-line,#e2e8f0);margin:14px 0">
               <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap">
@@ -2670,7 +2692,7 @@ function renderCustomerPortal() {
     _cpState.consentPrivacy = consentPrivacy;
     saveCustomerDraft();
 
-    const fieldIds = ['cp-name', 'cp-phone', 'cp-email', 'cp-len', 'cp-dim2', 'cp-side-b', 'cp-side-c'];
+    const fieldIds = ['cp-name', 'cp-phone', 'cp-email', 'cp-len', 'cp-dim2', 'cp-side-b', 'cp-side-c', 'cp-sample-addr'];
     const setFieldErr = (fieldId, msg = '') => {
       const errEl = el('cp-err-' + fieldId.replace('cp-', ''));
       if (errEl) errEl.textContent = msg;
@@ -2733,6 +2755,10 @@ function renderCustomerPortal() {
     if (emailVal) {
       const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
       if (!emailRe.test(emailVal)) { setFieldErr('cp-email', 'Vpišite veljaven e-poštni naslov (npr. ime@primer.si).'); hasErr = true; }
+    }
+    if (_cpState.wantSample && !((el('cp-sample-addr')?.value || _cpState.draftSampleAddr || '').trim())) {
+      setFieldErr('cp-sample-addr', 'Za pošiljanje vzorca vpišite naslov za dostavo.');
+      hasErr = true;
     }
     if (!consentPrivacy) {
       showValidationErr('Za oddajo povpraševanja označite soglasje za obdelavo osebnih podatkov (ZVOP-2 / GDPR).', 'cp-consent-privacy');
@@ -3020,11 +3046,15 @@ export function initPortals() {
       if (hasStaffPortalSession()) return;
       const p = (location.pathname || '/').replace(/\/+$/, '') || '/';
       const sp = new URLSearchParams(location.search || '');
-      if (p === '/portal' || p === '/osebje') {
-        openPortalAuthModal('pisarna');
+      const intent = resolvePortalIntent(p, location.search || '', location.hash || '');
+      if (intent === 'monter' || intent === 'pisarna') {
+        openPortalAuthModal(intent);
       } else if (p === '/izris' || p.startsWith('/izris/')) {
         const subSlug = p.startsWith('/izris/') ? decodeURIComponent(p.slice('/izris/'.length)) : (sp.get('cat') || '');
         enterCustomerPortal('', { tab: 'config', category: subSlug, color: sp.get('barva') || '', wantSample: sp.get('vzorec') === '1' });
+      } else if (intent === 'stranka') {
+        const directConfig = sp.get('portal') === 'stranka' || new URLSearchParams((location.hash || '').replace(/^#/, '')).get('portal') === 'stranka';
+        enterCustomerPortal('', { tab: directConfig ? 'config' : 'home' });
       } else if (p === '/ponudba' || p.startsWith('/ponudba/')) {
         const subCode = p.startsWith('/ponudba/') ? decodeURIComponent(p.slice('/ponudba/'.length)) : (sp.get('koda') || '');
         enterCustomerPortal(subCode, { tab: 'quote' });
@@ -3054,6 +3084,7 @@ export function initPortals() {
     oauthErr = sp ? (sp.get('oauth_err') || '') : '';
     oauthEmail = sp ? (sp.get('oauth_email') || '') : '';
     const hash = location.hash || '';
+    const roleIntent = resolvePortalIntent(cleanPath, location.search || '', hash);
     isShareLink = hash.startsWith('#share=') || !!shareParam;
 
     // Počisti enkratne oauth_* parametre iz naslovne vrstice
@@ -3090,10 +3121,10 @@ export function initPortals() {
       syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
       return;
     }
-    if (cleanPath === '/portal' || cleanPath === '/osebje' || portalParam === 'monter' || hash === '#portal=monter' || portalParam === 'pisarna' || hash === '#portal=pisarna') {
+    if (roleIntent === 'monter' || roleIntent === 'pisarna') {
       document.getElementById('welcome-overlay')?.remove();
       if (!hasStaffPortalSession()) enterCustomerPortal('', { tab: 'home' });
-      const targetTab = (portalParam === 'monter' || hash === '#portal=monter') ? 'monter' : 'pisarna';
+      const targetTab = roleIntent;
       openPortalAuthModal(targetTab);
       if (typeof document !== 'undefined') document.title = 'Portal za zaposlene | Roksal d.o.o. Kranj';
       syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
@@ -3106,13 +3137,15 @@ export function initPortals() {
       syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
       return;
     }
-    if (cleanPath === '/izris' || cleanPath.startsWith('/izris/') || portalParam === 'stranka' || hash === '#portal=stranka' || oauthOk === 'stranka') {
+    if (cleanPath === '/izris' || cleanPath.startsWith('/izris/') || roleIntent === 'stranka' || oauthOk === 'stranka') {
       const subSlug = cleanPath.startsWith('/izris/') ? decodeURIComponent(cleanPath.slice('/izris/'.length)) : '';
       const catParam = subSlug || (sp ? (sp.get('cat') || '').trim() : '');
       const colorParam = sp ? (sp.get('barva') || '').trim() : '';
       const sampleParam = sp ? (sp.get('vzorec') === '1') : false;
+      const hashPortal = new URLSearchParams(hash.replace(/^#/, '')).get('portal');
+      const configIntent = cleanPath === '/izris' || cleanPath.startsWith('/izris/') || portalParam === 'stranka' || hashPortal === 'stranka' || oauthOk === 'stranka';
       document.getElementById('welcome-overlay')?.remove();
-      enterCustomerPortal('', { tab: 'config', category: catParam, color: colorParam, wantSample: sampleParam });
+      enterCustomerPortal('', { tab: configIntent ? 'config' : 'home', category: catParam, color: colorParam, wantSample: sampleParam });
       syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
       return;
     }

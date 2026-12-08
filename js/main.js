@@ -178,6 +178,9 @@ function boot() {
   // Demo projekt in pozdravni zaslon CAD Studia se naložita LE ob aktivni seji osebja (Pisarna)!
   // Neprijavljeni obiskovalci na '/' vidijo čisto promocijsko vstopno stran brez demo cen v ozadju.
   const isDirectExternalLink = typeof location !== 'undefined' && (
+    ['/monter', '/pisarna', '/stranka'].includes((location.pathname || '/').replace(/\/+$/, '') || '/') ||
+    /[?&](vloga|pogled|portal)=(monter|pisarna|stranka)\b/i.test(location.search || '') ||
+    /^#(?:vloga|pogled|portal)=(?:monter|pisarna|stranka)\b/i.test(location.hash || '') ||
     (location.hash || '').startsWith('#share=') ||
     (location.hash || '').startsWith('#nalog=') ||
     (location.hash || '').startsWith('#portal=stranka') ||

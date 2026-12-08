@@ -2752,3 +2752,7 @@ body.theme-dark .portal-chip.stranka{color:#93c5fd}
 .office-workflow-action>span:last-child{color:var(--muted);font-size:12px}
 @media(max-width:760px){.office-workflow-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.office-workflow{padding:14px}}
 @media(max-width:420px){.office-workflow-steps{grid-template-columns:1fr}.office-workflow-action{min-height:60px}}
+.laser-preview{margin:7px 0 10px;padding:9px 11px;border:1px solid var(--v2-line,#dbe3ef);border-radius:8px;background:var(--v2-surface-2,#f8fafc);font-size:12px;color:var(--muted)}
+.laser-preview-list{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.laser-preview-list li.valid{color:#166534}.laser-preview-list li.invalid{color:#b91c1c}
+body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{min-height:44px;padding:9px 12px}

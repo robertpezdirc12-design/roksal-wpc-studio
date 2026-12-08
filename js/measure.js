@@ -14,6 +14,33 @@ const SOURCES = [['manual', 'Ročni vnos'], ['laser', 'Laserski merilnik'], ['ph
 function el(id) { return document.getElementById(id); }
 
 export function initMeasure() {
+  const laserInput = el('laser-paste');
+  const laserPreview = el('laser-preview');
+  const refreshLaserPreview = () => {
+    if (!laserPreview) return;
+    const lines = (laserInput?.value || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    laserPreview.replaceChildren();
+    if (!lines.length) {
+      laserPreview.textContent = 'Vnesene vrednosti bodo pred uvozom prikazane v milimetrih.';
+      return;
+    }
+    const list = document.createElement('ul');
+    list.className = 'laser-preview-list';
+    lines.forEach((line, index) => {
+      const item = document.createElement('li');
+      const match = line.match(/^([\d.,]+)\s*(mm|cm|m)?$/i);
+      const mm = match ? parseLen(match[1] + (match[2] || 'mm')) : null;
+      item.className = mm == null ? 'invalid' : 'valid';
+      item.textContent = mm == null
+        ? `⚠ Vrstica ${index + 1}: »${line}« ni prepoznana kot mera.`
+        : `✓ ${line} → ${fmtLen(mm)}`;
+      list.append(item);
+    });
+    laserPreview.append(list);
+  };
+  laserInput?.addEventListener('input', refreshLaserPreview);
+  refreshLaserPreview();
+
   // obrazec za ročni vnos
   const typeSel = el('meas-type');
   if (typeSel) typeSel.innerHTML = TYPES.map(t => `<option value="${t[0]}">${t[1]}</option>`).join('');

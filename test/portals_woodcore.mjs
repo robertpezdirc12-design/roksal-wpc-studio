@@ -26,8 +26,25 @@ const { facadeGeometry } = await import('../js/facade.js');
 const { computeCut } = await import('../js/output.js');
 const { runChecks, runWoodCoreChecks, FIX_ACTIONS } = await import('../js/kontrola.js');
 const { listTemplates } = await import('../js/templates.js');
+const { resolvePortalIntent } = await import('../js/portals.js');
+const { readFileSync } = await import('fs');
 const { createRequire } = await import('module');
 const storeHandler = createRequire(import.meta.url)('../api/store.js');
+
+console.log('0) Neposredno usmerjanje portalov in varno deljenje ponudb');
+{
+  const routeCases = [
+    ['/monter', '', '', 'monter'], ['/pisarna/', '', '', 'pisarna'], ['/stranka', '', '', 'stranka'],
+    ['/portal', '?vloga=monter', '', 'monter'], ['/', '?vloga=pisarna', '', 'pisarna'],
+    ['/', '?pogled=stranka', '', 'stranka'], ['/', '', '#portal=monter', 'monter'],
+    ['/', '', '#pogled=stranka', 'stranka'],
+  ];
+  for (const [path, search, hash, expected] of routeCases) {
+    ok(resolvePortalIntent(path, search, hash) === expected, `vloga se pravilno usmeri: ${path}${search}${hash}`);
+  }
+  const routes = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')).rewrites.map((rule) => rule.source);
+  ok(['/monter', '/pisarna', '/stranka'].every((path) => routes.includes(path)), 'Vercel rewrites: vse tri neposredne poti vrnejo aplikacijski shell');
+}
 
 console.log('1) Katalog WoodCore® profilov in barvnih odtenkov');
 {

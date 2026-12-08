@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>WoodCore® WPC terase, ograje in fasade po meri | Ponudba v 1–2 delovnih dneh · Roksal Kranj</title>
-<meta name="description" content="Izrišite WPC teraso, prečno/pokončno ograjo ali fasado WoodCore® v 4 korakih. 20 let na trgu, 15 let pisne garancije, več kot 9.000 naročnikov, brezplačen vzorec barve in osebna ponudba v 1–2 delovnih dneh.">
+<meta name="description" content="Izrišite WPC teraso, prečno/pokončno ograjo ali fasado WoodCore® v preglednem konfiguratorju. 20 let na trgu, 15 let pisne garancije, več kot 9.000 naročnikov, brezplačen vzorec barve in osebna ponudba v 1–2 delovnih dneh.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://roksal-wpc-studio.vercel.app/">
 <meta property="og:type" content="website">
@@ -327,7 +327,8 @@
           </div>
           <div class="big-stat">Tekoča veriga: <b id="laser-chain">—</b></div>
           <h4>Uvoz zapisa meritev</h4>
-          <textarea id="laser-paste" rows="4" placeholder="Prilepite vrstice, npr.:&#10;8.632 m&#10;2.450 m&#10;1.150 m"></textarea>
+          <textarea id="laser-paste" rows="4" placeholder="Prilepite vrstice, npr.:&#10;8.632 m&#10;2.450 m&#10;1.150 m" aria-describedby="laser-preview"></textarea>
+          <div id="laser-preview" class="laser-preview" role="status" aria-live="polite">Vnesene vrednosti bodo pred uvozom prikazane v milimetrih.</div>
           <button id="laser-parse" class="btn">Uvozi branja</button>
         </div>
       </div>

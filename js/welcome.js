@@ -112,7 +112,7 @@ export function showWelcome(force = false) {
     <div class="w-portals" aria-label="Ločeni dostopi za Stranko, Monterja in Pisarno">
       <button type="button" class="w-portal-btn w-portal-hero" data-portal-entry="stranka">
         <b>🏠 Konfigurator za stranke · brezplačna ponudba & vzorec</b>
-        <span>4 koraki (L/U oblika, barva WoodCore®, vrata) · 15 let garancije · več kot 9.000 zadovoljnih strank</span>
+        <span>Konfigurator za L/U oblike, WoodCore® barve in vrata · 15 let garancije · več kot 9.000 zadovoljnih strank</span>
       </button>
       <button type="button" class="w-portal-btn" data-portal-entry="monter">
         <b>🔧 Vstop za monterja (PIN)</b>

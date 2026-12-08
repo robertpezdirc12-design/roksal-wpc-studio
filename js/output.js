@@ -195,7 +195,11 @@ function renderBOM() {
   };
   let bodyHtml;
   if (!sorted.length) {
-    bodyHtml = '';
+    bodyHtml = `<tr class="empty-row"><td colspan="15"><div class="empty-box" style="margin:6px 0;text-align:center">
+      <b>Kosovnica se prikaže po izrisu konstrukcije.</b>
+      <div class="muted" style="margin:4px 0 8px">Začni z ograjo, teraso, stopnicami ali fasado; količine in razrez se nato izračunajo iz istega modela.</div>
+      <button type="button" class="btn small" id="bom-empty-open">Odpri generator ograje</button>
+    </div></td></tr>`;
   } else if (bomSort === 'pos') {
     const groups = new Map();
     for (const r of sorted) {
@@ -218,6 +222,7 @@ function renderBOM() {
     bodyHtml = sorted.map(renderRow).join('');
   }
   tb.innerHTML = bodyHtml;
+  el('bom-empty-open')?.addEventListener('click', () => document.querySelector('.tab-btn[data-sub="fence"]')?.click());
   const sum = el('bom-summary');
   if (sum) {
     const totalMass = filteredRows.reduce((s, r) => s + (r.mass || 0), 0);

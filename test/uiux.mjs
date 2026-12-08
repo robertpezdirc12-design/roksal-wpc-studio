@@ -43,6 +43,13 @@ fenceProfile.value = 'wc-polna-100'; fenceProfile.dispatchEvent(new dom.window.E
 ok([...d.getElementById('wf-color').options].some((option) => option.value === 'white'), 'wf-color: White ponujen za POLNA-100');
 fenceProfile.value = 'wpc-deska-21x140'; fenceProfile.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 ok(![...d.getElementById('wf-color').options].some((option) => option.value === 'white'), 'wf-color: White skrit za profile, ki ga ne podpirajo');
+const laserInput = d.getElementById('laser-paste');
+laserInput.value = '8.632 m\n45,5 cm\nnot a measurement';
+laserInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+const laserPreview = d.getElementById('laser-preview').textContent;
+ok(laserPreview.includes('8.632 m → 8632 mm') && laserPreview.includes('45,5 cm → 455 mm'), 'laser: decimalne pike/vejice se takoj pokažejo pretvorjene v mm');
+ok(laserPreview.includes('Vrstica 3') && d.getElementById('laser-preview').querySelector('.invalid'), 'laser: napačen zapis je označen pred uvozom');
+laserInput.value = ''; laserInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
 
 // ================= 1. UKAZNA PALETA =================
 console.log('1) Ukazna paleta (Ctrl+K)');
@@ -1503,6 +1510,11 @@ console.log('36) Nadgradnje 1–6: agentni Ctrl+K dry-run, IndexedDB op-log, WCA
   // 6) Deljiva spletna povezava za stranko (#share=...) + komentar in potrditev stranke
   const snap = Sh.buildShareSnapshot();
   const shareUrl = Sh.buildShareUrl('https://roksal-wpc-studio.vercel.app/', snap);
+  const oldLocation = global.location;
+  global.location = new URL('https://roksal-wpc-studio.vercel.app/portal?tab=pisarna');
+  const canonicalShareUrl = Sh.buildShareUrl(undefined, snap);
+  if (oldLocation === undefined) delete global.location; else global.location = oldLocation;
+  ok(canonicalShareUrl.startsWith('https://roksal-wpc-studio.vercel.app/#share='), 'deljiva ponudba vedno izhaja iz javnega korena, ne iz poti /portal');
   const tok = shareUrl.split('#share=')[1];
   const decoded = Sh.decodeSharePayload(tok);
   ok(decoded && decoded.v === 1 && decoded.project.name === snap.project.name, 'deljiva povezava: kodiranje in dekodiranje #share= žetona ohrani projekt');
