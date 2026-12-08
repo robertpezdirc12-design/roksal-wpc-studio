@@ -479,7 +479,7 @@ function wireContextBar() {
   if (!navList || !subList) return;
   const tabBtns = [...document.querySelectorAll('.nav-host .tab-btn')];
   const clean = (b) => (b.textContent || '').trim().replace(/\s+/g, ' ').replace(/^\d+\s*/, '');
-  const cleanNextLabel = (node) => clean(node).replace(/["'`]\s*\+\s*IC\.go\s*\+\s*["'`]?/g, '').replace(/\s+/g, ' ').trim();
+  const cleanNextLabel = (node) => clean(node).replace(/(?:['"`]\s*)?\+\s*IC\.go\s*\+\s*(?:['"`]\s*)?/gi, '').replace(/IC\.go/gi, '').replace(/['"`]/g, '').replace(/\s+/g, ' ').trim();
 
   const buildNav = () => {
     const next = document.querySelector('#flow-strip .next-chip');
@@ -524,7 +524,10 @@ function wireContextBar() {
       buildSub();
       setTimeout(buildSub, 45);
     }
-    // zapri odprta spustna menija ob kliku zunaj
+    // Zapri meni po izbiri ukaza (tudi če ta odpre modal) ali ob kliku zunaj.
+    if (ev.target.closest && ev.target.closest('.tb-menu .tb-item')) {
+      document.querySelectorAll('.tb-menu[open]').forEach(d => d.removeAttribute('open'));
+    }
     if (!(ev.target.closest && ev.target.closest('.tb-menu'))) {
       document.querySelectorAll('.tb-menu[open]').forEach(d => d.removeAttribute('open'));
     }
@@ -1533,6 +1536,29 @@ function wireModals() {
 let _lastModalTrigger = null;
 function wireFocusTrap() {
   if (typeof document === 'undefined') return;
+  // Normalize every modal (including those opened by feature modules): label, focus, and isolate the background.
+  const syncModalA11y = () => {
+    const open = [...document.querySelectorAll('.modal.open')];
+    if (open.length > 1) open.slice(0, -1).forEach(modal => modal.classList.remove('open'));
+    document.querySelectorAll('.modal').forEach((modal) => {
+      const title = modal.querySelector('.modal-box h1, .modal-box h2, .modal-box h3');
+      if (!modal.hasAttribute('aria-label') && !modal.hasAttribute('aria-labelledby') && title) {
+        if (!title.id) title.id = `${modal.id || 'modal'}-title`;
+        modal.setAttribute('aria-labelledby', title.id);
+      }
+      modal.querySelector('.modal-box')?.setAttribute('tabindex', '-1');
+    });
+    document.querySelectorAll('.tb-menu[open]').forEach(menu => menu.removeAttribute('open'));
+    const active = open.at(-1) || null;
+    document.querySelectorAll('body > *').forEach(node => {
+      if (node === active || node.contains(active) || node.tagName === 'SCRIPT' || node.tagName === 'STYLE') return;
+      if (active) node.setAttribute('inert', ''); else node.removeAttribute('inert');
+    });
+    if (active && !active.contains(document.activeElement)) (active.querySelector('button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') || active.querySelector('.modal-box'))?.focus?.();
+  };
+  const modalObserver = new document.defaultView.MutationObserver(syncModalA11y);
+  document.querySelectorAll('.modal').forEach(m => modalObserver.observe(m, {attributes:true, attributeFilter:['class']}));
+  syncModalA11y();
   document.addEventListener('click', (ev) => {
     const btn = ev.target && ev.target.closest ? ev.target.closest('button, [role="button"]') : null;
     if (btn && !btn.closest('.modal') && !btn.closest('#customer-view')) {

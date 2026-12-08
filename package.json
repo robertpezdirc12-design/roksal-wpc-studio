@@ -15,10 +15,14 @@
     "start": "node server.cjs",
     "test": "npm run check",
     "check:js": "node -e \"const{execSync}=require('child_process');const fs=require('fs');for(const f of fs.readdirSync('js').filter(x=>x.endsWith('.js'))){try{execSync('node --check js/'+f,{stdio:'inherit'});}catch(e){process.exit(1);}}\"",
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "test:ui-browser": "node scripts/ui-browser-audit.mjs",
+    "test:ui-a11y": "UI_A11Y=1 node scripts/ui-browser-audit.mjs"
   },
   "devDependencies": {
+    "@axe-core/puppeteer": "^4.14.1",
     "@napi-rs/canvas": "^1.2.1",
+    "@sparticuz/chromium": "^158.0.1",
     "jsdom": "^31.0.1",
     "jsqr": "^1.4.0",
     "puppeteer": "^26.0.0",

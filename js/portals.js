@@ -2112,7 +2112,7 @@ function renderCustomerPortal() {
   host.innerHTML = `
     <div class="cp-shell">
       <header class="cp-top">
-        <a href="/" class="cp-brand" id="cp-brand-home" aria-label="Domov – predstavitev Roksal WoodCore">
+        <a href="/" class="cp-brand" id="cp-brand-home">
           <span class="cp-logo">R</span>
           <div>
             <b>Roksal · WoodCore®</b>

@@ -2677,3 +2677,41 @@ body.theme-dark .gen-step.done { color:#86efac; }
   .cp-swatch-tile .cp-swatch { width:32px;height:32px;min-width:32px;min-height:32px; }
   .cp-swatch-tile small { font-size:13px; }
 }
+
+/* Responsive CAD canvases, readable dark-theme dialogs, and usable BOM tables. */
+body.theme-dark .modal-box{background:var(--v2-surface,#171e2e);color:var(--text,#e5ebf5)}
+body.theme-dark .modal-box h1,body.theme-dark .modal-box h2,body.theme-dark .modal-box h3,
+body.theme-dark .modal-box p,body.theme-dark .modal-box label,body.theme-dark .modal-box .hint{color:var(--text,#e5ebf5)}
+body.theme-dark .modal-box input:not([type=checkbox]),body.theme-dark .modal-box select,body.theme-dark .modal-box textarea{background:#111827;color:#e5ebf5;border-color:#526078}
+body.theme-dark .modal-box input[type=checkbox]{accent-color:#6366f1}
+.theme-dark table.data tbody tr:hover td{background:#243252!important;color:#f1f5fb}
+@media(max-width:980px){
+  .ed-wrap{min-width:0;width:100%;}
+  .ed-tools{max-width:100%;max-height:220px;overflow:auto;align-content:flex-start}
+  .ed-tools .tool-group{flex:0 0 auto;max-width:100%;}
+  .ed-main{min-height:420px;min-width:0}
+  .canvas-holder{flex:0 0 auto;width:100%;height:clamp(320px,55vh,520px);min-height:320px}
+  .m3-wrap{min-width:0;width:100%;}
+  .m3-main{height:clamp(320px,55vh,520px);min-height:320px;max-height:none}
+  .m3-canvas-wrap{flex:0 0 auto;height:100%;min-height:320px}
+}
+@media(max-width:700px){
+  #bom-panel table.data{display:block!important;width:100%;max-width:100%;overflow-x:auto!important;overflow-y:visible;white-space:nowrap;}
+  #bom-panel table.data thead,#bom-panel table.data tbody{display:table!important;width:max-content!important;min-width:100%;table-layout:auto!important}
+  #bom-panel table.data th,#bom-panel table.data td{display:table-cell!important;white-space:nowrap;min-width:64px;max-width:240px;}
+  #bom-panel table.data th:nth-child(3),#bom-panel table.data td:nth-child(3){position:sticky;left:0;z-index:3;min-width:170px;background:var(--v2-surface,#fff)}
+  body.theme-dark #bom-panel table.data th:nth-child(3),body.theme-dark #bom-panel table.data td:nth-child(3){background:#171e2e}
+  #bom-panel table.data th:nth-child(7),#bom-panel table.data td:nth-child(7){min-width:48px}
+  #bom-panel table.data th:nth-child(8),#bom-panel table.data td:nth-child(8){min-width:100px}
+}
+
+/* Sheet browser: keep the technical drawing viewport bounded and provide direct page navigation. */
+.sheet-nav{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:8px;margin:0 auto 10px;background:var(--v2-surface,#fff);border:1px solid var(--v2-line);border-radius:10px;box-shadow:var(--shadow-sm);width:max-content;max-width:100%}
+.sheet-container:has(.sheet-nav){display:block;max-height:75vh;overflow:auto;overscroll-behavior:contain;scroll-behavior:smooth}
+.sheet-container:has(.sheet-nav) .sheet{scroll-margin-top:60px}
+@media(max-width:700px){
+  .sheet-nav{position:sticky;top:0;width:100%;justify-content:space-between}
+  .sheet-container:has(.sheet-nav) .sheet{width:min(720px,calc(100vw - 32px))!important;height:auto!important;aspect-ratio:420/297;min-width:640px;transform-origin:top left}
+  .sheet-container:has(.sheet-nav){overflow:auto;}
+  .sheet-container:has(.sheet-nav) .sheet-body{min-height:0}
+}

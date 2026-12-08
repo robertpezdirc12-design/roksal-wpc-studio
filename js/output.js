@@ -757,7 +757,12 @@ function renderSheets() {
     : warns.length > 1
       ? `<div class="warn-box"><b>Merilo: ${warns.length} pogledov se ne prilega izbranemu formatu</b> – ${compactWarns.map(esc).join(' · ')}</div>`
       : '';
-  host.innerHTML = warnBox + body;
+  host.innerHTML = warnBox + `<div class="sheet-nav" aria-label="Navigacija po tehničnih risbah"><label>List <select id="sheet-page-select" aria-label="Izberi list tehnične risbe">${views.map((v,i)=>`<option value="${i}">${i+1} / ${views.length} · ${esc(v.name)}</option>`).join('')}</select></label><button type="button" class="btn small" id="sheet-prev" aria-label="Prejšnji list">←</button><button type="button" class="btn small" id="sheet-next" aria-label="Naslednji list">→</button><span>${views.length} listov</span></div>` + body;
+  const sheets = [...host.querySelectorAll('.sheet')];
+  const goToSheet = (index) => { const i=Math.max(0,Math.min(sheets.length-1,index)); sheets[i]?.scrollIntoView({behavior:'smooth',block:'start'}); const select=el('sheet-page-select'); if(select) select.value=String(i); };
+  el('sheet-prev')?.addEventListener('click',()=>goToSheet((+(el('sheet-page-select')?.value||0))-1));
+  el('sheet-next')?.addEventListener('click',()=>goToSheet((+(el('sheet-page-select')?.value||0))+1));
+  el('sheet-page-select')?.addEventListener('change',ev=>goToSheet(+ev.target.value));
 }
 
 // ================= TISKANJE =================
