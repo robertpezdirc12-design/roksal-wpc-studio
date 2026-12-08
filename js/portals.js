@@ -1710,6 +1710,20 @@ function renderPromoHomeHTML() {
     { src: '/docs/photos/ref/ref-walnut.webp', cap: 'Temnejši odtenek z vidno strukturo', alt: 'Terasa v temnejšem odtenku z vidno strukturo desk' },
   ];
 
+  // Galerija: 8 kategorij z realnimi fotografijami iz Roksalove galerije izvedb.
+  // Atribucija navaja le podatke, ki jih navaja vir (odtenek, profil, opis); projekt/lokacijo dodamo, ko je dokumentirana.
+  const CP_GALLERY = [
+    { label: 'Terase', href: 'https://roksal.com/galerija-wpc-deske/terase/', src: '/docs/photos/gal/terase.webp', alt: 'WPC terasa ob savni in jacuzziju v odtenku Ash wood - apartmaji na Gorenjskem', desc: 'Terasa ob savni in jacuzziju', shade: 'Ash wood', profile: 'terasna deska', where: 'Apartmaji na Gorenjskem' },
+    { label: 'Prečne ograje', href: 'https://roksal.com/galerija-wpc-deske/wpc-ograje-precne/', src: '/docs/photos/gal/precne-ograje.webp', alt: 'Prečna balkonska ograja iz Romb desk v antracit odtenku Amazon wood', desc: 'Prečna balkonska ograja, antracit', shade: 'Amazon wood', profile: 'Romb', where: '' },
+    { label: 'Pokončne ograje', href: 'https://roksal.com/galerija-wpc-deske/wpc-pokoncne-ograje/', src: '/docs/photos/gal/pokoncne-ograje.webp', alt: 'Pokončna balkonska ograja iz polnih desk 100 v odtenku Amazon wood', desc: 'Pokončna balkonska ograja z ozkimi letvami', shade: 'Amazon wood', profile: 'Polna deska 100', where: '' },
+    { label: 'Fasade', href: 'https://roksal.com/galerija-wpc-deske/wpc-fasada/', src: '/docs/photos/gal/fasade.webp', alt: 'Prezračevana fasada z vertikalnimi Romb deskami v odtenku Oak wood in antracit vrati', desc: 'Prezračevana fasada z vertikalnimi deskami', shade: 'Oak wood', profile: 'Romb', where: '' },
+    { label: 'Pregradne stene', href: 'https://roksal.com/galerija-wpc-deske/wpc-pregradne-stene/', src: '/docs/photos/gal/pregradne-stene.webp', alt: 'Pregradna stena iz vertikalnih Kubo desk v odtenku Amazon wood', desc: 'Pregradna stena za več zasebnosti', shade: 'Amazon wood', profile: 'Kubo', where: '' },
+    { label: 'Napušči', href: 'https://roksal.com/galerija-wpc-deske/napusc/', src: '/docs/photos/gal/napusci.webp', alt: 'Napušč iz polnih desk 100 v odtenku Rustic oak', desc: 'Napušč iz polne deske 100', shade: 'Rustic oak', profile: 'Polna deska 100', where: '' },
+    { label: 'Stopnice', href: 'https://roksal.com/galerija-wpc-deske/wpc-stopnice/', src: '/docs/photos/gal/stopnice.webp', alt: 'Terasa s stopnicami iz terasnih desk v odtenku Oak wood', desc: 'Terasa s stopnicami na vrtu', shade: 'Oak wood', profile: 'terasna deska', where: '' },
+    { label: 'Visoke grede', href: 'https://roksal.com/galerija-wpc-deske/wpc-visoke-grede/', src: '/docs/photos/gal/visoke-grede.webp', alt: 'Visoke grede iz desk 150 v odtenku Rustic walnut', desc: 'Visoke grede z rustikalnim videzom', shade: 'Rustic walnut', profile: 'Deska 150', where: '' },
+  ];
+
+
   return `
     <section class="cp-lp-hero" aria-label="Roksal WoodCore – terase, ograje in fasade">
       <figure class="cp-lp-hero__media">
@@ -1959,13 +1973,25 @@ function renderPromoHomeHTML() {
           <p class="cp-lp-eyebrow">Galerija</p>
           <h2>Realne izvedbe po kategorijah</h2>
         </div>
-        <p class="cp-lp-sub">Oglejte si več kot 100 fotografij izvedb Roksal po Sloveniji.</p>
+        <p class="cp-lp-sub">Osem kategorij iz Roksalove galerije izvedb. Ob vsaki fotografiji navajamo odtenek in vir, projekt oziroma lokacijo pa, kadar je dokumentirana.</p>
       </div>
-      <div class="cp-lp-apps">
-        ${[['Terase','https://roksal.com/galerija-wpc-deske/terase/'],['Prečne ograje','https://roksal.com/galerija-wpc-deske/precne-ograje/'],['Pokončne ograje','https://roksal.com/galerija-wpc-deske/pokoncne-ograje/'],['Fasade','https://roksal.com/galerija-wpc-deske/fasade/'],['Pregradne stene','https://roksal.com/galerija-wpc-deske/pregradne-stene/'],['Napušči','https://roksal.com/galerija-wpc-deske/napusci/'],['Stopnice','https://roksal.com/galerija-wpc-deske/stopnice/'],['Visoke grede','https://roksal.com/galerija-wpc-deske/visoke-grede/']].map(([label, href]) => `
-          <a href="${href}" target="_blank" rel="noopener" class="cp-lp-app">${esc(label)} ↗</a>
+      <ul class="cp-lp-gal">
+        ${CP_GALLERY.map((g) => `
+          <li>
+            <a class="cp-lp-gal__card" href="${g.href}" target="_blank" rel="noopener">
+              <figure>
+                <img src="${g.src}" alt="${esc(g.alt)}" width="900" height="675" loading="lazy" decoding="async">
+                <figcaption>
+                  <b>${esc(g.label)}</b>
+                  <span class="cp-lp-gal__desc">${esc(g.desc)}</span>
+                  <span class="cp-lp-gal__meta">Odtenek ${esc(g.shade)} · ${esc(g.profile)}${g.where ? ` · ${esc(g.where)}` : ''}</span>
+                  <span class="cp-lp-gal__src">Foto: Roksal galerija ↗</span>
+                </figcaption>
+              </figure>
+            </a>
+          </li>
         `).join('')}
-      </div>
+      </ul>
     </section>
 
     <section class="cp-lp-section" aria-label="Več aplikacij WoodCore">
@@ -2476,16 +2502,46 @@ function renderCustomerPortal() {
     const n = Number(t);
     return Number.isFinite(n) && n > 0 ? Math.round(n) : '';
   };
-  el('cp-len')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.lengthMm = parseDimInput(e.target.value); renderCustomerPortal(); });
-  el('cp-side-b')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.sideBMm = parseDimInput(e.target.value); renderCustomerPortal(); });
-  el('cp-side-c')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.sideCMm = parseDimInput(e.target.value); renderCustomerPortal(); });
-  el('cp-dim2')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.widthOrHeightMm = parseDimInput(e.target.value); renderCustomerPortal(); });
-  el('cp-has-gate')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.hasGate = !!e.target.checked; renderCustomerPortal(); });
-  el('cp-gate-width')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.gateWidthMm = Math.max(600, Math.min(4000, +e.target.value || 1000)); renderCustomerPortal(); });
-  el('cp-profile')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.profileId = e.target.value; renderCustomerPortal(); });
-  el('cp-existing-posts')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.existingPosts = !!e.target.checked; renderCustomerPortal(); });
+  // Prekreslitev portala zamenja celoten DOM in s tem izgubi fokus. Ker vsak
+  // 'change' sproži renderCustomerPortal(), se pri Tabu izgubi mesto v obrazcu in
+  // nadaljnji vnos pade v prazno. Zato pred prekreslitvijo zapomnimo, kam je
+  // uporabnik namenjen (Tab naprej/nazaj ali klik na drugo polje), in po njej
+  // vrnemo fokus tja. Tako obrazec deluje s tipkovnico in z miško.
+  let _cpFocusIntent = null;
+  const cpFocusableFields = () => Array.from(
+    host.querySelectorAll('.cp-form-card input, .cp-form-card select, .cp-form-card textarea, .cp-form-card button'),
+  ).filter((n) => !n.disabled && !n.closest('[hidden]') && n.offsetParent !== null);
+  host.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const list = cpFocusableFields();
+    const idx = list.indexOf(document.activeElement);
+    if (idx < 0) return;
+    const next = list[e.shiftKey ? idx - 1 : idx + 1];
+    if (next && next.id) _cpFocusIntent = next.id;
+  }, true);
+  host.addEventListener('pointerdown', (e) => {
+    const t = e.target.closest && e.target.closest('input, select, textarea, button');
+    if (t && t.id) _cpFocusIntent = t.id;
+  }, true);
+  const rerenderKeepFocus = (fieldId) => {
+    const intent = _cpFocusIntent;
+    _cpFocusIntent = null;
+    renderCustomerPortal();
+    const target = intent || fieldId;
+    if (!target) return;
+    const next = el(target);
+    if (next) next.focus({ preventScroll: true });
+  };
+  el('cp-len')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.lengthMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-len'); });
+  el('cp-side-b')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.sideBMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-side-b'); });
+  el('cp-side-c')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.sideCMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-side-c'); });
+  el('cp-dim2')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.widthOrHeightMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-dim2'); });
+  el('cp-has-gate')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.hasGate = !!e.target.checked; rerenderKeepFocus('cp-has-gate'); });
+  el('cp-gate-width')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.gateWidthMm = Math.max(600, Math.min(4000, +e.target.value || 1000)); rerenderKeepFocus('cp-gate-width'); });
+  el('cp-profile')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.profileId = e.target.value; rerenderKeepFocus('cp-profile'); });
+  el('cp-existing-posts')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.existingPosts = !!e.target.checked; rerenderKeepFocus('cp-existing-posts'); });
   el('cp-want-montage')?.addEventListener('change', (e) => { _cpState.wantMontage = !!e.target.checked; saveCustomerDraft(); });
-  el('cp-want-sample')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.wantSample = !!e.target.checked; renderCustomerPortal(); });
+  el('cp-want-sample')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.wantSample = !!e.target.checked; rerenderKeepFocus('cp-want-sample'); });
   el('cp-consent-privacy')?.addEventListener('change', (e) => { _cpState.consentPrivacy = !!e.target.checked; saveCustomerDraft(); });
   el('cp-sample-addr')?.addEventListener('change', () => saveCustomerDraft());
   el('cp-site-photo')?.addEventListener('change', async (ev) => {
