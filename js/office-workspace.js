@@ -178,9 +178,11 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
     if (viewId && pages.has(viewId)) pages.get(viewId).append(block);
   });
   // Discard empty layout wrappers left behind after their panels move to separate views.
-  host.querySelectorAll(':scope > .grid-2').forEach((wrapper) => {
+  const pruneEmptyGrids = (root) => root.querySelectorAll('.grid-2').forEach((wrapper) => {
     if (!wrapper.children.length || [...wrapper.children].every((child) => !child.textContent.trim() && !child.children.length)) wrapper.remove();
   });
+  pruneEmptyGrids(host);
+  pruneEmptyGrids(shell);
   // Preserve any remaining legacy content rather than dropping it.
   while (host.firstChild) orderPage.append(host.firstChild);
   host.replaceChildren(shell);

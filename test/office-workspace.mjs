@@ -12,6 +12,7 @@ const dom = new JSDOM(`<!doctype html><main id="office">
   <section data-office-block="installers"><h3>Delovni nalogi</h3><article class="office-inq-row">Nalog DN-1 · Igor</article></section>
   <section data-office-block="procurement"><h3>Nabava</h3><table class="data"><tbody><tr><td>Material A</td></tr></tbody></table></section>
   <section data-office-block="checks"><h3>Kontrola</h3></section>
+  <div class="grid-2"><section data-office-block="order">Nested order fields</section><section data-office-block="quotes">Nested offer rows</section></div>
 </main>`);
 globalThis.document = dom.window.document;
 const host = document.querySelector('#office');
@@ -32,6 +33,7 @@ ok(!host.querySelector('[data-office-page="overview"] .office-inq-row'), 'Pregle
 ok(host.querySelector('[data-office-page="quotes"] table.data'), 'ponudba je v svojem pogledu');
 ok(host.querySelector('[data-office-page="order"] .office-phase'), 'potek naročila je znotraj naročila');
 ok(!host.querySelector('[data-office-page="order"] table.data'), 'tabela ponudbe ni znotraj naročila');
+ok(host.querySelectorAll('.office-workspace-page .grid-2').length === 0, 'premaknjeni moduli ne pustijo praznih mrežnih ovojev');
 ok(host.querySelector('[data-office-page="project"]').textContent.includes('Terasa Novak'), 'projektni povzetek je izrisan');
 ok(host.querySelector('[data-office-page="order"]').textContent.includes('NR-1'), 'povzetek naročila je izrisan');
 ok(host.querySelectorAll('[data-office-search]').length === 6, 'iskanje je prisotno samo v pogledih s seznami');
