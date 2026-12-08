@@ -1214,6 +1214,10 @@ console.log('31) Pozdravni zaslon: CTA, preskok, vračajoči uporabnik');
   ok(W.showWelcome(true) === true && d.getElementById('welcome-overlay') !== null, 'welcome: ponovni prikaz prek pomoči');
   d.getElementById('welcome-overlay').querySelector('[data-w="demo"]').click();
   ok(d.getElementById('welcome-overlay') === null, 'welcome: izbira akcije zapre zaslon');
+  W.showWelcome(true);
+  W.dismissWelcomeOverlay();
+  ok(W.welcomeSeen() === true && d.getElementById('welcome-overlay') === null && W.showWelcome(false) === false,
+    'welcome: portalni prehod trajno zabeleži zaprtje, overlay se po ponovni init ne vrne');
   ok(typeof W.initWelcome === 'function', 'welcome: init funkcija za zagon');
 }
 
@@ -1563,6 +1567,14 @@ console.log('REGRESIJA: izris portala za stranke');
   const portalMod = await import('../js/portals.js');
   const host = d.getElementById('customer-portal');
   ok(!!host, 'portal: <main id="customer-portal"> obstaja v index.html');
+  portalMod.syncPublicSeo('/izris/terasa');
+  ok(document.title.includes('terasa') && document.querySelector('link[rel="canonical"]').href.endsWith('/izris/terasa'),
+    'SEO: stran terase nastavi lasten title in canonical');
+  portalMod.syncPublicSeo('/ponudba/POV-TEST');
+  ok(document.querySelector('meta[name="robots"]').content === 'noindex, nofollow'
+    && document.querySelector('link[rel="canonical"]').href.endsWith('/ponudba'),
+    'SEO: osebne ponudbe izključene iz indeksiranja in canonical ne vsebuje kode');
+  portalMod.syncPublicSeo('/');
 
   portalMod.enterCustomerPortal('', { tab: 'home' });
   await sleep(120);
@@ -1585,6 +1597,21 @@ console.log('REGRESIJA: izris portala za stranke');
   ok(host.querySelectorAll('.cp-swatch-tile').length >= 3, 'config: barvni odtenki so izrisani');
   ok(host.querySelectorAll('[data-cp-surface]').length >= 2, 'config: izbirnik površine deske (terase) je viden');
   ok(host.querySelectorAll('[data-cp-delivery]').length >= 2, 'config: izbira dostava/prevzem je vidna');
+  ok(!!host.querySelector('#cp-copy-design-link'), 'config: gumb za varno deljenje konfiguracije je viden');
+  host.querySelector('#cp-len').value = '6200';
+  const configUrl = new URL(portalMod.buildCustomerConfigLink(), 'https://example.test');
+  const sharedCfg = JSON.parse(configUrl.searchParams.get('cfg'));
+  ok(configUrl.pathname === '/izris/terasa' && sharedCfg.l === '6200'
+    && !/name|phone|email|address|note/i.test(configUrl.search),
+    'konfiguracijska povezava ohrani mere, ne vsebuje osebnih podatkov');
+  try { sessionStorage.removeItem('roksal-cp-draft-v1'); } catch {}
+  ok(portalMod.applySharedCustomerConfig(JSON.stringify({ c: 'deck', p: 'wc-klasik-4000', k: 'amazon-wood', l: 6100, w: 3400, m: false })),
+    'konfiguracijska povezava se varno dekodira in validira');
+  portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
+  ok(host.querySelector('#cp-len')?.value === '6100' && host.querySelector('#cp-dim2')?.value === '3400',
+    'odprta deljena povezava obnovi konfiguracijo');
+  ok(!portalMod.applySharedCustomerConfig(JSON.stringify({ c: 'invalid', p: 'unknown' })),
+    'konfiguracijska povezava zavrne neznano kategorijo');
   ok(host.querySelector('#cp-side-b').closest('label').hidden && host.querySelector('#cp-side-c').closest('label').hidden,
     'config: pri navadni obliki sta stranici B in C skriti (hidden premaga .grow display:flex)');
 

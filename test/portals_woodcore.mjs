@@ -310,7 +310,13 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
 
   const rWoGet = await callStore('GET', { nalog: 'DN-TEST-99' }, null);
   const woJson = JSON.stringify(rWoGet.payload);
-  ok(rWoGet.code === 200 && !woJson.includes('9999') && !woJson.includes('4800') && !woJson.includes('"cena"') && rWoGet.payload.workorder.bom[0].qty === 30, 'monter prek GET ?nalog=DN-TEST-99 prejme količine in razrez popolnoma BREZ cen');
+  ok(rWoGet.code === 200 && !woJson.includes('9999') && !woJson.includes('4800') && !woJson.includes('"cena"') && rWoGet.payload.workorder.bom[0].qty === 30 && !('customer' in rWoGet.payload.workorder) && !('phone' in rWoGet.payload.workorder) && !('location' in rWoGet.payload.workorder) && !('projectState' in rWoGet.payload.workorder), 'javni GET ?nalog vrne tehnične količine brez cen, osebnih kontaktov ali celotnega projekta');
+
+  const rWoIncomplete = await callStore('POST', {}, {
+    action: 'workorder.complete', id: 'DN-TEST-99',
+    report: { signerName: 'QA brez podpisa', checklist: [] },
+  });
+  ok(rWoIncomplete.code === 400, 'primopredaja brez PNG podpisa in petih garancijskih potrdil je zavrnjena');
 
   const rWoDone = await callStore('POST', {}, {
     action: 'workorder.complete',
@@ -318,9 +324,15 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
     handover: {
       signerName: 'Maja Kovač',
       installer: 'Igor Lozar',
-      checklist: ['slope', 'endcut', 'predrill', 'alucore', 'clean'],
+      checklist: [
+        'Padec terase ≥ 1 % (1 cm/m) in odvodnjavanje preverjeno',
+        'Pri prečnem padcu: čelni rez 5° + spodnje izvrtine Ø 4,2 mm na 50 mm od roba',
+        'Notranje ALU ojačitve vstavljene (Romb/Kubo) in predvrtanje Ø 4,2–4,5 mm',
+        'Dilatacije upoštevane (reže 4–6 mm, stena ≥ 10 mm, temp. montaže ≥ +5 °C)',
+        'Objekt očiščen in predan naročniku brez pripomb',
+      ],
       note: 'Montaža zaključena brez pripomb',
-      sigData: 'data:image/png;base64,iVBORw0KGgo=',
+      sigData: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
     },
   });
   ok(rWoDone.code === 200 && rWoDone.payload?.workorder?.status === 'zaključeno' && rWoDone.payload?.workorder?.handover?.signerName === 'Maja Kovač', 'monter odda podpisan primopredajni zapisnik nazaj v Pisarno');
@@ -361,7 +373,7 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
   await callStore('POST', {}, {
     action: 'share.save',
     shareId: 'sh-tajni-zeton-177',
-    snapshot: { sourceInquiryId: fotoId, project: { name: 'Terasa Novak' }, offer: { total: 3450 } },
+    snapshot: { sourceInquiryId: fotoId, project: { name: 'Terasa Novak' }, offer: { total: 3450 }, arabaCfg: { iban: 'SI11 0201 0000 0000 000', reference: 'SI00 000020260001' } },
   }, officeToken);
 
   const rTrack = await callStore('POST', {}, { action: 'inquiry.track', id: fotoId.toLowerCase() });
@@ -387,7 +399,16 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
   await callStore('POST', {}, {
     action: 'workorder.complete',
     id: 'DN-FOTO-17',
-    handover: { signerName: 'Matej Novak', installer: 'Igor Lozar', checklist: ['slope'] },
+    handover: {
+      signerName: 'Matej Novak', installer: 'Igor Lozar',
+      checklist: [
+        'Padec terase ≥ 1 % (1 cm/m) in odvodnjavanje preverjeno',
+        'Pri prečnem padcu: čelni rez 5° + spodnje izvrtine Ø 4,2 mm na 50 mm od roba',
+        'Notranje ALU ojačitve vstavljene (Romb/Kubo) in predvrtanje Ø 4,2–4,5 mm',
+        'Dilatacije upoštevane (reže 4–6 mm, stena ≥ 10 mm, temp. montaže ≥ +5 °C)',
+        'Objekt očiščen in predan naročniku brez pripomb',
+      ], sigData: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+    },
   });
   const rTrackFinal = await callStore('POST', {}, { action: 'inquiry.track', id: fotoId });
   ok(

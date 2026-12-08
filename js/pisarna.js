@@ -11,7 +11,7 @@ import { DISCLAIMER } from './norms.js';
 import { mountOfficeWorkspace, updateOfficeWorkspaceCounts } from './office-workspace.js';
 import { GEN_FN } from './templates.js';
 import { kontrolaHTML, runChecks } from './kontrola.js';
-import { getArabaConfig, getQuoteFlow, copyShareLink, buildShareSnapshot, markQuotePaid, revokeShareLink, syncQuoteFlowFromServer } from './share.js';
+import { getArabaConfig, getQuoteFlow, copyShareLink, buildShareSnapshot, markQuotePaid, revokeShareLink, syncQuoteFlowFromServer, normalizeIban, validUpnReference } from './share.js';
 import {
   ROKSAL_INSTALLERS, issueInstallerWorkOrder, listOfficeInquiries,
   loadInquiryIntoStudio, fetchWorkOrdersForInstaller, updateOfficeInquiryStatus,
@@ -202,7 +202,7 @@ export function renderSOV() {
       const cur = parseFloat(String(host.querySelector(`[data-sov-cur="${i}"]`)?.value ?? '0').replace(',', '.')) || 0;
       lines.push([i + 1, r.title, money(val), money(cur), money(cur), Math.round(cur / val * 100) + ' %', money(val - cur), money(Math.round(cur * ret) / 100)]);
     });
-    downloadCSV(lines.map(r => r.join(';')).join('\\n'), 'schedule-of-values.csv');
+    downloadCSV(lines.map(r => r.join(';')).join('\n'), 'schedule-of-values.csv');
   });
   recalc();
 }
@@ -275,9 +275,15 @@ function officeWorkspaceData() {
 }
 
 function renderPisarna() {
-  renderSOV();
   const host = el('office-container');
   if (!host) return;
+  const restrictedPortal = isLockedInstallerSession()
+    || (typeof document !== 'undefined' && document.body?.classList.contains('portal-stranka'));
+  if (restrictedPortal) {
+    host.replaceChildren();
+    return;
+  }
+  renderSOV();
   const o = state.order || {};
   const phases = phaseStatus();
   const offer = computeOffer();
@@ -322,7 +328,7 @@ function renderPisarna() {
     <div class="row" style="gap:8px;flex-wrap:wrap">
       <label style="width:110px">Araba (%) <input id="ord-araba-pct" type="number" min="5" max="100" value="${esc(arabaCfg.pct)}"></label>
       <label class="grow">Prejemnik (UPN) <input id="ord-recipient" value="${esc(arabaCfg.recipient)}"></label>
-      <label class="grow">TRR / IBAN za UPN QR <input id="ord-iban" value="${esc(arabaCfg.iban)}"></label>
+      <label class="grow">TRR / IBAN za UPN QR <input id="ord-iban" value="${esc(arabaCfg.iban)}" aria-describedby="ord-iban-error"><small id="ord-iban-error" class="field-error" role="status" style="display:block;color:#b91c1c"${normalizeIban(arabaCfg.iban) && validUpnReference(arabaCfg.reference) ? ' hidden' : ''}>${!normalizeIban(arabaCfg.iban) ? 'Vnesite veljaven IBAN (mod-97), da omogočite izdajo ponudbe.' : 'Referenca UPN mora biti SI00 + 12 števk.'}</small></label>
       <label class="grow">Stripe plačilna povezava (izbirno) <input id="ord-stripe-url" value="${esc(arabaCfg.stripeUrl)}" placeholder="https://buy.stripe.com/..."></label>
     </div>
     ${qf.signature ? `<div class="office-sig-receipt" id="office-sig-receipt">
@@ -572,14 +578,23 @@ function renderPisarna() {
     toast('Naročilo je shranjeno v strežniško evidenco.');
     renderPisarna();
   });
+  const validatePayment = () => {
+    const ibanOk = !!normalizeIban(el('ord-iban')?.value || '');
+    const referenceOk = validUpnReference(getArabaConfig().reference);
+    const error = el('ord-iban-error');
+    if (error) { error.hidden = ibanOk && referenceOk; error.textContent = !ibanOk ? 'IBAN ni veljaven (mod-97). Ponudbe ni mogoče izdati.' : (!referenceOk ? 'Referenca UPN ni v obliki SI00 + 12 števk.' : ''); }
+    el('ord-send-share')?.toggleAttribute('aria-invalid', !(ibanOk && referenceOk));
+    return ibanOk && referenceOk;
+  };
   const saveArabaCfg = () => {
     state.order.arabaCfg = {
       pct: Math.min(100, Math.max(5, parseFloat(el('ord-araba-pct')?.value || '30') || 30)),
       recipient: el('ord-recipient')?.value?.trim() || 'Roksal d.o.o.',
-      iban: el('ord-iban')?.value?.trim() || 'SI56 0201 0000 0000 000',
+      iban: el('ord-iban')?.value?.trim() || '',
       stripeUrl: el('ord-stripe-url')?.value?.trim() || '',
     };
     commit();
+    validatePayment();
     renderPisarna();
   };
   for (const id of ['ord-araba-pct', 'ord-recipient', 'ord-iban', 'ord-stripe-url']) {
@@ -602,6 +617,7 @@ function renderPisarna() {
     renderPisarna();
   });
   el('ord-send-share')?.addEventListener('click', async () => {
+    if (!validatePayment()) { toast('Ponudba ni izdana. Popravite IBAN in preverite referenco UPN.'); el('ord-iban')?.focus(); return; }
     saveOrder();
     await copyShareLink();
     _cachedOfficeQuotes = await listOfficeQuotes();
@@ -671,6 +687,12 @@ function renderPisarna() {
     const installer = el('ord-wo-installer')?.value || ROKSAL_INSTALLERS[0];
     const plannedDate = el('ord-wo-date')?.value || '';
     const note = el('ord-wo-note')?.value || '';
+    const customer = String(state.order.customer || state.project?.client || '').trim();
+    if (!customer || !plannedDate) {
+      toast('Za izdajo naloga vnesite stranko in načrtovani datum.');
+      return;
+    }
+    if (!window.confirm(`Izdati delovni nalog za ${customer} dne ${plannedDate}?`)) return;
     state.order.plannedDate = plannedDate;
     state.order.woNote = note;
     const orderId = String(state.order.id || state.order.number || '').trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);
@@ -711,7 +733,7 @@ function paintOfficePortalDom(inquiries, workorders) {
       const cntPhoto = inquiries.filter((q) => !!(q.sitePhotoDataUrl || q.hasSitePhoto)).length;
       const filtered = inquiries.filter((q) => {
         if (_inqFilter === 'new') return !q.status || q.status === 'novo';
-        if (_inqFilter === 'sample') return !!q.wantSample;
+        if (_inqFilter === 'sample') return !!q.wantSample && !q.sampleSentAt;
         if (_inqFilter === 'photo') return !!(q.sitePhotoDataUrl || q.hasSitePhoto);
         return true;
       });
@@ -816,7 +838,7 @@ function paintOfficePortalDom(inquiries, workorders) {
           <div>
             <b><code class="wo-code-id">${esc(w.id)}</code> · ${esc(w.installer)}</b> · <span class="wc-status-pill ${w.status === 'zaključeno' ? 'ok' : 'warn'}">${esc(w.status || 'dodeljen')}</span>
             <div class="muted">${esc(w.customer || w.projectName || 'Projekt')} ${w.location ? `· ${esc(w.location)}` : ''} ${w.plannedDate ? `· rok: ${esc(w.plannedDate)}` : ''}</div>
-            ${w.handover ? `<div class="ok-txt" style="font-size:12px;margin-top:2px">✓ Primopredaja podpisana: <b>${esc(w.handover.signerName)}</b> (${esc((w.handover.checklist || []).length)}/5 garancijskih točk)${w.handover.note ? ` · »${esc(w.handover.note)}«` : ''}</div>` : ''}
+            ${w.handover ? `<div class="${w.handover.sigData ? 'ok-txt' : 'warn-txt'}" style="font-size:12px;margin-top:2px">${w.handover.sigData ? '✓ Primopredaja podpisana' : '⚠ Ime prevzemnika – podpis manjka'}: <b>${esc(w.handover.signerName || '—')}</b> (${esc((w.handover.checklist || []).length)}/5 garancijskih točk)${w.handover.note ? ` · »${esc(w.handover.note)}«` : ''}</div>` : ''}
           </div>
           <button type="button" class="btn small" data-copy-wo="${esc(w.id)}" title="Kopiraj povezavo za monterja (#nalog=...)">🔗 Povezava</button>
         </div>

@@ -221,7 +221,7 @@ export function buildShareHTML() {
   @media print{header{background:#fff;color:#17202e;border-bottom:2px solid #17202e}}
 </style></head><body>
 <header><div class="in">
-  <div style="font-size:12px;letter-spacing:.8px;text-transform:uppercase;opacity:.8">Roksal WPC Studio · povzetek projekta za stranko</div>
+  <div style="font-size:12px;letter-spacing:.8px;text-transform:uppercase;opacity:.8">WoodCore® · ponudba Roksal</div>
   <h1>${esc(p.name || 'WPC projekt')}</h1>
   <div class="meta">
     <span>Št. projekta: <b>${esc(p.number || '—')}</b></span>
@@ -271,7 +271,7 @@ export function buildShareHTML() {
   </div>
 </div>
 <footer>
-  Izdelal: ${esc(p.author || 'Roksal')} · Roksal WPC Studio · ${DISCL_SHORT}<br>
+  Izdelal: ${esc(p.author || 'Roksal')} · WoodCore® · Roksal · ${DISCL_SHORT}<br>
   Dokument je informativen – tehnične risbe, kosovnica in montažna dokumentacija so del celotnega projektnega paketa.
 </footer>
 </body></html>`;
@@ -391,18 +391,39 @@ function asciiAlnumUpn(s, maxLen = 34) {
   return String(s || '').replace(/\s+/g, '').replace(/[^A-Za-z0-9-]/g, '').toUpperCase().slice(0, maxLen);
 }
 
+export function normalizeIban(value = '') {
+  const iban = String(value || '').replace(/\s+/g, '').toUpperCase();
+  if (!/^SI\d{17}$/.test(iban)) return '';
+  const rearranged = iban.slice(4) + iban.slice(0, 4);
+  let remainder = 0;
+  for (const ch of rearranged) {
+    const digits = /[A-Z]/.test(ch) ? String(ch.charCodeAt(0) - 55) : ch;
+    for (const digit of digits) remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  return remainder === 1 ? iban : '';
+}
+
+export function buildUpnReference(projectNumber = '') {
+  const digits = String(projectNumber || '').replace(/\D/g, '').slice(-12);
+  return `SI00 ${digits.padStart(12, '0')}`;
+}
+
+export function validUpnReference(value = '') {
+  return /^SI00\s?\d{12}$/i.test(String(value || '').replace(/\s+/g, ''));
+}
+
 export function getArabaConfig(snapOverride = null) {
   if (snapOverride && snapOverride.arabaCfg) return snapOverride.arabaCfg;
   const o = state.order || {};
   const cfg = o.arabaCfg || {};
   const pct = Math.min(100, Math.max(5, Number(cfg.pct ?? 30) || 30));
-  const iban = String(cfg.iban || 'SI56 0201 0000 0000 000').trim();
+  const iban = String(cfg.iban || '').trim();
   const recipient = String(cfg.recipient || 'Roksal d.o.o.').trim();
   const recipientStreet = String(cfg.recipientStreet || 'Savska Loka 21').trim();
   const recipientCity = String(cfg.recipientCity || '4000 Kranj').trim();
   const stripeUrl = String(cfg.stripeUrl || '').trim();
-  const refNum = String(o.number || state.project?.number || '2026-001').replace(/[^0-9-]/g, '') || '2026-001';
-  const reference = `SI00 ${refNum}`;
+  const refNum = String(o.number || state.project?.number || '2026001');
+  const reference = buildUpnReference(refNum);
   return { pct, iban, recipient, recipientStreet, recipientCity, stripeUrl, reference };
 }
 
@@ -527,7 +548,7 @@ export function buildShareSnapshot() {
     sourceInquiryId: o.sourceInquiryId || '',
     createdAt: new Date().toISOString(),
     project: {
-      name: p.name || 'Projekt',
+      name: (!p.name || p.name === 'Nov projekt') ? [p.objekt, p.client, o.number || p.number].filter(Boolean).join(' · ') || 'Ponudba WoodCore' : p.name,
       number: p.number || '',
       orderNumber: o.number || '',
       sourceInquiryId: o.sourceInquiryId || '',
@@ -568,12 +589,26 @@ export function buildShareUrl(baseHref = null, snapOverride = null) {
 }
 
 export async function copyShareLink() {
+  const payment = getArabaConfig();
+  if (!normalizeIban(payment.iban)) {
+    const msg = 'Ponudbe ni mogoče izdati: v nastavitvah vnesite veljaven IBAN prejemnika (kontrolna vsota mod-97).';
+    toast(msg);
+    return { ok: false, url: '', snap: null, error: 'invalid_iban' };
+  }
+  if (!validUpnReference(payment.reference)) {
+    const msg = 'Ponudbe ni mogoče izdati: referenca UPN mora biti SI00 in natanko 12 števk.';
+    toast(msg);
+    return { ok: false, url: '', snap: null, error: 'invalid_reference' };
+  }
   const qf = getQuoteFlow();
   const nowIso = new Date().toISOString();
   if (!qf.status || qf.status === 'draft') qf.status = 'sent';
   qf.sentAt = qf.sentAt || nowIso;
   commit();
   const snap = buildShareSnapshot();
+  state.order = state.order || {};
+  state.order.publishedShareId = snap.shareId;
+  commit();
   const b64Payload = encodeSharePayload(snap);
   let url = buildShareUrl(null, snap);
   try {
@@ -789,10 +824,10 @@ export async function revokeShareLink() {
 }
 
 export async function syncQuoteFlowFromServer() {
-  const sid = state.project?.shareId;
+  const sid = state.order?.publishedShareId || state.project?.shareId || state.order?.quoteDraftId;
   if (!sid || typeof fetch === 'undefined') return null;
   try {
-    const r = await fetch('/api/store?share=' + encodeURIComponent(sid), { credentials: 'same-origin' });
+    const r = await fetch('/api/store?share=' + encodeURIComponent(sid) + '&_=' + Date.now(), { credentials: 'same-origin', cache: 'no-store' });
     if (!r.ok) return null;
     const d = await r.json();
     if (d && d.share && d.share.quoteFlow) {

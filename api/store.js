@@ -18,6 +18,19 @@ const {
   verifyDetachedHmac,
 } = require('./access.js');
 
+
+function normalizeIban(value = '') {
+  const iban = String(value || '').replace(/\s+/g, '').toUpperCase();
+  if (!/^SI\d{17}$/.test(iban)) return '';
+  const rearranged = iban.slice(4) + iban.slice(0, 4);
+  let remainder = 0;
+  for (const ch of rearranged) {
+    const digits = /[A-Z]/.test(ch) ? String(ch.charCodeAt(0) - 55) : ch;
+    for (const digit of digits) remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  return remainder === 1 ? iban : '';
+}
+
 function isShareInactive(sh) {
   if (!sh || typeof sh !== 'object') return false;
   if (sh.revoked === true) return true;
@@ -128,6 +141,9 @@ async function ensurePortalSchema(pool) {
 async function notifyNewInquiry(record) {
   if (!record || typeof fetch !== 'function') return;
   const tasks = [];
+  let notificationFailures = 0;
+  let officeNotified = false;
+  let customerNotified = false;
   const webhookUrl = String(process.env.INQUIRY_WEBHOOK_URL || '').trim();
   if (webhookUrl && /^https:\/\//i.test(webhookUrl)) {
     tasks.push(fetch(webhookUrl, {
@@ -135,7 +151,7 @@ async function notifyNewInquiry(record) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ event: 'inquiry.created', inquiry: { ...record, sitePhotoDataUrl: record.hasSitePhoto ? '[attached]' : '' } }),
       signal: AbortSignal.timeout(2500),
-    }).catch(() => {}));
+    }).then((r) => { if (!r.ok) notificationFailures += 1; else officeNotified = true; }).catch(() => { notificationFailures += 1; }));
   }
   const resendKey = String(process.env.RESEND_API_KEY || '').trim();
   if (resendKey) {
@@ -160,7 +176,7 @@ async function notifyNewInquiry(record) {
       headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from: fromEmail, to: [toEmail], subject: `[WoodCore] Novo povpraševanje ${record.id} – ${record.customerName}`, text: lines }),
       signal: AbortSignal.timeout(2500),
-    }).catch(() => {}));
+    }).then((r) => { if (!r.ok) notificationFailures += 1; else officeNotified = true; }).catch(() => { notificationFailures += 1; }));
 
     // Samodejno potrdilo stranki po e-pošti s kodo POV-... in obljubljenim rokom 1–2 delovna dneva
     if (record.email && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(record.email)) {
@@ -195,10 +211,11 @@ async function notifyNewInquiry(record) {
           text: custText,
         }),
         signal: AbortSignal.timeout(2500),
-      }).catch(() => {}));
+      }).then((r) => { if (!r.ok) notificationFailures += 1; else customerNotified = true; }).catch(() => { notificationFailures += 1; }));
     }
   }
   if (tasks.length) await Promise.allSettled(tasks);
+  return { configured: tasks.length > 0, delivered: tasks.length > 0 && notificationFailures === 0, failed: notificationFailures, officeNotified, customerNotified };
 }
 
 // ---- Vercel KV / Upstash REST pomočniki ----
@@ -449,7 +466,24 @@ module.exports = async function handler(req, res) {
       try {
         const wo = await loadPortalRecord('workorder', nalogQueryId, _workorders);
         if (!wo) return res.status(404).json({ ok: false, error: 'Delovni nalog ni najden.' });
-        return res.status(200).json({ ok: true, workorder: stripFinancials(wo) });
+        const isAssignedInstaller = callerSess?.role === 'monter'
+          && String(callerSess.name || '').trim().toLowerCase() === String(wo.installer || '').trim().toLowerCase();
+        const isOffice = callerSess?.role === 'pisarna';
+        if (isOffice || isAssignedInstaller) {
+          return res.status(200).json({ ok: true, workorder: stripFinancials(wo) });
+        }
+        // The unguessable order code remains a limited capability for code-only field access;
+        // never disclose customer identity/contact/location, project snapshots, or signed records here.
+        const limited = stripFinancials(wo);
+        for (const key of ['customer', 'customerName', 'customerEmail', 'clientEmail', 'email', 'phone', 'location', 'address', 'projectState', 'sourceInquiryId', 'note']) delete limited[key];
+        limited.projectName = 'Delovni nalog';
+        if (limited.handover) {
+          limited.handover = {
+            status: limited.handover.sigData ? 'podpisan' : 'brez podpisa',
+            completedAt: limited.handover.completedAt || '',
+          };
+        }
+        return res.status(200).json({ ok: true, workorder: limited });
       } catch (e) {
         return res.status(500).json({ error: 'Napaka pri branju delovnega naloga.' });
       }
@@ -562,6 +596,9 @@ module.exports = async function handler(req, res) {
       if (inqIn.consentPrivacy !== true) {
         return res.status(400).json({ ok: false, error: 'Za oddajo povpraševanja potrdite soglasje za obdelavo podatkov (ZVOP-2 / GDPR).' });
       }
+      if (inqIn.wantSample && !String(inqIn.sampleAddress || '').trim()) {
+        return res.status(400).json({ ok: false, error: 'Za pošiljanje vzorca je obvezen naslov za dostavo.' });
+      }
       const shape = ['I', 'L', 'U'].includes(String(inqIn.shape || 'I').toUpperCase()) ? String(inqIn.shape || 'I').toUpperCase() : 'I';
       const rawLen = Number(inqIn.lengthMm);
       const rawDim2 = Number(inqIn.widthOrHeightMm);
@@ -658,11 +695,16 @@ module.exports = async function handler(req, res) {
       }
       _inquiries.set(inquiryId, record);
       if (_inquiries.size > 300) _inquiries.delete(_inquiries.keys().next().value);
-      await notifyNewInquiry(record);
-      return res.status(200).json({ ok: true, inquiry: record, mode });
+      const notifications = await notifyNewInquiry(record);
+      if (!notifications?.officeNotified) {
+        // Dnevnik vsebuje le ID in stanje, nikoli kontaktnih ali drugih osebnih podatkov.
+        console.error(`[inquiry.notification] pisarniško obvestilo ni potrjeno (${inquiryId})`);
+      }
+      return res.status(200).json({ ok: true, inquiry: record, mode, notifications });
     }
 
     if (action === 'inquiry.track') {
+      if (await rateLimited(ip, 15, 'inquiry:track')) return res.status(429).json({ ok: false, error: 'Preveč preverjanj kode. Poskusite znova čez minuto.' });
       const rawId = String(body.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
       const normId = /^pov-/i.test(rawId) ? rawId.toUpperCase() : rawId;
       const cur = normId ? (await loadPortalRecord('inquiry', normId, _inquiries) || await loadPortalRecord('inquiry', rawId, _inquiries)) : null;
@@ -790,6 +832,27 @@ module.exports = async function handler(req, res) {
         return res.status(404).json({ ok: false, error: 'Delovni nalog ni najden – oddaja primopredaje zavrnjena.' });
       }
       const repIn = (body.report && typeof body.report === 'object') ? body.report : ((body.handover && typeof body.handover === 'object') ? body.handover : {});
+      const requiredHandoverChecks = [
+        'Padec terase ≥ 1 % (1 cm/m) in odvodnjavanje preverjeno',
+        'Pri prečnem padcu: čelni rez 5° + spodnje izvrtine Ø 4,2 mm na 50 mm od roba',
+        'Notranje ALU ojačitve vstavljene (Romb/Kubo) in predvrtanje Ø 4,2–4,5 mm',
+        'Dilatacije upoštevane (reže 4–6 mm, stena ≥ 10 mm, temp. montaže ≥ +5 °C)',
+        'Objekt očiščen in predan naročniku brez pripomb',
+      ];
+      const submittedChecks = Array.isArray(repIn.checklist) ? repIn.checklist : [];
+      const signatureMatch = String(repIn.sigData || '').match(/^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/);
+      const signatureBytes = signatureMatch ? Buffer.from(signatureMatch[1], 'base64') : Buffer.alloc(0);
+      const hasPngSignature = signatureBytes.length >= 24
+        && signatureBytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+      if (!String(repIn.signerName || '').trim()) {
+        return res.status(400).json({ ok: false, error: 'Manjka ime prevzemnika; primopredaja ni zaključena.' });
+      }
+      if (!hasPngSignature) {
+        return res.status(400).json({ ok: false, error: 'Manjka veljaven PNG podpis prevzemnika; primopredaja ni zaključena.' });
+      }
+      if (requiredHandoverChecks.some((item) => !submittedChecks.includes(item))) {
+        return res.status(400).json({ ok: false, error: 'Vseh pet obveznih garancijskih potrdil mora biti izrecno potrjenih.' });
+      }
       const installerIdentity = (callerSess && (callerSess.role === 'monter' || callerSess.role === 'pisarna'))
         ? String(callerSess.name || repIn.installer || prevWo.installer || 'Monter').slice(0, 80)
         : String(repIn.installer || prevWo.installer || 'Monter').slice(0, 80);
@@ -866,6 +929,13 @@ module.exports = async function handler(req, res) {
         }
         const prev = (await loadPortalRecord('share', shareId, _shares)) || { shareId, feedback: [] };
         const snapIn = body.snapshot && typeof body.snapshot === 'object' ? body.snapshot : {};
+        const payment = snapIn.arabaCfg || {};
+        if (!normalizeIban(payment.iban)) {
+          return res.status(400).json({ ok: false, error: 'Neveljaven IBAN prejemnika. Ponudba ni bila izdana; preverite TRR v nastavitvah.' });
+        }
+        if (!/^SI00\s?\d{12}$/i.test(String(payment.reference || '').replace(/\s+/g, ''))) {
+          return res.status(400).json({ ok: false, error: 'Neveljavna UPN referenca. Uporabite SI00 in natanko 12 števk.' });
+        }
         const prevFlow = prev.quoteFlow || snapIn.quoteFlow || {};
         const ttlDays = Math.max(1, Math.min(365, Number(body.expiresInDays || snapIn.expiresInDays || 30) || 30));
         const expiresAt = body.expiresAt && Number.isFinite(Date.parse(String(body.expiresAt)))
@@ -978,6 +1048,10 @@ module.exports = async function handler(req, res) {
         const signerName = String(sigIn.signerName || 'Stranka').slice(0, 120);
         const comment = String(sigIn.comment || '').slice(0, 1000);
         const sigData = String(sigIn.sigData || '').slice(0, 48000);
+        if (!/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(sigData) || sigData.length < 32) {
+          return res.status(400).json({ ok: false, error: 'Podpis manjka ali ni veljaven. Ponudba ni bila označena kot podpisana.' });
+        }
+        const documentHash = crypto.createHash('sha256').update(JSON.stringify(prev)).digest('hex');
         // Znesek arabe VEDNO vzamemo iz uradne ponudbe na strežniku (ne zaupamo odjemalčevemu znesku!)
         const canonicalPct = Number(prev?.arabaCfg?.pct || sigIn.arabaPct || 30) || 30;
         const canonicalTotal = Number(prev?.offer?.total || 0);
@@ -998,6 +1072,7 @@ module.exports = async function handler(req, res) {
           arabaPct: canonicalPct,
           arabaMethod,
           signedAt: nowIso,
+          documentHash,
           ...(verifiedEmail ? { verifiedEmail, verifiedSub, authProvider: String(callerSess.provider || 'google') } : {}),
         };
         prev.quoteFlow = qf;
@@ -1091,13 +1166,19 @@ module.exports = async function handler(req, res) {
     }
 
     if (action === 'newsletter.subscribe') {
+      if (body.consent !== true) return res.status(400).json({ ok: false, error: 'Za prijavo je potrebna izrecna privolitev za e-novice.' });
       const email = String(body.email || '').trim().slice(0, 120);
       const name = String(body.name || '').trim().slice(0, 120);
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
         return res.status(400).json({ ok: false, error: 'Vpišite veljaven e-poštni naslov.' });
       }
       const id = 'NL-' + crypto.randomBytes(4).toString('hex').toUpperCase();
-      const rec = { id, email, name, createdAt: new Date().toISOString(), kind: 'newsletter' };
+      const createdAt = new Date().toISOString();
+      const consentText = String(body.consentText || '').trim().slice(0, 500);
+      const consentVersion = String(body.consentVersion || '').trim().slice(0, 80);
+      const consentChannel = String(body.consentChannel || '').trim().slice(0, 40);
+      if (!consentText || !consentVersion || !consentChannel) return res.status(400).json({ ok: false, error: 'Manjkajo podatki o privolitvi.' });
+      const rec = { id, email, name, createdAt, kind: 'newsletter', consent: { granted: true, text: consentText, version: consentVersion, at: createdAt, channel: consentChannel } };
       const pool = getDbPool();
       if (isProdEnv() && !pool) throw durableStorageError();
       if (pool) {

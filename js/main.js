@@ -27,7 +27,7 @@ import { initSync, syncStatus } from './sync.js';
 import { applyParamsToForm, generateFromForm } from './formmap.js';
 import {
   initShare, viewSVG, buildShareSnapshot, decodeSharePayload, recordClientFeedback,
-  BUILD_STAGES, buildUpnQrSVG, getArabaConfig, getQuoteFlow,
+  BUILD_STAGES, buildUpnQrSVG, getArabaConfig, getQuoteFlow, normalizeIban, validUpnReference,
   recordShareViewed, recordQuoteSignature, markQuotePaid,
 } from './share.js';
 import { initCopilot } from './copilot.js';
@@ -664,6 +664,8 @@ function initShareUrlOnBoot() {
       openCustomerView(snap);
       return;
     }
+    toast('Povezava je bila spremenjena in ni več veljavna. Kontaktirajte pisarno.');
+    return;
   }
   const sp = typeof URLSearchParams !== 'undefined' ? new URLSearchParams(location.search || '') : null;
   const shareId = sp ? sp.get('share') : '';
@@ -805,7 +807,8 @@ function renderCustomerView(sharedSnap = null) {
   const offerItems = snap.offer ? snap.offer.itemCount : 0;
   const arabaEur = Math.round(offerTotal * (arabaCfg.pct || 30)) / 100;
   const restEur = Math.max(0, offerTotal - arabaEur);
-  el('cv-title').textContent = `${p.name || 'Projekt'} · ${p.number || ''} · rev. ${p.rev || 'A'}`;
+  const customerTitle = (!p.name || p.name === 'Nov projekt') ? [p.objekt, p.client, p.orderNumber || p.number].filter(Boolean).join(' · ') || 'Ponudba WoodCore' : p.name;
+  el('cv-title').textContent = `${customerTitle} · ${p.number || ''} · rev. ${p.rev || 'A'}`;
 
   const cardsHtml = (snap.cards || []).map((c, idx) => `<div class="cv-card" data-card-idx="${idx}">
       <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
@@ -826,14 +829,15 @@ function renderCustomerView(sharedSnap = null) {
     </div>`).join('');
 
   const fbList = Array.isArray(snap.feedback) ? snap.feedback : [];
-  const upn = buildUpnQrSVG({
+  const paymentValid = !!normalizeIban(arabaCfg.iban) && validUpnReference(arabaCfg.reference);
+  const upn = paymentValid ? buildUpnQrSVG({
     payerName: p.client || 'Kupec',
     amountEur: arabaEur,
     iban: arabaCfg.iban,
     reference: arabaCfg.reference,
     recipientName: arabaCfg.recipient,
     purpose: `Araba ${arabaCfg.pct}% ponudba ${p.orderNumber || p.number || 'WPC'}`,
-  });
+  }) : { svg: '' };
 
   const renderFbRows = (rows) => rows.length
     ? rows.slice().reverse().map(f => `<div class="cv-fb-item ${f.status === 'approved' ? 'ok' : ''}">
@@ -891,13 +895,14 @@ function renderCustomerView(sharedSnap = null) {
           <b style="font-size:13px;display:block;margin-bottom:6px">2. Plačilo arabe (${arabaCfg.pct} % = ${fmtMoneySl(arabaEur)} €)</b>
           <div class="cv-upn-wrap">
             <div class="cv-upn-qr" id="cv-upn-qr" aria-label="Slovenski UPN QR nalog za mobilno banko">${upn.svg || ''}</div>
+            ${!paymentValid && !arabaCfg.stripeUrl ? '<p class="warn-box red" role="alert">Plačilo trenutno ni mogoče: podatki UPN (IBAN ali sklic) niso veljavni. Obrnite se na Roksal, da vam pošlje popravljeno ponudbo.</p>' : ''}
             <div class="cv-upn-meta">
               <div><span class="muted">Prejemnik:</span> <b>${escC(arabaCfg.recipient)}</b></div>
               <div><span class="muted">TRR (IBAN):</span> <code id="cv-iban-txt">${escC(arabaCfg.iban)}</code></div>
               <div><span class="muted">Sklic:</span> <code id="cv-ref-txt">${escC(arabaCfg.reference)}</code></div>
               <div><span class="muted">Znesek arabe:</span> <b>${fmtMoneySl(arabaEur)} €</b></div>
               <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">
-                <button type="button" class="mini" id="cv-copy-upn">📋 Kopiraj TRR in sklic</button>
+                ${paymentValid ? '<button type="button" class="mini" id="cv-copy-upn">📋 Kopiraj TRR in sklic</button>' : ''}
                 ${arabaCfg.stripeUrl ? `<a class="btn small" id="cv-stripe-btn" href="${escC(arabaCfg.stripeUrl)}" target="_blank" rel="noopener noreferrer">💳 Plačaj aro prek Stripe</a>` : ''}
               </div>
             </div>
@@ -1023,11 +1028,17 @@ function renderCustomerView(sharedSnap = null) {
   el('cv-sign-btn')?.addEventListener('click', async () => {
     const signerName = el('cv-client-name')?.value?.trim() || p.client || 'Stranka';
     const comment = el('cv-client-comment')?.value?.trim() || '';
+    if (!sigHasInk || !sigCanvas || !sigCanvas.toDataURL) {
+      const rec = el('cv-sign-receipt');
+      if (rec) rec.textContent = 'Za podpis ponudbe morate podpis ročno narisati v podpisnem polju.';
+      toast('Podpis manjka. Podpišite se ročno v polje.');
+      return;
+    }
     let sigData = '';
-    try {
-      sigData = (sigHasInk && sigCanvas && sigCanvas.toDataURL) ? sigCanvas.toDataURL('image/png') : buildFallbackSignatureSvgDataUrl(signerName);
-    } catch (e) {
-      sigData = buildFallbackSignatureSvgDataUrl(signerName);
+    try { sigData = sigCanvas.toDataURL('image/png'); } catch (e) {
+      const rec = el('cv-sign-receipt');
+      if (rec) rec.textContent = 'Podpisa ni bilo mogoče prebrati. Poskusite znova.';
+      return;
     }
     const gId = getVerifiedGoogleIdentity();
     const signBtn = el('cv-sign-btn');

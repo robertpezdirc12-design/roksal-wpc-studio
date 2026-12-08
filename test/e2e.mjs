@@ -1241,6 +1241,18 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   );
   await monterPage.evaluate(() => document.getElementById('mpb-open-handover')?.click());
   await sleep(250);
+  const initialHandoverChecks = await monterPage.evaluate(() => ({
+    total: document.querySelectorAll('#handover-body .ho-chk').length,
+    checked: document.querySelectorAll('#handover-body .ho-chk:checked').length,
+  }));
+  ok(initialHandoverChecks.total === 5 && initialHandoverChecks.checked === 0,
+    'primopredaja: vseh pet garancijskih potrdil je ob odprtju neoznačenih');
+  await monterPage.evaluate(() => document.getElementById('ho-submit-btn')?.click());
+  await sleep(80);
+  const blankSignatureBlocked = await monterPage.evaluate(() =>
+    document.getElementById('modal-handover')?.classList.contains('open')
+    && (document.getElementById('toast')?.textContent || '').includes('podpis'));
+  ok(blankSignatureBlocked, 'primopredaja: prazen podpis prepreči oddajo in modal ostane odprt');
   await monterPage.evaluate(() => {
     const inp = document.getElementById('ho-signer');
     if (inp) inp.value = 'Janez Kranjski';
