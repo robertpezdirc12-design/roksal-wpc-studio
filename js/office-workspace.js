@@ -20,7 +20,6 @@ const BLOCK_VIEW = {
   installers: 'installers',
   procurement: 'procurement',
   checks: 'checks',
-  procurement: 'procurement',
 };
 
 function el(tag, attrs = {}, text = '') {
@@ -35,7 +34,7 @@ function el(tag, attrs = {}, text = '') {
   return node;
 }
 
-export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChange = () => {}, counts = {} } = {}) {
+export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChange = () => {}, counts = {}, customerRecords = [], reportMetrics = {} } = {}) {
   if (!host) return null;
   const safeView = VIEWS.some((view) => view.id === activeView) ? activeView : 'overview';
   const shell = el('div', { class: 'office-workspace' });
@@ -95,6 +94,31 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
     shortcuts.append(button);
   }
   overview.append(shortcuts);
+  const priorityPanel = el('section', { class: 'office-overview-priorities', 'aria-labelledby': 'office-priorities-title' });
+  priorityPanel.append(el('h3', { id: 'office-priorities-title' }, 'Za pozornost'));
+  priorityPanel.append(el('div', { class: 'muted', dataset: { officePriorities: '' } }, 'Nalagam današnje povpraševanje in terenske naloge …'));
+  overview.append(priorityPanel);
+
+  const projectPage = pages.get('project');
+  const projectActions = el('div', { class: 'office-overview-shortcuts' });
+  for (const [tab, title, description] of [
+    ['draw', 'Odpri projektiranje', 'Uredi konstrukcijo in CAD model.'],
+    ['measure', 'Odpri meritve', 'Dodaj terenske mere in fotografije.'],
+    ['out', 'Odpri risbe in dokumentacijo', 'Preglej risbe, kosovnico in izvoze.'],
+  ]) {
+    const action = el('button', { type: 'button', class: 'office-overview-shortcut' });
+    action.append(el('strong', {}, title), el('span', {}, description));
+    action.addEventListener('click', () => document.querySelector(`.tab-btn[data-tab="${tab}"]`)?.click());
+    projectActions.append(action);
+  }
+  projectPage.append(projectActions);
+
+  const customerPage = pages.get('customers');
+  customerPage.append(el('p', { class: 'office-workspace-empty' }, 'Imenik strank se sestavlja iz prejetih povpraševanj. Podatki se združijo po e-pošti ali telefonu; urejanje osnovnega zapisa stranke še ni na voljo.'));
+  customerPage.append(el('div', { class: 'office-customer-list', dataset: { officeCustomers: '' } }));
+  const reportPage = pages.get('reports');
+  reportPage.append(el('div', { class: 'office-report-metrics', dataset: { officeReportMetrics: '' } }));
+  reportPage.append(el('p', { class: 'muted' }, 'Povzetek prikazuje podatke trenutnega projekta in Pisarne, ne pa računovodskih ali finančnih izkazov.'));
 
   function activate(viewId) {
     for (const [id, page] of pages) page.hidden = id !== viewId;
@@ -123,7 +147,7 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
   return shell;
 }
 
-export function updateOfficeWorkspaceCounts(host, counts = {}) {
+export function updateOfficeWorkspaceCounts(host, counts = {}, { customerRecords = [], priorities = [], reportMetrics = {} } = {}) {
   if (!host) return;
   host.querySelectorAll('[data-office-view]').forEach((button) => {
     const viewId = button.dataset.officeView;
@@ -144,7 +168,7 @@ export function updateOfficeWorkspaceCounts(host, counts = {}) {
     ['installers', 'Delovni nalogi', 'Dodeli delo monterju.'],
   ];
   host.querySelectorAll('.office-overview-shortcut').forEach((button, i) => {
-    const [key, title, desc] = overviewCounts[i] || [];
+    const [key] = overviewCounts[i] || [];
     if (!key) return;
     const count = Number(counts[key]) || 0;
     const badge = button.querySelector('.office-workspace-count');
@@ -153,4 +177,45 @@ export function updateOfficeWorkspaceCounts(host, counts = {}) {
       else button.append(el('span', { class: 'office-workspace-count' }, `${count} odprto`));
     } else badge?.remove();
   });
+
+  const priorityHost = host.querySelector('[data-office-priorities]');
+  if (priorityHost) {
+    priorityHost.replaceChildren();
+    if (!priorities.length) priorityHost.textContent = 'Ni odprtih novih povpraševanj ali aktivnih delovnih nalogov.';
+    for (const item of priorities.slice(0, 5)) {
+      const row = el('div', { class: 'office-priority-row' });
+      row.append(el('strong', {}, item.title || 'Opravilo'), el('span', {}, item.detail || ''));
+      const button = el('button', { type: 'button', class: 'btn small' }, item.viewLabel || 'Odpri');
+      button.addEventListener('click', () => {
+        host.querySelector(`[data-office-view="${item.view}"]`)?.click();
+      });
+      row.append(button);
+      priorityHost.append(row);
+    }
+  }
+
+  const customerHost = host.querySelector('[data-office-customers]');
+  if (customerHost) {
+    customerHost.replaceChildren();
+    if (!customerRecords.length) customerHost.append(el('p', { class: 'muted' }, 'Ni strank v trenutno naloženih povpraševanjih. Osveži nabiralnik v pogledu Povpraševanja.'));
+    for (const customer of customerRecords) {
+      const card = el('article', { class: 'office-customer-card' });
+      card.append(el('strong', {}, customer.name || 'Neimenovana stranka'));
+      const contact = [customer.phone, customer.email].filter(Boolean).join(' · ');
+      if (contact) card.append(el('span', {}, contact));
+      if (customer.location) card.append(el('span', { class: 'muted' }, customer.location));
+      card.append(el('span', { class: 'office-workspace-count' }, `${customer.requests || 1} povpraševanje`));
+      customerHost.append(card);
+    }
+  }
+
+  const metricHost = host.querySelector('[data-office-report-metrics]');
+  if (metricHost) {
+    metricHost.replaceChildren();
+    for (const [label, value] of Object.entries(reportMetrics)) {
+      const card = el('article', { class: 'office-report-card' });
+      card.append(el('span', {}, label), el('strong', {}, String(value)));
+      metricHost.append(card);
+    }
+  }
 }

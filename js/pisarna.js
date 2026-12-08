@@ -209,6 +209,50 @@ export function renderSOV() {
 
 let activeOfficeView = 'overview';
 
+function officeWorkspaceData() {
+  const inquiries = _cachedInquiries || [];
+  const workorders = _cachedWorkorders || [];
+  const pendingInquiries = inquiries.filter((item) => !item.status || item.status === 'novo');
+  const activeWorkorders = workorders.filter((item) => item.status !== 'zaključeno');
+  const customerMap = new Map();
+  for (const item of inquiries) {
+    const key = String(item.email || item.phone || item.id || '').trim().toLowerCase();
+    if (!key) continue;
+    const customer = customerMap.get(key) || {
+      name: item.customerName || 'Neimenovana stranka', phone: item.phone || '', email: item.email || '', location: item.location || '', requests: 0,
+    };
+    customer.requests += 1;
+    if (!customer.phone && item.phone) customer.phone = item.phone;
+    if (!customer.email && item.email) customer.email = item.email;
+    if (!customer.location && item.location) customer.location = item.location;
+    customerMap.set(key, customer);
+  }
+  const priorities = [
+    ...pendingInquiries.map((item) => ({
+      title: `Novo povpraševanje · ${item.customerName || item.id}`,
+      detail: `${item.categoryLabel || item.category || 'Projekt'}${item.location ? ` · ${item.location}` : ''}`,
+      view: 'requests', viewLabel: 'Preglej',
+    })),
+    ...activeWorkorders.map((item) => ({
+      title: `Delovni nalog · ${item.installer || 'Monter'}`,
+      detail: `${item.customer || item.projectName || item.id}${item.plannedDate ? ` · rok ${item.plannedDate}` : ''}`,
+      view: 'installers', viewLabel: 'Odpri teren',
+    })),
+  ];
+  const offer = computeOffer();
+  return {
+    counts: { requests: pendingInquiries.length, quotes: state.order?.offer?.status === 'izdelana' ? 1 : 0, installers: activeWorkorders.length, customers: customerMap.size },
+    customerRecords: [...customerMap.values()].sort((a, b) => a.name.localeCompare(b.name, 'sl')),
+    priorities,
+    reportMetrics: {
+      'Nova povpraševanja': pendingInquiries.length,
+      'Aktivni delovni nalogi': activeWorkorders.length,
+      'Stranke v naloženih povpraševanjih': customerMap.size,
+      'Okvirna vrednost trenutnega projekta': `${offer.total.toLocaleString('sl-SI', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`,
+    },
+  };
+}
+
 function renderPisarna() {
   renderSOV();
   const host = el('office-container');
@@ -386,13 +430,15 @@ function renderPisarna() {
     <div id="office-qc">${kontrolaHTML()}</div>
   </div>`;
 
-  const workspaceCounts = { requests: _cachedInquiries.length, installers: _cachedWorkorders.length };
+  const workspaceData = officeWorkspaceData();
   mountOfficeWorkspace(host, {
     activeView: activeOfficeView,
-    counts: workspaceCounts,
+    counts: workspaceData.counts,
+    customerRecords: workspaceData.customerRecords,
+    reportMetrics: workspaceData.reportMetrics,
     onViewChange: (view) => { activeOfficeView = view; },
   });
-  updateOfficeWorkspaceCounts(host, workspaceCounts);
+  updateOfficeWorkspaceCounts(host, workspaceData.counts, workspaceData);
 
   // povezave
   host.querySelectorAll('[data-confirm]').forEach(b => b.addEventListener('click', () => {
@@ -651,6 +697,8 @@ async function renderOfficePortalBoxes(forceFetch = false) {
     _cachedInquiries = inquiries;
     _cachedWorkorders = workorders;
     paintOfficePortalDom(inquiries, workorders);
+    const workspaceData = officeWorkspaceData();
+    updateOfficeWorkspaceCounts(el('office-container'), workspaceData.counts, workspaceData);
   } catch (e) { /* tiho */ }
 }
 
