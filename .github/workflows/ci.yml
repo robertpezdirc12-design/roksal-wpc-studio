@@ -26,6 +26,10 @@ jobs:
           for f in js/*.js api/*.js api/ai/*.js server.cjs; do node --check "$f"; done
       - name: Testna baterija (26 paketov + gradnja svežnja)
         run: npm run check
+      - name: Sistemska knjižnica za Chromium
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libnspr4
       - name: E2E (Chromium)
         run: node test/e2e.mjs
       - name: Objava na Vercel (ob push na main ali ročnem zagonu, če je VERCEL_TOKEN nastavljen v Secrets)
