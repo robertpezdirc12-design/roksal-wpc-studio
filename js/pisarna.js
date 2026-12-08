@@ -456,6 +456,7 @@ function renderPisarna() {
       number: state.order?.number || '', customer: state.order?.customer || state.project?.client || '',
       object: state.order?.object || state.project?.objekt || '', date: state.order?.date || '', status: state.order?.status || '',
     },
+    savedProjects: (() => { try { return JSON.parse(localStorage.getItem('roksal-projects-v1') || '[]'); } catch { return []; } })(),
     onViewChange: (view) => {
       activeOfficeView = view;
       try { sessionStorage.setItem(OFFICE_VIEW_STORAGE_KEY, view); } catch { /* session storage optional */ }

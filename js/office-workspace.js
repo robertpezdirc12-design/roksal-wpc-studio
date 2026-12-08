@@ -3,7 +3,8 @@ const VIEWS = [
   { id: 'overview', label: 'Pregled', description: 'Kratke poti do dela, ki potrebuje pozornost.' },
   { id: 'requests', label: 'Povpraševanja', description: 'Prejeta povpraševanja strank.' },
   { id: 'quotes', label: 'Ponudbe', description: 'Priprava, pošiljanje in spremljanje ponudb.' },
-  { id: 'project', label: 'Projekt in CAD', description: 'Podatki projekta, meritve in projektantski koraki.' },
+  { id: 'projects', label: 'Projekti in izrisi', description: 'Shranjeni projekti, risbe in revizije.' },
+  { id: 'project', label: 'Projekt in CAD', description: 'Podatki aktivnega projekta, meritve in projektantski koraki.' },
   { id: 'order', label: 'Naročilo', description: 'Podatki in status izbranega naročila.' },
   { id: 'installers', label: 'Monterji in nalogi', description: 'Dodeljevanje terenskega dela in povezave za monterje.' },
   { id: 'procurement', label: 'Nabava in skladišče', description: 'Material, zaloga in nabavni seznam.' },
@@ -46,7 +47,7 @@ function el(tag, attrs = {}, text = '') {
   return node;
 }
 
-export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChange = () => {}, counts = {}, customerRecords = [], reportMetrics = {}, projectSummary = {}, orderSummary = {} } = {}) {
+export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChange = () => {}, counts = {}, customerRecords = [], reportMetrics = {}, projectSummary = {}, orderSummary = {}, savedProjects = [] } = {}) {
   if (!host) return null;
   const safeView = VIEWS.some((view) => view.id === activeView) ? activeView : 'overview';
   const shell = el('div', { class: 'office-workspace' });
@@ -121,6 +122,21 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
   priorityPanel.append(el('h3', { id: 'office-priorities-title' }, 'Za pozornost'));
   priorityPanel.append(el('div', { class: 'muted', dataset: { officePriorities: '' } }, 'Nalagam današnje povpraševanje in terenske naloge …'));
   overview.append(priorityPanel);
+
+  const projectsPage = pages.get('projects');
+  const projectsIntro = el('p', { class: 'office-workspace-empty' }, savedProjects.length ? `${savedProjects.length} shranjenih projektov v tej napravi.` : 'Knjižnica je še prazna. Projekte lahko shranite iz projektantskega modula.');
+  projectsPage.append(projectsIntro);
+  const projectLibrary = el('div', { class: 'office-customer-list' });
+  for (const saved of savedProjects.slice().reverse()) {
+    const row = el('article', { class: 'office-record-summary' });
+    row.append(el('div', { class: 'office-record-summary-heading' }, saved.name || 'Projekt'));
+    row.append(el('div', { class: 'office-record-summary-meta' }, [saved.meta?.client, saved.meta?.number, saved.meta?.rev ? `Rev. ${saved.meta.rev}` : '', saved.updated].filter(Boolean).join(' · ')));
+    const open = el('button', { type: 'button', class: 'btn small' }, 'Odpri knjižnico');
+    open.addEventListener('click', () => document.getElementById('btn-projects')?.click());
+    row.append(open);
+    projectLibrary.append(row);
+  }
+  projectsPage.append(projectLibrary);
 
   const projectPage = pages.get('project');
   const projectCard = el('section', { class: 'office-record-summary', 'aria-label': 'Aktivni projekt' });
