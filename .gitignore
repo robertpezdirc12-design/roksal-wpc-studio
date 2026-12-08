@@ -28,3 +28,5 @@ pogled-za-stranko.html
 # Python predpomnilnik
 __pycache__/
 *.py[cod]
+.vercel
+.env*
