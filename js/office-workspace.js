@@ -20,6 +20,7 @@ const BLOCK_VIEW = {
   installers: 'installers',
   procurement: 'procurement',
   checks: 'checks',
+  procurement: 'procurement',
 };
 
 function el(tag, attrs = {}, text = '') {
@@ -111,7 +112,11 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
     const viewId = BLOCK_VIEW[block.dataset.officeBlock];
     if (viewId && pages.has(viewId)) pages.get(viewId).append(block);
   });
-  // Until a legacy section has a dedicated wrapper, keep it intact in the order workspace.
+  // Discard empty layout wrappers left behind after their panels move to separate views.
+  host.querySelectorAll(':scope > .grid-2').forEach((wrapper) => {
+    if (!wrapper.children.length || [...wrapper.children].every((child) => !child.textContent.trim() && !child.children.length)) wrapper.remove();
+  });
+  // Preserve any remaining legacy content rather than dropping it.
   const orderPage = pages.get('order');
   while (host.firstChild) orderPage.append(host.firstChild);
   host.replaceChildren(shell);

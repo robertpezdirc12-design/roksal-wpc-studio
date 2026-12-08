@@ -320,7 +320,7 @@ function renderPisarna() {
       </div>`).join('')}
   </div>
   <div class="grid-2" style="margin-top:12px">
-    <div>
+    <div data-office-block="order">
       <h4>Naročilo in stranka (glavni sistem Roksal)</h4>
       <div class="row">
         <label class="grow">Št. naročila <input id="ord-number" value="${esc(o.number)}"></label>
@@ -340,7 +340,7 @@ function renderPisarna() {
       </div>
       <p class="hint">Projekt <b>${esc(p.number)}</b> · revizija risb <b>${esc(p.rev)}</b> — povezava naročila z revizijo risb se ohrani v celotni dokumentaciji.</p>
     </div>
-    <div>
+    <div data-office-block="quotes">
       <h4>Ponudba (samodejno iz kosovnice)</h4>
       <table class="data"><thead><tr><th>Št</th><th>Koda</th><th>Naziv</th><th>Kol.</th><th>En.</th><th>Cena</th><th>Vrednost</th></tr></thead>
         <tbody>${offer.items.slice(0, 12).map(i => `<tr><td>${i.pos}</td><td><code>${esc(i.code)}</code></td><td>${esc(i.name)}</td>
@@ -356,7 +356,7 @@ function renderPisarna() {
     </div>
   </div>
   <div class="grid-2" style="margin-top:12px">
-    <div>
+    <div data-office-block="procurement">
       <h4>Nabava (potrebno − skladišče)</h4>
       <table class="data"><thead><tr><th>Profil</th><th>Potrebno (m)</th><th>V skladišču (m)</th><th>Za naročilo (m)</th><th>Palic</th></tr></thead>
         <tbody>${proc.map(r => `<tr><td>${esc(r.profile)}</td><td class="num">${String(r.need).replace('.', ',')}</td>
@@ -364,7 +364,7 @@ function renderPisarna() {
           <td class="num"><b>${String(r.order).replace('.', ',')}</b></td><td class="num">${r.bars}</td></tr>`).join('')}</tbody></table>
       <button class="btn small" id="ord-make-proc">Izdelaj nabavni seznam</button>
     </div>
-    <div>
+    <div data-office-block="procurement">
       <h4>Skladišče</h4>
       <div class="row">
         <label class="grow">Profil <select id="stk-profile">${PROFILES_SEL()}</select></label>
@@ -381,7 +381,7 @@ function renderPisarna() {
       </div>
     </div>
   </div>
-  <div style="margin-top:12px">
+  <div data-office-block="checks" style="margin-top:12px">
     <h4>Kontrola pravilnosti pred izdajo (samodejno)</h4>
     <div id="office-qc">${kontrolaHTML()}</div>
   </div>`;
