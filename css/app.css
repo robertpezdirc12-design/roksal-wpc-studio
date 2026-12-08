@@ -2539,3 +2539,25 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 
 /* cilji 24 px (WCAG 2.2 SC 2.5.8) v nogi in na povezavah */
 .cp-contact-strip a, .cp-contact-strip span, .cp-lp-outlink { display: inline-flex; align-items: center; min-height: 24px; }
+
+/* Focused workspace navigation for Roksal Pisarna */
+.office-workspace { display:grid; grid-template-columns:220px minmax(0,1fr); min-height:640px; gap:20px; }
+.office-workspace-sidebar { border:1px solid var(--v2-line,#dbe3ef); border-radius:14px; background:var(--v2-surface-2,#f8fafc); padding:14px 10px; align-self:start; position:sticky; top:12px; }
+.office-workspace-brand { font-size:11px; font-weight:800; letter-spacing:.1em; color:var(--muted); padding:4px 10px 14px; }
+.office-workspace-nav { display:grid; gap:4px; }
+.office-workspace-navitem { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; padding:10px; border:0; border-radius:9px; background:transparent; color:inherit; text-align:left; font:inherit; cursor:pointer; }
+.office-workspace-navitem:hover,.office-workspace-navitem[aria-current="page"] { background:var(--accent,#2563eb); color:#fff; }
+.office-workspace-count { flex:none; border-radius:999px; padding:2px 7px; background:rgba(37,99,235,.12); color:var(--accent,#2563eb); font-size:11px; font-weight:700; }
+.office-workspace-navitem[aria-current="page"] .office-workspace-count { background:rgba(255,255,255,.2); color:#fff; }
+.office-workspace-main { min-width:0; }
+.office-workspace-page[hidden] { display:none !important; }
+.office-workspace-title { margin:2px 0 3px; font-size:23px; }
+.office-workspace-description { margin:0 0 18px; color:var(--muted); }
+.office-overview-welcome { display:grid; gap:5px; padding:22px; border:1px solid var(--v2-line,#dbe3ef); border-radius:14px; background:var(--v2-surface-2,#f8fafc); }
+.office-overview-welcome strong { font-size:19px; }
+.office-overview-welcome span { color:var(--muted); }
+.office-overview-shortcuts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:14px; }
+.office-overview-shortcut { display:grid; gap:8px; min-height:110px; align-content:start; padding:16px; border:1px solid var(--v2-line,#dbe3ef); border-radius:12px; background:var(--v2-surface-2,#fff); color:inherit; text-align:left; font:inherit; cursor:pointer; }
+.office-overview-shortcut:hover { border-color:var(--accent,#2563eb); box-shadow:0 3px 14px rgba(15,23,42,.08); }
+.office-overview-shortcut span:not(.office-workspace-count) { color:var(--muted); font-size:13px; }
+@media(max-width:760px) { .office-workspace{grid-template-columns:1fr;gap:12px}.office-workspace-sidebar{position:static;padding:8px}.office-workspace-brand{padding:3px 8px 8px}.office-workspace-nav{display:flex;overflow:auto;gap:5px;padding-bottom:2px}.office-workspace-navitem{flex:none;width:auto;white-space:nowrap}.office-overview-shortcuts{grid-template-columns:1fr} }

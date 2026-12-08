@@ -8,6 +8,7 @@ import { computeBOM, computeCut, estimateGenPrice } from './output.js';
 export { estimateGenPrice };
 import { downloadCSV, toast } from './measure.js';
 import { DISCLAIMER } from './norms.js';
+import { mountOfficeWorkspace, updateOfficeWorkspaceCounts } from './office-workspace.js';
 import { GEN_FN } from './templates.js';
 import { kontrolaHTML, runChecks } from './kontrola.js';
 import { getArabaConfig, getQuoteFlow, copyShareLink, markQuotePaid, revokeShareLink, syncQuoteFlowFromServer } from './share.js';
@@ -206,6 +207,8 @@ export function renderSOV() {
   recalc();
 }
 
+let activeOfficeView = 'overview';
+
 function renderPisarna() {
   renderSOV();
   const host = el('office-container');
@@ -222,7 +225,7 @@ function renderPisarna() {
   const fmtIso = (iso) => iso ? new Date(iso).toLocaleString('sl-SI', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
   host.innerHTML = `
-  <div class="office-sales-box" id="office-sales-box">
+  <div class="office-sales-box" id="office-sales-box" data-office-block="quotes">
     <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
       <h4 style="margin:0">Prodajni tok ponudbe (Poslano → Ogledano → Podpisano → Araba plačana)</h4>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin:0">
@@ -268,14 +271,14 @@ function renderPisarna() {
   </div>
 
   <div class="grid-2" style="margin-bottom:12px">
-    <div class="office-portal-card" id="office-inquiries-box">
+    <div class="office-portal-card" id="office-inquiries-box" data-office-block="requests">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
         <h4 style="margin:0">🏠 Povpraševanja strank (WoodCore portal)</h4>
         <button type="button" class="btn small" id="ord-refresh-inquiries">🔄 Osveži nabiralnik</button>
       </div>
       <div id="office-inquiries-list" class="muted">Nalagam povpraševanja strank …</div>
     </div>
-    <div class="office-portal-card" id="office-workorders-box">
+    <div class="office-portal-card" id="office-workorders-box" data-office-block="installers">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
         <h4 style="margin:0">🔧 Monterji & delovni nalogi (strogo brez cen)</h4>
         <button type="button" class="btn small" id="ord-refresh-wo">🔄 Osveži teren</button>
@@ -298,7 +301,7 @@ function renderPisarna() {
     </div>
   </div>
 
-  <h4>1–5 · Potek naročila (enoten sistem Roksal)</h4>
+  <div data-office-block="order"><h4>1–5 · Potek naročila (enoten sistem Roksal)</h4>
   <div class="office-flow">
     ${phases.map(f => `
       <div class="office-phase ${f.done ? 'done' : ''}">
@@ -382,6 +385,14 @@ function renderPisarna() {
     <h4>Kontrola pravilnosti pred izdajo (samodejno)</h4>
     <div id="office-qc">${kontrolaHTML()}</div>
   </div>`;
+
+  const workspaceCounts = { requests: _cachedInquiries.length, installers: _cachedWorkorders.length };
+  mountOfficeWorkspace(host, {
+    activeView: activeOfficeView,
+    counts: workspaceCounts,
+    onViewChange: (view) => { activeOfficeView = view; },
+  });
+  updateOfficeWorkspaceCounts(host, workspaceCounts);
 
   // povezave
   host.querySelectorAll('[data-confirm]').forEach(b => b.addEventListener('click', () => {
