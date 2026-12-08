@@ -12,7 +12,7 @@ const crypto = require('crypto');
 const {
   getSessionFromReq,
   isProdEnv,
-  originAllowed,
+  requestOriginAllowed,
   rateLimited,
   signDetachedHmac,
   verifyDetachedHmac,
@@ -424,7 +424,7 @@ function requireRole(res, sess, allowedRoles) {
 module.exports = async function handler(req, res) {
   const origin = req.headers && req.headers.origin;
   const isGetOrOpt = req.method === 'GET' || req.method === 'OPTIONS';
-  if (!originAllowed(origin, { allowEmpty: isGetOrOpt })) {
+  if (!requestOriginAllowed(req, { allowEmpty: isGetOrOpt })) {
     return res.status(403).json({ error: 'nedovoljen izvor' });
   }
   if (origin) {

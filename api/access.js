@@ -19,6 +19,16 @@ function originAllowed(origin, { allowEmpty = false } = {}) {
   return extra.includes(origin);
 }
 
+function requestOriginAllowed(req, { allowEmpty = false } = {}) {
+  const origin = req?.headers?.origin;
+  if (origin) return originAllowed(origin);
+  if (allowEmpty) return true;
+  // Some same-origin browser fetches omit Origin. Sec-Fetch-Site is browser-controlled;
+  // accepting only the exact same-origin value preserves CSRF protection without
+  // treating origin-less scripts, curl, or cross-site requests as trusted.
+  return String(req?.headers?.['sec-fetch-site'] || '').toLowerCase() === 'same-origin';
+}
+
 const SESSION_COOKIE = 'roksal_portal_sess';
 const OAUTH_TX_COOKIE = 'roksal_oauth_tx';
 const _PROCESS_EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
@@ -294,7 +304,7 @@ function isGoogleConfigured() {
 module.exports = async function handler(req, res) {
   const origin = req.headers && req.headers.origin;
   const isGetOrOpt = req.method === 'GET' || req.method === 'OPTIONS';
-  if (!originAllowed(origin, { allowEmpty: isGetOrOpt })) {
+  if (!requestOriginAllowed(req, { allowEmpty: isGetOrOpt })) {
     return res.status(403).json({ error: 'nedovoljen izvor' });
   }
   if (origin) {
@@ -539,4 +549,5 @@ module.exports.isProdEnv = isProdEnv;
 module.exports.getSessionFromReq = getSessionFromReq;
 module.exports.resolveGoogleRole = resolveGoogleRole;
 module.exports.originAllowed = originAllowed;
+module.exports.requestOriginAllowed = requestOriginAllowed;
 module.exports.rateLimited = rateLimited;

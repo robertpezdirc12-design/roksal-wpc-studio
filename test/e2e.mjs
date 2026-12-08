@@ -104,6 +104,7 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
       primaryOk: primaryCount <= 1, mainLocked, tbLocked, paletteBlocked, stillLocked,
     };
   });
+  console.log('E2E landing checks:', JSON.stringify(promoCheck));
   ok(
     promoCheck.open && promoCheck.homeActive && promoCheck.prodCards === 4 && promoCheck.noPublicStaffBtns && promoCheck.heroPhotoOk && promoCheck.singleH1 && promoCheck.salesTitleOk && promoCheck.realMetricsOk && promoCheck.zeroPrices && promoCheck.primaryOk,
     'promocijska stran na /: čista prodajna stran WoodCore® s pravo referenčno fotografijo, 1× h1, zaokrožena social proof podatka, 1–2 delovna dneva, brez javnih gumbov Pisarna/Monter in 0 €'
