@@ -22,6 +22,18 @@ const BLOCK_VIEW = {
   checks: 'checks',
 };
 
+function filterWorkspacePage(page, query, statusNode) {
+  const needle = String(query || '').trim().toLocaleLowerCase('sl');
+  const candidates = [...page.querySelectorAll('.office-inq-row, .office-phase, .office-customer-card, table.data tbody tr')];
+  let visible = 0;
+  for (const candidate of candidates) {
+    const match = !needle || candidate.textContent.toLocaleLowerCase('sl').includes(needle);
+    candidate.hidden = !match;
+    if (match) visible += 1;
+  }
+  if (statusNode) statusNode.textContent = needle ? `${visible} zadetkov` : '';
+}
+
 function el(tag, attrs = {}, text = '') {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
@@ -34,7 +46,7 @@ function el(tag, attrs = {}, text = '') {
   return node;
 }
 
-export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChange = () => {}, counts = {}, customerRecords = [], reportMetrics = {} } = {}) {
+export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChange = () => {}, counts = {}, customerRecords = [], reportMetrics = {}, projectSummary = {}, orderSummary = {} } = {}) {
   if (!host) return null;
   const safeView = VIEWS.some((view) => view.id === activeView) ? activeView : 'overview';
   const shell = el('div', { class: 'office-workspace' });
@@ -67,6 +79,17 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
     });
     page.append(el('h2', { class: 'office-workspace-title', id: `office-page-title-${view.id}` }, view.label));
     page.append(el('p', { class: 'office-workspace-description' }, view.description));
+    if (['requests', 'quotes', 'order', 'installers', 'procurement', 'customers'].includes(view.id)) {
+      const toolbar = el('div', { class: 'office-workspace-toolbar' });
+      const searchLabel = el('label', { class: 'office-workspace-search' });
+      searchLabel.append(el('span', { class: 'sr-only' }, `Išči v pogledu ${view.label}`));
+      const search = el('input', { type: 'search', placeholder: `Išči v pogledu ${view.label}…`, dataset: { officeSearch: view.id }, autocomplete: 'off' });
+      const resultStatus = el('span', { class: 'muted', role: 'status', dataset: { officeSearchStatus: view.id } });
+      search.addEventListener('input', () => filterWorkspacePage(page, search.value, resultStatus));
+      searchLabel.append(search);
+      toolbar.append(searchLabel, resultStatus);
+      page.append(toolbar);
+    }
     pages.set(view.id, page);
     main.append(page);
   }
@@ -100,6 +123,17 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
   overview.append(priorityPanel);
 
   const projectPage = pages.get('project');
+  const projectCard = el('section', { class: 'office-record-summary', 'aria-label': 'Aktivni projekt' });
+  projectCard.append(el('div', { class: 'office-record-summary-heading' }, projectSummary.name || 'Aktivni projekt'));
+  projectCard.append(el('div', { class: 'office-record-summary-meta' }, [projectSummary.number, projectSummary.client, projectSummary.revision ? `Rev. ${projectSummary.revision}` : ''].filter(Boolean).join(' · ') || 'Projektni podatki še niso izpolnjeni.'));
+  const projectStats = el('div', { class: 'office-record-summary-stats' });
+  for (const [label, value] of Object.entries(projectSummary.stats || {})) {
+    const stat = el('div', { class: 'office-record-summary-stat' });
+    stat.append(el('span', {}, label), el('strong', {}, String(value)));
+    projectStats.append(stat);
+  }
+  projectCard.append(projectStats);
+  projectPage.append(projectCard);
   const projectActions = el('div', { class: 'office-overview-shortcuts' });
   for (const [tab, title, description] of [
     ['draw', 'Odpri projektiranje', 'Uredi konstrukcijo in CAD model.'],
@@ -112,6 +146,13 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
     projectActions.append(action);
   }
   projectPage.append(projectActions);
+
+  const orderPage = pages.get('order');
+  const orderCard = el('section', { class: 'office-record-summary', 'aria-label': 'Aktivno naročilo' });
+  orderCard.append(el('div', { class: 'office-record-summary-heading' }, orderSummary.number || 'Naročilo v pripravi'));
+  orderCard.append(el('div', { class: 'office-record-summary-meta' }, [orderSummary.customer, orderSummary.object, orderSummary.date].filter(Boolean).join(' · ') || 'Dodaj stranko in lokacijo objekta spodaj.'));
+  if (orderSummary.status) orderCard.append(el('span', { class: 'wc-status-pill warn' }, orderSummary.status));
+  orderPage.append(orderCard);
 
   const customerPage = pages.get('customers');
   customerPage.append(el('p', { class: 'office-workspace-empty' }, 'Imenik strank se sestavlja iz prejetih povpraševanj. Podatki se združijo po e-pošti ali telefonu; urejanje osnovnega zapisa stranke še ni na voljo.'));
@@ -141,7 +182,6 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
     if (!wrapper.children.length || [...wrapper.children].every((child) => !child.textContent.trim() && !child.children.length)) wrapper.remove();
   });
   // Preserve any remaining legacy content rather than dropping it.
-  const orderPage = pages.get('order');
   while (host.firstChild) orderPage.append(host.firstChild);
   host.replaceChildren(shell);
   return shell;

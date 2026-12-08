@@ -207,7 +207,11 @@ export function renderSOV() {
   recalc();
 }
 
-let activeOfficeView = 'overview';
+const OFFICE_VIEW_STORAGE_KEY = 'roksal-office-workspace-view-v1';
+let activeOfficeView = (() => {
+  try { return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(OFFICE_VIEW_STORAGE_KEY) || 'overview' : 'overview'; }
+  catch { return 'overview'; }
+})();
 
 function officeWorkspaceData() {
   const inquiries = _cachedInquiries || [];
@@ -436,7 +440,26 @@ function renderPisarna() {
     counts: workspaceData.counts,
     customerRecords: workspaceData.customerRecords,
     reportMetrics: workspaceData.reportMetrics,
-    onViewChange: (view) => { activeOfficeView = view; },
+    projectSummary: {
+      name: state.project?.name || 'Aktivni projekt',
+      number: state.project?.number || '',
+      client: state.project?.client || '',
+      revision: state.project?.rev || '',
+      stats: {
+        'Meritve': state.measurements?.length || 0,
+        'Pogledi risb': state.views?.filter((view) => view.entities?.length).length || 0,
+        '3D elementi': Object.values(state.models || {}).reduce((sum, model) => sum + (model.elements?.length || 0), 0),
+        'Postavke kosovnice': computeBOM().length,
+      },
+    },
+    orderSummary: {
+      number: state.order?.number || '', customer: state.order?.customer || state.project?.client || '',
+      object: state.order?.object || state.project?.objekt || '', date: state.order?.date || '', status: state.order?.status || '',
+    },
+    onViewChange: (view) => {
+      activeOfficeView = view;
+      try { sessionStorage.setItem(OFFICE_VIEW_STORAGE_KEY, view); } catch { /* session storage optional */ }
+    },
   });
   updateOfficeWorkspaceCounts(host, workspaceData.counts, workspaceData);
 

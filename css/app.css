@@ -2574,3 +2574,19 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 .office-report-card strong { font-size:22px; }
 .office-workspace-empty { padding:14px; border:1px solid var(--v2-line,#dbe3ef); border-radius:10px; color:var(--muted); }
 @media(max-width:600px) { .office-priority-row{grid-template-columns:1fr auto;gap:4px 8px}.office-priority-row span{grid-column:1}.office-priority-row button{grid-column:2;grid-row:1/3} }
+
+/* Consistent record-first office workspace */
+.office-workspace-page { min-width:0; }
+.office-workspace-toolbar { display:flex; align-items:center; gap:12px; margin:0 0 16px; min-height:42px; }
+.office-workspace-search { flex:1; max-width:560px; }
+.office-workspace-search input { width:100%; min-height:40px; padding:8px 12px; border:1px solid var(--v2-line,#cbd5e1); border-radius:9px; background:var(--v2-surface-2,#fff); color:inherit; }
+.office-workspace-search input:focus-visible { outline:3px solid color-mix(in srgb,var(--accent,#2563eb) 38%,transparent); outline-offset:1px; }
+.office-record-summary { display:grid; gap:8px; padding:18px; margin:0 0 14px; border:1px solid var(--v2-line,#dbe3ef); border-radius:13px; background:var(--v2-surface-2,#fff); }
+.office-record-summary-heading { font-size:18px; font-weight:750; }
+.office-record-summary-meta { color:var(--muted); font-size:13px; }
+.office-record-summary-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(105px,1fr)); gap:8px; margin-top:5px; }
+.office-record-summary-stat { display:grid; gap:3px; padding:9px 11px; border-radius:9px; background:color-mix(in srgb,var(--accent,#2563eb) 6%,transparent); }
+.office-record-summary-stat span { color:var(--muted); font-size:12px; }
+.office-record-summary-stat strong { font-size:17px; }
+.office-workspace-page table.data tbody tr[hidden],.office-workspace-page .office-inq-row[hidden],.office-workspace-page .office-phase[hidden],.office-workspace-page .office-customer-card[hidden] { display:none !important; }
+@media(max-width:600px) { .office-workspace-toolbar{align-items:flex-start;flex-direction:column}.office-workspace-search{max-width:none;width:100%}.office-record-summary{padding:14px}.office-record-summary-stats{grid-template-columns:repeat(2,minmax(0,1fr))} }
