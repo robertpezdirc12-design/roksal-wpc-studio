@@ -2137,7 +2137,7 @@ function renderCustomerPortal() {
             <div class="cp-grid">
               <div class="cp-form-card">
                 <h1 style="margin:0 0 6px;font-size:21px">Hitri izris konstrukcije WoodCore® — ponudba v 1–2 delovnih dneh</h1>
-                <p class="muted" style="margin-top:0">Sestavite svojo teraso, ograjo ali fasado v 4 korakih. Vaš izris s točnimi merami in izbranim profilom prejme naša pisarna v Kranju za pripravo osebne ponudbe z optimalnim razrezom.</p>
+                <p class="muted" style="margin-top:0">Izpolnite en obrazec v štirih sklopih: konstrukcija, mere, profil in odtenek. Obrazec je na eni strani, zato lahko sproti pregledate izris in prilagodite svoje izbire. Vaše podatke prejme naša pisarna v Kranju za pripravo osebne ponudbe z optimalnim razrezom.</p>
 
                 <div class="cp-step-label">1. Vrsta konstrukcije</div>
                 <div class="cp-cats" role="radiogroup" aria-label="Vrsta konstrukcije">
@@ -2677,7 +2677,11 @@ function renderCustomerPortal() {
         errEl.innerHTML = `<div><b>${esc(msg)}</b></div>`;
         errEl.hidden = false;
       }
-      if (focusId) el(focusId)?.focus?.();
+      if (focusId) {
+        const field = el(focusId);
+        field?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        field?.focus?.({ preventScroll: true });
+      }
     };
 
     // Reset error state at the start of each validation pass
@@ -2687,7 +2691,9 @@ function renderCustomerPortal() {
 
     if (lengthMm < 300 || lengthMm > 100000) {
       setFieldErr('cp-len', 'Vpišite dolžino v mm (najmanj 300 mm, npr. 5000 za 5 m).');
-      el('cp-len')?.focus?.();
+      const invalidLength = el('cp-len');
+      invalidLength?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      invalidLength?.focus?.({ preventScroll: true });
       return;
     }
     if (isFence && (shape === 'L' || shape === 'U') && (sideBMm < 300 || sideBMm > 100000)) {
