@@ -1006,9 +1006,9 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
 // ==================== 4. PORTAL ZA STRANKO (Hitri WoodCore konfigurator + Ogled ponudbe — BREZ JAVNIH CEN, PP ZÄUNE model) ====================
 // Površine desk WoodCore® (roksal.com: 3 vrste profilacije za terase)
 const CP_SURFACES = [
-  { id: 'gosto-rebrasto', label: 'Gosto rebrasta', sub: 'Klasična, najbolj pogosta – 150 × 25 mm' },
-  { id: 'siroko-rebrasto', label: 'Široko rebrasta', sub: 'Večja rebra, manj fug – 200 × 25 mm' },
-  { id: 'gladko', label: 'Gladko', sub: 'Enakomerna površina brez reber – 150 × 25 mm' },
+  { id: 'gosto-rebrasto', label: 'Gosto rebrasta', sub: 'Drobna rebra – 150 × 25 mm' },
+  { id: 'siroko-rebrasto', label: 'Široko rebrasta', sub: 'Široka rebra, izrazitejši relief – 150 × 25 mm' },
+  { id: 'gladko', label: 'Gladko', sub: 'Gladka površina brez reber – 150 × 25 mm' },
 ];
 
 const CP_CATEGORIES = [
@@ -1196,7 +1196,8 @@ function saveCustomerDraft() {
     if (el('cp-loc')) _cpState.draftLoc = el('cp-loc').value || _cpState.draftLoc;
     if (el('cp-sample-addr')) _cpState.draftSampleAddr = el('cp-sample-addr').value || _cpState.draftSampleAddr;
     if (el('cp-note')) _cpState.draftNote = el('cp-note').value || _cpState.draftNote;
-    const slimDraft = { ..._cpState, sitePhotoDataUrl: '' };
+    // Zavihka ne shranjujemo: kateri zavihek je odprt, določa URL ob vstopu.
+    const slimDraft = { ..._cpState, sitePhotoDataUrl: '', tab: '' };
     sessionStorage.setItem(CP_DRAFT_KEY, JSON.stringify(slimDraft));
   } catch (e) { /* tiho */ }
 }
@@ -2662,11 +2663,12 @@ function renderCustomerPortal() {
     }
     if (!consentPrivacy) {
       showValidationErr('Za oddajo povpraševanja označite soglasje za obdelavo osebnih podatkov (ZVOP-2 / GDPR).', 'cp-consent-privacy');
-      return;
     }
-    if (hasErr) {
+    if (hasErr || !consentPrivacy) {
+      // Fokus vedno na prvo neveljavno polje (ime -> telefon -> e-pošta), šele nato na soglasje.
       const firstErr = fieldIds.find((id) => el(id)?.getAttribute('aria-invalid') === 'true');
       if (firstErr) el(firstErr)?.focus?.();
+      else el('cp-consent-privacy')?.focus?.();
       return;
     }
 
@@ -2730,7 +2732,13 @@ function renderCustomerPortal() {
         _cpState.draftNote = '';
         _cpState.consentPrivacy = false;
         const list = readLsList(INQ_LS_KEY).filter((x) => x && x.id !== j.inquiry.id);
-        list.unshift(j.inquiry);
+        // Sledenje ne vrača površine, dostave in profila; dodamo jih v lokalni zapis.
+        list.unshift({
+          ...j.inquiry,
+          surface: inquiryPayload.surface,
+          delivery: inquiryPayload.delivery,
+          profileId: inquiryPayload.profileId,
+        });
         writeLsList(INQ_LS_KEY, list);
         if (gIdent?.email) fetchMyCustomerItems();
         bus.emit('portal-data-change');
@@ -3068,7 +3076,8 @@ export function initPortals() {
   } else if (!isShareLink) {
     document.getElementById('welcome-overlay')?.remove();
     restoreCustomerDraft();
-    enterCustomerPortal('', { tab: existing?.portal === 'stranka' ? (_cpState.tab || 'home') : 'home' });
+    // Na javni vstopni točki '/' vedno odpremo pristajalno stran; zavihek določa pot (/izris, /ponudba, /projekti).
+    enterCustomerPortal('', { tab: 'home' });
   } else {
     // Pri #share=... zaklenemo vlogo kot stranko, da zaprtje ponudbe vrne na promocijsko stran in NE v CAD Studio!
     savePortalSession({ portal: 'stranka', role: 'stranka', name: 'Stranka', exp: Date.now() + 30 * 24 * 3600 * 1000 });
