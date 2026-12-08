@@ -183,11 +183,18 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
     if (inp) inp.value = pw;
     document.getElementById('portal-auth-submit')?.click();
   }, officeSecret);
+  await sleep(1200);
+  const officeLoginFeedback = await page.evaluate(() => ({
+    error: document.getElementById('pa-err')?.textContent || '',
+    modalOpen: document.getElementById('modal-portal-auth')?.classList.contains('open') || false,
+    portalVisible: !!document.getElementById('customer-portal') && !document.getElementById('customer-portal').hidden,
+  }));
+  console.log('E2E pisarna prijava:', JSON.stringify(officeLoginFeedback));
   await page.waitForFunction(() => {
     const cp = document.getElementById('customer-portal');
     const mainEl = document.querySelector('main');
     return cp && cp.hidden && mainEl && !mainEl.hasAttribute('inert') && getComputedStyle(mainEl).visibility === 'visible';
-  }, { timeout: 120000 });
+  }, { timeout: 20000 });
   // Preklopi na privzeti zavihek Ograje za preizkuse CAD Studia (H, A–I)
   await page.evaluate(() => {
     document.querySelector('.tab-btn[data-sub="fence"]')?.click();
