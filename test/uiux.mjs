@@ -33,6 +33,17 @@ console.log('Zagon aplikacije ...');
 await import('../js/main.js');
 await sleep(250);
 
+const expectedWoodCoreShades = ['amazon-wood', 'ash-wood', 'golden-teak', 'burma-teak', 'oak', 'rustic-oak', 'rustic-walnut'];
+for (const id of ['wf-color', 'd-color', 'fa-color']) {
+  const values = [...d.getElementById(id).options].map((option) => option.value);
+  ok(expectedWoodCoreShades.every((shade) => values.includes(shade)) && values.length === 7, `${id}: dejanska javna WoodCore paleta (7 odtenkov)`);
+}
+const fenceProfile = d.getElementById('wf-board');
+fenceProfile.value = 'wc-polna-100'; fenceProfile.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+ok([...d.getElementById('wf-color').options].some((option) => option.value === 'white'), 'wf-color: White ponujen za POLNA-100');
+fenceProfile.value = 'wpc-deska-21x140'; fenceProfile.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+ok(![...d.getElementById('wf-color').options].some((option) => option.value === 'white'), 'wf-color: White skrit za profile, ki ga ne podpirajo');
+
 // ================= 1. UKAZNA PALETA =================
 console.log('1) Ukazna paleta (Ctrl+K)');
 const P = await import('../js/palette.js');

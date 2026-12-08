@@ -3,7 +3,7 @@ import {
   state, bus, newState, setState, loadLocal, saveLocal, exportJSON, importJSON,
   undo, redo, undoCount, redoCount, peekUndoLabel, peekRedoLabel,
   commit, pushUndo, activeView, layerById, findEntity, findDim, entityLength,
-  fmtM, PROFILES, profileById, annotateLatestChangePrice,
+  fmtM, PROFILES, profileById, annotateLatestChangePrice, WOODCORE_COLORS, woodcoreColorsForProfile,
 } from './state.js';
 import { initEditor, requestRender, fitView, getSelection, setSelection, clearSelection, getSnapSettings, setToolHandlers } from './editor.js';
 import { initTools, setTool, getTool, handleCommand, getDrawState } from './tools.js';
@@ -61,7 +61,39 @@ const IC = {
   unlock: '<svg class="ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7-2.6"/></svg>',
 };
 
+function syncWoodCoreColorOptions() {
+  const forms = [
+    ['wf-board', 'wf-color'],
+    ['d-board-profile', 'd-color'],
+    ['fa-board', 'fa-color'],
+  ];
+  const legacyNames = { teak: 'golden-teak', oak: 'oak' };
+  for (const [profileId, colorId] of forms) {
+    const profile = el(profileId);
+    const color = el(colorId);
+    if (!profile || !color) continue;
+    const sync = () => {
+      const current = legacyNames[color.value] || color.value;
+      const woodCoreProfile = profile.value.startsWith('wc-');
+      const choices = woodCoreProfile
+        ? woodcoreColorsForProfile(profile.value)
+        : WOODCORE_COLORS.filter((shade) => !shade.fenceOnly);
+      const available = choices.length ? choices : WOODCORE_COLORS.filter((shade) => !shade.fenceOnly);
+      color.replaceChildren(...available.map((shade) => {
+        const option = document.createElement('option');
+        option.value = shade.id;
+        option.textContent = shade.name;
+        return option;
+      }));
+      color.value = available.some((shade) => shade.id === current) ? current : (available[0]?.id || 'amazon-wood');
+    };
+    profile.addEventListener('change', sync);
+    sync();
+  }
+}
+
 function boot() {
+  syncWoodCoreColorOptions();
   registerStudioBridge({ applyParamsToForm, generateFromForm, computeBOM, computeCut, decodeSharePayload, applyPermissions });
   initEditor(el('cad-canvas'));
   initTools();

@@ -1817,12 +1817,12 @@ function renderPromoHomeHTML() {
     <ul class="cp-lp-facts" aria-label="Dejstva in reference Roksal">
       <li><b>20 let</b><span>na trgu</span></li>
       <li><b>15 let</b><span>pisne garancije</span></li>
-      <li><b>9.321</b><span>naročnikov</span></li>
-      <li><b>419.445</b><span>vgrajenih desk</span></li>
+      <li><b>Več kot 9.000</b><span>naročnikov</span></li>
+      <li><b>Več kot 419.000</b><span>vgrajenih desk</span></li>
     </ul>
 
     <div class="cp-promo-banner" role="status" aria-label="Trenutna akcija">
-      <b>🎉 20. obletnica Roksal:</b> izbrani odtenki WoodCore® do <b>−20 %</b> · jesenska akcija do <b>−30 %</b> · kolektivni dopust 25. 7.–9. 8. 2026. <a href="tel:+38664123020">Pokličite za ponudbo →</a>
+      <b>Osebna ponudba za vaš projekt:</b> izberite profil in odtenek WoodCore®, nato nam pošljite mere. Za trenutno veljavne akcije in dobavni rok nas pokličite. <a href="tel:+38664123020">Pokličite za ponudbo →</a>
     </div>
 
     <section class="cp-lp-section" aria-label="Program izdelkov WoodCore">
@@ -2000,7 +2000,7 @@ function renderPromoHomeHTML() {
       <div class="cp-lp-head">
         <div>
           <p class="cp-lp-eyebrow">E-novice</p>
-          <h2>Novice, akcije in kolektivni dopust</h2>
+          <h2>Novice in akcije</h2>
         </div>
         <p class="cp-lp-sub">Prijavite se na e-novice Roksal in bodite obveščeni o akcijah in delovnem času.</p>
       </div>
@@ -2274,7 +2274,7 @@ function renderCustomerPortal() {
               <div class="cp-trust-badges" aria-label="Roksal zagotovila">
                 <span><b>20 let</b> na trgu</span>
                 <span><b>15 let</b> garancije</span>
-                <span><b>9.321</b> strank</span>
+                <span><b>Več kot 9.000</b> strank</span>
                 <span><b>Salon Kranj</b></span>
               </div>
               <ul class="cp-perks">

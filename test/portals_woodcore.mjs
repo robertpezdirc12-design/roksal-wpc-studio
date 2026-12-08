@@ -19,7 +19,7 @@ function ok(cond, msg) {
   else { failed++; console.error('  ✗ NAPAKA:', msg); }
 }
 
-const { state, WOODCORE_COLORS, profileById, newState, setState, applyGenerated } = await import('../js/state.js');
+const { state, WOODCORE_COLORS, woodcoreColorsForProfile, profileById, newState, setState, applyGenerated } = await import('../js/state.js');
 const { wpcFenceGeometry } = await import('../js/wpcfence.js');
 const { deckGeometry } = await import('../js/deck.js');
 const { facadeGeometry } = await import('../js/facade.js');
@@ -38,7 +38,9 @@ console.log('1) Katalog WoodCore® profilov in barvnih odtenkov');
     'wc-alu-steber-60', 'wc-ojacitev-vmesna',
   ];
   ok(wcIds.every((id) => !!profileById(id)), `vseh ${wcIds.length} WoodCore® profilov registriranih v PROFILES`);
-  ok(WOODCORE_COLORS.length >= 8 && WOODCORE_COLORS.some((c) => c.id === 'amazon-wood'), 'WoodCore® barvna lestvica vsebuje 8 odtenkov (vključno z Amazon Wood)');
+  const publicShades = WOODCORE_COLORS.filter((color) => !color.fenceOnly);
+  ok(publicShades.length === 7 && publicShades.some((color) => color.id === 'ash-wood') && publicShades.some((color) => color.id === 'burma-teak'), 'javna WoodCore® paleta vsebuje 7 marketinških odtenkov z dejanskimi ID-ji');
+  ok(woodcoreColorsForProfile('wc-polna-100').some((color) => color.id === 'white') && !woodcoreColorsForProfile('wc-klasik-4000').some((color) => color.id === 'white'), 'White je na voljo samo profilu POLNA-100, skladno z omejitvijo izdelka');
   const polna100 = profileById('wc-polna-100');
   ok(polna100.verticalOnlyFence === true && polna100.stock === 5800, 'POLNA DESKA-100 ima oznako verticalOnlyFence in palico 5800 mm');
   const romb = profileById('wc-romb-67x26');
