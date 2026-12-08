@@ -1004,12 +1004,33 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
 }
 
 // ==================== 4. PORTAL ZA STRANKO (Hitri WoodCore konfigurator + Ogled ponudbe — BREZ JAVNIH CEN, PP ZÄUNE model) ====================
-// Površine desk WoodCore® (roksal.com: 3 vrste profilacije za terase)
-const CP_SURFACES = [
-  { id: 'gosto-rebrasto', label: 'Gosto rebrasta', sub: 'Drobna rebra – 150 × 25 mm' },
-  { id: 'siroko-rebrasto', label: 'Široko rebrasta', sub: 'Široka rebra, izrazitejši relief – 150 × 25 mm' },
-  { id: 'gladko', label: 'Gladko', sub: 'Gladka površina brez reber – 150 × 25 mm' },
-];
+// Površine desk WoodCore® (glej CP_SURFACE_FAMILIES: površina = stran iste deske 150 × 25 mm)
+const CP_SURFACE_FAMILIES = {
+  // Roksal ponuja le terasno desko 150 x 25 mm. "Površina" ni ločen izdelek, ampak stran iste
+  // deske: KLASIK ima na eni strani gosto, na drugi široko rebra; RUSTIC je na eni strani
+  // popolnoma gladka, na drugi gosto rebričena (roksal.com/woodcore-wpc-deske/barvni-odtenki/).
+  klasik: [
+    { id: 'gosto-rebrasto', label: 'Gosto rebrasta stran', sub: 'Drobna rebra na eni strani deske · 150 × 25 mm' },
+    { id: 'siroko-rebrasto', label: 'Široko rebrasta stran', sub: 'Široka rebra na drugi strani iste deske · 150 × 25 mm' },
+  ],
+  rustic: [
+    { id: 'gladko', label: 'Gladka stran', sub: 'Popolnoma gladka stran deske RUSTIC · 150 × 25 mm' },
+    { id: 'gosto-rebrasto', label: 'Gosto rebričena stran', sub: 'Drobna rebra na hrbtni strani deske RUSTIC · 150 × 25 mm' },
+  ],
+};
+
+function cpSurfaceFamily(profileId) {
+  return String(profileId || '').includes('rustic') ? 'rustic' : 'klasik';
+}
+
+function cpSurfacesForProfile(profileId) {
+  return CP_SURFACE_FAMILIES[cpSurfaceFamily(profileId)] || CP_SURFACE_FAMILIES.klasik;
+}
+
+function normalizeCpSurface() {
+  const list = cpSurfacesForProfile(_cpState.profileId);
+  if (!list.some((s) => s.id === _cpState.surface)) _cpState.surface = list[0].id;
+}
 
 const CP_CATEGORIES = [
   { id: 'deck', slug: 'terasa', label: 'Terasa WoodCore®', dim2: 'Širina terase (mm)', defL: 6000, defW: 3600, presets: [[4000, 3000], [5000, 3500], [6000, 3600]], profiles: ['wc-klasik-4000', 'wc-rustic-4000'] },
@@ -1062,7 +1083,7 @@ const CP_DEFAULT_STATE = {
   category: 'deck',
   profileId: 'wc-klasik-4000',
   wpcColor: 'amazon-wood',
-  surface: 'gosto-rebrasto', // gosto-rebrasto | siroko-rebrasto | gladko (terase, roksal.com: 3 površine)
+  surface: 'gosto-rebrasto', // id iz CP_SURFACE_FAMILIES glede na profil (KLASIK: gosto/siroko, RUSTIC: gladko/gosto)
   delivery: 'delivery', // delivery | pickup (dostava po Sloveniji / osebni prevzem)
   shape: 'I', // 'I' | 'L' | 'U' za ograje/nadstreške
   lengthMm: '',
@@ -2032,6 +2053,7 @@ function renderCustomerPortal() {
   if (!host) return;
   const cat = CP_CATEGORIES.find((c) => c.id === _cpState.category) || CP_CATEGORIES[0];
   if (!cat.profiles.includes(_cpState.profileId)) _cpState.profileId = cat.profiles[0];
+  normalizeCpSurface(); // površina mora ustrezati družini profila (KLASIK / RUSTIC)
   // Barve filtriramo po izbranem profilu (roksal.com: Kubo 4, POLNA-128 5, POLNA-100 8, Romb/terasni 7)
   if (!woodcoreColorAvailable(_cpState.profileId, _cpState.wpcColor)) {
     const avail = woodcoreColorsForProfile(_cpState.profileId);
@@ -2121,9 +2143,9 @@ function renderCustomerPortal() {
                   ${cat.profiles.map((pid) => { const info = profileShortDesc(pid); return `<button type="button" class="cp-prof-card ${pid === _cpState.profileId ? 'active' : ''}" data-cp-prof="${esc(pid)}" aria-pressed="${pid === _cpState.profileId ? 'true' : 'false'}"><div class="cp-prof-svg">${buildProfileThumbSVG(pid, col)}</div><div class="cp-prof-meta"><b>${esc(info.badge)}</b><span>${esc(info.sub)}</span></div></button>`; }).join('')}
                 </div>
                 ${_cpState.category === 'deck' ? `
-                  <div class="cp-step-label" style="margin-top:12px">Površina deske WoodCore®</div>
+                  <div class="cp-step-label" style="margin-top:12px">Površina deske WoodCore® <small class="muted" style="font-weight:400;font-size:12px">— izberite, katera stran deske 150 × 25 mm bo vidna; količina desk je pri obeh straneh enaka</small></div>
                   <div class="cp-surface-cards" role="radiogroup" aria-label="Površina deske WoodCore">
-                    ${CP_SURFACES.map((s) => `<button type="button" class="cp-surface-card ${s.id === _cpState.surface ? 'active' : ''}" data-cp-surface="${s.id}" role="radio" aria-checked="${s.id === _cpState.surface ? 'true' : 'false'}"><b>${esc(s.label)}</b><small>${esc(s.sub)}</small></button>`).join('')}
+                    ${cpSurfacesForProfile(_cpState.profileId).map((s) => `<button type="button" class="cp-surface-card ${s.id === _cpState.surface ? 'active' : ''}" data-cp-surface="${s.id}" role="radio" aria-checked="${s.id === _cpState.surface ? 'true' : 'false'}"><b>${esc(s.label)}</b><small>${esc(s.sub)}</small></button>`).join('')}
                   </div>
                 ` : ''}
                 <div class="sr-only">
@@ -2473,28 +2495,29 @@ function renderCustomerPortal() {
     }
   }));
   host.querySelectorAll('[data-cp-shape]').forEach((b) => b.addEventListener('click', () => {
-    saveCustomerDraft();
     _cpState.shape = b.dataset.cpShape || 'I';
+    saveCustomerDraft();
     renderCustomerPortal();
   }));
   host.querySelectorAll('[data-cp-prof]').forEach((b) => b.addEventListener('click', () => {
-    saveCustomerDraft();
     _cpState.profileId = b.dataset.cpProf;
+    normalizeCpSurface(); // površina izbrane družine profila (gladko samo pri RUSTIC)
+    saveCustomerDraft();
     renderCustomerPortal();
   }));
   host.querySelectorAll('[data-cp-col]').forEach((b) => b.addEventListener('click', () => {
-    saveCustomerDraft();
     _cpState.wpcColor = b.dataset.cpCol;
+    saveCustomerDraft();
     renderCustomerPortal();
   }));
   host.querySelectorAll('[data-cp-surface]').forEach((b) => b.addEventListener('click', () => {
-    saveCustomerDraft();
     _cpState.surface = b.dataset.cpSurface;
+    saveCustomerDraft();
     renderCustomerPortal();
   }));
   host.querySelectorAll('[data-cp-delivery]').forEach((b) => b.addEventListener('change', () => {
-    saveCustomerDraft();
     _cpState.delivery = b.value;
+    saveCustomerDraft();
     renderCustomerPortal();
   }));
   const parseDimInput = (val) => {
