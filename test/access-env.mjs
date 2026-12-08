@@ -22,7 +22,7 @@ try {
   process.env.NODE_ENV = 'production';
   process.env.VERCEL_ENV = 'production';
   delete process.env.ACCESS_SECRET;
-  delete process.env.OFFICE_PASSWORD;
+  process.env.OFFICE_PASSWORD = 'legacy-value-that-must-not-override-explicit-localized-setting';
   process.env.TAJNA_DOSTOPA = 'test-only-session-secret-not-production';
   const password = 'unit-test-office-password';
   const salt = '00112233445566778899aabbccddeeff';

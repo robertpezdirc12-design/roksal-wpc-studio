@@ -489,7 +489,7 @@ module.exports = async function handler(req, res) {
       return res.status(503).json({ ok: false, error: 'V produkciji obvezno nastavite ACCESS_SECRET.' });
     }
     const devPass = (!isProdEnv() && process.env.ROKSAL_DISABLE_DEV_DEFAULTS !== '1') ? 'roksal-kranj' : '';
-    const officePass = String(process.env.OFFICE_PASSWORD || process.env.GESLO_PISARNICE || devPass).trim();
+    const officePass = String(process.env.GESLO_PISARNICE || process.env.OFFICE_PASSWORD || devPass).trim();
     if (!officePass) {
       return res.status(503).json({ ok: false, error: 'Geslo pisarne v produkciji ni nastavljeno — prijavite se z Googlom ali nastavite OFFICE_PASSWORD.' });
     }
