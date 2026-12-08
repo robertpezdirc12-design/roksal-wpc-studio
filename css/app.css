@@ -2715,3 +2715,17 @@ body.theme-dark .modal-box input[type=checkbox]{accent-color:#6366f1}
   .sheet-container:has(.sheet-nav){overflow:auto;}
   .sheet-container:has(.sheet-nav) .sheet-body{min-height:0}
 }
+
+/* High-contrast status and role badges on light workspace surfaces. */
+.qc-ok{color:#08723e}
+.qc-warn{color:#8a4b08}
+.qc-err{color:#b42318}
+.portal-chip.monter{color:#8a4b08}
+.portal-chip.pisarna{color:#08723e}
+.portal-chip.stranka{color:#1756a9}
+body.theme-dark .qc-ok{color:#4ade80}
+body.theme-dark .qc-warn{color:#fbbf24}
+body.theme-dark .qc-err{color:#f87171}
+body.theme-dark .portal-chip.monter{color:#fbbf24}
+body.theme-dark .portal-chip.pisarna{color:#34d399}
+body.theme-dark .portal-chip.stranka{color:#93c5fd}

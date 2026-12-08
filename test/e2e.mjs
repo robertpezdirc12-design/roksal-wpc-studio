@@ -1239,6 +1239,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   await monterPage.evaluate(() => {
     const inp = document.getElementById('ho-signer');
     if (inp) inp.value = 'Janez Kranjski';
+    document.querySelectorAll('#handover-body .ho-chk').forEach(box => { box.checked = true; });
     const c = document.getElementById('ho-sig-canvas');
     if (c) {
       const r = c.getBoundingClientRect();

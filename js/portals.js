@@ -635,6 +635,7 @@ function renderMonterBar() {
   }
   bar.hidden = false;
   const wo = _activeWorkOrder;
+  const hasAssignedWorkOrder = !!(wo?.id || state.order?.workOrderId);
   bar.innerHTML = `
     <div class="mpb-top">
       <div class="mpb-who">
@@ -651,7 +652,7 @@ function renderMonterBar() {
         <button type="button" class="btn small" data-mpb-nav="bom">📦 Količine</button>
         <button type="button" class="btn small" data-mpb-nav="ws">🪚 Razrez & QR</button>
         <button type="button" class="btn small" data-mpb-nav="qc">🛡 WoodCore kontrola</button>
-        <button type="button" class="btn small mpb-handover-btn" id="mpb-open-handover">✅ Zaključi & podpiši prevzem</button>
+        <button type="button" class="btn small mpb-handover-btn" id="mpb-open-handover" ${hasAssignedWorkOrder ? '' : 'disabled title="Najprej mora Pisarna dodeliti delovni nalog."'}>✅ Zaključi & podpiši prevzem</button>
         ${sess?.portal === 'monter' ? `<button type="button" class="btn small" id="mpb-switch-office" title="Zahteva geslo Pisarne">🔒 Preklop v Pisarno</button>` : ''}
       </div>
     </div>
@@ -698,16 +699,20 @@ function openHandoverModal() {
   if (!m) return;
   _hoPhotoData = '';
   const wo = _activeWorkOrder;
+  if (!wo?.id && !state.order?.workOrderId) {
+    toast('Primopredaje ni mogoče zaključiti: najprej mora Pisarna izdati delovni nalog.');
+    return;
+  }
   const host = el('handover-body');
   if (!host) return;
   host.innerHTML = `
     <p class="muted" style="margin-top:0">Pred podpisom stranke potrdite obvezne točke <b>15-letne garancije WoodCore®</b>. Zapisnik se brez cen pošlje naravnost v Pisarno Kranj.</p>
     <div class="ho-checks">
-      <label class="chk-inline"><input type="checkbox" class="ho-chk" value="Padec terase ≥ 1 % (1 cm/m) in odvodnjavanje preverjeno" checked> Padec terase ≥ 1 % (1 cm/m) in nemoteno odtekanje vode</label>
-      <label class="chk-inline"><input type="checkbox" class="ho-chk" value="Pri prečnem padcu: čelni rez 5° + spodnje izvrtine Ø 4,2 mm na 50 mm od roba" checked> Čelni rez 5° + spodnje drenažne izvrtine Ø 4,2 mm v prekatih (kjer teče prečno)</label>
-      <label class="chk-inline"><input type="checkbox" class="ho-chk" value="Notranje ALU ojačitve vstavljene (Romb/Kubo) in predvrtanje Ø 4,2–4,5 mm" checked> Vstavljene notranje ALU cevi (Romb/Kubo) in predvrtanje WPC Ø 4,2–4,5 mm</label>
-      <label class="chk-inline"><input type="checkbox" class="ho-chk" value="Dilatacije upoštevane (reže 4–6 mm, stena ≥ 10 mm, temp. montaže ≥ +5 °C)" checked> Dilatacije upoštevane in temperatura ob montaži nad +5 °C</label>
-      <label class="chk-inline"><input type="checkbox" class="ho-chk" value="Objekt očiščen in predan naročniku brez pripomb" checked> Objekt očiščen in predan naročniku (stranka seznanjena s 5–10 % posvetlitvijo v 1. letu)</label>
+      <label class="chk-inline"><input type="checkbox" class="ho-chk" value="Padec terase ≥ 1 % (1 cm/m) in odvodnjavanje preverjeno"> Padec terase ≥ 1 % (1 cm/m) in nemoteno odtekanje vode</label>
+      <label class="chk-inline"><input type="checkbox" class="ho-chk" value="Pri prečnem padcu: čelni rez 5° + spodnje izvrtine Ø 4,2 mm na 50 mm od roba"> Čelni rez 5° + spodnje drenažne izvrtine Ø 4,2 mm v prekatih (kjer teče prečno)</label>
+      <label class="chk-inline"><input type="checkbox" class="ho-chk" value="Notranje ALU ojačitve vstavljene (Romb/Kubo) in predvrtanje Ø 4,2–4,5 mm"> Vstavljene notranje ALU cevi (Romb/Kubo) in predvrtanje WPC Ø 4,2–4,5 mm</label>
+      <label class="chk-inline"><input type="checkbox" class="ho-chk" value="Dilatacije upoštevane (reže 4–6 mm, stena ≥ 10 mm, temp. montaže ≥ +5 °C)"> Dilatacije upoštevane in temperatura ob montaži nad +5 °C</label>
+      <label class="chk-inline"><input type="checkbox" class="ho-chk" value="Objekt očiščen in predan naročniku brez pripomb"> Objekt očiščen in predan naročniku (stranka seznanjena s 5–10 % posvetlitvijo v 1. letu)</label>
     </div>
     <div class="row" style="gap:10px;margin-top:10px;flex-wrap:wrap">
       <label class="grow">Ime in priimek prevzemnika (stranka)
@@ -725,7 +730,7 @@ function openHandoverModal() {
         <b>Podpis naročnika ob prevzemu montaže</b>
         <button type="button" class="btn small" id="ho-sig-clear">Počisti podpis</button>
       </div>
-      <canvas id="ho-sig-canvas" width="520" height="130" style="width:100%;height:130px;border:1.5px dashed var(--v2-line,#cbd5e1);border-radius:8px;background:#fff;touch-action:none"></canvas>
+      <canvas id="ho-sig-canvas" width="520" height="130" tabindex="0" role="img" aria-label="Podpis naročnika. Narišite podpis z miško ali zaslonom na dotik." style="width:100%;height:130px;border:1.5px dashed var(--v2-line,#cbd5e1);border-radius:8px;background:#fff;touch-action:none"></canvas>
     </div>`;
   m.classList.add('open');
 
@@ -745,8 +750,8 @@ function openHandoverModal() {
         const cy = (e.touches ? e.touches[0].clientY : e.clientY) - r.top;
         return { x: cx * (cv.width / Math.max(1, r.width)), y: cy * (cv.height / Math.max(1, r.height)) };
       };
-      cv.onpointerdown = (e) => { drawing = true; hasSig = true; const p = pt(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
-      cv.onpointermove = (e) => { if (!drawing) return; const p = pt(e); ctx.lineTo(p.x, p.y); ctx.stroke(); };
+      cv.onpointerdown = (e) => { drawing = true; const p = pt(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
+      cv.onpointermove = (e) => { if (!drawing) return; const p = pt(e); ctx.lineTo(p.x, p.y); ctx.stroke(); hasSig = true; };
       cv.onpointerup = () => { drawing = false; };
       el('ho-sig-clear')?.addEventListener('click', () => { ctx.clearRect(0, 0, cv.width, cv.height); hasSig = false; });
     }
@@ -763,12 +768,16 @@ function openHandoverModal() {
   if (submitBtn) {
     submitBtn.onclick = async () => {
       const signerName = (el('ho-signer')?.value || '').trim();
-      if (!signerName) { toast('Vpišite ime naročnika ob prevzemu.'); return; }
-      const checklist = [...host.querySelectorAll('.ho-chk:checked')].map((c) => c.value);
+      if (!signerName) { toast('Vpišite ime naročnika ob prevzemu.'); el('ho-signer')?.focus(); return; }
+      if (!hasSig) { toast('Pred oddajo dodajte podpis naročnika na podpisno polje.'); el('ho-sig-canvas')?.focus?.(); return; }
+      const checks = [...host.querySelectorAll('.ho-chk')];
+      const checklist = checks.filter((c) => c.checked).map((c) => c.value);
+      if (checklist.length !== checks.length) { toast('Preglejte in potrdite vse obvezne kontrolne točke; neoznačene točke ne morete potrditi kot izvedene.'); checks.find(c => !c.checked)?.focus(); return; }
       let sigData = '';
       try { if (hasSig && cv?.toDataURL) sigData = cv.toDataURL('image/png'); } catch (e) { /* jsdom */ }
       const sess = getPortalSession();
-      const woId = _activeWorkOrder?.id || state.order?.workOrderId || ('DN-' + (state.order?.number || 'TEREN'));
+      const woId = _activeWorkOrder?.id || state.order?.workOrderId;
+      if (!woId) { toast('Delovni nalog ni več na voljo. Osvežite seznam in poskusite znova.'); return; }
       const report = {
         installer: sess?.name || state.user?.name || 'Monter',
         signerName,
@@ -790,21 +799,23 @@ function openHandoverModal() {
       if (idx >= 0) list[idx] = updated; else list.unshift(updated);
       writeLsList(WO_LS_KEY, list);
       _activeWorkOrder = updated;
+      let serverSaved = false;
       try {
-        await fetch('/api/store', {
+        const response = await fetch('/api/store', {
           method: 'POST',
           credentials: 'same-origin',
           headers: portalAuthHeaders(),
           body: JSON.stringify({ action: 'workorder.complete', id: woId, report }),
         });
-      } catch (e) { /* offline – ostane v lokalni shrambi */ }
+        serverSaved = response.ok;
+      } catch (e) { /* lokalni zapis ostane na voljo brez povezave */ }
       state.order = state.order || {};
       state.order.assembly = 'zaključeno (' + report.installer + ')';
       commit();
       m.classList.remove('open');
       renderMonterBar();
       bus.emit('portal-data-change');
-      toast(`✓ Primopredajni zapisnik ${woId} oddan v Pisarno!`);
+      toast(serverSaved ? `✓ Primopredajni zapisnik ${woId} oddan v Pisarno.` : `Zapisnik ${woId} shranjen lokalno; strežniška potrditev ni uspela. Osvežite naloge, ko boste znova povezani.`);
     };
   }
 }
