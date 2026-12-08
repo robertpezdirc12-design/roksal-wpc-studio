@@ -628,34 +628,111 @@ function parseSegmentsText(text) {
 // privzete vrednosti in čestital za uspeh).
 export function validateFenceForm() {
   const errs = [];
-  const num = (s) => parseFloat(String(s ?? '').replace(',', '.'));
+  const numeric = (raw) => {
+    const text = String(raw ?? '').trim();
+    if (!/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(text)) return null;
+    const value = Number(text.replace(',', '.'));
+    return Number.isFinite(value) ? value : null;
+  };
+  const segments = [];
   const segText = document.getElementById('wf-segments')?.value || '';
   const lines = segText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   if (!lines.length) errs.push({ id: 'wf-segments', msg: 'Vnesite vsaj en odsek v obliki dolžina,kot,naklon (npr. 5000,90,0).' });
-  lines.forEach((l, i) => {
-    const m = l.split(/[,;\t]+/);
-    const len = num(m[0]);
-    if (!isFinite(len)) errs.push({ id: 'wf-segments', msg: `Vrstica ${i + 1} ni veljavna: pričakujem dolžina,kot,naklon (npr. 5000,90,0).` });
-    else if (len <= 200) errs.push({ id: 'wf-segments', msg: `Vrstica ${i + 1}: dolžina mora biti večja od 200 mm.` });
-    else if (len > 200000) errs.push({ id: 'wf-segments', msg: `Vrstica ${i + 1}: dolžina ${round(len)} mm presega 200 m.` });
+  if (lines.length > 100) errs.push({ id: 'wf-segments', msg: `Vnesenih je ${lines.length} odsekov; generator podpira največ 100. Zmanjšajte število odsekov.` });
+  lines.forEach((line, i) => {
+    const parts = line.split(/[,;\t]/).map(part => part.trim());
+    let lineValid = true;
+    if (parts.length > 3 || parts.some(part => part === '' && parts.indexOf(part) === 0)) {
+      errs.push({ id: 'wf-segments', msg: `Vrstica ${i + 1}: uporabite največ tri polja: dolžina,kot,naklon.` });
+      lineValid = false;
+    }
+    const len = numeric(parts[0]);
+    if (len == null) {
+      errs.push({ id: 'wf-segments', msg: `Vrstica ${i + 1}: dolžina mora biti zapisano samo kot število v mm (npr. 5000).` });
+      lineValid = false;
+    } else if (len <= 200) {
+      errs.push({ id: 'wf-segments', msg: `Vrstica ${i + 1}: dolžina mora biti večja od 200 mm.` });
+      lineValid = false;
+    } else if (len > 200000) {
+      errs.push({ id: 'wf-segments', msg: `Vrstica ${i + 1}: dolžina ${round(len)} mm presega največjo podprto dolžino 200 m.` });
+      lineValid = false;
+    }
     for (const j of [1, 2]) {
-      if (m[j] != null && String(m[j]).trim() !== '' && !isFinite(num(m[j]))) {
-        errs.push({ id: 'wf-segments', msg: `Vrstica ${i + 1}: ${j === 1 ? 'kot' : 'naklon'} ni število.` });
+      if (parts[j] != null && parts[j] !== '') {
+        if (numeric(parts[j]) == null) {
+          errs.push({ id: 'wf-segments', msg: `Vrstica ${i + 1}: ${j === 1 ? 'kot' : 'naklon'} mora biti zapisano samo kot število${j === 1 ? ' stopinj' : ' v %'}.` });
+          lineValid = false;
+        }
       }
     }
+    segments[i] = { length: len, valid: lineValid };
   });
-  for (const [id, label] of [['wf-height', 'višina'], ['wf-post-spacing', 'razmik stebrov'], ['wf-gap', 'reža'], ['wf-handrail-height', 'višina ročaja']]) {
+
+  const positiveFields = [
+    ['wf-height', 'višina'], ['wf-post-spacing', 'največji razmik stebrov'],
+    ['wf-gap', 'reža med deskami'], ['wf-handrail-height', 'višina ročaja'],
+  ];
+  const fieldValues = {};
+  for (const [id, label] of positiveFields) {
     const raw = document.getElementById(id)?.value ?? '';
-    if (String(raw).trim() !== '' && !isFinite(num(raw))) errs.push({ id, msg: `${label}: pričakovano število (mm).` });
-    else if (String(raw).trim() !== '' && num(raw) < 0) errs.push({ id, msg: `${label}: vrednost ne sme biti negativna.` });
-  }
-  const gt = document.getElementById('wf-gates')?.value || '';
-  gt.split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach((l, i) => {
-    const m = l.split(/[,;\t]+/);
-    if (m.length < 3 || m.slice(0, 3).some(x => !isFinite(num(x)))) {
-      errs.push({ id: 'wf-gates', msg: `Vrsta ${i + 1}: pričakujem odsek,pozicija,širina (npr. 0,5600,1000).` });
+    const value = numeric(raw);
+    if (value == null) {
+      errs.push({ id, msg: `${label}: vnesite veljavno število brez dodatnega besedila.` });
+      continue;
     }
+    fieldValues[id] = value;
+    if (value <= 0) errs.push({ id, msg: `${label}: vrednost mora biti večja od 0.` });
+  }
+  // Te meje so dejanski obseg, ki ga generator uporablja (clamp); zavrnemo
+  // vnos izven njega, da rezultat ne bi tiho uporabljal drugačne vrednosti.
+  const height = fieldValues['wf-height'];
+  const spacing = fieldValues['wf-post-spacing'];
+  const handrailHeight = fieldValues['wf-handrail-height'];
+  if (height > 0 && (height < 400 || height > 4000)) errs.push({ id: 'wf-height', msg: 'Generator podpira višino od 400 do 4000 mm; vnesena vrednost bi bila sicer samodejno omejena.' });
+  if (spacing > 0 && (spacing < 600 || spacing > 3000)) errs.push({ id: 'wf-post-spacing', msg: 'Generator podpira največji razmik od 600 do 3000 mm; vnesena vrednost bi bila sicer samodejno omejena.' });
+  if (handrailHeight > 0 && handrailHeight < 400) errs.push({ id: 'wf-handrail-height', msg: 'Generator podpira višino ročaja od 400 mm naprej; vnesena vrednost bi bila sicer samodejno omejena.' });
+  if (height > 0 && handrailHeight > height) errs.push({ id: 'wf-handrail-height', msg: 'Višina ročaja ne sme presegati višine ograje.' });
+
+  const gates = [];
+  const gateText = document.getElementById('wf-gates')?.value || '';
+  gateText.split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach((line, i) => {
+    const parts = line.split(/[,;\t]/).map(part => part.trim());
+    const [segRaw, posRaw, widthRaw] = parts;
+    const segNum = numeric(segRaw);
+    const pos = numeric(posRaw);
+    const width = numeric(widthRaw);
+    let valid = true;
+    if (parts.length !== 3 || segNum == null || !Number.isInteger(segNum) || pos == null || width == null) {
+      errs.push({ id: 'wf-gates', msg: `Vrata ${i + 1}: pričakujem tri številska polja odsek,pozicija,širina (npr. 1,2000,1000).` });
+      return;
+    }
+    const segIndex = segNum - 1;
+    if (segIndex < 0 || segIndex >= lines.length) {
+      errs.push({ id: 'wf-gates', msg: `Vrata ${i + 1}: odsek mora biti med 1 in ${lines.length}.` });
+      valid = false;
+    }
+    if (pos <= 100) {
+      errs.push({ id: 'wf-gates', msg: `Vrata ${i + 1}: položaj mora biti več kot 100 mm od začetka odseka.` });
+      valid = false;
+    }
+    if (width <= 200) {
+      errs.push({ id: 'wf-gates', msg: `Vrata ${i + 1}: širina mora biti večja od 200 mm.` });
+      valid = false;
+    }
+    const segment = segments[segIndex];
+    if (segment && segment.valid && pos + width >= segment.length - 100) {
+      errs.push({ id: 'wf-gates', msg: `Vrata ${i + 1}: položaj in širina morata pustiti več kot 100 mm do konca odseka.` });
+      valid = false;
+    }
+    if (valid) gates.push({ segment: segIndex, pos, end: pos + width, row: i + 1 });
   });
+  gates.sort((a, b) => a.segment - b.segment || a.pos - b.pos);
+  for (let i = 1; i < gates.length; i++) {
+    const prev = gates[i - 1], gate = gates[i];
+    if (prev.segment === gate.segment && gate.pos < prev.end) {
+      errs.push({ id: 'wf-gates', msg: `Vrata ${gate.row} se prekrivajo z vrati ${prev.row} na istem odseku.` });
+    }
+  }
   return errs;
 }
 const touchedFields = new Set();

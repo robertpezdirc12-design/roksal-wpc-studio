@@ -31,6 +31,7 @@ const key = (el, k, opts = {}) => el.dispatchEvent(new dom.window.KeyboardEvent(
 const S = await import('../js/state.js');
 const { getSelection, cam } = await import('../js/editor.js');
 await import('../js/main.js');
+const { validateFenceForm } = await import('../js/wpcfence.js');
 await new Promise(r => setTimeout(r, 200));
 cam.scale = 0.1; cam.cx = 3000; cam.cy = 0; // v brezglavem okolju ni postavitve
 
@@ -169,6 +170,14 @@ ok(d.getElementById('wf-notes').innerHTML.includes('vogali šteti enkrat'), 'ogr
 input(d.getElementById('wf-gates'), '1,2000,1000');
 await new Promise(r => setTimeout(r, 50));
 ok(d.getElementById('wf-notes').innerHTML.includes('vrata: <b>1</b>'), 'ograja: vrata prepoznana');
+const fenceValidation = (field, value) => { input(d.getElementById(field), value); return validateFenceForm(); };
+ok(fenceValidation('wf-segments', '5000mmjunk,90,0').some(e => e.id === 'wf-segments'), 'ograja validacija: neveljaven priponski tekst je zavrnjen');
+ok(fenceValidation('wf-segments', '5000,90,0\n4000,0,2').length === 0, 'ograja validacija: pravilni odseki sprejeti');
+ok(fenceValidation('wf-post-spacing', '0').some(e => e.id === 'wf-post-spacing'), 'ograja validacija: ničelni razmik je zavrnjen');
+input(d.getElementById('wf-post-spacing'), '3000');
+ok(fenceValidation('wf-gates', '3,2000,1000').some(e => e.id === 'wf-gates'), 'ograja validacija: vrata na neobstoječem odseku zavrnjena');
+ok(fenceValidation('wf-gates', '1,2000,2500\n1,3000,1000').some(e => e.id === 'wf-gates'), 'ograja validacija: prekrivajoča vrata zavrnjena');
+input(d.getElementById('wf-gates'), '1,2000,1000');
 click(d.getElementById('wf-generate'));
 ok(S.state.views.some(v => v.id === 'wf-plan') && S.state.views.some(v => v.id === 'wf-corner'), 'ograja: generirani pogledi dodani');
 
