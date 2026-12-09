@@ -13,6 +13,14 @@ const SOURCES = [['manual', 'Ročni vnos'], ['laser', 'Laserski merilnik'], ['ph
 
 function el(id) { return document.getElementById(id); }
 
+function validLinearMm(mm, label = 'Mera') {
+  if (!Number.isFinite(mm) || mm < 1 || mm > 100000) {
+    toast(`${label}: dovoljena vrednost je 1–100.000 mm.`);
+    return false;
+  }
+  return true;
+}
+
 function parseManualMeasurement(raw, type, unit) {
   const text = String(raw || '').trim();
   if (!text) return { error: 'Vnesite vrednost meritve.' };
@@ -80,9 +88,10 @@ export function initMeasure() {
       const item = document.createElement('li');
       const match = line.match(/^([\d.,]+)\s*(mm|cm|m)?$/i);
       const mm = match ? parseLen(match[1] + (match[2] || 'mm')) : null;
-      item.className = mm == null ? 'invalid' : 'valid';
-      item.textContent = mm == null
-        ? `⚠ Vrstica ${index + 1}: »${line}« ni prepoznana kot mera.`
+      const valid = mm != null && Number.isFinite(mm) && mm >= 1 && mm <= 100000;
+      item.className = valid ? 'valid' : 'invalid';
+      item.textContent = !valid
+        ? `⚠ Vrstica ${index + 1}: »${line}« ni veljavna mera 1–100.000 mm.`
         : `✓ ${line} → ${fmtLen(mm)}`;
       list.append(item);
     });
@@ -179,7 +188,7 @@ export function initMeasure() {
   };
   el('chain-add')?.addEventListener('click', () => {
     const len = parseLen(el('chain-len').value);
-    if (len == null) { toast('Neveljavna dolžina odseka'); return; }
+    if (len == null || !validLinearMm(len, 'Dolžina odseka')) { if (len == null) toast('Neveljavna dolžina odseka'); return; }
     const angle = el('chain-angle').value.trim() ? parseFloat(el('chain-angle').value.replace(',', '.')) : null;
     const acc = (chain.length ? chain[chain.length - 1].acc : 0) + len;
     chain.push({ len, angle, acc });
@@ -242,7 +251,8 @@ export function initMeasure() {
   el('coord-add')?.addEventListener('click', () => {
     const x = parseLen(el('coord-x').value), y = parseLen(el('coord-y').value);
     const z = el('coord-z').value.trim() ? parseLen(el('coord-z').value) : 0;
-    if (x == null || y == null) { toast('Neveljavni koordinati'); return; }
+    if (x == null || y == null || z == null) { toast('Neveljavni koordinati'); return; }
+    if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) <= 100000)) { toast('Koordinate morajo biti med −100.000 in 100.000 mm.'); return; }
     state.points.push({ id: uid('pt'), name: el('coord-name').value || `T${state.points.length + 1}`, x, y, z: z || 0 });
     commit();
     renderCoords();
@@ -305,26 +315,29 @@ export function initMeasure() {
   el('laser-record')?.addEventListener('click', () => {
     const v = parseLen(el('laser-value').value);
     if (v == null) { toast('Vnesite branje merilnika'); return; }
+    if (!validLinearMm(v, 'Branje laserja')) return;
     addMeasurement({ name: 'Branje laserja', type: 'dolzina', value: round(v / 1000, 4), unit: 'm', source: 'laser', confidence: 'measured', note: el('laser-note').value || '' });
     renderMeasTable(); renderLaser();
   });
   el('laser-plus')?.addEventListener('click', () => {
     const v = parseLen(el('laser-value').value);
-    if (v == null) return;
+    if (v == null) { toast('Vnesite veljavno branje merilnika'); return; }
+    if (!validLinearMm(v, 'Branje laserja') || !validLinearMm(laserChain + v, 'Skupna veriga laserja')) return;
     laserChain += v;
     el('laser-value').value = '';
     renderLaser();
   });
   el('laser-minus')?.addEventListener('click', () => {
     const v = parseLen(el('laser-value').value);
-    if (v == null) return;
+    if (v == null) { toast('Vnesite veljavno branje merilnika'); return; }
+    if (!validLinearMm(v, 'Branje laserja') || !validLinearMm(laserChain - v, 'Skupna veriga laserja')) return;
     laserChain -= v;
     el('laser-value').value = '';
     renderLaser();
   });
   el('laser-clear')?.addEventListener('click', () => { laserChain = 0; renderLaser(); });
   el('laser-save-chain')?.addEventListener('click', () => {
-    if (!laserChain) return;
+    if (!validLinearMm(laserChain, 'Skupna veriga laserja')) return;
     addMeasurement({ name: 'Veriga (laser)', type: 'veriga', value: round(laserChain / 1000, 4), unit: 'm', source: 'laser', confidence: 'measured', note: 'seštevek branj' });
     laserChain = 0;
     renderMeasTable(); renderLaser();
@@ -334,6 +347,7 @@ export function initMeasure() {
     const v = parseLen(el('laser-value').value);
     if (!sel.length) { toast('Najprej izberite črto v risbi'); return; }
     if (v == null) { toast('Vnesite branje merilnika'); return; }
+    if (!validLinearMm(v, 'Branje laserja')) return;
     pushUndo();
     let applied = 0;
     for (const id of sel) {
@@ -351,18 +365,18 @@ export function initMeasure() {
   });
   el('laser-parse')?.addEventListener('click', () => {
     const lines = (el('laser-paste').value || '').split(/\r?\n/).filter(Boolean);
-    let n = 0;
+    let n = 0, rejected = 0;
     for (const ln of lines) {
       const m = ln.trim().match(/^([\d.,]+)\s*(mm|cm|m)?$/i);
-      if (!m) continue;
+      if (!m) { rejected++; continue; }
       const v = parseLen(m[1] + (m[2] || 'mm'));
-      if (v == null) continue;
+      if (v == null || !Number.isFinite(v) || v < 1 || v > 100000) { rejected++; continue; }
       addMeasurement({ name: 'Branje laserja (uvoz)', type: 'dolzina', value: round(v / 1000, 4), unit: 'm', source: 'laser', confidence: 'measured', note: ln.trim() });
       n++;
     }
     el('laser-paste').value = '';
     renderMeasTable(); renderLaser();
-    toast(n ? `Uvoženih ${n} meritev` : 'Ni prepoznanih vrednosti');
+    toast(n ? `Uvoženih ${n} meritev${rejected ? ` · zavrnjenih: ${rejected} (območje 1–100.000 mm)` : ''}` : `Ni veljavnih vrednosti${rejected ? ` · zavrnjenih: ${rejected}` : ''}`);
   });
 
   renderMeasTable();

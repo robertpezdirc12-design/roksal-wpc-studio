@@ -29,6 +29,11 @@ export function initPhoto() {
       ev.target.value = '';
       return;
     }
+    if (f.size > 12 * 1024 * 1024) {
+      toast('Slika je prevelika. Največja dovoljena velikost je 12 MB.');
+      ev.target.value = '';
+      return;
+    }
     const rd = new FileReader();
     rd.onload = () => {
       const im = new Image();
