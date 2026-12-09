@@ -890,6 +890,8 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     // 4) Čarovnik korak 5 povratna pasica + neprirezano polje #project-name + oznaka Izpisi & risbe
     document.querySelector('.tab-btn[data-sub="fence"]')?.click();
     document.querySelector('.bsub-page[data-b="fence"] .gen-step[data-step="5"]')?.click();
+    const fenceSegments = document.getElementById('wf-segments');
+    if (fenceSegments) { fenceSegments.value = '5000,0,0'; fenceSegments.dispatchEvent(new Event('input', { bubbles: true })); fenceSegments.dispatchEvent(new Event('change', { bubbles: true })); }
     document.querySelector('.bsub-page[data-b="fence"] [data-gs="next"]')?.click();
     await new Promise(r => setTimeout(r, 180));
     const wizBannerOk = !document.querySelector('.bsub-page[data-b="fence"] .gs-gen-ok')?.hidden;
