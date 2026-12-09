@@ -191,6 +191,7 @@ export function initMeasure() {
     if (len == null || !validLinearMm(len, 'Dolžina odseka')) { if (len == null) toast('Neveljavna dolžina odseka'); return; }
     const angle = el('chain-angle').value.trim() ? parseFloat(el('chain-angle').value.replace(',', '.')) : null;
     const acc = (chain.length ? chain[chain.length - 1].acc : 0) + len;
+    if (!validLinearMm(acc, 'Skupna dolžina verige')) return;
     chain.push({ len, angle, acc });
     el('chain-len').value = '';
     renderChain();
@@ -268,16 +269,18 @@ export function initMeasure() {
     const rd = new FileReader();
     rd.onload = () => {
       const lines = String(rd.result).split(/\r?\n/).filter(Boolean);
+      let imported = 0, rejected = 0;
       for (const ln of lines) {
         const parts = ln.split(/[;,\t]/);
-        if (parts.length < 2) continue;
-        const x = parseLen(parts[1]), y = parseLen(parts[2] || '0');
-        if (x == null || y == null) continue;
-        state.points.push({ id: uid('pt'), name: parts[0] || `T${state.points.length + 1}`, x, y, z: parts[3] ? parseLen(parts[3]) || 0 : 0 });
+        if (parts.length < 2) { rejected++; continue; }
+        const x = parseLen(parts[1]), y = parseLen(parts[2] || '0'), z = parts[3] ? parseLen(parts[3]) : 0;
+        if (x == null || y == null || z == null || ![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) <= 100000)) { rejected++; continue; }
+        state.points.push({ id: uid('pt'), name: parts[0] || `T${state.points.length + 1}`, x, y, z });
+        imported++;
       }
       commit();
       renderCoords();
-      toast('Koordinate uvožene');
+      toast(imported ? `Uvoženih ${imported} koordinatnih točk${rejected ? ` · zavrnjenih: ${rejected} (območje ±100.000 mm)` : ''}` : `Ni veljavnih koordinatnih točk${rejected ? ` · zavrnjenih: ${rejected}` : ''}`);
     };
     rd.readAsText(f);
     ev.target.value = '';
