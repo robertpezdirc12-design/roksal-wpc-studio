@@ -2197,7 +2197,7 @@ function renderPromoHomeHTML() {
         <label class="grow">E-poštni naslov
           <input type="email" id="cp-nl-email" placeholder="vas@email.si" aria-label="E-poštni naslov za e-novice" required>
         </label>
-        <label class="chk-inline" style="flex-basis:100%;align-items:flex-start"><input type="checkbox" id="cp-nl-consent" required> Izrecno soglašam, da Roksal d.o.o. moj e-poštni naslov uporablja za pošiljanje e-novic in ponudb. Privolitev lahko kadarkoli prekličem. <a href="/zasebnost" target="_blank" rel="noopener">Obvestilo o zasebnosti</a>.</label>
+        <label class="cp-nl-consent" for="cp-nl-consent"><input type="checkbox" id="cp-nl-consent" required><span>Izrecno soglašam, da Roksal d.o.o. moj e-poštni naslov uporablja za pošiljanje e-novic in ponudb. Privolitev lahko kadarkoli prekličem. <a href="/zasebnost" target="_blank" rel="noopener">Obvestilo o zasebnosti</a>.</span></label>
         <button type="submit" class="btn primary" id="cp-nl-btn">Prijavi se</button>
       </form>
       <div id="cp-nl-status" class="muted" style="font-size:12px;margin-top:6px" aria-live="polite"></div>

@@ -110,6 +110,13 @@ main { padding: 14px 16px 40px; }
 .chk input { width: auto; display: inline-block; margin: 0; }
 .chk-inline { display: flex; align-items: center; gap: 6px; }
 .chk-inline input { width: auto; display: inline-block; margin: 0; }
+
+/* Footer newsletter: keep the required marketing consent on its own readable row. */
+.cp-newsletter { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.cp-newsletter > label.grow { min-width: 0; }
+.cp-newsletter .cp-nl-consent { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 8px; line-height: 1.5; }
+.cp-newsletter .cp-nl-consent input { width: 16px; height: 16px; margin: 2px 0 0; }
+.cp-newsletter > button { align-self: flex-start; }
 .hint { color: var(--muted); font-size:12px; line-height: 1.55; }
 .muted { color: var(--muted); }
 .spacer { flex: 1; }
