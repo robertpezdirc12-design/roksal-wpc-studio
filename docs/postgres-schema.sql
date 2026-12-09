@@ -108,3 +108,20 @@ CREATE TABLE IF NOT EXISTS portal_migrations (
   name          TEXT PRIMARY KEY,
   completed_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Skupni števec omejevanja zahtevkov (portal + prijave). Uporablja se, kadar KV/Upstash
+-- ni nastavljen; omogoča trajno in med instancami skupno omejevanje v produkciji.
+CREATE TABLE IF NOT EXISTS portal_rate_limits (
+  bucket_key    TEXT PRIMARY KEY,        -- npr. roksal:rl:store:pub:<minuta>:<hash IP>
+  hits          INTEGER NOT NULL DEFAULT 0,
+  expires_at    TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS portal_rate_limits_expiry_idx ON portal_rate_limits(expires_at);
+
+-- Preklic sej (odjava / razveljavitev ukradenega žetona) brez KV/Upstash.
+-- Hrani samo SHA-256 odtis žetona, nikoli žetona samega.
+CREATE TABLE IF NOT EXISTS portal_revoked_sessions (
+  token_hash    TEXT PRIMARY KEY,
+  expires_at    TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS portal_revoked_sessions_expiry_idx ON portal_revoked_sessions(expires_at);

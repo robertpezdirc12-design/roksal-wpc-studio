@@ -35,6 +35,7 @@ const _PROCESS_EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 
 const _attempts = new Map();
 const _revokedTokensLocal = new Set();
+let _pgPoolInstance = null;
 
 function revocationKvConfig() {
   return {
@@ -49,7 +50,7 @@ function revocationKey(token) {
 
 async function revocationKv(command) {
   const { url, token } = revocationKvConfig();
-  if (!url || !token || typeof fetch !== 'function') return { configured: false, ok: false };
+  if (!url || !token || typeof fetch !== 'function') return revocationSql(command);
   try {
     const response = await fetch(`${url}/pipeline`, {
       method: 'POST',
@@ -57,28 +58,151 @@ async function revocationKv(command) {
       body: JSON.stringify([command]),
       signal: AbortSignal.timeout(2000),
     });
-    if (!response.ok) return { configured: true, ok: false };
+    if (!response.ok) {
+      const fallback = await revocationSql(command);
+      return fallback.ok ? fallback : { configured: true, ok: false };
+    }
     const result = await response.json();
-    if (result?.[0]?.error) return { configured: true, ok: false };
+    if (result?.[0]?.error) {
+      const fallback = await revocationSql(command);
+      return fallback.ok ? fallback : { configured: true, ok: false };
+    }
     return { configured: true, ok: true, value: result?.[0]?.result };
-  } catch { return { configured: true, ok: false }; }
+  } catch {
+    const fallback = await revocationSql(command);
+    return fallback.ok ? fallback : { configured: true, ok: false };
+  }
+}
+
+// Skupni števec za omejevanje zahtevkov lahko živi v KV/Upstash ali v centralnem
+// PostgreSQL (portal_rate_limits). Oba sta trajna in skupna med instancami; procesni
+// pomnilnik ostaja izključno lokalna razvojna pomoč.
+function rateLimitSqlConfigured() {
+  const url = String(process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || process.env.POSTGRES_URL_NON_POOLING || '').trim();
+  return !!(url && typeof fetch === 'function');
+}
+
+function _pgPool() {
+  if (_pgPoolInstance) return _pgPoolInstance;
+  let Pool = null;
+  try {
+    ({ Pool } = require('pg'));
+  } catch (e) {
+    return null;
+  }
+  if (!Pool) return null;
+  const url = String(process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || process.env.POSTGRES_URL_NON_POOLING || '').trim();
+  if (!url) return null;
+  let ssl = false;
+  try {
+    const parsed = new URL(url);
+    if (!/^(localhost|127\.0\.0\.1)$/.test(parsed.hostname)) ssl = { rejectUnauthorized: false };
+  } catch (e) {
+    return null;
+  }
+  _pgPoolInstance = new Pool({ connectionString: url, ssl, max: 3, idleTimeoutMillis: 10000, connectionTimeoutMillis: 4000 });
+  if (typeof _pgPoolInstance.on === 'function') _pgPoolInstance.on('error', () => {});
+  return _pgPoolInstance;
+}
+
+let _rateLimitSchemaReady = null;
+function ensureRateLimitSchema(pool) {
+  if (_rateLimitSchemaReady) return _rateLimitSchemaReady;
+  _rateLimitSchemaReady = pool.query(
+    `CREATE TABLE IF NOT EXISTS portal_rate_limits (
+       bucket_key TEXT PRIMARY KEY,
+       hits INTEGER NOT NULL DEFAULT 0,
+       expires_at TIMESTAMPTZ NOT NULL
+     )`
+  ).catch((error) => { _rateLimitSchemaReady = null; throw error; });
+  return _rateLimitSchemaReady;
+}
+
+async function rateLimitedViaSql(ip, max, bucket) {
+  const pool = _pgPool();
+  if (!pool) return null;
+  try {
+    await ensureRateLimitSchema(pool);
+    const minBucket = Math.floor(Date.now() / 60000);
+    const ipHash = crypto.createHash('sha256').update(String(ip || 'anon')).digest('hex').slice(0, 32);
+    const key = `roksal:rl:${bucket}:${minBucket}:${ipHash}`;
+    const result = await pool.query(
+      `INSERT INTO portal_rate_limits (bucket_key, hits, expires_at)
+       VALUES ($1, 1, now() + interval '90 seconds')
+       ON CONFLICT (bucket_key) DO UPDATE
+         SET hits = CASE WHEN portal_rate_limits.expires_at < now() THEN 1 ELSE portal_rate_limits.hits + 1 END,
+             expires_at = CASE WHEN portal_rate_limits.expires_at < now() THEN now() + interval '90 seconds' ELSE portal_rate_limits.expires_at END
+       RETURNING hits`,
+      [key]
+    );
+    if (Math.random() < 0.02) {
+      pool.query('DELETE FROM portal_rate_limits WHERE expires_at < now()').catch(() => {});
+    }
+    return Number(result?.rows?.[0]?.hits || 0) > max;
+  } catch (error) {
+    return null;
+  }
+}
+
+// Preklic sej: skupna KV shramba ali centralni PostgreSQL (portal_revoked_sessions).
+// V produkciji brez obeh seje namerno ne veljajo (fail-closed).
+let _revocationSchemaReady = null;
+function ensureRevocationSchema(pool) {
+  if (_revocationSchemaReady) return _revocationSchemaReady;
+  _revocationSchemaReady = pool.query(
+    `CREATE TABLE IF NOT EXISTS portal_revoked_sessions (
+       token_hash TEXT PRIMARY KEY,
+       expires_at TIMESTAMPTZ NOT NULL
+     )`
+  ).catch((error) => { _revocationSchemaReady = null; throw error; });
+  return _revocationSchemaReady;
+}
+
+async function revocationSql(command) {
+  const pool = _pgPool();
+  if (!pool) return { configured: false, ok: false };
+  try {
+    await ensureRevocationSchema(pool);
+    const [op, key, , ttl] = command;
+    const tokenHash = String(key).replace(/^roksal:session:revoked:/, '').slice(0, 64);
+    if (op === 'GET') {
+      const found = await pool.query('SELECT 1 FROM portal_revoked_sessions WHERE token_hash = $1 AND expires_at > now() LIMIT 1', [tokenHash]);
+      return { configured: true, ok: true, value: found.rows.length ? '1' : null };
+    }
+    if (op === 'SET') {
+      await pool.query(
+        `INSERT INTO portal_revoked_sessions (token_hash, expires_at) VALUES ($1, now() + ($2 || ' seconds')::interval)
+         ON CONFLICT (token_hash) DO UPDATE SET expires_at = EXCLUDED.expires_at`,
+        [tokenHash, String(Number(ttl) > 0 ? Number(ttl) : 60)]
+      );
+      return { configured: true, ok: true, value: 'OK' };
+    }
+    return { configured: true, ok: false };
+  } catch (error) {
+    return { configured: true, ok: false };
+  }
 }
 
 function durableRateLimitStorageConfigured() {
-  const { url, token } = revocationKvConfig();
-  return !!(url && token && typeof fetch === 'function');
+  return !!((revocationKvConfig().url && revocationKvConfig().token) || rateLimitSqlConfigured());
+}
+
+function durableRevocationStorageConfigured() {
+  return !!((revocationKvConfig().url && revocationKvConfig().token) || rateLimitSqlConfigured());
 }
 
 async function rateLimited(ip, max = 24, bucket = 'access') {
   const now = Date.now();
   const kvUrl = String(process.env.KV_REST_API_URL || '').replace(/\/+$/, '');
   const kvToken = String(process.env.KV_REST_API_TOKEN || '');
-  const durableReady = !!(kvUrl && kvToken && typeof fetch === 'function');
+  const kvReady = !!(kvUrl && kvToken && typeof fetch === 'function');
+  const sqlReady = rateLimitSqlConfigured();
 
   // Procesni pomnilnik je uporaben samo lokalno. V serverless produkciji ni skupen;
   // brez trajnega števca ali ob napaki ga nikoli ne predstavljamo kot rate limit.
-  if (isProdEnv() && !durableReady) return true;
-  if (durableReady) {
+  if (isProdEnv() && !kvReady && !sqlReady) return true;
+
+  if (kvReady) {
     try {
       const minBucket = Math.floor(now / 60000);
       const ipHash = crypto.createHash('sha256').update(String(ip || 'anon')).digest('hex').slice(0, 32);
@@ -94,8 +218,15 @@ async function rateLimited(ip, max = 24, bucket = 'access') {
       if (result?.[0]?.error || result?.[1]?.error) return isProdEnv();
       return Number(result?.[0]?.result || 0) > max;
     } catch (e) {
-      return isProdEnv();
+      const viaSqlOnKvFailure = await rateLimitedViaSql(ip, max, bucket);
+      return viaSqlOnKvFailure === null ? isProdEnv() : viaSqlOnKvFailure;
     }
+  }
+
+  if (sqlReady) {
+    const viaSql = await rateLimitedViaSql(ip, max, bucket);
+    if (viaSql !== null) return viaSql;
+    return isProdEnv();
   }
 
   const attemptKey = `${bucket}:${ip}`;
@@ -544,7 +675,7 @@ module.exports = async function handler(req, res) {
 
   if (req.method !== 'POST') return res.status(405).json({ error: 'GET ali POST' });
   if (isProdEnv() && !durableRateLimitStorageConfigured()) {
-    return res.status(503).json({ ok: false, error: 'Skupna trajna shramba za varnostne omejitve in preklic sej ni konfigurirana.' });
+    return res.status(503).json({ ok: false, error: 'Skupna trajna shramba za varnostne omejitve in preklic sej (KV ali PostgreSQL) ni konfigurirana.' });
   }
   const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'anon');
   if (await rateLimited(ip, 24, 'access')) return res.status(429).json({ error: 'Preveč zahtevkov – počakajte minuto.' });
@@ -634,3 +765,4 @@ module.exports.originAllowed = originAllowed;
 module.exports.requestOriginAllowed = requestOriginAllowed;
 module.exports.rateLimited = rateLimited;
 module.exports.durableRateLimitStorageConfigured = durableRateLimitStorageConfigured;
+module.exports.durableRevocationStorageConfigured = durableRevocationStorageConfigured;

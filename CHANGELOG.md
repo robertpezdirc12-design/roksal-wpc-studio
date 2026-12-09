@@ -5,6 +5,11 @@ Vse pomembnejše spremembe projekta. Format sledi [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Omejevanje zahtevkov in preklic sej tudi brez KV (PostgreSQL)
+- **Strežniško omejevanje zahtevkov (`api/access.js`, `api/store.js`, `docs/postgres-schema.sql`):** ko `KV_REST_API_URL`/`KV_REST_API_TOKEN` nista nastavljena, se skupni števec vodi v centralnem PostgreSQL (`portal_rate_limits`, atomski `INSERT … ON CONFLICT … RETURNING hits`). S tem produkcijski API ni več zaprt s `503` samo zato, ker KV ni povezan, omejevanje pa ostaja trajno in skupno med instancami.
+- **Preklic sej prek PostgreSQL (`api/access.js`, `docs/postgres-schema.sql`):** odjava in razveljavitev ukradenega žetona se zapišeta v `portal_revoked_sessions` (shranjuje se samo SHA-256 odtis žetona). KV ostaja primarna, hitrejša pot; ob izpadu KV se preklic preveri v bazi. Brez KV **in** brez baze ostane vedenje fail-closed.
+- **Nov test `test/rate-limit-postgres.mjs`** (vključen v `npm run check`) pokriva omejevanje in preklic prek PostgreSQL ter fail-closed vedenje brez obeh shramb; README in `docs/production-readiness.md` usklajena z novo zahtevo po shrambi.
+
 - Usklajena javna WoodCore paleta s katalogom v aplikaciji; konfiguratorji zdaj prikazujejo prave profile/odtenke, vključno z omejitvijo White samo za pokončni POLNA-100.
 - Odstranjeni zastareli datumi akcij/kolektivnega dopusta; trditve o obsegu zaokrožene za manj hitro zastaranje.
 - Izboljšani oznaki enot in višine izravnave ter pojasnjen naziv macesnovega nosilca.

@@ -438,7 +438,7 @@ module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (isProdEnv() && !durableRateLimitStorageConfigured()) {
-    return res.status(503).json({ ok: false, error: 'Skupna trajna shramba za varnostne omejitve ni konfigurirana.' });
+    return res.status(503).json({ ok: false, error: 'Skupna trajna shramba za varnostne omejitve (KV ali PostgreSQL) ni konfigurirana.' });
   }
 
   const callerSess = await getSessionFromReq(req);
