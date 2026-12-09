@@ -1622,7 +1622,7 @@ console.log('REGRESIJA: izris portala za stranke');
   ok(host.querySelectorAll('.cp-swatch-tile').length >= 3, 'config: barvni odtenki so izrisani');
   ok(host.querySelectorAll('[data-cp-surface]').length >= 2, 'config: izbirnik površine deske (terase) je viden');
   ok(host.querySelectorAll('[data-cp-delivery]').length >= 2, 'config: izbira dostava/prevzem je vidna');
-  ok(!!host.querySelector('#cp-copy-design-link'), 'config: gumb za varno deljenje konfiguracije je viden');
+  ok(!!host.querySelector('#cp-copy-design-link') && !!host.querySelector('#cp-save-design'), 'config: ločena gumba za shranjevanje v brskalnik in deljenje konfiguracije sta vidna');
   host.querySelector('#cp-len').value = '6200';
   const configUrl = new URL(portalMod.buildCustomerConfigLink(), 'https://example.test');
   const sharedCfg = JSON.parse(configUrl.searchParams.get('cfg'));
@@ -1639,6 +1639,20 @@ console.log('REGRESIJA: izris portala za stranke');
     'konfiguracijska povezava zavrne neznano kategorijo');
   ok(host.querySelector('#cp-side-b').closest('label').hidden && host.querySelector('#cp-side-c').closest('label').hidden,
     'config: pri navadni obliki sta stranici B in C skriti (hidden premaga .grow display:flex)');
+  localStorage.removeItem('roksal-cp-saved-designs-v1');
+  host.querySelector('#cp-save-design').click();
+  const savedDesigns = JSON.parse(localStorage.getItem('roksal-cp-saved-designs-v1') || '[]');
+  ok(savedDesigns.length === 1 && savedDesigns[0].url.includes('/izris/terasa?cfg=')
+    && !/name|phone|email|address|note/i.test(savedDesigns[0].url),
+    'zasnova: shranjena trajno v brskalniku kot konfiguracijska povezava brez osebnih podatkov');
+  portalMod.enterCustomerPortal('', { tab: 'my' });
+  await sleep(80);
+  ok(host.querySelector('#cp-saved-designs-title')?.textContent.includes('(1)')
+    && host.querySelector('[data-share-saved-design]') && host.querySelector('.cp-saved-designs a[href*="cfg="]'),
+    'Moji projekti: shranjena zasnova je vidna za ponovno odprtje in deljenje');
+  host.querySelector('[data-delete-saved-design]')?.click();
+  ok(JSON.parse(localStorage.getItem('roksal-cp-saved-designs-v1') || '[]').length === 0,
+    'zasnova: izbris iz brskalnika deluje');
 
   portalMod.enterCustomerPortal('', { tab: 'my' });
   await sleep(120);

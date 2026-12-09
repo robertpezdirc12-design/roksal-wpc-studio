@@ -61,6 +61,7 @@ const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 
 const SESS_KEY = 'roksal-portal-session-v1';
 const CP_DRAFT_KEY = 'roksal-cp-draft-v1';
+const CP_DESIGNS_KEY = 'roksal-cp-saved-designs-v1';
 const INQ_LS_KEY = 'roksal-inquiries-v1';
 const WO_LS_KEY = 'roksal-workorders-v1';
 const SHARE_LS_KEY = 'roksal-shares-local-v1';
@@ -1455,6 +1456,48 @@ export function buildCustomerConfigLink() {
   return `${origin}/izris/${category.slug}?${query.toString()}`;
 }
 
+function getSavedCustomerDesigns() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CP_DESIGNS_KEY) || '[]');
+    return Array.isArray(saved) ? saved.filter((item) => item && typeof item.id === 'string' && typeof item.url === 'string').slice(0, 20) : [];
+  } catch { return []; }
+}
+
+function saveCurrentCustomerDesign() {
+  const url = buildCustomerConfigLink();
+  const category = CP_CATEGORIES.find((item) => item.id === _cpState.category) || CP_CATEGORIES[0];
+  const id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  const saved = [{ id, name: `${category.label} · ${new Date().toLocaleDateString('sl-SI')}`, url, savedAt: new Date().toISOString() }, ...getSavedCustomerDesigns()].slice(0, 20);
+  try {
+    localStorage.setItem(CP_DESIGNS_KEY, JSON.stringify(saved));
+    toast('Zasnova je shranjena v tem brskalniku. Za drugo napravo uporabite »Deli konfiguracijo«.');
+    return true;
+  } catch {
+    toast('Zasnovo ni bilo mogoče shraniti v brskalnik. Uporabite »Deli konfiguracijo«.');
+    return false;
+  }
+}
+
+function removeSavedCustomerDesign(id) {
+  const saved = getSavedCustomerDesigns().filter((item) => item.id !== id);
+  try { localStorage.setItem(CP_DESIGNS_KEY, JSON.stringify(saved)); } catch { /* storage unavailable */ }
+}
+
+async function copySavedCustomerDesignLink(id) {
+  const design = getSavedCustomerDesigns().find((item) => item.id === id);
+  if (!design) { toast('Shranjene zasnove ni več na voljo.'); return; }
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(design.url);
+      toast('Povezava do shranjene zasnove je kopirana.');
+    } else if (typeof window !== 'undefined' && window.prompt) window.prompt('Kopirajte povezavo:', design.url);
+    else toast('Kopiranje ni na voljo v tem brskalniku.');
+  } catch {
+    if (typeof window !== 'undefined' && window.prompt) window.prompt('Kopirajte povezavo:', design.url);
+    else toast('Povezave ni bilo mogoče kopirati.');
+  }
+}
+
 async function copyCustomerConfigLink() {
   const url = buildCustomerConfigLink();
   try {
@@ -2472,7 +2515,8 @@ function renderCustomerPortal() {
                 ${_cpState.submitErrorMsg ? ` <div><b>${esc(_cpState.submitErrorMsg)}</b></div> ${_cpState.submitFailed ? `<div style="margin-top:4px;font-size:12.5px">Preverite povezavo in kliknite <b>Poskusi znova</b> ali pokličite Pisarno Kranj na <a href="tel:+38664123020"><b>064 123 020</b></a> (<a href="mailto:info@roksal.com">info@roksal.com</a>).</div>` : ''} ` : ''}
               </div>
               <div class="row" style="margin-top:12px;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                <button type="button" class="btn small" id="cp-copy-design-link" title="Kopira povezavo samo z nastavitvami konstrukcije, brez osebnih podatkov">🔗 Shrani / deli konfiguracijo</button>
+                <button type="button" class="btn small" id="cp-save-design" title="Shrani konfiguracijo v ta brskalnik brez osebnih podatkov">💾 Shrani zasnovo</button>
+                <button type="button" class="btn small" id="cp-copy-design-link" title="Kopira povezavo samo z nastavitvami konstrukcije, brez osebnih podatkov">🔗 Deli konfiguracijo</button>
                 <button type="button" class="btn small" id="cp-print-spec" title="Natisni ali shrani tehnični povzetek izrisa brez cen">Tehnični list izrisa</button>
                 <button type="button" class="btn primary big" id="cp-submit-inq" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''}>${_cpState.submitting ? 'Pošiljanje v Pisarno Kranj …' : (_cpState.submittedInquiry ? 'Povpraševanje je že oddano ✓' : (_cpState.submitFailed ? 'Poskusi znova →' : 'Pošlji povpraševanje za brezplačno ponudbo →'))}</button>
               </div>
@@ -2562,7 +2606,8 @@ function renderCustomerPortal() {
         })() : ''}
         ${_cpState.tab === 'my' ? `
           <div class="cp-quote-box" id="cp-my-box">
-            <h1 style="margin:0 0 8px;font-size:22px">Moja povpraševanja, ponudbe in 15-letna garancija WoodCore®</h1>
+            <h1 style="margin:0 0 8px;font-size:22px">Moji projekti, povpraševanja in ponudbe</h1>
+            ${(() => { const saved = getSavedCustomerDesigns(); return `<section class="cp-saved-designs" aria-labelledby="cp-saved-designs-title"><h2 id="cp-saved-designs-title" style="font-size:17px">Moje shranjene zasnove (${saved.length})</h2>${saved.length ? saved.map((item) => `<div class="office-inq-row" style="margin:8px 0"><div><b>${esc(item.name || 'WPC zasnova')}</b><div class="muted">Shranjeno v tem brskalniku · brez osebnih podatkov</div></div><div class="row" style="gap:6px"><a class="btn small" href="${esc(item.url)}">Odpri</a><button type="button" class="btn small" data-share-saved-design="${esc(item.id)}">Deli</button><button type="button" class="btn small danger" data-delete-saved-design="${esc(item.id)}">Izbriši</button></div></div>`).join('') : '<p class="muted">Zasnovo lahko shranite tukaj in jo odprete tudi po zaprtju zavihka. Shrani se samo konfiguracija, ne osebni podatki.</p>'}</section>`; })()}
             ${!gIdent?.email ? `
               ${_googleConfigured ? `
                 ${(() => { const localItems = readLsList(INQ_LS_KEY).slice(0, 10); return localItems.length ? `<h3 style="margin:12px 0 6px;font-size:15px">Povpraševanja shranjena na tej napravi</h3>${localItems.map((inq) => `<div class="office-inq-row" style="margin:8px 0"><div><b><code>${esc(inq.id)}</code> · ${esc(inq.categoryLabel || inq.category)}</b><span class="wc-status-pill ${inq.status === 'novo' ? 'warn' : 'ok'}">${esc(inq.status || 'novo')}</span></div><button type="button" class="btn small" data-open-my-quote="${esc(inq.id)}">Preveri status →</button></div>`).join('')}` : ''; })()}
@@ -2856,7 +2901,13 @@ function renderCustomerPortal() {
     _cpState.sitePhotoName = '';
     renderCustomerPortal();
   });
+  el('cp-save-design')?.addEventListener('click', () => saveCurrentCustomerDesign());
   el('cp-copy-design-link')?.addEventListener('click', () => copyCustomerConfigLink());
+  host.querySelectorAll('[data-share-saved-design]').forEach((button) => button.addEventListener('click', () => copySavedCustomerDesignLink(button.dataset.shareSavedDesign)));
+  host.querySelectorAll('[data-delete-saved-design]').forEach((button) => button.addEventListener('click', () => {
+    removeSavedCustomerDesign(button.dataset.deleteSavedDesign);
+    renderCustomerPortal();
+  }));
   el('cp-print-spec')?.addEventListener('click', () => { saveCustomerDraft(); printCustomerSpecSheet(); });
   el('cp-print-spec-done')?.addEventListener('click', () => { saveCustomerDraft(); printCustomerSpecSheet(); });
   el('cp-track-submitted')?.addEventListener('click', (ev) => {
