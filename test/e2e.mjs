@@ -6,7 +6,11 @@ import { spawn } from 'child_process';
 
 const BASE = process.argv[2] || 'http://localhost:8000';
 let passed = 0, failed = 0;
-const ok = (c, m) => { if (c) { passed++; console.log('  ✓', m); } else { failed++; console.log('  ✗', m); } };
+const diagnostics = [];
+const ok = (c, m, details = '') => {
+  if (c) { passed++; console.log('  ✓', m); }
+  else { failed++; if (details) diagnostics.push({ check: m, details }); console.log('  ✗', m); }
+};
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // samozagon strežnika, če še ni tekoč (CI, sveža okolja) – e2e mora delovati sam
@@ -898,7 +902,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   ok(liveAudit.ratio >= 7 && liveAudit.ariaModal && liveAudit.hasCloseBtn, `temno uvodno okno berljivo (${liveAudit.ratio}:1, aria-modal + ✕)`);
   ok(liveAudit.m3MainH > 300 && liveAudit.m3MainH <= 760 && liveAudit.m3CanvasH > 300 && liveAudit.m3CanvasH <= 760, `3D platno omejeno na okno tudi ob odprtem drevesu (main=${liveAudit.m3MainH} px, canvas=${liveAudit.m3CanvasH} px)`);
   ok(liveAudit.pointerMoved, 'PhotoView silhueta se premika s PointerEvent vlečenjem');
-  ok(liveAudit.wizBannerOk, 'čarovnik korak 5 prikaže vidno potrditev ob kliku „✓ Generiraj model“');
+  ok(liveAudit.wizBannerOk, 'čarovnik korak 5 prikaže vidno potrditev ob kliku „✓ Generiraj model“', JSON.stringify(liveAudit));
   ok(liveAudit.navLbl.includes('Izpisi') && liveAudit.tbProjOverflow === 'visible', `glava prikaže „${liveAudit.navLbl}“ in ne reže roba #project-name`);
 }
 
@@ -999,7 +1003,8 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     salesFlow.afterSendDone && salesFlow.afterViewDone &&
     salesFlow.afterSignDone && salesFlow.afterPaidDone && salesFlow.officePaidDone &&
     salesFlow.officeReceiptOk && salesFlow.officeHasSigImg,
-    'Prodajni tok (sent → viewed → signed → paid) in prikaz podpisa stranke v Pisarni'
+    'Prodajni tok (sent → viewed → signed → paid) in prikaz podpisa stranke v Pisarni',
+    JSON.stringify(salesFlow)
   );
 }
 
@@ -1098,7 +1103,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     const reqFieldsOk = !!document.getElementById('cp-name')?.required && !!document.getElementById('cp-phone')?.required;
     return cp && !cp.hidden && mainInert && roleDisabled && noDeadGoogleBtn && hasMyProjectsTab && primaryCount <= 1 && zeroPrices && hasTrustProof && reqFieldsOk;
   });
-  ok(custIsolated, 'portal Stranka (/izris | ?portal=stranka): PP ZÄUNE model BREZ javnih cen (0 €), brez neaktivnega Google gumba, required polji, ≤1 primary CTA in zaokrožen Roksal social proof (Sunrose 7)');
+  ok(custIsolated, 'portal Stranka (/izris | ?portal=stranka): PP ZÄUNE model BREZ javnih cen (0 €), brez neaktivnega Google gumba, required polji, ≤1 primary CTA in zaokrožen Roksal social proof (Sunrose 7)', await custPortalPage.evaluate(() => JSON.stringify({ hidden: document.getElementById('customer-portal')?.hidden, mainInert: document.querySelector('main')?.hasAttribute('inert'), roleDisabled: document.getElementById('role-select')?.disabled, noDeadGoogleBtn: !document.getElementById('cp-google-fill'), hasMyProjectsTab: !!document.querySelector('[data-cp-tab="my"]'), primaryCount: document.getElementById('customer-portal')?.querySelectorAll('.btn.primary').length, prices: /€|\\bEUR\\b/.test(document.getElementById('customer-portal')?.textContent || ''), text: (document.getElementById('customer-portal')?.textContent || '').slice(0, 500), required: [document.getElementById('cp-name')?.required, document.getElementById('cp-phone')?.required] })));
   const lShapeGateNoPrice = await custPortalPage.evaluate(() => {
     document.querySelector('[data-cp-cat="fence-horiz"]')?.click();
     document.querySelector('[data-cp-shape="L"]')?.click();
@@ -1320,6 +1325,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
 
 // ================= Povzetek =================
 console.log(`\nE2E povzetek (${BASE}): ${passed} uspelih, ${failed} padlih`);
+if (diagnostics.length) console.log('E2E diagnostika neuspelih preverjanj:', JSON.stringify(diagnostics));
 if (jsErrors.length) console.log('JS napake v brskalniku:', jsErrors.slice(0, 5));
 await browser.close();
 process.exit(failed ? 1 : 0);
