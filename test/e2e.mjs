@@ -732,6 +732,13 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     'E2E P0 avtentikacija: nepooblaščen inquiry.list vrne 401, po prijavi Pisarne (HttpOnly piškotek) vrne 200'
   );
 
+  // Isključno testni IBAN z veljavno kontrolno vsoto; ni bančni račun Roksala.
+  await page.evaluate(async () => {
+    const { state, commit } = await import('./js/state.js');
+    state.order = state.order || {};
+    state.order.arabaCfg = { ...(state.order.arabaCfg || {}), iban: 'SI83000000000000000' };
+    commit();
+  });
   await click('.tab-btn[data-tab="out"]');
   await click('.osub[data-o="ex"]');
   await sleep(150);
