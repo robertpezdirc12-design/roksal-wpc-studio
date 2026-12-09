@@ -14,6 +14,7 @@ const {
   isProdEnv,
   requestOriginAllowed,
   rateLimited,
+  durableRateLimitStorageConfigured,
   signDetachedHmac,
   verifyDetachedHmac,
 } = require('./access.js');
@@ -436,6 +437,9 @@ module.exports = async function handler(req, res) {
   }
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(204).end();
+  if (isProdEnv() && !durableRateLimitStorageConfigured()) {
+    return res.status(503).json({ ok: false, error: 'Skupna trajna shramba za varnostne omejitve ni konfigurirana.' });
+  }
 
   const callerSess = await getSessionFromReq(req);
   const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'anon');
@@ -858,7 +862,8 @@ module.exports = async function handler(req, res) {
         : String(repIn.installer || prevWo.installer || 'Monter').slice(0, 80);
       prevWo.status = 'zaključeno';
       prevWo.completedAt = nowIso;
-      prevWo.handover = {
+      const handoverRecord = {
+        workOrderId: woId,
         installer: installerIdentity,
         signerName: String(repIn.signerName || 'Naročnik').slice(0, 120),
         note: String(repIn.note || '').slice(0, 1000),
@@ -867,6 +872,26 @@ module.exports = async function handler(req, res) {
         photoData: String(repIn.photoData || '').slice(0, 180000),
         completedAt: nowIso,
       };
+      const auditDocument = {
+        workOrderId: handoverRecord.workOrderId,
+        installer: handoverRecord.installer,
+        signerName: handoverRecord.signerName,
+        note: handoverRecord.note,
+        checklist: handoverRecord.checklist,
+        completedAt: handoverRecord.completedAt,
+        signatureSha256: crypto.createHash('sha256').update(handoverRecord.sigData).digest('hex'),
+        photoSha256: handoverRecord.photoData ? crypto.createHash('sha256').update(handoverRecord.photoData).digest('hex') : '',
+      };
+      const forwardedFor = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+      const audit = {
+        algorithm: 'SHA-256',
+        documentHash: crypto.createHash('sha256').update(JSON.stringify(auditDocument)).digest('hex'),
+        recordedAt: nowIso,
+        ipHash: forwardedFor ? crypto.createHash('sha256').update(forwardedFor).digest('hex') : '',
+        userAgent: String(req.headers?.['user-agent'] || '').slice(0, 300),
+      };
+      handoverRecord.audit = audit;
+      prevWo.handover = handoverRecord;
       prevWo.updatedAt = nowIso;
       const cleanWo = stripFinancials(prevWo);
       _workorders.set(woId, cleanWo);

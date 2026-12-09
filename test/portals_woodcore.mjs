@@ -335,7 +335,9 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
       sigData: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
     },
   });
+  const handoverAudit = rWoDone.payload?.workorder?.handover?.audit;
   ok(rWoDone.code === 200 && rWoDone.payload?.workorder?.status === 'zaključeno' && rWoDone.payload?.workorder?.handover?.signerName === 'Maja Kovač', 'monter odda podpisan primopredajni zapisnik nazaj v Pisarno');
+  ok(handoverAudit?.algorithm === 'SHA-256' && /^[a-f0-9]{64}$/.test(handoverAudit.documentHash) && Number.isFinite(Date.parse(handoverAudit.recordedAt)), 'primopredaja shrani SHA-256 hash dokumenta in čas strežniškega zapisa');
 
   // 7) v1.7.0 / v2.0.0: Fotografija objekta (sanitizacija), 4-stopenjski sledilnik POV-... (GDPR + 0 €) in samodejni prehod faz
   const validPhoto = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';

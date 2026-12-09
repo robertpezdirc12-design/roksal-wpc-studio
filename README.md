@@ -76,7 +76,7 @@ Natančen seznam in obnašanje spremenljivk sta določena v `.env.example` ter u
 
 - **Dostop:** produkcijska konfiguracija zahteva `ACCESS_SECRET` ter ustrezno nastavljeno prijavo (Google OAuth in/ali dostopne poverilnice za vloge). Dovoljene račune in monterje določajo spremenljivke `GOOGLE_*` oziroma `INSTALLER_PINS`.
 - **Trajna hramba:** za produkcijsko delovanje poslovnih zapisov nastavite PostgreSQL (`DATABASE_URL` ali podprti enakovredni URL-ji); aplikacija mora vrniti napako, kadar zahtevane trajne hrambe ni mogoče uporabiti.
-- **Omejevanje zahtevkov in kvote:** po potrebi konfigurirajte Vercel/Upstash KV. Preverite produkcijsko konfiguracijo in omrežno okolje pred objavo.
+- **Omejevanje zahtevkov in preklic sej:** v produkciji sta obvezna skupna trajna `KV_REST_API_URL` in `KV_REST_API_TOKEN` (Vercel/Upstash KV). API ob manjkajoči ali nedosegljivi shrambi zaustavi zahteve z napako 503/429; procesni pomnilnik se uporablja le lokalno in nikoli ni produkcijski vir resnice. Pred objavo preverite ločeno konfiguracijo Preview/Production in izvajanje samo v testnem okolju.
 - **AI:** `KADO_API_KEY` in `CROW_API_KEY` sta neobvezna. Če jih uporabljate, hranite ključe samo na strežniku.
 - **Izvor in omejitve:** `APP_ORIGIN`, `AI_DAILY_LIMIT`, `AI_MINUTE_LIMIT` ter `AI_TOKEN_SECRET` so opisani v `.env.example`.
 
