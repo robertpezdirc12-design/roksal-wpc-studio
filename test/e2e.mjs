@@ -733,12 +733,15 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   );
 
   // Isključno testni IBAN z veljavno kontrolno vsoto; ni bančni račun Roksala.
-  await page.evaluate(async () => {
-    const { state, commit } = await import('./js/state.js');
-    state.order = state.order || {};
-    state.order.arabaCfg = { ...(state.order.arabaCfg || {}), iban: 'SI83000000000000000' };
-    commit();
+  await page.evaluate(() => {
+    const key = 'roksal-wpc-studio-v1';
+    const saved = JSON.parse(localStorage.getItem(key) || '{}');
+    saved.order = saved.order || {};
+    saved.order.arabaCfg = { ...(saved.order.arabaCfg || {}), iban: 'SI83000000000000000' };
+    localStorage.setItem(key, JSON.stringify(saved));
   });
+  await page.reload({ waitUntil: 'networkidle2', timeout: 60000 });
+  await sleep(500);
   await click('.tab-btn[data-tab="out"]');
   await click('.osub[data-o="ex"]');
   await sleep(150);
