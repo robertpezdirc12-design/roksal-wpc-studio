@@ -41,6 +41,14 @@ jobs:
             echo "::error title=E2E diagnostic::$detail"
           fi
           exit "$test_status"
+      - name: Shrani E2E dnevnik za diagnostiko
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-log-${{ github.run_id }}
+          path: /tmp/e2e.log
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Objava na Vercel (ob push na main ali ročnem zagonu, če je VERCEL_TOKEN nastavljen v Secrets)
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && env.VERCEL_TOKEN != ''
         run: |
