@@ -2540,7 +2540,7 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 }
 @media (max-width: 860px) {
   .cp-lp-hero { grid-template-columns: 1fr; gap: 24px; }
-  .cp-lp-hero__media { order: -1; }
+  .cp-lp-hero__media { order: 1; }
   .cp-lp-hero h1 { font-size: clamp(26px, 6vw, 34px); }
   .cp-lp-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
   .cp-lp-facts li:nth-child(3) { padding-left: 0; border-left: 0; }
@@ -2787,3 +2787,15 @@ body.theme-dark .portal-chip.stranka{color:#93c5fd}
 .laser-preview-list{display:grid;gap:4px;margin:0;padding:0;list-style:none}
 .laser-preview-list li.valid{color:#166534}.laser-preview-list li.invalid{color:#b91c1c}
 body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{min-height:44px;padding:9px 12px}
+
+/* Enotna barvna vloga za vse primarne CTA-je, tudi v javnem konfiguratorju. */
+.btn.primary, body.theme-dark .btn.primary, .cp-lp-actions .btn.primary, body.theme-dark .cp-lp-actions .btn.primary {
+  background: #2563eb;
+  border-color: #1d4ed8;
+  color: #fff;
+}
+.btn.primary:hover, body.theme-dark .btn.primary:hover, .cp-lp-actions .btn.primary:hover, body.theme-dark .cp-lp-actions .btn.primary:hover {
+  background: #1d4ed8;
+  border-color: #1e40af;
+  color: #fff;
+}

@@ -1206,6 +1206,8 @@ console.log('31) Pozdravni zaslon: CTA, preskok, vračajoči uporabnik');
   ok(ctas.includes('wizard') && ctas.includes('demo') && ctas.includes('templates') && ctas.includes('tour') && ctas.includes('skip'), 'welcome: vse ključne akcije prisotne');
   ok(/Preskoči/.test(ov.textContent), 'welcome: viden preskok (najboljše prakse)');
   ok(/SOMA/.test(ov.textContent) && /Nadaljuj|Hitri začetek/.test(ov.textContent), 'welcome: vrednostna ponudba + jasna prva akcija');
+  ok(/Ponudba in potrditev naročila/.test(ov.textContent) && !/Ponudba s podpisom & aro/.test(ov.textContent),
+    'welcome: ponudbeni tok je opisan kot potrditev naročila brez obljube o podpisu ali ari');
   ok(ov.getAttribute('role') === 'dialog', 'welcome: dostopnost (role=dialog)');
   ov.querySelector('[data-w="skip"]').click();
   ok(d.getElementById('welcome-overlay') === null, 'welcome: preskok zapre zaslon');
@@ -1582,9 +1584,19 @@ console.log('REGRESIJA: izris portala za stranke');
   await sleep(120);
   const homeHtml = host.innerHTML;
   ok(homeHtml.length > 5000, 'home: izrisana vsebina (' + homeHtml.length + ' znakov, mora biti > 5000)');
+  const businessJsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] || '{}');
+  ok(businessJsonLd.openingHoursSpecification?.some((entry) => entry.dayOfWeek === 'Friday' && entry.opens === '07:30' && entry.closes === '14:00')
+    && !businessJsonLd.aggregateRating && !businessJsonLd.geo,
+    'JSON-LD: samo dejanski delovni čas, brez izmišljenih ocen ali koordinat');
   ok(!!host.querySelector('h1'), 'home: vsebuje H1 (promocijska stran se izriše)');
   ok(host.querySelectorAll('section').length >= 5, 'home: vsaj 5 sekcij (najdenih ' + host.querySelectorAll('section').length + ')');
   ok(host.querySelectorAll('img').length >= 5, 'home: vsaj 5 slik (najdenih ' + host.querySelectorAll('img').length + ')');
+  const appCss = readFileSync('css/app.css', 'utf8');
+  ok(!appCss.includes('.cp-lp-hero__media { order: -1; }'),
+    'mobilni vrstni red: naslov in opis ostaneta pred hero fotografijo');
+  ok(appCss.includes('.btn.primary, body.theme-dark .btn.primary, .cp-lp-actions .btn.primary')
+    && appCss.includes('background: #2563eb;'),
+    'CTA: primarni gumbi, vključno z javnim herojem, uporabljajo enotno modro paleto');
   ok(/Izris po meri/.test(homeHtml) && !/Več kot 9\\.000|419\\.000|20 let.{0,20}na trgu/.test(homeHtml + html),
     'home: brez nepreverjenih količinskih marketinških trditev; prikazane so storitve in garancija');
   ok(d.getElementById('doc-refresh-hint') && readFileSync(new URL('../js/dokumentacija.js', import.meta.url), 'utf8').includes("['doc-format', 'doc-scale']"),

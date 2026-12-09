@@ -167,6 +167,10 @@ key(d, 'Enter');
 ok(S.activeView().entities.length >= view0 + 1, 'orodje črta: element ustvarjen prek klikov');
 const drawn = S.activeView().entities[S.activeView().entities.length - 1];
 ok(drawn.type === 'line', 'orodje črta: tip elementa je črta');
+key(canvas, 'z', { ctrlKey: true });
+ok(!S.activeView().entities.some((entity) => entity.id === drawn.id), 'risalnik: Ctrl+Z razveljavi zadnjo črto s platna v fokusu');
+key(canvas, 'y', { ctrlKey: true });
+ok(S.activeView().entities.some((entity) => entity.id === drawn.id), 'risalnik: Ctrl+Y ponovno uveljavi razveljavljeno črto');
 
 // kota prek orodja
 const dims0 = S.activeView().dims.length;
