@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>WoodCore® WPC terase, ograje in fasade po meri | Ponudba v 1–2 delovnih dneh · Roksal Kranj</title>
-<meta name="description" content="Izrišite WPC teraso, prečno/pokončno ograjo ali fasado WoodCore® v preglednem konfiguratorju. 20 let na trgu, 15 let pisne garancije, več kot 9.000 naročnikov, brezplačen vzorec barve in osebna ponudba v 1–2 delovnih dneh.">
+<meta name="description" content="Izrišite WPC teraso, prečno ali pokončno ograjo oziroma fasado WoodCore® po meri. Izberite odtenek, pripravite izris in pošljite povpraševanje za osebno ponudbo Roksal Kranj.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://roksal-wpc-studio.vercel.app/">
 <meta property="og:type" content="website">
@@ -42,6 +42,20 @@
     "addressCountry": "SI"
   },
   "hasMap": "https://www.google.com/maps/search/?api=1&query=Savska+Loka+21%2C+4000+Kranj%2C+Slovenia",
+  "openingHoursSpecification": [
+    {
+      "@type": "OpeningHoursSpecification",
+      "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday"],
+      "opens": "07:30",
+      "closes": "15:30"
+    },
+    {
+      "@type": "OpeningHoursSpecification",
+      "dayOfWeek": "Friday",
+      "opens": "07:30",
+      "closes": "14:00"
+    }
+  ],
   "sameAs": [
     "https://www.facebook.com/roksal",
     "https://www.instagram.com/roksal"
@@ -358,6 +372,7 @@
         <div id="photo-warn" class="photo-badge" style="display:none">Način: ocenjene mere iz fotografije</div>
       </div>
       <div class="panel photo-side">
+        <div id="photo-upload-status" class="field-err" role="alert" aria-live="assertive" hidden></div>
         <h3>Kalibracija</h3>
         <label>Način
           <select id="photo-mode">
@@ -372,7 +387,7 @@
         </div>
         <div class="row">
           <button id="photo-calibrate" class="btn primary">Kalibriraj</button>
-          <label class="btn file-btn">Naloži fotografijo<input type="file" id="photo-file" accept="image/*" hidden></label>
+          <label class="btn file-btn">Naloži fotografijo<input type="file" id="photo-file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden></label>
         </div>
         <div class="row">
           <button id="photo-undo" class="btn">Razveljavi točko</button>
@@ -1159,6 +1174,7 @@
         </label>
         <label class="grow">Format <select id="doc-format"><option value="A3">A3</option><option value="A4">A4</option></select></label>
       </div>
+      <p class="muted" id="doc-refresh-hint" role="status">Seznam in število listov se ob spremembi formata ali merila samodejno osvežita. Za ponovno izrisane strani uporabite »Generiraj komplet dokumentacije«.</p>
       <div id="wind-report"></div>
       <div id="snow-report"></div>
       <div id="span-report"></div>

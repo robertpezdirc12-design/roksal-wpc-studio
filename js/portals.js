@@ -61,6 +61,7 @@ const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 
 const SESS_KEY = 'roksal-portal-session-v1';
 const CP_DRAFT_KEY = 'roksal-cp-draft-v1';
+const CP_DESIGNS_KEY = 'roksal-cp-saved-designs-v1';
 const INQ_LS_KEY = 'roksal-inquiries-v1';
 const WO_LS_KEY = 'roksal-workorders-v1';
 const SHARE_LS_KEY = 'roksal-shares-local-v1';
@@ -730,6 +731,7 @@ function renderMonterBar() {
 
 // ---- Primopredajni zapisnik monterja (WoodCore garancijske kljukice + podpis stranke + fotka) ----
 let _hoPhotoData = '';
+let _hoPhotoProcessing = false;
 function openHandoverModal() {
   const m = el('modal-handover');
   if (!m) return;
@@ -792,17 +794,65 @@ function openHandoverModal() {
       el('ho-sig-clear')?.addEventListener('click', () => { ctx.clearRect(0, 0, cv.width, cv.height); hasSig = false; });
     }
   }
-  el('ho-photo')?.addEventListener('change', (ev) => {
+  el('ho-photo')?.addEventListener('change', async (ev) => {
     const f = ev.target.files?.[0];
     if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () => { _hoPhotoData = String(rd.result || '').slice(0, 175000); };
-    rd.readAsDataURL(f);
+    _hoPhotoData = '';
+    if (!/^image\/(jpeg|png|webp)$/i.test(f.type)) {
+      toast('Nepodprta datoteka. Izberite fotografijo JPG, PNG ali WebP.');
+      ev.target.value = '';
+      return;
+    }
+    _hoPhotoProcessing = true;
+    try {
+      const rawUrl = await new Promise((resolve, reject) => {
+        const rd = new FileReader();
+        rd.onload = () => typeof rd.result === 'string' ? resolve(rd.result) : reject(new Error('read'));
+        rd.onerror = () => reject(new Error('read'));
+        rd.readAsDataURL(f);
+      });
+      const image = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => reject(new Error('decode'));
+        im.src = rawUrl;
+      });
+      const maxSide = 1280;
+      const scale = Math.min(1, maxSide / Math.max(image.naturalWidth || image.width, image.naturalHeight || image.height, 1));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round((image.naturalWidth || image.width) * scale));
+      canvas.height = Math.max(1, Math.round((image.naturalHeight || image.height) * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('canvas');
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      let quality = 0.78;
+      let compressed = canvas.toDataURL('image/jpeg', quality);
+      while (compressed.length > 165000 && quality > 0.42) {
+        quality = Math.max(0.42, quality - 0.12);
+        compressed = canvas.toDataURL('image/jpeg', quality);
+      }
+      while (compressed.length > 165000 && canvas.width > 640) {
+        canvas.width = Math.max(640, Math.round(canvas.width * 0.8));
+        canvas.height = Math.max(1, Math.round(canvas.height * 0.8));
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        compressed = canvas.toDataURL('image/jpeg', 0.55);
+      }
+      if (!compressed.startsWith('data:image/jpeg;base64,') || compressed.length > 170000) throw new Error('size');
+      _hoPhotoData = compressed;
+      if (compressed.length < rawUrl.length * 0.9) toast('Fotografija je bila pomanjšana/stisnjena za varno shranjevanje.');
+    } catch {
+      _hoPhotoData = '';
+      toast('Fotografije ni bilo mogoče varno pripraviti. Poskusite z drugo sliko ali manjšo datoteko.');
+    } finally {
+      _hoPhotoProcessing = false;
+    }
+    ev.target.value = '';
   });
 
   const submitBtn = el('ho-submit-btn');
   if (submitBtn) {
     submitBtn.onclick = async () => {
+      if (_hoPhotoProcessing) { toast('Počakajte, da se fotografija pripravi za shranjevanje.'); return; }
       const signerName = (el('ho-signer')?.value || '').trim();
       if (!signerName) { toast('Vpišite ime naročnika ob prevzemu.'); el('ho-signer')?.focus(); return; }
       if (!hasSig) { toast('Pred oddajo dodajte podpis naročnika na podpisno polje.'); el('ho-sig-canvas')?.focus?.(); return; }
@@ -1284,7 +1334,11 @@ const CP_DEFAULT_STATE = {
 let _cpState = { ...CP_DEFAULT_STATE };
 
 async function compressSitePhotoFile(file) {
-  if (!file || typeof FileReader === 'undefined') return '';
+  if (!file || !/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+    toast('Nepodprta datoteka. Izberite fotografijo JPG, PNG ali WebP.');
+    return '';
+  }
+  if (typeof FileReader === 'undefined') return '';
   const rawUrl = await new Promise((resolve) => {
     const rd = new FileReader();
     rd.onload = () => resolve(typeof rd.result === 'string' ? rd.result : '');
@@ -1453,6 +1507,48 @@ export function buildCustomerConfigLink() {
   const query = new URLSearchParams({ cfg: JSON.stringify(cfg) });
   const origin = typeof location !== 'undefined' ? location.origin : '';
   return `${origin}/izris/${category.slug}?${query.toString()}`;
+}
+
+function getSavedCustomerDesigns() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CP_DESIGNS_KEY) || '[]');
+    return Array.isArray(saved) ? saved.filter((item) => item && typeof item.id === 'string' && typeof item.url === 'string').slice(0, 20) : [];
+  } catch { return []; }
+}
+
+function saveCurrentCustomerDesign() {
+  const url = buildCustomerConfigLink();
+  const category = CP_CATEGORIES.find((item) => item.id === _cpState.category) || CP_CATEGORIES[0];
+  const id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  const saved = [{ id, name: `${category.label} · ${new Date().toLocaleDateString('sl-SI')}`, url, savedAt: new Date().toISOString() }, ...getSavedCustomerDesigns()].slice(0, 20);
+  try {
+    localStorage.setItem(CP_DESIGNS_KEY, JSON.stringify(saved));
+    toast('Zasnova je shranjena v tem brskalniku. Za drugo napravo uporabite »Deli konfiguracijo«.');
+    return true;
+  } catch {
+    toast('Zasnovo ni bilo mogoče shraniti v brskalnik. Uporabite »Deli konfiguracijo«.');
+    return false;
+  }
+}
+
+function removeSavedCustomerDesign(id) {
+  const saved = getSavedCustomerDesigns().filter((item) => item.id !== id);
+  try { localStorage.setItem(CP_DESIGNS_KEY, JSON.stringify(saved)); } catch { /* storage unavailable */ }
+}
+
+async function copySavedCustomerDesignLink(id) {
+  const design = getSavedCustomerDesigns().find((item) => item.id === id);
+  if (!design) { toast('Shranjene zasnove ni več na voljo.'); return; }
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(design.url);
+      toast('Povezava do shranjene zasnove je kopirana.');
+    } else if (typeof window !== 'undefined' && window.prompt) window.prompt('Kopirajte povezavo:', design.url);
+    else toast('Kopiranje ni na voljo v tem brskalniku.');
+  } catch {
+    if (typeof window !== 'undefined' && window.prompt) window.prompt('Kopirajte povezavo:', design.url);
+    else toast('Povezave ni bilo mogoče kopirati.');
+  }
 }
 
 async function copyCustomerConfigLink() {
@@ -2007,11 +2103,11 @@ function renderPromoHomeHTML() {
       </div>
     </section>
 
-    <ul class="cp-lp-facts" aria-label="Dejstva in reference Roksal">
-      <li><b>20 let</b><span>na trgu</span></li>
-      <li><b>15 let</b><span>pisne garancije</span></li>
-      <li><b>Več kot 9.000</b><span>naročnikov</span></li>
-      <li><b>Več kot 419.000</b><span>vgrajenih desk</span></li>
+    <ul class="cp-lp-facts" aria-label="Storitve Roksal">
+      <li><b>Izris po meri</b><span>za vaš projekt</span></li>
+      <li><b>15 let</b><span>pisne garancije WoodCore®</span></li>
+      <li><b>Vzorec po pošti</b><span>izbranega odtenka</span></li>
+      <li><b>Montaža</b><span>po Sloveniji</span></li>
     </ul>
 
     <div class="cp-promo-banner" role="status" aria-label="Trenutna akcija">
@@ -2472,7 +2568,8 @@ function renderCustomerPortal() {
                 ${_cpState.submitErrorMsg ? ` <div><b>${esc(_cpState.submitErrorMsg)}</b></div> ${_cpState.submitFailed ? `<div style="margin-top:4px;font-size:12.5px">Preverite povezavo in kliknite <b>Poskusi znova</b> ali pokličite Pisarno Kranj na <a href="tel:+38664123020"><b>064 123 020</b></a> (<a href="mailto:info@roksal.com">info@roksal.com</a>).</div>` : ''} ` : ''}
               </div>
               <div class="row" style="margin-top:12px;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                <button type="button" class="btn small" id="cp-copy-design-link" title="Kopira povezavo samo z nastavitvami konstrukcije, brez osebnih podatkov">🔗 Shrani / deli konfiguracijo</button>
+                <button type="button" class="btn small" id="cp-save-design" title="Shrani konfiguracijo v ta brskalnik brez osebnih podatkov">💾 Shrani zasnovo</button>
+                <button type="button" class="btn small" id="cp-copy-design-link" title="Kopira povezavo samo z nastavitvami konstrukcije, brez osebnih podatkov">🔗 Deli konfiguracijo</button>
                 <button type="button" class="btn small" id="cp-print-spec" title="Natisni ali shrani tehnični povzetek izrisa brez cen">Tehnični list izrisa</button>
                 <button type="button" class="btn primary big" id="cp-submit-inq" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''}>${_cpState.submitting ? 'Pošiljanje v Pisarno Kranj …' : (_cpState.submittedInquiry ? 'Povpraševanje je že oddano ✓' : (_cpState.submitFailed ? 'Poskusi znova →' : 'Pošlji povpraševanje za brezplačno ponudbo →'))}</button>
               </div>
@@ -2522,7 +2619,7 @@ function renderCustomerPortal() {
           return `
           <div class="cp-quote-box">
             <h1 style="margin:0 0 8px;font-size:22px">Odprite osebno ponudbo ali preverite status povpraševanja</h1>
-            <p class="muted">Vpišite kodo ponudbe (<code>sh-...</code> / povezavo <code>#share=...</code>) za interaktivni 3D prikaz, podpis in aro — ali kodo povpraševanja (<code>POV-...</code>) za sledenje statusu.</p>
+            <p class="muted">Vpišite kodo ponudbe (<code>sh-...</code> / povezavo <code>#share=...</code>) za ogled ponudbe, njeno potrditev in podatke za plačilo are — ali kodo povpraševanja (<code>POV-...</code>) za sledenje statusu.</p>
             <div class="row" style="gap:8px;max-width:600px;margin-top:12px">
               <label for="cp-quote-input" class="sr-only">Koda ponudbe ali povpraševanja</label>
               <input id="cp-quote-input" class="grow" value="${esc(_cpState.quoteCode)}" placeholder="Koda ponudbe (sh-...) ali povpraševanja (POV-...)">
@@ -2562,7 +2659,8 @@ function renderCustomerPortal() {
         })() : ''}
         ${_cpState.tab === 'my' ? `
           <div class="cp-quote-box" id="cp-my-box">
-            <h1 style="margin:0 0 8px;font-size:22px">Moja povpraševanja, ponudbe in 15-letna garancija WoodCore®</h1>
+            <h1 style="margin:0 0 8px;font-size:22px">Moji projekti, povpraševanja in ponudbe</h1>
+            ${(() => { const saved = getSavedCustomerDesigns(); return `<section class="cp-saved-designs" aria-labelledby="cp-saved-designs-title"><h2 id="cp-saved-designs-title" style="font-size:17px">Moje shranjene zasnove (${saved.length})</h2>${saved.length ? saved.map((item) => `<div class="office-inq-row" style="margin:8px 0"><div><b>${esc(item.name || 'WPC zasnova')}</b><div class="muted">Shranjeno v tem brskalniku · brez osebnih podatkov</div></div><div class="row" style="gap:6px"><a class="btn small" href="${esc(item.url)}">Odpri</a><button type="button" class="btn small" data-share-saved-design="${esc(item.id)}">Deli</button><button type="button" class="btn small danger" data-delete-saved-design="${esc(item.id)}">Izbriši</button></div></div>`).join('') : '<p class="muted">Zasnovo lahko shranite tukaj in jo odprete tudi po zaprtju zavihka. Shrani se samo konfiguracija, ne osebni podatki.</p>'}</section>`; })()}
             ${!gIdent?.email ? `
               ${_googleConfigured ? `
                 ${(() => { const localItems = readLsList(INQ_LS_KEY).slice(0, 10); return localItems.length ? `<h3 style="margin:12px 0 6px;font-size:15px">Povpraševanja shranjena na tej napravi</h3>${localItems.map((inq) => `<div class="office-inq-row" style="margin:8px 0"><div><b><code>${esc(inq.id)}</code> · ${esc(inq.categoryLabel || inq.category)}</b><span class="wc-status-pill ${inq.status === 'novo' ? 'warn' : 'ok'}">${esc(inq.status || 'novo')}</span></div><button type="button" class="btn small" data-open-my-quote="${esc(inq.id)}">Preveri status →</button></div>`).join('')}` : ''; })()}
@@ -2856,7 +2954,13 @@ function renderCustomerPortal() {
     _cpState.sitePhotoName = '';
     renderCustomerPortal();
   });
+  el('cp-save-design')?.addEventListener('click', () => saveCurrentCustomerDesign());
   el('cp-copy-design-link')?.addEventListener('click', () => copyCustomerConfigLink());
+  host.querySelectorAll('[data-share-saved-design]').forEach((button) => button.addEventListener('click', () => copySavedCustomerDesignLink(button.dataset.shareSavedDesign)));
+  host.querySelectorAll('[data-delete-saved-design]').forEach((button) => button.addEventListener('click', () => {
+    removeSavedCustomerDesign(button.dataset.deleteSavedDesign);
+    renderCustomerPortal();
+  }));
   el('cp-print-spec')?.addEventListener('click', () => { saveCustomerDraft(); printCustomerSpecSheet(); });
   el('cp-print-spec-done')?.addEventListener('click', () => { saveCustomerDraft(); printCustomerSpecSheet(); });
   el('cp-track-submitted')?.addEventListener('click', (ev) => {

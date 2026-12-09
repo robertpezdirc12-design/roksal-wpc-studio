@@ -441,15 +441,17 @@ export function buildUpnQrPayload({
   purposeCode = 'OTHR',
   purpose = 'Araba za WPC ponudbo',
   dueDate = '',
-  iban = 'SI56020100000000000',
-  reference = 'SI002026-001',
+  iban = '',
+  reference = '',
   recipientName = 'Roksal d.o.o.',
   recipientStreet = 'Savska Loka 21',
   recipientCity = '4000 Kranj',
 } = {}) {
+  const cleanIban = normalizeIban(iban);
+  if (!cleanIban) throw new TypeError('Neveljaven IBAN prejemnika; UPN QR ni mogoče ustvariti.');
+  if (!validUpnReference(reference)) throw new TypeError('Neveljaven UPN sklic; UPN QR ni mogoče ustvariti.');
   const cents = String(Math.min(99999999999, Math.max(0, Math.round(Number(amountEur || 0) * 100)))).padStart(11, '0');
-  const cleanIban = asciiAlnumUpn(iban, 34) || 'SI56020100000000000';
-  const cleanRef = asciiAlnumUpn(reference, 26) || 'SI99';
+  const cleanRef = asciiAlnumUpn(reference, 26);
   const code4 = String(purposeCode || 'OTHR').replace(/[^A-Za-z]/g, '').toUpperCase().padEnd(4, 'X').slice(0, 4);
   const d = dueDate !== undefined && dueDate !== null && String(dueDate) !== ''
     ? cleanUpnText(dueDate, 10)
@@ -661,9 +663,9 @@ export async function copyShareLink() {
   }
   const pv = el('share-preview');
   if (pv) {
-    pv.innerHTML = `<div class="share-card"><b>Prodajna povezava za podpis in aro je poslana/kopirana${ok ? ' v odložišče' : ''}.</b><br>
+    pv.innerHTML = `<div class="share-card"><b>Povezava za ogled in potrditev ponudbe je pripravljena${ok ? ' v odložišču' : ''}.</b><br>
       <input class="share-url-inp" readonly value="${esc(url)}" aria-label="Deljiva povezava za stranko" style="width:100%;margin:6px 0;font-family:var(--mono,monospace);font-size:12px">
-      <span class="muted">Stranka na telefonu vidi animirano sestavljanje po plasteh, podpiše ponudbo in poravna aro prek UPN QR ali Stripe. Stanje se spremlja v Roksal Pisarni.</span></div>`;
+      <span class="muted">Stranka na telefonu vidi animirano sestavljanje po plasteh, podpiše ponudbo in poravna arabo prek UPN QR ali Stripe. Stanje se spremlja v Roksal Pisarni.</span></div>`;
   }
   const t = el('toast');
   if (t) {

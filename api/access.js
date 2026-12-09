@@ -64,36 +64,47 @@ async function revocationKv(command) {
   } catch { return { configured: true, ok: false }; }
 }
 
+function durableRateLimitStorageConfigured() {
+  const { url, token } = revocationKvConfig();
+  return !!(url && token && typeof fetch === 'function');
+}
+
 async function rateLimited(ip, max = 24, bucket = 'access') {
   const now = Date.now();
+  const kvUrl = String(process.env.KV_REST_API_URL || '').replace(/\/+$/, '');
+  const kvToken = String(process.env.KV_REST_API_TOKEN || '');
+  const durableReady = !!(kvUrl && kvToken && typeof fetch === 'function');
+
+  // Procesni pomnilnik je uporaben samo lokalno. V serverless produkciji ni skupen;
+  // brez trajnega števca ali ob napaki ga nikoli ne predstavljamo kot rate limit.
+  if (isProdEnv() && !durableReady) return true;
+  if (durableReady) {
+    try {
+      const minBucket = Math.floor(now / 60000);
+      const ipHash = crypto.createHash('sha256').update(String(ip || 'anon')).digest('hex').slice(0, 32);
+      const key = `roksal:rl:${bucket}:${minBucket}:${ipHash}`;
+      const response = await fetch(`${kvUrl}/pipeline`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${kvToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify([['INCR', key], ['EXPIRE', key, 90]]),
+        signal: AbortSignal.timeout(2000),
+      });
+      if (!response.ok) return isProdEnv();
+      const result = await response.json();
+      if (result?.[0]?.error || result?.[1]?.error) return isProdEnv();
+      return Number(result?.[0]?.result || 0) > max;
+    } catch (e) {
+      return isProdEnv();
+    }
+  }
+
   const attemptKey = `${bucket}:${ip}`;
   const recent = (_attempts.get(attemptKey) || []).filter((t) => now - t < 60000);
   const limited = recent.length >= max;
   recent.push(now);
   _attempts.set(attemptKey, recent);
   if (_attempts.size > 2000) _attempts.clear();
-  if (limited) return true;
-
-  const kvUrl = String(process.env.KV_REST_API_URL || '').replace(/\/+$/, '');
-  const kvToken = String(process.env.KV_REST_API_TOKEN || '');
-  if (kvUrl && kvToken && typeof fetch === 'function') {
-    try {
-      const minBucket = Math.floor(now / 60000);
-      const k = `roksal:rl:${bucket}:${minBucket}:${ip}`;
-      const r = await fetch(`${kvUrl}/pipeline`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${kvToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify([['INCR', k], ['EXPIRE', k, 90]]),
-        signal: AbortSignal.timeout(2000),
-      });
-      if (r.ok) {
-        const j = await r.json();
-        const cnt = Number(j?.[0]?.result || 0);
-        if (cnt > max) return true;
-      }
-    } catch (e) { /* varen padec na lokalno omejitev */ }
-  }
-  return false;
+  return limited;
 }
 
 function safeEqual(a, b) {
@@ -246,7 +257,7 @@ async function isTokenRevoked(token) {
   if (!token) return false;
   if (_revokedTokensLocal.has(String(token))) return true;
   const check = await revocationKv(['GET', revocationKey(token)]);
-  if (!check.configured) return false; // local/dev fallback; production logout reports inability to revoke durably
+  if (!check.configured) return isProdEnv(); // brez skupne revocation shrambe produkcijske seje ne veljajo
   if (!check.ok) return isProdEnv(); // fail closed during configured KV outages in production
   return check.value === '1';
 }
@@ -532,6 +543,9 @@ module.exports = async function handler(req, res) {
   }
 
   if (req.method !== 'POST') return res.status(405).json({ error: 'GET ali POST' });
+  if (isProdEnv() && !durableRateLimitStorageConfigured()) {
+    return res.status(503).json({ ok: false, error: 'Skupna trajna shramba za varnostne omejitve in preklic sej ni konfigurirana.' });
+  }
   const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'anon');
   if (await rateLimited(ip, 24, 'access')) return res.status(429).json({ error: 'Preveč zahtevkov – počakajte minuto.' });
 
@@ -583,6 +597,7 @@ module.exports = async function handler(req, res) {
   }
 
   if (action === 'login.installer') {
+    if (await rateLimited(ip, 8, 'login:installer')) return res.status(429).json({ ok: false, error: 'Preveč poskusov prijave monterja. Poskusite znova čez minuto.' });
     if (isProdEnv() && !hasProdSecretConfigured()) {
       return res.status(503).json({ ok: false, error: 'V produkciji obvezno nastavite ACCESS_SECRET.' });
     }
@@ -618,3 +633,4 @@ module.exports.resolveGoogleRole = resolveGoogleRole;
 module.exports.originAllowed = originAllowed;
 module.exports.requestOriginAllowed = requestOriginAllowed;
 module.exports.rateLimited = rateLimited;
+module.exports.durableRateLimitStorageConfigured = durableRateLimitStorageConfigured;

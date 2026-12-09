@@ -117,6 +117,9 @@ main { padding: 14px 16px 40px; }
 .cp-newsletter .cp-nl-consent { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 8px; line-height: 1.5; }
 .cp-newsletter .cp-nl-consent input { width: 16px; height: 16px; margin: 2px 0 0; }
 .cp-newsletter > button { align-self: flex-start; }
+.cp-newsletter .cp-nl-consent { margin-top: 4px; }
+.cp-promo-footer a { color: var(--v2-ink-2, #334155); text-decoration: underline; text-underline-offset: 2px; }
+#cp-contractor-open { display: inline-block; vertical-align: middle; line-height: 1.4; }
 .hint { color: var(--muted); font-size:12px; line-height: 1.55; }
 .muted { color: var(--muted); }
 .spacer { flex: 1; }
@@ -2540,7 +2543,7 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 }
 @media (max-width: 860px) {
   .cp-lp-hero { grid-template-columns: 1fr; gap: 24px; }
-  .cp-lp-hero__media { order: -1; }
+  .cp-lp-hero__media { order: 1; }
   .cp-lp-hero h1 { font-size: clamp(26px, 6vw, 34px); }
   .cp-lp-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
   .cp-lp-facts li:nth-child(3) { padding-left: 0; border-left: 0; }
@@ -2577,6 +2580,9 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 
 /* cilji 24 px (WCAG 2.2 SC 2.5.8) v nogi in na povezavah */
 .cp-contact-strip a, .cp-contact-strip span, .cp-lp-outlink { display: inline-flex; align-items: center; min-height: 24px; }
+.cp-contact-strip a { color: #1d4ed8; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.cp-contact-strip a:hover, .cp-contact-strip a:focus-visible { color: #1e3a8a; text-decoration-thickness: 2px; }
+#cp-contractor-open { display: inline-block; vertical-align: middle; line-height: 1.35; margin: 2px 0; }
 
 /* Focused workspace navigation for Roksal Pisarna */
 .office-workspace { display:grid; grid-template-columns:220px minmax(0,1fr); min-height:640px; gap:20px; }
@@ -2784,3 +2790,15 @@ body.theme-dark .portal-chip.stranka{color:#93c5fd}
 .laser-preview-list{display:grid;gap:4px;margin:0;padding:0;list-style:none}
 .laser-preview-list li.valid{color:#166534}.laser-preview-list li.invalid{color:#b91c1c}
 body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{min-height:44px;padding:9px 12px}
+
+/* Enotna barvna vloga za vse primarne CTA-je, tudi v javnem konfiguratorju. */
+.btn.primary, body.theme-dark .btn.primary, .cp-lp-actions .btn.primary, body.theme-dark .cp-lp-actions .btn.primary {
+  background: #2563eb;
+  border-color: #1d4ed8;
+  color: #fff;
+}
+.btn.primary:hover, body.theme-dark .btn.primary:hover, .cp-lp-actions .btn.primary:hover, body.theme-dark .cp-lp-actions .btn.primary:hover {
+  background: #1d4ed8;
+  border-color: #1e40af;
+  color: #fff;
+}

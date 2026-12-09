@@ -304,7 +304,7 @@ function renderPisarna() {
         <button type="button" class="btn small" id="ord-send-share">📤 Pošlji / kopiraj prodajno povezavo</button>
         <button type="button" class="btn small" id="ord-preview-cv">👁 Odpri pogled kupca</button>
         <button type="button" class="btn small" id="ord-sync-share">🔄 Osveži stanje</button>
-        <button type="button" class="btn small" id="ord-mark-paid">💶 Označi aro kot plačano</button>
+        <button type="button" class="btn small" id="ord-mark-paid">💶 Označi arabo kot plačano</button>
         ${state.project?.shareId ? `<button type="button" class="btn small" id="ord-revoke-share">🚫 Prekliči povezavo</button>` : ''}
       </div>
     </div>

@@ -15,7 +15,7 @@ function response() {
   };
 }
 
-const keys = ['NODE_ENV', 'VERCEL_ENV', 'ACCESS_SECRET', 'OFFICE_PASSWORD', 'KV_REST_API_URL', 'KV_REST_API_TOKEN'];
+const keys = ['NODE_ENV', 'VERCEL_ENV', 'ACCESS_SECRET', 'OFFICE_PASSWORD', 'INSTALLER_PINS', 'KV_REST_API_URL', 'KV_REST_API_TOKEN'];
 const prevEnv = Object.fromEntries(keys.map(k => [k, process.env[k]]));
 const originalFetch = globalThis.fetch;
 const kv = new Map();
@@ -25,6 +25,7 @@ try {
   process.env.VERCEL_ENV = 'production';
   process.env.ACCESS_SECRET = 'local-test-session-secret-only';
   process.env.OFFICE_PASSWORD = 'test-office-password';
+  process.env.INSTALLER_PINS = '1111:QA Monter';
   process.env.KV_REST_API_URL = 'https://kv.test.invalid';
   process.env.KV_REST_API_TOKEN = 'local-test-kv-token';
   globalThis.fetch = async (_url, options = {}) => {
@@ -48,6 +49,13 @@ try {
   assert.equal(loginRes.statusCode, 200, 'test office login succeeds');
   const token = loginRes.body.token;
   assert.ok(token, 'login returns a bearer token');
+  let installerRateStatus = 0;
+  for (let i = 0; i < 9; i++) {
+    const attempt = response();
+    await access({ method: 'POST', headers: { origin: 'http://localhost:8000', 'x-forwarded-for': '198.51.100.94' }, body: { action: 'login.installer', pin: '9999' } }, attempt);
+    installerRateStatus = attempt.statusCode;
+  }
+  assert.equal(installerRateStatus, 429, 'shared KV rate limit blocks repeated invalid installer PIN attempts');
   const before = await access.getSessionFromReq({ headers: { authorization: `Bearer ${token}` } });
   assert.equal(before?.role, 'pisarna', 'token authorizes before logout');
 
@@ -63,7 +71,15 @@ try {
   const verifyRes = response();
   await access({ method: 'POST', headers: { origin: 'http://localhost:8000', 'x-forwarded-for': '198.51.100.92' }, body: { action: 'verify', token } }, verifyRes);
   assert.equal(verifyRes.statusCode, 401, 'verify rejects revoked token');
-  console.log('SESSION REVOCATION: shared KV logout revokes copied bearer tokens; 8 assertions passed.');
+
+  const tokenWithoutDurableKv = access.signPortalToken({ role: 'pisarna', exp: Date.now() + 60_000 });
+  delete process.env.KV_REST_API_URL;
+  delete process.env.KV_REST_API_TOKEN;
+  assert.equal(await access.getSessionFromReq({ headers: { authorization: `Bearer ${tokenWithoutDurableKv}` } }), null,
+    'production refuses sessions when shared revocation storage is not configured');
+  assert.equal(await access.rateLimited('198.51.100.95', 8, 'test:missing-kv'), true,
+    'production refuses requests when durable shared rate-limit storage is missing');
+  console.log('SESSION SECURITY: shared KV logout revokes copied tokens; production fails closed without shared revocation/rate-limit storage.');
 } finally {
   globalThis.fetch = originalFetch;
   for (const [key, value] of Object.entries(prevEnv)) {

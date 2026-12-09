@@ -1206,6 +1206,8 @@ console.log('31) Pozdravni zaslon: CTA, preskok, vračajoči uporabnik');
   ok(ctas.includes('wizard') && ctas.includes('demo') && ctas.includes('templates') && ctas.includes('tour') && ctas.includes('skip'), 'welcome: vse ključne akcije prisotne');
   ok(/Preskoči/.test(ov.textContent), 'welcome: viden preskok (najboljše prakse)');
   ok(/SOMA/.test(ov.textContent) && /Nadaljuj|Hitri začetek/.test(ov.textContent), 'welcome: vrednostna ponudba + jasna prva akcija');
+  ok(/Ponudba in potrditev naročila/.test(ov.textContent) && !/Ponudba s podpisom & aro/.test(ov.textContent),
+    'welcome: ponudbeni tok je opisan kot potrditev naročila brez obljube o podpisu ali ari');
   ok(ov.getAttribute('role') === 'dialog', 'welcome: dostopnost (role=dialog)');
   ov.querySelector('[data-w="skip"]').click();
   ok(d.getElementById('welcome-overlay') === null, 'welcome: preskok zapre zaslon');
@@ -1227,6 +1229,8 @@ console.log('32) Fotovizualizacija: modal, upravljanje, izvoz, iskren prikaz');
   const PV = await import('../js/photoview.js');
   const { state } = await import('../js/state.js');
   const modal = d.getElementById('modal-photoview');
+  const photoSource = readFileSync(new URL('../js/photo.js', import.meta.url), 'utf8');
+  ok(html.includes('id="photo-upload-status"') && html.includes('image/webp') && photoSource.includes('Datoteka ni podprta slika') && photoSource.includes('loadPhotoFile(dropped)'), 'foto: napačne datoteke pokažejo napako, sprejem je omejen na JPG/PNG/WebP in drag-and-drop uporablja isto validacijo');
   ok(modal !== null, 'foto: modal prisoten');
   ok(d.getElementById('pv-canvas') !== null, 'foto: platno prisotno');
   const kindSel = d.getElementById('pv-kind');
@@ -1580,9 +1584,23 @@ console.log('REGRESIJA: izris portala za stranke');
   await sleep(120);
   const homeHtml = host.innerHTML;
   ok(homeHtml.length > 5000, 'home: izrisana vsebina (' + homeHtml.length + ' znakov, mora biti > 5000)');
+  const businessJsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] || '{}');
+  ok(businessJsonLd.openingHoursSpecification?.some((entry) => entry.dayOfWeek === 'Friday' && entry.opens === '07:30' && entry.closes === '14:00')
+    && !businessJsonLd.aggregateRating && !businessJsonLd.geo,
+    'JSON-LD: samo dejanski delovni čas, brez izmišljenih ocen ali koordinat');
   ok(!!host.querySelector('h1'), 'home: vsebuje H1 (promocijska stran se izriše)');
   ok(host.querySelectorAll('section').length >= 5, 'home: vsaj 5 sekcij (najdenih ' + host.querySelectorAll('section').length + ')');
   ok(host.querySelectorAll('img').length >= 5, 'home: vsaj 5 slik (najdenih ' + host.querySelectorAll('img').length + ')');
+  const appCss = readFileSync('css/app.css', 'utf8');
+  ok(!appCss.includes('.cp-lp-hero__media { order: -1; }'),
+    'mobilni vrstni red: naslov in opis ostaneta pred hero fotografijo');
+  ok(appCss.includes('.btn.primary, body.theme-dark .btn.primary, .cp-lp-actions .btn.primary')
+    && appCss.includes('background: #2563eb;'),
+    'CTA: primarni gumbi, vključno z javnim herojem, uporabljajo enotno modro paleto');
+  ok(/Izris po meri/.test(homeHtml) && !/Več kot 9\\.000|419\\.000|20 let.{0,20}na trgu/.test(homeHtml + html),
+    'home: brez nepreverjenih količinskih marketinških trditev; prikazane so storitve in garancija');
+  ok(d.getElementById('doc-refresh-hint') && readFileSync(new URL('../js/dokumentacija.js', import.meta.url), 'utf8').includes("['doc-format', 'doc-scale']"),
+    'dokumentacija: sprememba formata/merila samodejno osveži število listov in pojasni osvežitev');
   const nlConsent = host.querySelector('#cp-nl-consent');
   ok(!!nlConsent && !nlConsent.checked && nlConsent.required
     && host.querySelector('.cp-nl-consent span a[href="/zasebnost"]'),
@@ -1590,6 +1608,21 @@ console.log('REGRESIJA: izris portala za stranke');
   ok(host.querySelector('.cp-newsletter .cp-nl-consent')?.classList.contains('cp-nl-consent')
     && readFileSync('css/app.css', 'utf8').includes('.cp-newsletter .cp-nl-consent { display: grid;'),
     'e-novice: checkbox in besedilo sta v ločeni vrstici brez prekrivanja');
+  const portalSource = readFileSync(new URL('../js/portals.js', import.meta.url), 'utf8');
+  const copilotSource = readFileSync(new URL('../js/copilot.js', import.meta.url), 'utf8');
+  ok(portalSource.includes("document.getElementById('project-name')")
+    && portalSource.includes('projectNameInput.value = state.project.name ||'),
+    'uvoz povpraševanja: polje imena projekta se osveži iz stanja');
+  ok(portalSource.includes("el('ho-photo')?.addEventListener('change', async")
+    && portalSource.includes("canvas.toDataURL('image/jpeg', quality)")
+    && !portalSource.includes("String(rd.result || '').slice(0, 175000)"),
+    'primopredaja: fotografija se pomanjša/stisne; data URL se ne reže na pol');
+  ok(portalSource.includes('test(f.type)') && portalSource.includes('jpeg|png|webp')
+    && copilotSource.includes('test(f.type)') && copilotSource.includes('jpeg|png|webp'),
+    'nalaganje fotografij: neveljaven tip se zavrne z jasno napako');
+  ok(!/\baro\b/i.test(readFileSync(new URL('../js/main.js', import.meta.url), 'utf8'))
+    && !/\baro\b/i.test(readFileSync(new URL('../js/share.js', import.meta.url), 'utf8')),
+    'ponudba: UI besedilo uporablja enotno poimenovanje »araba«');
 
   portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
   await sleep(120);
@@ -1604,7 +1637,7 @@ console.log('REGRESIJA: izris portala za stranke');
   ok(host.querySelectorAll('.cp-swatch-tile').length >= 3, 'config: barvni odtenki so izrisani');
   ok(host.querySelectorAll('[data-cp-surface]').length >= 2, 'config: izbirnik površine deske (terase) je viden');
   ok(host.querySelectorAll('[data-cp-delivery]').length >= 2, 'config: izbira dostava/prevzem je vidna');
-  ok(!!host.querySelector('#cp-copy-design-link'), 'config: gumb za varno deljenje konfiguracije je viden');
+  ok(!!host.querySelector('#cp-copy-design-link') && !!host.querySelector('#cp-save-design'), 'config: ločena gumba za shranjevanje v brskalnik in deljenje konfiguracije sta vidna');
   host.querySelector('#cp-len').value = '6200';
   const configUrl = new URL(portalMod.buildCustomerConfigLink(), 'https://example.test');
   const sharedCfg = JSON.parse(configUrl.searchParams.get('cfg'));
@@ -1621,6 +1654,20 @@ console.log('REGRESIJA: izris portala za stranke');
     'konfiguracijska povezava zavrne neznano kategorijo');
   ok(host.querySelector('#cp-side-b').closest('label').hidden && host.querySelector('#cp-side-c').closest('label').hidden,
     'config: pri navadni obliki sta stranici B in C skriti (hidden premaga .grow display:flex)');
+  localStorage.removeItem('roksal-cp-saved-designs-v1');
+  host.querySelector('#cp-save-design').click();
+  const savedDesigns = JSON.parse(localStorage.getItem('roksal-cp-saved-designs-v1') || '[]');
+  ok(savedDesigns.length === 1 && savedDesigns[0].url.includes('/izris/terasa?cfg=')
+    && !/name|phone|email|address|note/i.test(savedDesigns[0].url),
+    'zasnova: shranjena trajno v brskalniku kot konfiguracijska povezava brez osebnih podatkov');
+  portalMod.enterCustomerPortal('', { tab: 'my' });
+  await sleep(80);
+  ok(host.querySelector('#cp-saved-designs-title')?.textContent.includes('(1)')
+    && host.querySelector('[data-share-saved-design]') && host.querySelector('.cp-saved-designs a[href*="cfg="]'),
+    'Moji projekti: shranjena zasnova je vidna za ponovno odprtje in deljenje');
+  host.querySelector('[data-delete-saved-design]')?.click();
+  ok(JSON.parse(localStorage.getItem('roksal-cp-saved-designs-v1') || '[]').length === 0,
+    'zasnova: izbris iz brskalnika deluje');
 
   portalMod.enterCustomerPortal('', { tab: 'my' });
   await sleep(120);

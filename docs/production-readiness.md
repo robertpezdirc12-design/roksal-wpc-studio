@@ -12,6 +12,7 @@ Ta kontrolni seznam je namenjen objavi Roksal Studio v produkcijo. Status uspeš
 ## Skrivnosti in dostop
 
 - [ ] V Vercel Production nastaviti močno, naključno `ACCESS_SECRET` in produkcijske prijavne skrivnosti (`OFFICE_PASSWORD` oziroma Google OAuth allowliste in `INSTALLER_PINS`).
+- [ ] Pred omogočanjem portalnih API-jev nastaviti skupno trajno `KV_REST_API_URL` + `KV_REST_API_TOKEN` za porazdeljeno omejevanje prijav/zahtevkov in revokacijo sej. Brez teh nastavitev se produkcijski API namerno zapre (503); ob izpadu KV se zavrnejo tudi seje in zahtevki (fail-closed).
 - [ ] Po izpostavitvi ali deljenju PIN-a/gesla ga zamenjati; lokalni razvojni privzeti PIN/geslo ni produkcijska poverilnica.
 - [ ] Preveriti, da se monterjeve API-pravice preverjajo na strežniku in da odgovori ne vsebujejo cenovnih polj.
 - [ ] Vrednosti skrivnosti ne zapisovati v repozitorij, dnevnike, issue-je ali poročila.
