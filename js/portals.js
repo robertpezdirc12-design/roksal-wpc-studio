@@ -731,6 +731,7 @@ function renderMonterBar() {
 
 // ---- Primopredajni zapisnik monterja (WoodCore garancijske kljukice + podpis stranke + fotka) ----
 let _hoPhotoData = '';
+let _hoPhotoProcessing = false;
 function openHandoverModal() {
   const m = el('modal-handover');
   if (!m) return;
@@ -793,17 +794,65 @@ function openHandoverModal() {
       el('ho-sig-clear')?.addEventListener('click', () => { ctx.clearRect(0, 0, cv.width, cv.height); hasSig = false; });
     }
   }
-  el('ho-photo')?.addEventListener('change', (ev) => {
+  el('ho-photo')?.addEventListener('change', async (ev) => {
     const f = ev.target.files?.[0];
     if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () => { _hoPhotoData = String(rd.result || '').slice(0, 175000); };
-    rd.readAsDataURL(f);
+    _hoPhotoData = '';
+    if (!/^image\/(jpeg|png|webp)$/i.test(f.type)) {
+      toast('Nepodprta datoteka. Izberite fotografijo JPG, PNG ali WebP.');
+      ev.target.value = '';
+      return;
+    }
+    _hoPhotoProcessing = true;
+    try {
+      const rawUrl = await new Promise((resolve, reject) => {
+        const rd = new FileReader();
+        rd.onload = () => typeof rd.result === 'string' ? resolve(rd.result) : reject(new Error('read'));
+        rd.onerror = () => reject(new Error('read'));
+        rd.readAsDataURL(f);
+      });
+      const image = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => reject(new Error('decode'));
+        im.src = rawUrl;
+      });
+      const maxSide = 1280;
+      const scale = Math.min(1, maxSide / Math.max(image.naturalWidth || image.width, image.naturalHeight || image.height, 1));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round((image.naturalWidth || image.width) * scale));
+      canvas.height = Math.max(1, Math.round((image.naturalHeight || image.height) * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('canvas');
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      let quality = 0.78;
+      let compressed = canvas.toDataURL('image/jpeg', quality);
+      while (compressed.length > 165000 && quality > 0.42) {
+        quality = Math.max(0.42, quality - 0.12);
+        compressed = canvas.toDataURL('image/jpeg', quality);
+      }
+      while (compressed.length > 165000 && canvas.width > 640) {
+        canvas.width = Math.max(640, Math.round(canvas.width * 0.8));
+        canvas.height = Math.max(1, Math.round(canvas.height * 0.8));
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        compressed = canvas.toDataURL('image/jpeg', 0.55);
+      }
+      if (!compressed.startsWith('data:image/jpeg;base64,') || compressed.length > 170000) throw new Error('size');
+      _hoPhotoData = compressed;
+      if (compressed.length < rawUrl.length * 0.9) toast('Fotografija je bila pomanjšana/stisnjena za varno shranjevanje.');
+    } catch {
+      _hoPhotoData = '';
+      toast('Fotografije ni bilo mogoče varno pripraviti. Poskusite z drugo sliko ali manjšo datoteko.');
+    } finally {
+      _hoPhotoProcessing = false;
+    }
+    ev.target.value = '';
   });
 
   const submitBtn = el('ho-submit-btn');
   if (submitBtn) {
     submitBtn.onclick = async () => {
+      if (_hoPhotoProcessing) { toast('Počakajte, da se fotografija pripravi za shranjevanje.'); return; }
       const signerName = (el('ho-signer')?.value || '').trim();
       if (!signerName) { toast('Vpišite ime naročnika ob prevzemu.'); el('ho-signer')?.focus(); return; }
       if (!hasSig) { toast('Pred oddajo dodajte podpis naročnika na podpisno polje.'); el('ho-sig-canvas')?.focus?.(); return; }
@@ -1285,7 +1334,11 @@ const CP_DEFAULT_STATE = {
 let _cpState = { ...CP_DEFAULT_STATE };
 
 async function compressSitePhotoFile(file) {
-  if (!file || typeof FileReader === 'undefined') return '';
+  if (!file || !/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+    toast('Nepodprta datoteka. Izberite fotografijo JPG, PNG ali WebP.');
+    return '';
+  }
+  if (typeof FileReader === 'undefined') return '';
   const rawUrl = await new Promise((resolve) => {
     const rd = new FileReader();
     rd.onload = () => resolve(typeof rd.result === 'string' ? rd.result : '');

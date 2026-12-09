@@ -117,6 +117,9 @@ main { padding: 14px 16px 40px; }
 .cp-newsletter .cp-nl-consent { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 8px; line-height: 1.5; }
 .cp-newsletter .cp-nl-consent input { width: 16px; height: 16px; margin: 2px 0 0; }
 .cp-newsletter > button { align-self: flex-start; }
+.cp-newsletter .cp-nl-consent { margin-top: 4px; }
+.cp-promo-footer a { color: var(--v2-ink-2, #334155); text-decoration: underline; text-underline-offset: 2px; }
+#cp-contractor-open { display: inline-block; vertical-align: middle; line-height: 1.4; }
 .hint { color: var(--muted); font-size:12px; line-height: 1.55; }
 .muted { color: var(--muted); }
 .spacer { flex: 1; }

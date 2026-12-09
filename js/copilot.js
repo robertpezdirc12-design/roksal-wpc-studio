@@ -1323,14 +1323,21 @@ export function initCopilot() {
   el('soma-img')?.addEventListener('change', (ev) => {
     const f = ev.target.files && ev.target.files[0];
     if (!f) return;
+    if (!/^image\/(jpeg|png|webp)$/i.test(f.type)) {
+      toast('Datoteka ni podprta slika. Izberite JPG, PNG ali WebP.');
+      ev.target.value = '';
+      return;
+    }
     if (!cloudEnabled()) {
       toast('Za branje skice vklopite AI (izbirnik zgoraj) – slika se pošlje izbranemu modelu');
       ev.target.value = '';
       return;
     }
     const rd = new FileReader();
+    rd.onerror = () => toast('Slike ni bilo mogoče prebrati. Poskusite z drugo datoteko.');
     rd.onload = () => {
       const img = new Image();
+      img.onerror = () => toast('Slike ni bilo mogoče odpreti. Izberite veljaven JPG, PNG ali WebP.');
       img.onload = () => {
         // pomanjšamo na največ 800 px / JPEG 0.60 (~40–90 KB base64 za zanesljivo vizijo)
         sendImage(downscaleImageElement(img, 800, 0.6));

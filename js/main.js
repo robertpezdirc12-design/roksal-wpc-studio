@@ -887,7 +887,7 @@ function renderCustomerView(sharedSnap = null) {
             : `<button type="button" class="btn small google-sso-btn" id="cv-google-verify" title="Neobvezna potrditev identitete z Googlom ob e-podpisu">G · Potrdi identiteto z Googlom</button>`;
         })()}
       </div>
-      <p class="hint" style="margin-top:0">Spodaj vpišite svoje podatke, se podpišite s prstom ali miško in poravnajte aro prek mobilne banke (UPN QR)${arabaCfg.stripeUrl ? ' ali kartice (Stripe)' : ''}.</p>
+      <p class="hint" style="margin-top:0">Spodaj vpišite svoje podatke, se podpišite s prstom ali miško in poravnajte arabo prek mobilne banke (UPN QR)${arabaCfg.stripeUrl ? ' ali kartice (Stripe)' : ''}.</p>
       <div class="row" style="gap:10px;flex-wrap:wrap">
         <label style="min-width:220px;flex:1" for="cv-client-name">Ime in priimek / naziv plačnika
           <input id="cv-client-name" value="${escC(p.client || getVerifiedGoogleIdentity()?.name || '')}" placeholder="npr. Janez Novak" autocomplete="name" required>
@@ -926,7 +926,7 @@ function renderCustomerView(sharedSnap = null) {
               <div><span class="muted">Znesek arabe:</span> <b>${fmtMoneySl(arabaEur)} €</b></div>
               <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">
                 ${paymentValid ? '<button type="button" class="mini" id="cv-copy-upn">📋 Kopiraj TRR in sklic</button>' : ''}
-                ${arabaCfg.stripeUrl ? `<a class="btn small" id="cv-stripe-btn" href="${escC(arabaCfg.stripeUrl)}" target="_blank" rel="noopener noreferrer">💳 Plačaj aro prek Stripe</a>` : ''}
+                ${arabaCfg.stripeUrl ? `<a class="btn small" id="cv-stripe-btn" href="${escC(arabaCfg.stripeUrl)}" target="_blank" rel="noopener noreferrer">💳 Plačaj arabo prek Stripe</a>` : ''}
               </div>
             </div>
           </div>
@@ -1109,7 +1109,7 @@ function renderCustomerView(sharedSnap = null) {
     refreshPipelineUI(quoteFlow);
     const rec = el('cv-sign-receipt');
     if (rec) {
-      rec.innerHTML = `<div class="gs-gen-ok">✓ Hvala, <b>${escC(signerName)}</b>${gId?.email ? ` <span class="google-verified-pill">✓ ${escC(gId.email)}</span>` : ''}! Ponudba je podpisana (${escC(new Date().toLocaleTimeString('sl-SI'))}). Za začetek izdelave nakažite aro <b>${fmtMoneySl(arabaEur)} €</b> s skeniranjem UPN QR kode${arabaCfg.stripeUrl ? ' ali prek Stripe' : ''}.</div>`;
+      rec.innerHTML = `<div class="gs-gen-ok">✓ Hvala, <b>${escC(signerName)}</b>${gId?.email ? ` <span class="google-verified-pill">✓ ${escC(gId.email)}</span>` : ''}! Ponudba je podpisana (${escC(new Date().toLocaleTimeString('sl-SI'))}). Za začetek izdelave nakažite arabo <b>${fmtMoneySl(arabaEur)} €</b> s skeniranjem UPN QR kode${arabaCfg.stripeUrl ? ' ali prek Stripe' : ''}.</div>`;
     }
     const logHost = el('cv-feedback-log');
     if (logHost) logHost.innerHTML = renderFbRows(updated.feedback || []);

@@ -1608,6 +1608,21 @@ console.log('REGRESIJA: izris portala za stranke');
   ok(host.querySelector('.cp-newsletter .cp-nl-consent')?.classList.contains('cp-nl-consent')
     && readFileSync('css/app.css', 'utf8').includes('.cp-newsletter .cp-nl-consent { display: grid;'),
     'e-novice: checkbox in besedilo sta v ločeni vrstici brez prekrivanja');
+  const portalSource = readFileSync(new URL('../js/portals.js', import.meta.url), 'utf8');
+  const copilotSource = readFileSync(new URL('../js/copilot.js', import.meta.url), 'utf8');
+  ok(portalSource.includes("document.getElementById('project-name')")
+    && portalSource.includes('projectNameInput.value = state.project.name ||'),
+    'uvoz povpraševanja: polje imena projekta se osveži iz stanja');
+  ok(portalSource.includes("el('ho-photo')?.addEventListener('change', async")
+    && portalSource.includes("canvas.toDataURL('image/jpeg', quality)")
+    && !portalSource.includes("String(rd.result || '').slice(0, 175000)"),
+    'primopredaja: fotografija se pomanjša/stisne; data URL se ne reže na pol');
+  ok(portalSource.includes('test(f.type)') && portalSource.includes('jpeg|png|webp')
+    && copilotSource.includes('test(f.type)') && copilotSource.includes('jpeg|png|webp'),
+    'nalaganje fotografij: neveljaven tip se zavrne z jasno napako');
+  ok(!/\baro\b/i.test(readFileSync(new URL('../js/main.js', import.meta.url), 'utf8'))
+    && !/\baro\b/i.test(readFileSync(new URL('../js/share.js', import.meta.url), 'utf8')),
+    'ponudba: UI besedilo uporablja enotno poimenovanje »araba«');
 
   portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
   await sleep(120);
