@@ -35,6 +35,7 @@ function parseManualMeasurement(raw, type, unit) {
   const mm = parseLen(`${match[1]}${sourceUnit}`);
   if (!Number.isFinite(mm)) return { error: 'Vrednost meritve ni veljavna.' };
   if (type !== 'visinska-razlika' && mm <= 0) return { error: 'Vrednost mora biti večja od 0; za višinsko razliko je dovoljen tudi predznak.' };
+  if (Math.abs(mm) > 100000 || (type !== 'visinska-razlika' && mm < 1)) return { error: 'Mera mora biti med 1 in 100.000 mm (višinska razlika sme biti tudi negativna).' };
   value = unit === 'm' ? mm / 1000 : unit === 'cm' ? mm / 10 : mm;
   return { value };
 }
@@ -446,13 +447,15 @@ export function renderMeasTable() {
     const mm = m.unit === 'm' ? m.value * 1000 : m.unit === 'cm' ? m.value * 10 : m.unit === 'mm' ? m.value : null;
     const layer = m.confidence === 'estimated' ? 'l-foto' : 'l-oznake';
     const n = state.measurements.indexOf(m) + 1;
-    if (mm != null && mm > 10) {
-      addEntity({ type: 'line', layer, pts: [{ x: 0, y: -n * 300 }, { x: mm, y: -n * 300 }], meta: { source: m.source, confidence: m.confidence } });
+    if (mm == null || !Number.isFinite(mm) || Math.abs(mm) < 1 || Math.abs(mm) > 100000) {
+      toast('Napaka: meritev ni veljavna za risbo (dolžina mora biti 1–100.000 mm). Popravite jo pred prenosom.');
+      return;
     }
+    addEntity({ type: 'line', layer, pts: [{ x: 0, y: -n * 300 }, { x: mm, y: -n * 300 }], meta: { source: m.source, confidence: m.confidence } });
     addEntity({ type: 'text', layer, pts: [{ x: 0, y: -n * 300 + 150 }], text: `${m.name}: ${fmtMeasVal(m)} ${m.unit}${m.confidence === 'estimated' ? ' ≈' : ''}`, height: 130, meta: { source: m.source, confidence: m.confidence } });
     commit();
     requestRender();
-    toast('Meritev dodana v risbo');
+    toast(`1 meritev prenesena v risbo · sloj ${layer === 'l-foto' ? 'Fotografija (ocenjeno)' : 'Oznake'}`);
   }));
   // povzetek
   const sum = document.getElementById('meas-summary');

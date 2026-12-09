@@ -498,6 +498,15 @@ function wireTopbar() {
   el('btn-redo')?.addEventListener('click', runRedo);
   el('tb-undo')?.addEventListener('click', runUndo);
   el('tb-redo')?.addEventListener('click', runRedo);
+  document.addEventListener('keydown', (ev) => {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+    if (el('customer-portal') && !el('customer-portal').hidden) return;
+    const target = ev.target;
+    if (target?.matches?.('input, textarea, select, [contenteditable="true"]')) return;
+    const key = ev.key.toLowerCase();
+    if (key === 'z') { ev.preventDefault(); ev.shiftKey ? runRedo() : runUndo(); }
+    else if (key === 'y') { ev.preventDefault(); runRedo(); }
+  });
   bus.on('cmd-undo', runUndo);
   bus.on('cmd-redo', runRedo);
   bus.on('history-change', syncUndoButtons);

@@ -24,11 +24,18 @@ export function initPhoto() {
   file?.addEventListener('change', (ev) => {
     const f = ev.target.files[0];
     if (!f) return;
+    if (!/^image\/(jpeg|png|webp)$/i.test(f.type) || !/\.(jpe?g|png|webp)$/i.test(f.name)) {
+      toast('To ni slika — izberite JPG/PNG/WebP');
+      ev.target.value = '';
+      return;
+    }
     const rd = new FileReader();
     rd.onload = () => {
       const im = new Image();
       im.onload = () => {
         img = im;
+        const empty = document.getElementById('photo-empty');
+        if (empty) empty.hidden = true;
         fitImage();
         resetAll();
         document.getElementById('photo-warn').style.display = 'block';

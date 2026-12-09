@@ -703,8 +703,16 @@ function renderSheets() {
   const scaleSel = el('sheet-scale')?.value || 'auto';
   const format = el('sheet-format')?.value || 'A3';
   const only = el('sheet-view')?.value || 'all';
-  const views = (only === 'all' ? state.views : [viewById(only)].filter(Boolean))
-    .filter(v => v.entities.length > 0 || v.dims.length > 0);
+  const viewKind = (v) => {
+    const key = `${v.id || ''} ${v.name || ''} ${v.group || ''}`.toLowerCase();
+    if (only === 'plan') return /plan|tloris|floor/.test(key);
+    if (only === 'elev') return /elev|fasad|pogled|front|side|boards|desk/.test(key);
+    if (only === 'sect') return /sect|prerez|section/.test(key);
+    if (only === 'detail') return /detail|detajl|fix|joint|corner|anchor|edge|drain|term|stringer/.test(key);
+    return v.id === only;
+  };
+  const views = (only === 'all' ? state.views : state.views.filter(viewKind))
+    .filter(v => (v.entities || []).length > 0 || (v.dims || []).length > 0);
   const p = state.project;
   const dims = format === 'A3' ? { w: 420, h: 297 } : { w: 297, h: 210 };
   const availW = dims.w - 18, availH = dims.h - 54;
@@ -873,6 +881,7 @@ export function initOutput() {
   el('cut-print')?.addEventListener('click', () => printElement(el('cut-panel'), 'Razrez'));
   el('assembly-print')?.addEventListener('click', () => printElement(el('assembly-panel'), 'Montaža'));
   el('sheet-rebuild')?.addEventListener('click', renderSheets);
+  ['sheet-format', 'sheet-scale', 'sheet-view'].forEach((id) => el(id)?.addEventListener('change', renderSheets));
   el('sheet-print')?.addEventListener('click', () => printElement(el('sheet-container'), 'Tehnične risbe'));
   el('spec-print')?.addEventListener('click', () => printElement(el('spec-panel'), 'Specifikacija'));
   el('cut-include-est')?.addEventListener('change', (ev) => {
