@@ -45,6 +45,18 @@ export function initPhoto() {
     rd.readAsDataURL(f);
     ev.target.value = '';
   });
+  const photoDrop = document.querySelector('.photo-main');
+  photoDrop?.addEventListener('dragover', (ev) => { ev.preventDefault(); photoDrop.classList.add('drag-over'); });
+  photoDrop?.addEventListener('dragleave', (ev) => { if (!photoDrop.contains(ev.relatedTarget)) photoDrop.classList.remove('drag-over'); });
+  photoDrop?.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    photoDrop.classList.remove('drag-over');
+    const dropped = ev.dataTransfer?.files?.[0];
+    if (!dropped) return;
+    const transfer = new DataTransfer();
+    transfer.items.add(dropped);
+    if (file) { file.files = transfer.files; file.dispatchEvent(new Event('change', { bubbles: true })); }
+  });
 
   document.getElementById('photo-mode')?.addEventListener('change', (ev) => {
     mode = ev.target.value;
