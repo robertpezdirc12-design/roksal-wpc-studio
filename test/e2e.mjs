@@ -1306,12 +1306,12 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   await page.evaluate(() => document.getElementById('btn-portal-switch')?.click());
   await sleep(150);
   await page.evaluate(() => document.getElementById('pa-logout-btn')?.click());
-  await page.waitForFunction(() => {
+  const loggedOutLocked = await page.waitForFunction(() => {
     const cp = document.getElementById('customer-portal');
     const mainEl = document.querySelector('main');
     return cp && !cp.hidden && mainEl && mainEl.hasAttribute('inert') && getComputedStyle(mainEl).visibility === 'hidden';
-  }, { timeout: 8000 });
-  ok(true, 'odjava Pisarne: CAD Studio znova zaklenjen in vrnjen na promocijsko vstopno stran');
+  }, { timeout: 8000 }).then(() => true).catch(() => false);
+  ok(loggedOutLocked, 'odjava Pisarne: CAD Studio znova zaklenjen in vrnjen na promocijsko vstopno stran');
 }
 
 // ================= Povzetek =================
