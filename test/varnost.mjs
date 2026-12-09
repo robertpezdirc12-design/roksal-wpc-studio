@@ -358,8 +358,8 @@ console.log('6) Prodajni tok api/store.js (RBAC + Origin + HMAC ponudba) in ZBS 
     payerCity: '4000 Kranj',
     amountEur: 1260.5,
     dueDate: '15.12.2026',
-    iban: 'SI56 0201 7001 4356 205',
-    reference: 'SI12 1234567890120',
+    iban: 'SI11 0201 0000 0000 000',
+    reference: 'SI00 123456789012',
     recipientName: 'RentaCar d.o.o.',
     recipientStreet: 'Pohorska ulica 22',
     recipientCity: '2000 Maribor',
@@ -411,7 +411,14 @@ console.log('6) Prodajni tok api/store.js (RBAC + Origin + HMAC ponudba) in ZBS 
     'UPNQR neodvisni bralnik jsQR: potrjena Version 15 (77×77), ECC_M, ECI=4 in bajtno točen ISO-8859-2 (Č/Š/Ž)'
   );
 
-  const upnQr = buildUpnQrSVG({ payerName: 'Janez Čop', amountEur: 1260.5 });
+  const upnQr = buildUpnQrSVG({ payerName: 'Janez Čop', amountEur: 1260.5, iban: 'SI11 0201 0000 0000 000', reference: 'SI00 000020260001' });
+  let defaultUpnBlocked = false;
+  let invalidIbanBlocked = false;
+  let invalidReferenceBlocked = false;
+  try { buildUpnQrPayload({ payerName: 'Janez Čop', amountEur: 1260.5 }); } catch { defaultUpnBlocked = true; }
+  try { buildUpnQrPayload({ iban: 'SI56020100000000000', reference: 'SI00 000020260001' }); } catch { invalidIbanBlocked = true; }
+  try { buildUpnQrPayload({ iban: 'SI11 0201 0000 0000 000', reference: 'SI99 000020260001' }); } catch { invalidReferenceBlocked = true; }
+  ok(defaultUpnBlocked && invalidIbanBlocked && invalidReferenceBlocked, 'UPN QR: manjkajoč/neveljaven IBAN ali sklic ne ustvari privzetega/neveljavnega QR');
   ok(upnQr.svg.startsWith('<svg') && upnQr.svg.includes('viewBox="0 0 85 85"'), 'UPNQR SVG: Version 15 + 4 moduli tihe cone (85×85)');
 }
 
