@@ -109,20 +109,27 @@ export function hasStaffPortalSession() {
 export async function logoutPortalSession() {
   savePortalSession(null);
   _myItemsCache = { loaded: false, inquiries: [], quotes: [] };
+  let serverRevoked = false;
+  let revokeError = '';
   try {
-    await fetch('/api/access', {
+    const response = await fetch('/api/access', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'logout' }),
     });
-  } catch (e) { /* tiho */ }
+    const result = await response.json().catch(() => ({}));
+    serverRevoked = response.ok && result.ok === true;
+    revokeError = result.error || '';
+  } catch (e) { revokeError = 'Strežnik ni dosegljiv.'; }
   state.user = { role: 'upravitelj', name: 'Projektant' };
   document.body.classList.remove('field-mode');
   closePortalAuthModal();
   enterCustomerPortal('', { tab: 'home' });
   applyPermissions();
-  toast('Odjavljeni – vrnjeni na vstopno stran Roksal.');
+  toast(serverRevoked
+    ? 'Odjavljeni – strežniška seja je razveljavljena.'
+    : `Lokalna odjava je zaključena, strežniškega preklica seje ni bilo mogoče potrditi${revokeError ? `: ${revokeError}` : '.'}`);
 }
 
 export const ROKSAL_INSTALLERS = [];

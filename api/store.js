@@ -437,7 +437,7 @@ module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(204).end();
 
-  const callerSess = getSessionFromReq(req);
+  const callerSess = await getSessionFromReq(req);
   const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'anon');
   const maxPerMin = callerSess ? Number(process.env.STORE_AUTH_RATE_MAX || 300) : Number(process.env.STORE_PUB_RATE_MAX || 75);
   const bucket = callerSess ? 'store:auth' : 'store:pub';
