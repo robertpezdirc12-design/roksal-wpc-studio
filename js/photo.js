@@ -21,33 +21,45 @@ export function initPhoto() {
   g = canvas.getContext('2d');
 
   const file = document.getElementById('photo-file');
-  file?.addEventListener('change', (ev) => {
-    const f = ev.target.files[0];
+  const setPhotoError = (message = '') => {
+    const status = document.getElementById('photo-upload-status');
+    if (status) { status.textContent = message; status.hidden = !message; }
+    if (message) toast(message);
+  };
+  const loadPhotoFile = (f) => {
     if (!f) return;
     if (!/^image\/(jpeg|png|webp)$/i.test(f.type) || !/\.(jpe?g|png|webp)$/i.test(f.name)) {
-      toast('To ni slika — izberite JPG/PNG/WebP');
-      ev.target.value = '';
+      setPhotoError('Datoteka ni podprta slika. Izberite JPG, PNG ali WebP.');
       return;
     }
     if (f.size > 12 * 1024 * 1024) {
-      toast('Slika je prevelika. Največja dovoljena velikost je 12 MB.');
-      ev.target.value = '';
+      setPhotoError('Slika je prevelika. Največja dovoljena velikost je 12 MB.');
       return;
     }
+    setPhotoError('');
     const rd = new FileReader();
+    rd.onerror = () => setPhotoError('Datoteke ni bilo mogoče prebrati. Poskusite z drugo sliko.');
     rd.onload = () => {
       const im = new Image();
+      im.onerror = () => setPhotoError('Slika je poškodovana ali je ni mogoče dekodirati.');
       im.onload = () => {
         img = im;
         const empty = document.getElementById('photo-empty');
         if (empty) empty.hidden = true;
-        fitImage();
-        resetAll();
-        document.getElementById('photo-warn').style.display = 'block';
+        requestAnimationFrame(() => {
+          fitImage();
+          resetAll();
+          const warn = document.getElementById('photo-warn');
+          if (warn) warn.style.display = 'block';
+          draw();
+        });
       };
-      im.src = rd.result;
+      im.src = String(rd.result || '');
     };
     rd.readAsDataURL(f);
+  };
+  file?.addEventListener('change', (ev) => {
+    loadPhotoFile(ev.target.files?.[0]);
     ev.target.value = '';
   });
   const photoDrop = document.querySelector('.photo-main');
@@ -57,10 +69,7 @@ export function initPhoto() {
     ev.preventDefault();
     photoDrop.classList.remove('drag-over');
     const dropped = ev.dataTransfer?.files?.[0];
-    if (!dropped) return;
-    const transfer = new DataTransfer();
-    transfer.items.add(dropped);
-    if (file) { file.files = transfer.files; file.dispatchEvent(new Event('change', { bubbles: true })); }
+    loadPhotoFile(dropped);
   });
 
   document.getElementById('photo-mode')?.addEventListener('change', (ev) => {
@@ -126,7 +135,10 @@ export function initPhoto() {
     draw();
   }, { passive: false });
 
-  window.addEventListener('resize', () => { if (img) { resize(); draw(); } });
+  window.addEventListener('resize', () => { if (img) { resize(); fitImage(); draw(); } });
+  const photoHost = canvas.parentElement;
+  if (typeof ResizeObserver !== 'undefined' && photoHost) new ResizeObserver(() => { if (img) { resize(); fitImage(); draw(); } }).observe(photoHost);
+  document.addEventListener('click', (ev) => { if (ev.target?.closest?.('[data-m]')?.dataset?.m === 'photo') requestAnimationFrame(() => { resize(); if (img) fitImage(); draw(); }); }, true);
   resize();
   draw();
   readout();
@@ -142,9 +154,10 @@ function resize() {
   if (!canvas) return;
   const dpr = window.devicePixelRatio || 1;
   const r = canvas.parentElement.getBoundingClientRect();
-  canvas.width = r.width * dpr;
+  const width = r.width || canvas.parentElement.clientWidth || 640;
+  canvas.width = width * dpr;
   canvas.height = Math.max(240, r.height * dpr);
-  canvas.style.width = r.width + 'px';
+  canvas.style.width = width + 'px';
   canvas.style.height = Math.max(240, r.height) + 'px';
 }
 function fitImage() {

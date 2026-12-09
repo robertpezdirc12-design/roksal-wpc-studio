@@ -2577,6 +2577,9 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 
 /* cilji 24 px (WCAG 2.2 SC 2.5.8) v nogi in na povezavah */
 .cp-contact-strip a, .cp-contact-strip span, .cp-lp-outlink { display: inline-flex; align-items: center; min-height: 24px; }
+.cp-contact-strip a { color: #1d4ed8; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.cp-contact-strip a:hover, .cp-contact-strip a:focus-visible { color: #1e3a8a; text-decoration-thickness: 2px; }
+#cp-contractor-open { display: inline-block; vertical-align: middle; line-height: 1.35; margin: 2px 0; }
 
 /* Focused workspace navigation for Roksal Pisarna */
 .office-workspace { display:grid; grid-template-columns:220px minmax(0,1fr); min-height:640px; gap:20px; }

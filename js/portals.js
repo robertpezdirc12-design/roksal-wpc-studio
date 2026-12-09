@@ -2007,11 +2007,11 @@ function renderPromoHomeHTML() {
       </div>
     </section>
 
-    <ul class="cp-lp-facts" aria-label="Dejstva in reference Roksal">
-      <li><b>20 let</b><span>na trgu</span></li>
-      <li><b>15 let</b><span>pisne garancije</span></li>
-      <li><b>Več kot 9.000</b><span>naročnikov</span></li>
-      <li><b>Več kot 419.000</b><span>vgrajenih desk</span></li>
+    <ul class="cp-lp-facts" aria-label="Storitve Roksal">
+      <li><b>Izris po meri</b><span>za vaš projekt</span></li>
+      <li><b>15 let</b><span>pisne garancije WoodCore®</span></li>
+      <li><b>Vzorec po pošti</b><span>izbranega odtenka</span></li>
+      <li><b>Montaža</b><span>po Sloveniji</span></li>
     </ul>
 
     <div class="cp-promo-banner" role="status" aria-label="Trenutna akcija">
@@ -2522,7 +2522,7 @@ function renderCustomerPortal() {
           return `
           <div class="cp-quote-box">
             <h1 style="margin:0 0 8px;font-size:22px">Odprite osebno ponudbo ali preverite status povpraševanja</h1>
-            <p class="muted">Vpišite kodo ponudbe (<code>sh-...</code> / povezavo <code>#share=...</code>) za interaktivni 3D prikaz, podpis in aro — ali kodo povpraševanja (<code>POV-...</code>) za sledenje statusu.</p>
+            <p class="muted">Vpišite kodo ponudbe (<code>sh-...</code> / povezavo <code>#share=...</code>) za ogled ponudbe, njeno potrditev in podatke za plačilo are — ali kodo povpraševanja (<code>POV-...</code>) za sledenje statusu.</p>
             <div class="row" style="gap:8px;max-width:600px;margin-top:12px">
               <label for="cp-quote-input" class="sr-only">Koda ponudbe ali povpraševanja</label>
               <input id="cp-quote-input" class="grow" value="${esc(_cpState.quoteCode)}" placeholder="Koda ponudbe (sh-...) ali povpraševanja (POV-...)">

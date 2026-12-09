@@ -1227,6 +1227,8 @@ console.log('32) Fotovizualizacija: modal, upravljanje, izvoz, iskren prikaz');
   const PV = await import('../js/photoview.js');
   const { state } = await import('../js/state.js');
   const modal = d.getElementById('modal-photoview');
+  const photoSource = readFileSync(new URL('../js/photo.js', import.meta.url), 'utf8');
+  ok(html.includes('id="photo-upload-status"') && html.includes('image/webp') && photoSource.includes('Datoteka ni podprta slika') && photoSource.includes('loadPhotoFile(dropped)'), 'foto: napačne datoteke pokažejo napako, sprejem je omejen na JPG/PNG/WebP in drag-and-drop uporablja isto validacijo');
   ok(modal !== null, 'foto: modal prisoten');
   ok(d.getElementById('pv-canvas') !== null, 'foto: platno prisotno');
   const kindSel = d.getElementById('pv-kind');
@@ -1583,6 +1585,10 @@ console.log('REGRESIJA: izris portala za stranke');
   ok(!!host.querySelector('h1'), 'home: vsebuje H1 (promocijska stran se izriše)');
   ok(host.querySelectorAll('section').length >= 5, 'home: vsaj 5 sekcij (najdenih ' + host.querySelectorAll('section').length + ')');
   ok(host.querySelectorAll('img').length >= 5, 'home: vsaj 5 slik (najdenih ' + host.querySelectorAll('img').length + ')');
+  ok(/Izris po meri/.test(homeHtml) && !/Več kot 9\\.000|419\\.000|20 let.{0,20}na trgu/.test(homeHtml + html),
+    'home: brez nepreverjenih količinskih marketinških trditev; prikazane so storitve in garancija');
+  ok(d.getElementById('doc-refresh-hint') && readFileSync(new URL('../js/dokumentacija.js', import.meta.url), 'utf8').includes("['doc-format', 'doc-scale']"),
+    'dokumentacija: sprememba formata/merila samodejno osveži število listov in pojasni osvežitev');
   const nlConsent = host.querySelector('#cp-nl-consent');
   ok(!!nlConsent && !nlConsent.checked && nlConsent.required
     && host.querySelector('.cp-nl-consent span a[href="/zasebnost"]'),

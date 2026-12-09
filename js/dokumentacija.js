@@ -314,8 +314,17 @@ export function refreshDocs() { renderDocSet(); }
 export function initDokumentacija() {
   el('doc-generate')?.addEventListener('click', () => {
     ensureDocPages();
-    toast('Komplet dokumentacije generiran');
+    toast('Komplet dokumentacije osvežen');
   });
+  // Format in merilo vplivata na velikost/število listov; osveži seznam takoj,
+  // da števec ne ostane v zastarelem stanju do naslednjega ročnega klika.
+  for (const id of ['doc-format', 'doc-scale']) {
+    el(id)?.addEventListener('change', () => {
+      renderDocSet();
+      const pages = el('doc-pages');
+      if (pages?.dataset.force === '1') ensureDocPages();
+    });
+  }
   el('doc-print-all')?.addEventListener('click', () => {
     ensureDocPages();
     const pages = el('doc-pages');
