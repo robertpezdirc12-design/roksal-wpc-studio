@@ -302,7 +302,7 @@ console.log('6) Prodajni tok api/store.js (RBAC + Origin + HMAC ponudba) in ZBS 
   // Stranka poskusi poslati ponarejeno arabo 0.01 €, strežnik pa uveljavi uradnih 1260 €
   const rSign = await callStore('POST', {}, {
     action: 'share.sign', shareId: sid, shareB64: snapB64, shareSig: rSave.payload.shareSig,
-    signature: { signerName: 'Janez Novak', arabaPct: 5, arabaEur: 0.01, arabaMethod: 'upn', sigData: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pS8AAAAASUVORK5CYII=' },
+    signature: { signerName: 'Janez Novak', payerStreet: 'Cesta 12', payerCity: '4000 Kranj', arabaPct: 5, arabaEur: 0.01, arabaMethod: 'upn', sigData: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pS8AAAAASUVORK5CYII=' },
   });
   ok(
     rSign.code === 200 &&
@@ -687,7 +687,7 @@ console.log('8) Ločeni dostopi (Pisarna / Monter) + stripFinancials za delovne 
     const majaAssignedId = rMajaSub.payload?.inquiry?.id || '';
     await callStore({ action: 'inquiry.submit', inquiry: { id: 'POV-DRUGI', customerName: 'Drug Kupec', phone: '041999888', email: 'drug@primer.si', lengthMm: 4000, widthOrHeightMm: 2000, consentPrivacy: true } }, '');
     await callStore({ action: 'share.save', shareId: 'sh-maja-1', snapshot: { project: { name: 'Terasa Maja' }, arabaCfg: { iban: 'SI11 0201 0000 0000 000', reference: 'SI00 000020260001' } } }, officeCookie);
-    const rSigned = await callStore({ action: 'share.sign', shareId: 'sh-maja-1', signature: { signerName: 'Maja Novak', arabaEur: 950, sigData: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pS8AAAAASUVORK5CYII=' } }, custCookie);
+    const rSigned = await callStore({ action: 'share.sign', shareId: 'sh-maja-1', signature: { signerName: 'Maja Novak', payerStreet: 'Cesta 12', payerCity: '4000 Kranj', arabaEur: 950, sigData: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pS8AAAAASUVORK5CYII=' } }, custCookie);
     ok(
       rSigned.payload?.quoteFlow?.signature?.verifiedEmail === 'maja.novak@gmail.com' &&
       rSigned.payload?.quoteFlow?.signature?.verifiedSub === 'cust-77',

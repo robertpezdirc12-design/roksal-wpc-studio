@@ -697,14 +697,29 @@ export function sheetFits(viewId, scale, availW, availH) {
   return (bb0.w + 2 * pad) / scale <= availW && (bb0.h + 2 * pad) / scale <= availH;
 }
 
+export function selectSheetViews(views = [], filter = 'all') {
+  const hasContent = (v) => !!v && ((v.entities || []).length > 0 || (v.dims || []).length > 0);
+  if (filter === 'all') return views.filter(hasContent);
+  const matches = (v) => {
+    const id = String(v.id || '').toLowerCase();
+    const name = String(v.name || '').toLowerCase();
+    if (filter === 'plan') return /(?:^|-)plan$/.test(id) || /tloris|floor plan/.test(name);
+    if (filter === 'elev') return /(?:^|)-(?:elev|side|front|boards|facade)$/.test(id) || /pogled|fasada|stransk|razpored desk/.test(name);
+    if (filter === 'sect') return /(?:^|-)sect(?:-[a-z0-9]+)?$/.test(id) || /prerez|section/.test(name);
+    if (filter === 'detail') return /detajl|detail/.test(name)
+      || /(?:^|)-(?:fix|rail|joint|corner|anchor|edge|drain|term|stringer|window|door)$/.test(id);
+    return id === filter;
+  };
+  return views.filter(v => hasContent(v) && matches(v));
+}
+
 function renderSheets() {
   const host = el('sheet-container');
   if (!host) return;
   const scaleSel = el('sheet-scale')?.value || 'auto';
   const format = el('sheet-format')?.value || 'A3';
   const only = el('sheet-view')?.value || 'all';
-  const views = (only === 'all' ? state.views : [viewById(only)].filter(Boolean))
-    .filter(v => v.entities.length > 0 || v.dims.length > 0);
+  const views = selectSheetViews(state.views, only);
   const p = state.project;
   const dims = format === 'A3' ? { w: 420, h: 297 } : { w: 297, h: 210 };
   const availW = dims.w - 18, availH = dims.h - 54;
@@ -873,6 +888,7 @@ export function initOutput() {
   el('cut-print')?.addEventListener('click', () => printElement(el('cut-panel'), 'Razrez'));
   el('assembly-print')?.addEventListener('click', () => printElement(el('assembly-panel'), 'Montaža'));
   el('sheet-rebuild')?.addEventListener('click', renderSheets);
+  ['sheet-format', 'sheet-scale', 'sheet-view'].forEach((id) => el(id)?.addEventListener('change', renderSheets));
   el('sheet-print')?.addEventListener('click', () => printElement(el('sheet-container'), 'Tehnične risbe'));
   el('spec-print')?.addEventListener('click', () => printElement(el('spec-panel'), 'Specifikacija'));
   el('cut-include-est')?.addEventListener('change', (ev) => {

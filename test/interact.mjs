@@ -30,6 +30,7 @@ const key = (el, k, opts = {}) => el.dispatchEvent(new dom.window.KeyboardEvent(
 
 const S = await import('../js/state.js');
 const { getSelection, cam } = await import('../js/editor.js');
+const { selectSheetViews } = await import('../js/output.js');
 await import('../js/main.js');
 const { validateFenceForm } = await import('../js/wpcfence.js');
 const { deckParamsFromForm } = await import('../js/deck.js');
@@ -76,13 +77,33 @@ ok(d.getElementById('meas-value').getAttribute('aria-invalid') === 'true' && !d.
 input(d.getElementById('meas-value'), '-20');
 click(d.getElementById('meas-add'));
 ok(S.state.measurements.length === nAfterValid, 'ročni vnos: negativna dolžina je zavrnjena');
+input(d.getElementById('meas-unit'), 'mm');
+input(d.getElementById('meas-type'), 'dolzina');
+input(d.getElementById('meas-value'), '100001');
+click(d.getElementById('meas-add'));
+ok(S.state.measurements.length === nAfterValid, 'ročni vnos: mera nad 100.000 mm zavrnjena');
+input(d.getElementById('meas-value'), '1');
+click(d.getElementById('meas-add'));
+ok(S.state.measurements.length === nAfterValid + 1, 'ročni vnos: najmanjša meja 1 mm sprejeta');
+const nAfterMin = S.state.measurements.length;
+input(d.getElementById('meas-value'), '100000');
+click(d.getElementById('meas-add'));
+ok(S.state.measurements.length === nAfterMin + 1, 'ročni vnos: največja meja 100.000 mm sprejeta');
+const nAfterMax = S.state.measurements.length;
+input(d.getElementById('meas-value'), '100001');
+click(d.getElementById('meas-add'));
+ok(S.state.measurements.length === nAfterMax, 'ročni vnos: mera nad 100.000 mm zavrnjena');
+input(d.getElementById('meas-value'), '999999999');
+click(d.getElementById('meas-add'));
+ok(S.state.measurements.length === nAfterMax, 'ročni vnos: absurdno velika mera zavrnjena');
+const nBeforeAngle = S.state.measurements.length;
 input(d.getElementById('meas-type'), 'kot');
 input(d.getElementById('meas-value'), '361°');
 click(d.getElementById('meas-add'));
-ok(S.state.measurements.length === nAfterValid, 'ročni vnos: kot zunaj 0–360° je zavrnjen');
+ok(S.state.measurements.length === nBeforeAngle, 'ročni vnos: kot zunaj 0–360° je zavrnjen');
 input(d.getElementById('meas-value'), '90°');
 click(d.getElementById('meas-add'));
-ok(S.state.measurements.length === nAfterValid + 1 && S.state.measurements.at(-1).value === 90, 'ročni vnos: veljaven kot s stopinjsko oznako je sprejet');
+ok(S.state.measurements.length === nBeforeAngle + 1 && S.state.measurements.at(-1).value === 90, 'ročni vnos: veljaven kot s stopinjsko oznako je sprejet');
 input(d.getElementById('meas-type'), 'visinska-razlika');
 input(d.getElementById('meas-value'), '-25');
 click(d.getElementById('meas-add'));
@@ -97,6 +118,12 @@ click(d.getElementById('chain-add'));
 ok(d.getElementById('chain-total').textContent.includes('5550') || d.getElementById('chain-total').textContent.includes('5.550'), 'veriga: seštevek 5550 mm');
 click(d.getElementById('chain-close'));
 ok(S.state.measurements.some(m => m.type === 'veriga'), 'veriga: shranjena v meritve');
+click(d.getElementById('chain-reset'));
+input(d.getElementById('chain-len'), '60000');
+click(d.getElementById('chain-add'));
+input(d.getElementById('chain-len'), '50000');
+click(d.getElementById('chain-add'));
+ok(d.getElementById('chain-total').textContent.includes('60.000') || d.getElementById('chain-total').textContent.includes('60000'), 'veriga: kumulativni seštevek nad 100.000 mm zavrnjen');
 
 click(d.querySelector('.msub[data-m="coords"]'));
 input(d.getElementById('coord-name'), 'T1');
@@ -109,11 +136,21 @@ input(d.getElementById('coord-y'), '0');
 click(d.getElementById('coord-add'));
 ok(S.state.points.length === 2, 'koordinate: 2 točki');
 ok(d.getElementById('coord-tbody').innerHTML.includes('6000'), 'koordinate: razdalja izračunana');
+input(d.getElementById('coord-name'), 'T3');
+input(d.getElementById('coord-x'), '100001');
+input(d.getElementById('coord-y'), '0');
+click(d.getElementById('coord-add'));
+ok(S.state.points.length === 2, 'koordinate: vrednost nad 100.000 mm zavrnjena');
 
 click(d.querySelector('.msub[data-m="laser"]'));
 input(d.getElementById('laser-paste'), '8.632 m\n2.450 m\n1150');
 click(d.getElementById('laser-parse'));
 ok(S.state.measurements.filter(m => m.source === 'laser').length >= 3, 'laser: uvožena 3 branja');
+const laserBeforeInvalid = S.state.measurements.filter(m => m.source === 'laser').length;
+input(d.getElementById('laser-paste'), '999999999\n-500');
+click(d.getElementById('laser-parse'));
+ok(S.state.measurements.filter(m => m.source === 'laser').length === laserBeforeInvalid, 'laser: ekstremne in negativne mere zavrnjene');
+ok(d.getElementById('toast').textContent.includes('zavrnjenih: 2'), 'laser: zavrnjene vrstice so jasno sporočene');
 
 console.log('C) Urejevalnik – risanje, kote, ukazna vrstica, lastnosti');
 click(d.querySelector('.tab-btn[data-tab="draw"]'));
@@ -257,6 +294,17 @@ ok(S.state.reports.facade && S.state.reports.facade.fastening.includes('4 sloji'
 ok(S.state.components.some(c => c.group === 'sidranje' && c.profileId === 'vijak-les-6x80'), 'fasada: sidranje prilagojeno podlagi (les)');
 
 console.log('E) Izhodi – merilo listov, opozorila, kosovnica, razrez');
+const filterFixture = [
+  { id: 'plan', name: 'Tloris', entities: [], dims: [] },
+  { id: 'elev', name: 'Pogled', entities: [], dims: [] },
+  { id: 'sect', name: 'Prerez', entities: [], dims: [] },
+  { id: 'detail', name: 'Detajl', entities: [], dims: [] },
+  ...['wf-plan', 'deck-plan', 'wf-elev', 'wf-side', 'deck-boards', 'wf-sect', 'wf-fix', 'wf-rail', 'wf-joint', 'wf-corner', 'wf-anchor'].map(id => ({ id, name: id, entities: [{}], dims: [] })),
+];
+ok(selectSheetViews(filterFixture, 'plan').length === 2, 'filter tloris: prazna predloga izločena, 2 vsebinska lista');
+ok(selectSheetViews(filterFixture, 'elev').length === 3, 'filter pogled: 3 vsebinski listi');
+ok(selectSheetViews(filterFixture, 'sect').length === 1, 'filter prerez: 1 vsebinski list');
+ok(selectSheetViews(filterFixture, 'detail').length === 5, 'filter detajl: 5 vsebinskih listov');
 click(d.querySelector('.tab-btn[data-tab="out"]'));
 click(d.querySelector('.osub[data-o="sheets"]'));
 input(d.getElementById('sheet-scale'), 'auto');
@@ -267,6 +315,14 @@ input(d.getElementById('sheet-scale'), '5');
 click(d.getElementById('sheet-rebuild'));
 ok(d.getElementById('sheet-container').innerHTML.includes('ne prilega'), 'risbe: opozorilo ob prevelikem merilu 1:5');
 ok(d.getElementById('sheet-container').innerHTML.includes('<b>1:5</b>'), 'risbe: merilo 1:5 zapisano v naslovni tabeli');
+const sheetCounts = {};
+for (const [filter, label] of [['plan', 'tloris'], ['elev', 'pogled'], ['sect', 'prerez'], ['detail', 'detajl']]) {
+  input(d.getElementById('sheet-view'), filter);
+  sheetCounts[filter] = d.querySelectorAll('#sheet-container .sheet-svg').length;
+  ok(sheetCounts[filter] > 0, `filter ${label} prikaže vsebinske liste (št. ${sheetCounts[filter]})`);
+}
+input(d.getElementById('sheet-view'), 'all');
+ok(d.querySelectorAll('#sheet-container .sheet-svg').length >= sheetCounts.plan, 'filter vsi pogledi povrne liste');
 
 click(d.querySelector('.osub[data-o="bom"]'));
 ok(d.getElementById('bom-tbody').children.length >= 15, 'kosovnica: ' + d.getElementById('bom-tbody').children.length + ' pozicij (ograja+terasa+stopnice)');

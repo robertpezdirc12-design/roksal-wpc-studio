@@ -24,11 +24,23 @@ export function initPhoto() {
   file?.addEventListener('change', (ev) => {
     const f = ev.target.files[0];
     if (!f) return;
+    if (!/^image\/(jpeg|png|webp)$/i.test(f.type) || !/\.(jpe?g|png|webp)$/i.test(f.name)) {
+      toast('To ni slika — izberite JPG/PNG/WebP');
+      ev.target.value = '';
+      return;
+    }
+    if (f.size > 12 * 1024 * 1024) {
+      toast('Slika je prevelika. Največja dovoljena velikost je 12 MB.');
+      ev.target.value = '';
+      return;
+    }
     const rd = new FileReader();
     rd.onload = () => {
       const im = new Image();
       im.onload = () => {
         img = im;
+        const empty = document.getElementById('photo-empty');
+        if (empty) empty.hidden = true;
         fitImage();
         resetAll();
         document.getElementById('photo-warn').style.display = 'block';
@@ -37,6 +49,18 @@ export function initPhoto() {
     };
     rd.readAsDataURL(f);
     ev.target.value = '';
+  });
+  const photoDrop = document.querySelector('.photo-main');
+  photoDrop?.addEventListener('dragover', (ev) => { ev.preventDefault(); photoDrop.classList.add('drag-over'); });
+  photoDrop?.addEventListener('dragleave', (ev) => { if (!photoDrop.contains(ev.relatedTarget)) photoDrop.classList.remove('drag-over'); });
+  photoDrop?.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    photoDrop.classList.remove('drag-over');
+    const dropped = ev.dataTransfer?.files?.[0];
+    if (!dropped) return;
+    const transfer = new DataTransfer();
+    transfer.items.add(dropped);
+    if (file) { file.files = transfer.files; file.dispatchEvent(new Event('change', { bubbles: true })); }
   });
 
   document.getElementById('photo-mode')?.addEventListener('change', (ev) => {

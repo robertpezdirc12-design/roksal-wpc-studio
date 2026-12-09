@@ -109,20 +109,27 @@ export function hasStaffPortalSession() {
 export async function logoutPortalSession() {
   savePortalSession(null);
   _myItemsCache = { loaded: false, inquiries: [], quotes: [] };
+  let serverRevoked = false;
+  let revokeError = '';
   try {
-    await fetch('/api/access', {
+    const response = await fetch('/api/access', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'logout' }),
     });
-  } catch (e) { /* tiho */ }
+    const result = await response.json().catch(() => ({}));
+    serverRevoked = response.ok && result.ok === true;
+    revokeError = result.error || '';
+  } catch (e) { revokeError = 'Strežnik ni dosegljiv.'; }
   state.user = { role: 'upravitelj', name: 'Projektant' };
   document.body.classList.remove('field-mode');
   closePortalAuthModal();
   enterCustomerPortal('', { tab: 'home' });
   applyPermissions();
-  toast('Odjavljeni – vrnjeni na vstopno stran Roksal.');
+  toast(serverRevoked
+    ? 'Odjavljeni – strežniška seja je razveljavljena.'
+    : `Lokalna odjava je zaključena, strežniškega preklica seje ni bilo mogoče potrditi${revokeError ? `: ${revokeError}` : '.'}`);
 }
 
 export const ROKSAL_INSTALLERS = [];
@@ -1113,6 +1120,10 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
   await updateOfficeInquiryStatus(inq.id, { status: nextStatus });
 
   commit();
+  const projectNameInput = document.getElementById('project-name');
+  if (projectNameInput) projectNameInput.value = state.project.name || '';
+  const projectClientInput = document.getElementById('proj-client');
+  if (projectClientInput) projectClientInput.value = state.project.client || '';
   if (openPhotoview) {
     setTimeout(() => document.getElementById('btn-photoview')?.click(), 60);
     toast(`Povpraševanje ${inq.id} preneseno v Fotomontažo na fotografiji stranke!`);
@@ -2190,7 +2201,7 @@ function renderPromoHomeHTML() {
         <label class="grow">E-poštni naslov
           <input type="email" id="cp-nl-email" placeholder="vas@email.si" aria-label="E-poštni naslov za e-novice" required>
         </label>
-        <label class="chk-inline" style="flex-basis:100%;align-items:flex-start"><input type="checkbox" id="cp-nl-consent" required> Izrecno soglašam, da Roksal d.o.o. moj e-poštni naslov uporablja za pošiljanje e-novic in ponudb. Privolitev lahko kadarkoli prekličem. <a href="/zasebnost" target="_blank" rel="noopener">Obvestilo o zasebnosti</a>.</label>
+        <label class="cp-nl-consent" for="cp-nl-consent"><input type="checkbox" id="cp-nl-consent" required><span>Izrecno soglašam, da Roksal d.o.o. moj e-poštni naslov uporablja za pošiljanje e-novic in ponudb. Privolitev lahko kadarkoli prekličem. <a href="/zasebnost" target="_blank" rel="noopener">Obvestilo o zasebnosti</a>.</span></label>
         <button type="submit" class="btn primary" id="cp-nl-btn">Prijavi se</button>
       </form>
       <div id="cp-nl-status" class="muted" style="font-size:12px;margin-top:6px" aria-live="polite"></div>
@@ -2336,7 +2347,7 @@ function renderCustomerPortal() {
   host.innerHTML = `
     <div class="cp-shell">
       <header class="cp-top">
-        <a href="/" class="cp-brand" id="cp-brand-home">
+        <a href="/" class="cp-brand" id="cp-brand-home" aria-label="Roksal WoodCore – na domačo stran">
           <span class="cp-logo">R</span>
           <div>
             <b>Roksal · WoodCore®</b>
@@ -2470,7 +2481,7 @@ function renderCustomerPortal() {
 
 
             <div class="cp-preview-card">
-              <h3>Živi predogled konstrukcije</h3>
+              <h2>Živi predogled konstrukcije</h2>
               ${buildLiveWoodCoreSVG(_cpState)}
               <div class="cp-kpis" id="cp-kpis">
                 <div><span>Površina / obseg</span><b>${+_cpState.lengthMm >= 300 && +_cpState.widthOrHeightMm >= 300 ? `${est.areaM2} m²` : 'Vpišite mere'}</b></div>

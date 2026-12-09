@@ -688,11 +688,12 @@ function renderPisarna() {
     const plannedDate = el('ord-wo-date')?.value || '';
     const note = el('ord-wo-note')?.value || '';
     const customer = String(state.order.customer || state.project?.client || '').trim();
-    if (!customer || !plannedDate) {
-      toast('Za izdajo naloga vnesite stranko in načrtovani datum.');
+    const location = String(state.order.object || state.project?.location || '').trim();
+    if (!customer || !plannedDate || !location || !String(installer || '').trim()) {
+      toast('Za izdajo naloga vnesite stranko, lokacijo objekta, termin in monterja.');
       return;
     }
-    if (!window.confirm(`Izdati delovni nalog za ${customer} dne ${plannedDate}?`)) return;
+    if (!window.confirm(`Izdati delovni nalog za ${customer} · ${location} dne ${plannedDate}?`)) return;
     state.order.plannedDate = plannedDate;
     state.order.woNote = note;
     const orderId = String(state.order.id || state.order.number || '').trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);

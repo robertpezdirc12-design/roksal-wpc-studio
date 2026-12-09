@@ -35,6 +35,14 @@ try {
   assert.equal(ok.body.session.role, 'pisarna');
   assert.ok(access.verifyPortalToken(ok.body.token), 'TAJNA_DOSTOPA should sign a verifiable session token');
 
+  const sameOriginFetch = response();
+  await access({ method: 'POST', headers: { 'sec-fetch-site': 'same-origin', 'x-forwarded-for': '198.51.100.233' }, body: { action: 'login.office', password } }, sameOriginFetch);
+  assert.equal(sameOriginFetch.statusCode, 200, 'browser same-origin POST without Origin may be accepted via Sec-Fetch-Site');
+
+  const originlessScript = response();
+  await access({ method: 'POST', headers: { 'x-forwarded-for': '198.51.100.234' }, body: { action: 'login.office', password } }, originlessScript);
+  assert.equal(originlessScript.statusCode, 403, 'originless POST without browser same-origin metadata must remain rejected');
+
   const bad = response();
   await access({ method: 'POST', headers: { origin: 'http://localhost:8000', 'x-forwarded-for': '198.51.100.232' }, body: { action: 'login.office', password: 'wrong-password' } }, bad);
   assert.equal(bad.statusCode, 401, 'invalid password must remain rejected');

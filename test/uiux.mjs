@@ -1583,6 +1583,13 @@ console.log('REGRESIJA: izris portala za stranke');
   ok(!!host.querySelector('h1'), 'home: vsebuje H1 (promocijska stran se izriše)');
   ok(host.querySelectorAll('section').length >= 5, 'home: vsaj 5 sekcij (najdenih ' + host.querySelectorAll('section').length + ')');
   ok(host.querySelectorAll('img').length >= 5, 'home: vsaj 5 slik (najdenih ' + host.querySelectorAll('img').length + ')');
+  const nlConsent = host.querySelector('#cp-nl-consent');
+  ok(!!nlConsent && !nlConsent.checked && nlConsent.required
+    && host.querySelector('.cp-nl-consent span a[href="/zasebnost"]'),
+    'e-novice: ločena privolitev je obvezna, privzeto neoznačena in povezana z obvestilom o zasebnosti');
+  ok(host.querySelector('.cp-newsletter .cp-nl-consent')?.classList.contains('cp-nl-consent')
+    && readFileSync('css/app.css', 'utf8').includes('.cp-newsletter .cp-nl-consent { display: grid;'),
+    'e-novice: checkbox in besedilo sta v ločeni vrstici brez prekrivanja');
 
   portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
   await sleep(120);

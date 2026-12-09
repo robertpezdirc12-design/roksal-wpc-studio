@@ -19,11 +19,51 @@ function originAllowed(origin, { allowEmpty = false } = {}) {
   return extra.includes(origin);
 }
 
+function requestOriginAllowed(req, { allowEmpty = false } = {}) {
+  const origin = req?.headers?.origin;
+  if (origin) return originAllowed(origin);
+  if (allowEmpty) return true;
+  // Some same-origin browser fetches omit Origin. Sec-Fetch-Site is browser-controlled;
+  // accepting only the exact same-origin value preserves CSRF protection without
+  // treating origin-less scripts, curl, or cross-site requests as trusted.
+  return String(req?.headers?.['sec-fetch-site'] || '').toLowerCase() === 'same-origin';
+}
+
 const SESSION_COOKIE = 'roksal_portal_sess';
 const OAUTH_TX_COOKIE = 'roksal_oauth_tx';
 const _PROCESS_EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 
 const _attempts = new Map();
+const _revokedTokensLocal = new Set();
+
+function revocationKvConfig() {
+  return {
+    url: String(process.env.KV_REST_API_URL || '').replace(/\/+$/, ''),
+    token: String(process.env.KV_REST_API_TOKEN || ''),
+  };
+}
+
+function revocationKey(token) {
+  return `roksal:session:revoked:${crypto.createHash('sha256').update(String(token)).digest('hex')}`;
+}
+
+async function revocationKv(command) {
+  const { url, token } = revocationKvConfig();
+  if (!url || !token || typeof fetch !== 'function') return { configured: false, ok: false };
+  try {
+    const response = await fetch(`${url}/pipeline`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify([command]),
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!response.ok) return { configured: true, ok: false };
+    const result = await response.json();
+    if (result?.[0]?.error) return { configured: true, ok: false };
+    return { configured: true, ok: true, value: result?.[0]?.result };
+  } catch { return { configured: true, ok: false }; }
+}
+
 async function rateLimited(ip, max = 24, bucket = 'access') {
   const now = Date.now();
   const attemptKey = `${bucket}:${ip}`;
@@ -202,6 +242,40 @@ function verifyPortalToken(token) {
   }
 }
 
+async function isTokenRevoked(token) {
+  if (!token) return false;
+  if (_revokedTokensLocal.has(String(token))) return true;
+  const check = await revocationKv(['GET', revocationKey(token)]);
+  if (!check.configured) return false; // local/dev fallback; production logout reports inability to revoke durably
+  if (!check.ok) return isProdEnv(); // fail closed during configured KV outages in production
+  return check.value === '1';
+}
+
+async function getVerifiedSession(token) {
+  const session = verifyPortalToken(String(token || ''));
+  if (!session || session.typ || await isTokenRevoked(token)) return null;
+  return session;
+}
+
+async function revokeSessionToken(token) {
+  const clean = String(token || '').trim();
+  if (!clean) return { ok: true, skipped: true };
+  const payload = verifyPortalToken(clean);
+  if (!payload || payload.typ) return { ok: true, skipped: true };
+  const ttl = Math.ceil((Number(payload.exp) - Date.now()) / 1000);
+  if (ttl <= 0) return { ok: true, skipped: true };
+  const result = await revocationKv(['SET', revocationKey(clean), '1', 'EX', ttl]);
+  if (!result.configured) {
+    if (!isProdEnv()) {
+      _revokedTokensLocal.add(clean);
+      return { ok: true, durable: false };
+    }
+    return { ok: false, error: 'Shramba za strežniški preklic seje ni konfigurirana (KV_REST_API_URL/TOKEN).' };
+  }
+  if (!result.ok) return { ok: false, error: 'Seje ni mogoče trajno razveljaviti, ker skupna shramba trenutno ni dosegljiva.' };
+  return { ok: true, durable: true };
+}
+
 function parseCookies(req) {
   const raw = String((req && req.headers && req.headers.cookie) || '');
   const out = {};
@@ -247,17 +321,12 @@ function appendSetCookie(res, cookieStr) {
   }
 }
 
-function getSessionFromReq(req) {
+async function getSessionFromReq(req) {
   const cookies = parseCookies(req);
-  if (cookies[SESSION_COOKIE]) {
-    const verified = verifyPortalToken(cookies[SESSION_COOKIE]);
-    if (verified) return verified;
-  }
   const auth = String((req && req.headers && req.headers.authorization) || '');
-  if (auth.startsWith('Bearer ')) {
-    return verifyPortalToken(auth.slice(7).trim());
-  }
-  return null;
+  const token = cookies[SESSION_COOKIE] || (auth.startsWith('Bearer ') ? auth.slice(7).trim() : '');
+  if (!token) return null;
+  return getVerifiedSession(token);
 }
 
 function sanitizeReturnTo(raw) {
@@ -294,7 +363,7 @@ function isGoogleConfigured() {
 module.exports = async function handler(req, res) {
   const origin = req.headers && req.headers.origin;
   const isGetOrOpt = req.method === 'GET' || req.method === 'OPTIONS';
-  if (!originAllowed(origin, { allowEmpty: isGetOrOpt })) {
+  if (!requestOriginAllowed(req, { allowEmpty: isGetOrOpt })) {
     return res.status(403).json({ error: 'nedovoljen izvor' });
   }
   if (origin) {
@@ -448,7 +517,7 @@ module.exports = async function handler(req, res) {
 
     // 3) Običajen GET /api/access -> vrne konfiguracijo in morebitno aktivno HttpOnly sejo
     //    Imena monterjev se vrnejo IZKLJUČNO avtenticirani Pisarni (brez javnega razkrivanja zaposlenih).
-    const activeSession = getSessionFromReq(req);
+    const activeSession = await getSessionFromReq(req);
     const showRoster = activeSession && activeSession.role === 'pisarna';
     return res.status(200).json({
       ok: true,
@@ -475,13 +544,19 @@ module.exports = async function handler(req, res) {
 
   const action = String(body.action || '');
   if (action === 'logout') {
+    const cookies = parseCookies(req);
+    const auth = String(req.headers?.authorization || '');
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : (cookies[SESSION_COOKIE] || '');
+    const revocation = await revokeSessionToken(token);
     appendSetCookie(res, buildCookieHeader(SESSION_COOKIE, '', { maxAge: 0, path: '/', secure }));
-    return res.status(200).json({ ok: true });
+    if (!revocation.ok) return res.status(503).json({ ok: false, error: revocation.error, cookieCleared: true });
+    return res.status(200).json({ ok: true, revoked: !!token && !revocation.skipped, durable: revocation.durable !== false });
   }
 
   if (action === 'verify') {
-    const verified = verifyPortalToken(String(body.token || '')) || getSessionFromReq(req);
-    if (!verified) return res.status(401).json({ ok: false, error: 'seja je potekla ali ni veljavna' });
+    const bearer = String(body.token || '').trim();
+    const verified = bearer ? await getVerifiedSession(bearer) : await getSessionFromReq(req);
+    if (!verified || verified.typ) return res.status(401).json({ ok: false, error: 'Seja je potekla, zaključena ali ni veljavna.' });
     return res.status(200).json({ ok: true, session: verified });
   }
 
@@ -537,6 +612,9 @@ module.exports.verifyDetachedHmac = verifyDetachedHmac;
 module.exports.verifySecretCandidate = verifySecretCandidate;
 module.exports.isProdEnv = isProdEnv;
 module.exports.getSessionFromReq = getSessionFromReq;
+module.exports.revokeSessionToken = revokeSessionToken;
+module.exports.isTokenRevoked = isTokenRevoked;
 module.exports.resolveGoogleRole = resolveGoogleRole;
 module.exports.originAllowed = originAllowed;
+module.exports.requestOriginAllowed = requestOriginAllowed;
 module.exports.rateLimited = rateLimited;

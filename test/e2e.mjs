@@ -6,7 +6,11 @@ import { spawn } from 'child_process';
 
 const BASE = process.argv[2] || 'http://localhost:8000';
 let passed = 0, failed = 0;
-const ok = (c, m) => { if (c) { passed++; console.log('  ✓', m); } else { failed++; console.log('  ✗', m); } };
+const diagnostics = [];
+const ok = (c, m, details = '') => {
+  if (c) { passed++; console.log('  ✓', m); }
+  else { failed++; if (details) diagnostics.push({ check: m, details }); console.log('  ✗', m); }
+};
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // samozagon strežnika, če še ni tekoč (CI, sveža okolja) – e2e mora delovati sam
@@ -36,7 +40,13 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 const jsErrors = [];
+const accessRequestOrigins = [];
 page.on('pageerror', (e) => jsErrors.push(String(e).slice(0, 120)));
+page.on('request', (request) => {
+  if (request.url().includes('/api/access') && request.method() === 'POST') {
+    accessRequestOrigins.push(request.headers().origin || '(missing)');
+  }
+});
 await page.setViewport({ width: 1440, height: 900 });
 console.log('E2E →', BASE);
 
@@ -72,7 +82,7 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
   await page.setViewport({ width: 1280, height: 860 });
   const promoCheck = await page.evaluate(() => {
     const cp = document.getElementById('customer-portal');
-    const mainEl = document.querySelector('main');
+    const mainEl = document.getElementById('main-content');
     const tbEl = document.querySelector('.topbar');
     const homeActive = !!document.querySelector('#customer-portal [data-cp-tab="home"].active');
     const prodCards = document.querySelectorAll('#customer-portal [data-promo-cat]').length;
@@ -98,6 +108,7 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
       primaryOk: primaryCount <= 1, mainLocked, tbLocked, paletteBlocked, stillLocked,
     };
   });
+  console.log('E2E landing checks:', JSON.stringify(promoCheck));
   ok(
     promoCheck.open && promoCheck.homeActive && promoCheck.prodCards === 4 && promoCheck.noPublicStaffBtns && promoCheck.heroPhotoOk && promoCheck.singleH1 && promoCheck.salesTitleOk && promoCheck.realMetricsOk && promoCheck.zeroPrices && promoCheck.primaryOk,
     'promocijska stran na /: čista prodajna stran WoodCore® s pravo referenčno fotografijo, 1× h1, zaokrožena social proof podatka, 1–2 delovna dneva, brez javnih gumbov Pisarna/Monter in 0 €'
@@ -172,7 +183,7 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
     const modalTxt = document.getElementById('modal-portal-auth')?.textContent || '';
     const noPasswordLeak = !modalTxt.includes('roksal-kranj') && !modalTxt.includes('OFFICE_PASSWORD') && !document.getElementById('pa-google-auto');
     const cp = document.getElementById('customer-portal');
-    return !!err && !err.hidden && noPasswordLeak && !!cp && !cp.hidden && document.querySelector('main')?.hasAttribute('inert');
+    return !!err && !err.hidden && noPasswordLeak && !!cp && !cp.hidden && document.getElementById('main-content')?.hasAttribute('inert');
   });
   ok(osebjeNoIndex && wrongRejected, 'prijava Pisarne na /osebje (/portal): X-Robots-Tag: noindex, brez neaktivnega Googla in namigov gesla, napačno geslo zavrnjeno (401)');
 
@@ -183,11 +194,18 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
     if (inp) inp.value = pw;
     document.getElementById('portal-auth-submit')?.click();
   }, officeSecret);
+  await sleep(1200);
+  const officeLoginFeedback = await page.evaluate(() => ({
+    error: document.getElementById('pa-err')?.textContent || '',
+    modalOpen: document.getElementById('modal-portal-auth')?.classList.contains('open') || false,
+    portalVisible: !!document.getElementById('customer-portal') && !document.getElementById('customer-portal').hidden,
+  }));
+  console.log('E2E pisarna prijava:', JSON.stringify({ ...officeLoginFeedback, accessRequestOrigins }));
   await page.waitForFunction(() => {
     const cp = document.getElementById('customer-portal');
-    const mainEl = document.querySelector('main');
+    const mainEl = document.getElementById('main-content');
     return cp && cp.hidden && mainEl && !mainEl.hasAttribute('inert') && getComputedStyle(mainEl).visibility === 'visible';
-  }, { timeout: 120000 });
+  }, { timeout: 20000 });
   // Preklopi na privzeti zavihek Ograje za preizkuse CAD Studia (H, A–I)
   await page.evaluate(() => {
     document.querySelector('.tab-btn[data-sub="fence"]')?.click();
@@ -718,6 +736,16 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     'E2E P0 avtentikacija: nepooblaščen inquiry.list vrne 401, po prijavi Pisarne (HttpOnly piškotek) vrne 200'
   );
 
+  // Isključno testni IBAN z veljavno kontrolno vsoto; ni bančni račun Roksala.
+  await page.evaluate(() => {
+    const key = 'roksal-wpc-studio-v1';
+    const saved = JSON.parse(localStorage.getItem(key) || '{}');
+    saved.order = saved.order || {};
+    saved.order.arabaCfg = { ...(saved.order.arabaCfg || {}), iban: 'SI83000000000000000' };
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  await page.reload({ waitUntil: 'networkidle2', timeout: 60000 });
+  await sleep(500);
   await click('.tab-btn[data-tab="out"]');
   await click('.osub[data-o="ex"]');
   await sleep(150);
@@ -737,7 +765,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   await sleep(200);
   const cvAutoOpened = await clientPage.evaluate(() => {
     const cv = document.getElementById('customer-view');
-    const mainInert = document.querySelector('main')?.hasAttribute('inert');
+    const mainInert = document.getElementById('main-content')?.hasAttribute('inert');
     return cv && !cv.hidden && mainInert;
   });
   ok(cvAutoOpened, 'deljiva povezava: odpiranje #share=... samodejno prikaže Pogled za stranko (in zaklene ozadje z inert)');
@@ -862,7 +890,10 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     // 4) Čarovnik korak 5 povratna pasica + neprirezano polje #project-name + oznaka Izpisi & risbe
     document.querySelector('.tab-btn[data-sub="fence"]')?.click();
     document.querySelector('.bsub-page[data-b="fence"] .gen-step[data-step="5"]')?.click();
+    const fenceSegments = document.getElementById('wf-segments');
+    if (fenceSegments) { fenceSegments.value = '5000,0,0'; fenceSegments.dispatchEvent(new Event('input', { bubbles: true })); fenceSegments.dispatchEvent(new Event('change', { bubbles: true })); }
     document.querySelector('.bsub-page[data-b="fence"] [data-gs="next"]')?.click();
+    await new Promise(r => setTimeout(r, 180));
     const wizBannerOk = !document.querySelector('.bsub-page[data-b="fence"] .gs-gen-ok')?.hidden;
     document.querySelector('.tab-btn[data-tab="out"]')?.click();
     document.querySelector('.osub[data-o="sheets"]')?.click();
@@ -874,7 +905,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   ok(liveAudit.ratio >= 7 && liveAudit.ariaModal && liveAudit.hasCloseBtn, `temno uvodno okno berljivo (${liveAudit.ratio}:1, aria-modal + ✕)`);
   ok(liveAudit.m3MainH > 300 && liveAudit.m3MainH <= 760 && liveAudit.m3CanvasH > 300 && liveAudit.m3CanvasH <= 760, `3D platno omejeno na okno tudi ob odprtem drevesu (main=${liveAudit.m3MainH} px, canvas=${liveAudit.m3CanvasH} px)`);
   ok(liveAudit.pointerMoved, 'PhotoView silhueta se premika s PointerEvent vlečenjem');
-  ok(liveAudit.wizBannerOk, 'čarovnik korak 5 prikaže vidno potrditev ob kliku „✓ Generiraj model“');
+  ok(liveAudit.wizBannerOk, 'čarovnik korak 5 prikaže vidno potrditev ob kliku „✓ Generiraj model“', JSON.stringify(liveAudit));
   ok(liveAudit.navLbl.includes('Izpisi') && liveAudit.tbProjOverflow === 'visible', `glava prikaže „${liveAudit.navLbl}“ in ne reže roba #project-name`);
 }
 
@@ -920,8 +951,8 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     // 3) Kupec odpre #share=... povezavo (hashchange samodejno odpre Pogled za stranko in zabeleži „viewed“)
     const hashPart = '#' + shareUrl.split('#')[1];
     window.location.hash = hashPart;
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
-    await new Promise(r => setTimeout(r, 200));
+    // Setting location.hash dispatches hashchange itself; wait for the async server acknowledgment.
+    for (let _i = 0; _i < 60 && !document.querySelector('#cv-pipeline [data-pipe="viewed"].done'); _i++) await new Promise(r => setTimeout(r, 50));
     const afterViewDone = !!document.querySelector('#cv-pipeline [data-pipe="viewed"].done');
 
     const stage1Btn = document.querySelector('#customer-view [data-build-set="1"]');
@@ -932,20 +963,26 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     document.querySelector('#customer-view [data-svg-zoom="in"]')?.click();
     const vb1 = document.querySelector('#customer-view svg.layered-build-svg')?.getAttribute('viewBox') || '';
 
-    // 4) Preveri UPN QR + Stripe gumb, nariši podpis na platno, podpiši in potrdi arabo
+    // 4) UPN QR se prikaže šele po vnosu popolnih podatkov plačnika
+    const nameInp = document.getElementById('cv-client-name');
+    const streetInp = document.getElementById('cv-payer-street');
+    const cityInp = document.getElementById('cv-payer-city');
+    if (nameInp) { nameInp.value = 'Maja Kovač'; nameInp.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (streetInp) { streetInp.value = 'Cesta 12'; streetInp.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (cityInp) { cityInp.value = '4000 Kranj'; cityInp.dispatchEvent(new Event('input', { bubbles: true })); }
     for (let _i = 0; _i < 40 && !document.querySelector('#cv-upn-qr svg'); _i++) await new Promise(r => setTimeout(r, 50));
     const hasUpnQr = !!document.querySelector('#cv-upn-qr svg');
     const hasStripeBtn = document.getElementById('cv-stripe-btn')?.getAttribute('href') === 'https://buy.stripe.com/test_roksal_araba';
-    const nameInp = document.getElementById('cv-client-name');
-    if (nameInp) nameInp.value = 'Maja Kovač';
     const sigC = document.getElementById('cv-sig-canvas');
     const sr = sigC.getBoundingClientRect();
     sigC.dispatchEvent(new PointerEvent('pointerdown', { clientX: sr.left + 30, clientY: sr.top + 50, pointerId: 3, bubbles: true }));
     sigC.dispatchEvent(new PointerEvent('pointermove', { clientX: sr.left + 140, clientY: sr.top + 42, pointerId: 3, bubbles: true }));
     window.dispatchEvent(new PointerEvent('pointerup', { clientX: sr.left + 140, clientY: sr.top + 42, pointerId: 3, bubbles: true }));
     document.getElementById('cv-sign-btn')?.click();
+    for (let _i = 0; _i < 60 && !document.querySelector('#cv-pipeline [data-pipe="signed"].done'); _i++) await new Promise(r => setTimeout(r, 50));
     const afterSignDone = !!document.querySelector('#cv-pipeline [data-pipe="signed"].done');
     document.getElementById('cv-paid-btn')?.click();
+    for (let _i = 0; _i < 60 && !document.querySelector('#cv-pipeline [data-pipe="paid"].done'); _i++) await new Promise(r => setTimeout(r, 50));
     const afterPaidDone = !!document.querySelector('#cv-pipeline [data-pipe="paid"].done');
     document.getElementById('cv-close')?.click();
 
@@ -971,7 +1008,8 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     salesFlow.afterSendDone && salesFlow.afterViewDone &&
     salesFlow.afterSignDone && salesFlow.afterPaidDone && salesFlow.officePaidDone &&
     salesFlow.officeReceiptOk && salesFlow.officeHasSigImg,
-    'Prodajni tok (sent → viewed → signed → paid) in prikaz podpisa stranke v Pisarni'
+    'Prodajni tok (sent → viewed → signed → paid) in prikaz podpisa stranke v Pisarni',
+    JSON.stringify(salesFlow)
   );
 }
 
@@ -1060,7 +1098,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   await sleep(150);
   const custIsolated = await custPortalPage.evaluate(() => {
     const cp = document.getElementById('customer-portal');
-    const mainInert = document.querySelector('main')?.hasAttribute('inert');
+    const mainInert = document.getElementById('main-content')?.hasAttribute('inert');
     const roleDisabled = document.getElementById('role-select')?.disabled;
     const noDeadGoogleBtn = !document.getElementById('cp-google-fill');
     const hasMyProjectsTab = !!document.querySelector('[data-cp-tab="my"]');
@@ -1070,7 +1108,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     const reqFieldsOk = !!document.getElementById('cp-name')?.required && !!document.getElementById('cp-phone')?.required;
     return cp && !cp.hidden && mainInert && roleDisabled && noDeadGoogleBtn && hasMyProjectsTab && primaryCount <= 1 && zeroPrices && hasTrustProof && reqFieldsOk;
   });
-  ok(custIsolated, 'portal Stranka (/izris | ?portal=stranka): PP ZÄUNE model BREZ javnih cen (0 €), brez neaktivnega Google gumba, required polji, ≤1 primary CTA in zaokrožen Roksal social proof (Sunrose 7)');
+  ok(custIsolated, 'portal Stranka (/izris | ?portal=stranka): PP ZÄUNE model BREZ javnih cen (0 €), brez neaktivnega Google gumba, required polji, ≤1 primary CTA in zaokrožen Roksal social proof (Sunrose 7)', await custPortalPage.evaluate(() => JSON.stringify({ hidden: document.getElementById('customer-portal')?.hidden, mainInert: document.getElementById('main-content')?.hasAttribute('inert'), roleDisabled: document.getElementById('role-select')?.disabled, noDeadGoogleBtn: !document.getElementById('cp-google-fill'), hasMyProjectsTab: !!document.querySelector('[data-cp-tab="my"]'), primaryCount: document.getElementById('customer-portal')?.querySelectorAll('.btn.primary').length, prices: /€|\\bEUR\\b/.test(document.getElementById('customer-portal')?.textContent || ''), text: (document.getElementById('customer-portal')?.textContent || '').slice(0, 500), required: [document.getElementById('cp-name')?.required, document.getElementById('cp-phone')?.required] })));
   const lShapeGateNoPrice = await custPortalPage.evaluate(() => {
     document.querySelector('[data-cp-cat="fence-horiz"]')?.click();
     document.querySelector('[data-cp-shape="L"]')?.click();
@@ -1282,16 +1320,17 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   await page.evaluate(() => document.getElementById('btn-portal-switch')?.click());
   await sleep(150);
   await page.evaluate(() => document.getElementById('pa-logout-btn')?.click());
-  await page.waitForFunction(() => {
+  const loggedOutLocked = await page.waitForFunction(() => {
     const cp = document.getElementById('customer-portal');
-    const mainEl = document.querySelector('main');
+    const mainEl = document.getElementById('main-content');
     return cp && !cp.hidden && mainEl && mainEl.hasAttribute('inert') && getComputedStyle(mainEl).visibility === 'hidden';
-  }, { timeout: 8000 });
-  ok(true, 'odjava Pisarne: CAD Studio znova zaklenjen in vrnjen na promocijsko vstopno stran');
+  }, { timeout: 8000 }).then(() => true).catch(() => false);
+  ok(loggedOutLocked, 'odjava Pisarne: CAD Studio znova zaklenjen in vrnjen na promocijsko vstopno stran');
 }
 
 // ================= Povzetek =================
 console.log(`\nE2E povzetek (${BASE}): ${passed} uspelih, ${failed} padlih`);
+if (diagnostics.length) console.log('E2E diagnostika neuspelih preverjanj:', JSON.stringify(diagnostics));
 if (jsErrors.length) console.log('JS napake v brskalniku:', jsErrors.slice(0, 5));
 await browser.close();
 process.exit(failed ? 1 : 0);
