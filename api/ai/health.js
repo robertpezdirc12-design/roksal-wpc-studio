@@ -34,7 +34,7 @@ module.exports = async function handler(req, res) {
   }
   res.setHeader('Cache-Control', 'no-store');
   const trusted = isTrustedCaller(req);
-  const out = { ok: true, sanitize: true };
+  const out = { ok: true, sanitize: true, commit: process.env.VERCEL_GIT_COMMIT_SHA || null };
   if (trusted) {
     out.providers = {
       kado: !!process.env.KADO_API_KEY,
