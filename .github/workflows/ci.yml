@@ -37,7 +37,8 @@ jobs:
           node test/e2e.mjs 2>&1 | tee /tmp/e2e.log
           test_status=${PIPESTATUS[0]}
           if [ "$test_status" -ne 0 ]; then
-            detail=$(tail -n 30 /tmp/e2e.log | tr '\n' ' ' | cut -c1-3500)
+            detail=$(grep -F 'E2E diagnostika neuspelih preverjanj:' /tmp/e2e.log | tail -n 1 | cut -c1-3500)
+            if [ -z "$detail" ]; then detail=$(tail -n 30 /tmp/e2e.log | tr '\n' ' ' | cut -c1-3500); fi
             echo "::error title=E2E diagnostic::$detail"
           fi
           exit "$test_status"
