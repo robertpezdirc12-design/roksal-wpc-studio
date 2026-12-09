@@ -30,6 +30,7 @@ const key = (el, k, opts = {}) => el.dispatchEvent(new dom.window.KeyboardEvent(
 
 const S = await import('../js/state.js');
 const { getSelection, cam } = await import('../js/editor.js');
+const { selectSheetViews } = await import('../js/output.js');
 await import('../js/main.js');
 const { validateFenceForm } = await import('../js/wpcfence.js');
 const { deckParamsFromForm } = await import('../js/deck.js');
@@ -293,6 +294,17 @@ ok(S.state.reports.facade && S.state.reports.facade.fastening.includes('4 sloji'
 ok(S.state.components.some(c => c.group === 'sidranje' && c.profileId === 'vijak-les-6x80'), 'fasada: sidranje prilagojeno podlagi (les)');
 
 console.log('E) Izhodi – merilo listov, opozorila, kosovnica, razrez');
+const filterFixture = [
+  { id: 'plan', name: 'Tloris', entities: [], dims: [] },
+  { id: 'elev', name: 'Pogled', entities: [], dims: [] },
+  { id: 'sect', name: 'Prerez', entities: [], dims: [] },
+  { id: 'detail', name: 'Detajl', entities: [], dims: [] },
+  ...['wf-plan', 'deck-plan', 'wf-elev', 'wf-side', 'deck-boards', 'wf-sect', 'wf-fix', 'wf-rail', 'wf-joint', 'wf-corner', 'wf-anchor'].map(id => ({ id, name: id, entities: [{}], dims: [] })),
+];
+ok(selectSheetViews(filterFixture, 'plan').length === 2, 'filter tloris: prazna predloga izločena, 2 vsebinska lista');
+ok(selectSheetViews(filterFixture, 'elev').length === 3, 'filter pogled: 3 vsebinski listi');
+ok(selectSheetViews(filterFixture, 'sect').length === 1, 'filter prerez: 1 vsebinski list');
+ok(selectSheetViews(filterFixture, 'detail').length === 5, 'filter detajl: 5 vsebinskih listov');
 click(d.querySelector('.tab-btn[data-tab="out"]'));
 click(d.querySelector('.osub[data-o="sheets"]'));
 input(d.getElementById('sheet-scale'), 'auto');
@@ -303,11 +315,14 @@ input(d.getElementById('sheet-scale'), '5');
 click(d.getElementById('sheet-rebuild'));
 ok(d.getElementById('sheet-container').innerHTML.includes('ne prilega'), 'risbe: opozorilo ob prevelikem merilu 1:5');
 ok(d.getElementById('sheet-container').innerHTML.includes('<b>1:5</b>'), 'risbe: merilo 1:5 zapisano v naslovni tabeli');
-input(d.getElementById('sheet-view'), 'plan');
-const planSheetCount = d.querySelectorAll('#sheet-container .sheet-svg').length;
-ok(planSheetCount > 0, `filter tlorisa prikaže liste (št. ${planSheetCount})`);
+const sheetCounts = {};
+for (const [filter, label] of [['plan', 'tloris'], ['elev', 'pogled'], ['sect', 'prerez'], ['detail', 'detajl']]) {
+  input(d.getElementById('sheet-view'), filter);
+  sheetCounts[filter] = d.querySelectorAll('#sheet-container .sheet-svg').length;
+  ok(sheetCounts[filter] > 0, `filter ${label} prikaže vsebinske liste (št. ${sheetCounts[filter]})`);
+}
 input(d.getElementById('sheet-view'), 'all');
-ok(d.querySelectorAll('#sheet-container .sheet-svg').length >= planSheetCount, 'filter vsi pogledi povrne liste');
+ok(d.querySelectorAll('#sheet-container .sheet-svg').length >= sheetCounts.plan, 'filter vsi pogledi povrne liste');
 
 click(d.querySelector('.osub[data-o="bom"]'));
 ok(d.getElementById('bom-tbody').children.length >= 15, 'kosovnica: ' + d.getElementById('bom-tbody').children.length + ' pozicij (ograja+terasa+stopnice)');
