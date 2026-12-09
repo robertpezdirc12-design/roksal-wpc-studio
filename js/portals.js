@@ -2347,7 +2347,7 @@ function renderCustomerPortal() {
   host.innerHTML = `
     <div class="cp-shell">
       <header class="cp-top">
-        <a href="/" class="cp-brand" id="cp-brand-home">
+        <a href="/" class="cp-brand" id="cp-brand-home" aria-label="Roksal WoodCore – na domačo stran">
           <span class="cp-logo">R</span>
           <div>
             <b>Roksal · WoodCore®</b>
@@ -2481,7 +2481,7 @@ function renderCustomerPortal() {
 
 
             <div class="cp-preview-card">
-              <h3>Živi predogled konstrukcije</h3>
+              <h2>Živi predogled konstrukcije</h2>
               ${buildLiveWoodCoreSVG(_cpState)}
               <div class="cp-kpis" id="cp-kpis">
                 <div><span>Površina / obseg</span><b>${+_cpState.lengthMm >= 300 && +_cpState.widthOrHeightMm >= 300 ? `${est.areaM2} m²` : 'Vpišite mere'}</b></div>
