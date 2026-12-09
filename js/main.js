@@ -839,12 +839,19 @@ function renderCustomerView(sharedSnap = null) {
 
   const fbList = Array.isArray(snap.feedback) ? snap.feedback : [];
   const paymentValid = !!normalizeIban(arabaCfg.iban) && validUpnReference(arabaCfg.reference);
-  const upn = paymentValid ? buildUpnQrSVG({
-    payerName: p.client || 'Kupec',
+  const payerNameInitial = String(p.client || getVerifiedGoogleIdentity()?.name || '').trim();
+  const payerStreetInitial = String(p.clientStreet || qf.signature?.payerStreet || '').trim();
+  const payerCityInitial = String(p.clientCity || qf.signature?.payerCity || '').trim();
+  const upn = paymentValid && payerNameInitial && payerStreetInitial && payerCityInitial ? buildUpnQrSVG({
+    payerName: payerNameInitial,
+    payerStreet: payerStreetInitial,
+    payerCity: payerCityInitial,
     amountEur: arabaEur,
     iban: arabaCfg.iban,
     reference: arabaCfg.reference,
     recipientName: arabaCfg.recipient,
+    recipientStreet: arabaCfg.recipientStreet,
+    recipientCity: arabaCfg.recipientCity,
     purpose: `Araba ${arabaCfg.pct}% ponudba ${p.orderNumber || p.number || 'WPC'}`,
   }) : { svg: '' };
 
@@ -882,8 +889,14 @@ function renderCustomerView(sharedSnap = null) {
       </div>
       <p class="hint" style="margin-top:0">Spodaj vpišite svoje podatke, se podpišite s prstom ali miško in poravnajte aro prek mobilne banke (UPN QR)${arabaCfg.stripeUrl ? ' ali kartice (Stripe)' : ''}.</p>
       <div class="row" style="gap:10px;flex-wrap:wrap">
-        <label style="min-width:220px;flex:1" for="cv-client-name">Ime in priimek / naziv naročnika
-          <input id="cv-client-name" value="${escC(p.client || getVerifiedGoogleIdentity()?.name || '')}" placeholder="npr. Janez Novak">
+        <label style="min-width:220px;flex:1" for="cv-client-name">Ime in priimek / naziv plačnika
+          <input id="cv-client-name" value="${escC(p.client || getVerifiedGoogleIdentity()?.name || '')}" placeholder="npr. Janez Novak" autocomplete="name" required>
+        </label>
+        <label style="min-width:220px;flex:1" for="cv-payer-street">Ulica in hišna številka plačnika
+          <input id="cv-payer-street" value="${escC(p.clientStreet || qf.signature?.payerStreet || '')}" placeholder="npr. Glavna ulica 12" autocomplete="street-address" required>
+        </label>
+        <label style="min-width:180px;flex:1" for="cv-payer-city">Poštna številka in kraj plačnika
+          <input id="cv-payer-city" value="${escC(p.clientCity || qf.signature?.payerCity || '')}" placeholder="npr. 1000 Ljubljana" autocomplete="postal-code" required>
         </label>
         <label style="min-width:260px;flex:2" for="cv-client-comment">Komentar ali opomba k izvedbi (izbirno)
           <input id="cv-client-comment" placeholder="npr. Barva antracit, montaža po 15. maju">
@@ -903,7 +916,8 @@ function renderCustomerView(sharedSnap = null) {
         <div class="cv-araba-box" id="cv-araba-box">
           <b style="font-size:13px;display:block;margin-bottom:6px">2. Plačilo arabe (${arabaCfg.pct} % = ${fmtMoneySl(arabaEur)} €)</b>
           <div class="cv-upn-wrap">
-            <div class="cv-upn-qr" id="cv-upn-qr" aria-label="Slovenski UPN QR nalog za mobilno banko">${upn.svg || ''}</div>
+            <div class="cv-upn-qr" id="cv-upn-qr" role="img" aria-label="Slovenski UPN QR nalog za mobilno banko">${upn.svg || ''}</div>
+            <p id="cv-upn-payer-hint" class="muted" role="status" ${upn.svg ? 'hidden' : ''}>Za pravilen UPN QR vnesite plačnikovo ime, ulico in poštno številko ter kraj.</p>
             ${!paymentValid && !arabaCfg.stripeUrl ? '<p class="warn-box red" role="alert">Plačilo trenutno ni mogoče: podatki UPN (IBAN ali sklic) niso veljavni. Obrnite se na Roksal, da vam pošlje popravljeno ponudbo.</p>' : ''}
             <div class="cv-upn-meta">
               <div><span class="muted">Prejemnik:</span> <b>${escC(arabaCfg.recipient)}</b></div>
@@ -1007,17 +1021,28 @@ function renderCustomerView(sharedSnap = null) {
   }
   el('cv-sig-clear')?.addEventListener('click', resetSigPad);
 
-  // Posodobi UPN QR ob spremembi imena plačnika
-  el('cv-client-name')?.addEventListener('change', () => {
-    const nm = el('cv-client-name')?.value?.trim() || 'Kupec';
+  // QR se izriše šele, ko so izpolnjeni vsi obvezni podatki plačnika.
+  const refreshPayerQr = () => {
+    const nm = el('cv-client-name')?.value?.trim() || '';
+    const street = el('cv-payer-street')?.value?.trim() || '';
+    const city = el('cv-payer-city')?.value?.trim() || '';
     const qrHost = el('cv-upn-qr');
-    if (qrHost) {
-      qrHost.innerHTML = buildUpnQrSVG({
-        payerName: nm, amountEur: arabaEur, iban: arabaCfg.iban,
-        reference: arabaCfg.reference, recipientName: arabaCfg.recipient,
-        purpose: `Araba ${arabaCfg.pct}% ponudba ${p.orderNumber || p.number || 'WPC'}`,
-      }).svg;
-    }
+    const hint = el('cv-upn-payer-hint');
+    if (!qrHost) return false;
+    const ready = !!(paymentValid && nm && street && city);
+    qrHost.innerHTML = ready ? buildUpnQrSVG({
+      payerName: nm, payerStreet: street, payerCity: city,
+      amountEur: arabaEur, iban: arabaCfg.iban, reference: arabaCfg.reference,
+      recipientName: arabaCfg.recipient, recipientStreet: arabaCfg.recipientStreet,
+      recipientCity: arabaCfg.recipientCity,
+      purpose: `Araba ${arabaCfg.pct}% ponudba ${p.orderNumber || p.number || 'WPC'}`,
+    }).svg : '';
+    if (hint) hint.hidden = ready;
+    return ready;
+  };
+  ['cv-client-name', 'cv-payer-street', 'cv-payer-city'].forEach((id) => {
+    el(id)?.addEventListener('input', refreshPayerQr);
+    el(id)?.addEventListener('change', refreshPayerQr);
   });
 
   el('cv-copy-upn')?.addEventListener('click', async () => {
@@ -1037,6 +1062,13 @@ function renderCustomerView(sharedSnap = null) {
   el('cv-sign-btn')?.addEventListener('click', async () => {
     const signerName = el('cv-client-name')?.value?.trim() || p.client || 'Stranka';
     const comment = el('cv-client-comment')?.value?.trim() || '';
+    if (!usedStripe && !refreshPayerQr()) {
+      const rec = el('cv-sign-receipt');
+      if (rec) rec.textContent = 'Za potrditev ponudbe vnesite ime, ulico ter poštno številko in kraj plačnika, da bo UPN QR popoln.';
+      el('cv-client-name')?.focus();
+      toast('Manjkajo obvezni podatki plačnika za UPN QR.');
+      return;
+    }
     if (!sigHasInk || !sigCanvas || !sigCanvas.toDataURL) {
       const rec = el('cv-sign-receipt');
       if (rec) rec.textContent = 'Za podpis ponudbe morate podpis ročno narisati v podpisnem polju.';
@@ -1054,6 +1086,8 @@ function renderCustomerView(sharedSnap = null) {
     if (signBtn) { signBtn.disabled = true; signBtn.textContent = 'Shranjujem podpis …'; }
     const signResult = await recordQuoteSignature({
       signerName, comment, sigData,
+      payerStreet: el('cv-payer-street')?.value?.trim() || '',
+      payerCity: el('cv-payer-city')?.value?.trim() || '',
       arabaPct: arabaCfg.pct, arabaEur,
       arabaMethod: usedStripe ? 'stripe' : 'upn',
       paidNow: false,

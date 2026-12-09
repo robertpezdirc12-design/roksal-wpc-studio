@@ -956,12 +956,16 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     document.querySelector('#customer-view [data-svg-zoom="in"]')?.click();
     const vb1 = document.querySelector('#customer-view svg.layered-build-svg')?.getAttribute('viewBox') || '';
 
-    // 4) Preveri UPN QR + Stripe gumb, nariši podpis na platno, podpiši in potrdi arabo
+    // 4) UPN QR se prikaže šele po vnosu popolnih podatkov plačnika
+    const nameInp = document.getElementById('cv-client-name');
+    const streetInp = document.getElementById('cv-payer-street');
+    const cityInp = document.getElementById('cv-payer-city');
+    if (nameInp) { nameInp.value = 'Maja Kovač'; nameInp.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (streetInp) { streetInp.value = 'Cesta 12'; streetInp.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (cityInp) { cityInp.value = '4000 Kranj'; cityInp.dispatchEvent(new Event('input', { bubbles: true })); }
     for (let _i = 0; _i < 40 && !document.querySelector('#cv-upn-qr svg'); _i++) await new Promise(r => setTimeout(r, 50));
     const hasUpnQr = !!document.querySelector('#cv-upn-qr svg');
     const hasStripeBtn = document.getElementById('cv-stripe-btn')?.getAttribute('href') === 'https://buy.stripe.com/test_roksal_araba';
-    const nameInp = document.getElementById('cv-client-name');
-    if (nameInp) nameInp.value = 'Maja Kovač';
     const sigC = document.getElementById('cv-sig-canvas');
     const sr = sigC.getBoundingClientRect();
     sigC.dispatchEvent(new PointerEvent('pointerdown', { clientX: sr.left + 30, clientY: sr.top + 50, pointerId: 3, bubbles: true }));

@@ -1120,6 +1120,10 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
   await updateOfficeInquiryStatus(inq.id, { status: nextStatus });
 
   commit();
+  const projectNameInput = document.getElementById('project-name');
+  if (projectNameInput) projectNameInput.value = state.project.name || '';
+  const projectClientInput = document.getElementById('proj-client');
+  if (projectClientInput) projectClientInput.value = state.project.client || '';
   if (openPhotoview) {
     setTimeout(() => document.getElementById('btn-photoview')?.click(), 60);
     toast(`Povpraševanje ${inq.id} preneseno v Fotomontažo na fotografiji stranke!`);

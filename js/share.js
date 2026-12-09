@@ -699,7 +699,7 @@ export async function recordShareViewed(activeSnap = null) {
 
 export async function recordQuoteSignature({
   signerName, comment = '', sigData = '', arabaPct = 30, arabaEur = 0, arabaMethod = 'upn', paidNow = false,
-  verifiedEmail = '', verifiedSub = '', authProvider = '',
+  verifiedEmail = '', verifiedSub = '', authProvider = '', payerStreet = '', payerCity = '',
 } = {}, activeSnap = null) {
   const nowIso = new Date().toISOString();
   const author = String(signerName || state.project?.client || 'Stranka').trim() || 'Stranka';
@@ -708,6 +708,8 @@ export async function recordQuoteSignature({
   const signature = {
     signerName: author,
     comment: String(comment || '').trim(),
+    payerStreet: String(payerStreet || '').trim().slice(0, 120),
+    payerCity: String(payerCity || '').trim().slice(0, 120),
     sigData: String(sigData || ''),
     arabaPct: Number(arabaPct || 30),
     arabaEur: Number(arabaEur || 0),

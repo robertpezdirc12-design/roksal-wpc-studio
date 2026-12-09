@@ -1047,6 +1047,9 @@ module.exports = async function handler(req, res) {
         const sigIn = body.signature && typeof body.signature === 'object' ? body.signature : {};
         const signerName = String(sigIn.signerName || 'Stranka').slice(0, 120);
         const comment = String(sigIn.comment || '').slice(0, 1000);
+        const payerStreet = String(sigIn.payerStreet || '').trim().slice(0, 120);
+        const payerCity = String(sigIn.payerCity || '').trim().slice(0, 120);
+        if (!payerStreet || !payerCity) return res.status(400).json({ ok: false, error: 'Za podpis in UPN plačilo vnesite ulico ter poštno številko in kraj plačnika.' });
         const sigData = String(sigIn.sigData || '').slice(0, 48000);
         if (!/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(sigData) || sigData.length < 32) {
           return res.status(400).json({ ok: false, error: 'Podpis manjka ali ni veljaven. Ponudba ni bila označena kot podpisana.' });
@@ -1067,6 +1070,8 @@ module.exports = async function handler(req, res) {
         qf.signature = {
           signerName,
           comment,
+          payerStreet,
+          payerCity,
           sigData,
           arabaEur: canonicalAraba,
           arabaPct: canonicalPct,
