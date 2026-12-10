@@ -388,6 +388,18 @@ export function exportPackage() {
   if (dgen?.params) {
     paramLines.push(`Terasa: površina=${Number((dgen.summary && dgen.summary.area) || 0).toFixed(2)} m², višina=${Math.round(+dgen.params.height || 320)} mm, razmik letev=${Math.round(+dgen.params.joistSpacing || 350)} mm.`);
   }
+  const sgen = state.generators?.stairs;
+  if (sgen?.params || sgen?.summary) {
+    const sp = sgen.params || {};
+    const ss = sgen.summary || {};
+    paramLines.push(`Stopnice: višina=${Math.round(+sp.totalHeight || +ss.height || 0)} mm, širina=${Math.round(+sp.width || +ss.width || 0)} mm, stopnic=${Math.round(+ss.steps || 0)}, stopnica=${Number(ss.riser || 0).toFixed(1)}/${Number(ss.tread || 0).toFixed(1)} mm.`);
+  }
+  const fagen = state.generators?.facade;
+  if (fagen?.params || fagen?.summary) {
+    const fp2 = fagen.params || {};
+    const fs = fagen.summary || {};
+    paramLines.push(`Fasada: dolžina=${Math.round(+fp2.length || +fs.length || 0)} mm, višina=${Math.round(+fp2.height || +fs.height || 0)} mm, površina=${Number(fs.areaM2 || 0).toFixed(2)} m², zračnost=${Math.round(Number(fp2.vent ?? fs.vent ?? 30))} mm.`);
+  }
   const readme = [
     `PAKET ZA NAROČILO – ${p.name} (${p.number || ''})`,
     `Naročilo: ${state.order?.number || '—'} · revizija: ${p.rev || 'A'} · datum: ${new Date().toISOString().slice(0, 10)}`,

@@ -1171,22 +1171,36 @@ function initFenceStructuredEditors(refresh) {
         <td class="wf-del"><button type="button" class="btn small icon" data-seg-del="${i}" title="Odstrani odsek" aria-label="Odstrani odsek">✕</button></td>
       </tr>`;
     }).join('');
+    // keep gate hints/validation in sync with segment lengths
+    renderGateRows();
   }
 
   function renderGateRows() {
     const tbody = document.getElementById('wf-gates-rows');
     const ta = document.getElementById('wf-gates');
+    const segTa = document.getElementById('wf-segments');
     if (!tbody || !ta) return;
     const rows = parseGateRows(ta.value);
-    tbody.innerHTML = rows.map((r, i) => `
-      <tr>
+    const segRows = parseSegRows(segTa?.value || '');
+    tbody.innerHTML = rows.map((r, i) => {
+      const segIdx = Math.max(1, parseInt(r.segment, 10) || 1);
+      const segLen = +(segRows[segIdx - 1]?.length) || 0;
+      const segHint = segLen > 0 ? `Odsek ${segIdx}: ${Math.round(segLen)} mm` : `Odsek ${segIdx}: (ni dolžine)`;
+      const pos = +r.pos || 0;
+      const w = +r.width || 0;
+      const over = segLen > 0 && (pos < 0 || pos + w > segLen + 1);
+      const warn = over ? ' title="Vrata presegajo dolžino odseka – preveri pozicijo/širino."' : '';
+      const style = over ? ' style="background:#fff7ed"' : '';
+      return `
+      <tr${style}${warn}>
         <td class="wf-row-num">${i + 1}</td>
-        <td><input data-gate="${i}" data-k="segment" inputmode="numeric" value="${esc(r.segment)}" placeholder="1"></td>
-        <td><input data-gate="${i}" data-k="pos" inputmode="decimal" value="${esc(r.pos)}" placeholder="2000"></td>
-        <td><input data-gate="${i}" data-k="width" inputmode="decimal" value="${esc(r.width)}" placeholder="1000"></td>
+        <td><input data-gate="${i}" data-k="segment" inputmode="numeric" value="${esc(r.segment)}" placeholder="1" title="${esc(segHint)}"></td>
+        <td><input data-gate="${i}" data-k="pos" inputmode="decimal" value="${esc(r.pos)}" placeholder="2000" title="${esc(segHint)} · pozicija od začetka odseka"></td>
+        <td><input data-gate="${i}" data-k="width" inputmode="decimal" value="${esc(r.width)}" placeholder="1000" title="Širina vrat (mm)"></td>
         <td><select data-gate="${i}" data-k="type"><option value="walk"${r.type==='walk'?' selected':''}>walk (peš)</option><option value="drive"${r.type==='drive'?' selected':''}>drive (vozna)</option></select></td>
         <td class="wf-del"><button type="button" class="btn small icon" data-gate-del="${i}" title="Odstrani vrata" aria-label="Odstrani vrata">✕</button></td>
-      </tr>`).join('');
+      </tr>`;
+    }).join('');
     if (!rows.length) {
       tbody.innerHTML = `<tr><td colspan="6" class="muted" style="padding:10px;color:#64748b">Ni vrat/prehodov. Dodaj jih po potrebi.</td></tr>`;
     }
@@ -1220,6 +1234,7 @@ function initFenceStructuredEditors(refresh) {
     ta.value = segRowsToText();
     syncing = false;
     markTouched('wf-segments');
+    renderGateRows();
     refresh();
   }
   function syncTextFromGateRows() {
@@ -1239,6 +1254,7 @@ function initFenceStructuredEditors(refresh) {
     rows.push({ length: '4000', angle: '0', slope: '0', mode: 'follow' });
     ta.value = rows.map(r => `${r.length},${r.angle},${r.slope},${r.mode}`).join('\n');
     renderSegRows();
+    renderGateRows();
     markTouched('wf-segments');
     refresh();
   }
@@ -1321,7 +1337,7 @@ function initFenceStructuredEditors(refresh) {
     if (e.target?.closest('[data-gate]')) syncTextFromGateRows();
   });
   document.getElementById('wf-gates-rows')?.addEventListener('change', (e) => {
-    if (e.target?.closest('[data-gate]')) syncTextFromGateRows();
+    if (e.target?.closest('[data-gate]')) { syncTextFromGateRows(); renderGateRows(); }
   });
   document.getElementById('wf-gates-rows')?.addEventListener('click', (e) => {
     const btn = e.target?.closest('[data-gate-del]');
@@ -1347,7 +1363,7 @@ function initFenceStructuredEditors(refresh) {
   });
 
   // textarea -> table sync (manual/raw mode)
-  document.getElementById('wf-segments')?.addEventListener('input', () => { if (!syncing) renderSegRows(); });
+  document.getElementById('wf-segments')?.addEventListener('input', () => { if (!syncing) { renderSegRows(); renderGateRows(); } });
   document.getElementById('wf-gates')?.addEventListener('input', () => { if (!syncing) renderGateRows(); });
 
   // višinski način: sprememba H0 samo prerenderira H-konec (naklon ostane vir resnice)
@@ -1424,6 +1440,7 @@ export function initFence() {
       else segInp.value = `${firstLen},0,0,follow`;
       document.querySelectorAll('#wf-shape-presets [data-wf-preset]').forEach((b) => b.classList.toggle('active', b === btn));
       editors.renderSegRows();
+      editors.renderGateRows();
       refresh();
     });
   });
