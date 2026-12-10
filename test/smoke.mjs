@@ -61,7 +61,7 @@ const fence = wpcFenceGeometry({
   gap: 5, handrail: true, carriers: true, mount: 'ground',
   gates: [{ segment: 0, pos: 2000, width: 1000 }], cornerElements: true, finishProfiles: true,
 });
-ok(Object.keys(fence.views).length === 9, 'ograja: 9 pogledov risb');
+ok(Object.keys(fence.views).length === 10, 'ograja: 10 pogledov risb (vključno s terenskim profilom)');
 ok(fence.summary.posts === 6, 'ograja: 6 stebrov (vogal štet enkrat – ročni izračun 6)');
 ok(fence.summary.corners === 1, 'ograja: 1 vogal');
 ok(fence.summary.gates === 1, 'ograja: 1 vrata');

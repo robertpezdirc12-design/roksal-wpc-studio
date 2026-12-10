@@ -662,6 +662,77 @@ export function wpcFenceGeometry(o) {
   dAnchor.entities.push(T({ x: -200, y: -520 }, 'beton: vložek + vijak 8×80 (betoniranje) · opeka: kemični vložek 10×80 · les: lesni vijak 6×80', 75));
   dAnchor.entities.push(T({ x: -200, y: 520 }, `DETAJL SIDRANJA V PODLAGO – izbrano: ${mount === 'ground' ? 'beton (v tla)' : substrate}`, 110));
 
+  // ---- terenski profil (vsi odseki) ----
+  const profile = { name: 'Terenski profil ograje', entities: [], dims: [] };
+  {
+    let cx = 0;
+    let prevDrop = 0;
+    for (let i = 0; i < segments.length; i++) {
+      const s = segments[i];
+      const len = lens[i];
+      const d0 = segStartDrop[i];
+      const d1 = segStartDrop[i + 1];
+      const mode = s.mode || 'follow';
+      // tla
+      if (mode === 'step' && s.slope) {
+        const bounds = (bayBoundsBySeg[i] || [0, len]);
+        for (let bi = 0; bi < bounds.length - 1; bi++) {
+          const a = bounds[bi], b = bounds[bi + 1];
+          const da = (num(s.slope, 0) / 100) * a;
+          const db = (num(s.slope, 0) / 100) * b;
+          // raven odsek
+          profile.entities.push(L({ x: cx + a, y: -d0 - da }, { x: cx + b, y: -d0 - da }, 'l-objekt', null, 'ground', genKey, { dash: true }));
+          // stopnica navzdol/navzgor
+          if (Math.abs(db - da) > 0.01) {
+            profile.entities.push(L({ x: cx + b, y: -d0 - da }, { x: cx + b, y: -d0 - db }, 'l-objekt', null, 'ground-step', genKey, { dash: true }));
+          }
+        }
+      } else {
+        profile.entities.push(L({ x: cx, y: -d0 }, { x: cx + len, y: -d1 }, 'l-objekt', null, 'ground', genKey, { dash: true }));
+      }
+      // vrh ograje
+      if (mode === 'step' && s.slope) {
+        const bounds = (bayBoundsBySeg[i] || [0, len]);
+        for (let bi = 0; bi < bounds.length - 1; bi++) {
+          const a = bounds[bi], b = bounds[bi + 1];
+          const da = (num(s.slope, 0) / 100) * a;
+          profile.entities.push(L({ x: cx + a, y: HH - d0 - da }, { x: cx + b, y: HH - d0 - da }, 'l-deske', null, 'fence-top', genKey, { width: 3 }));
+        }
+      } else {
+        profile.entities.push(L({ x: cx, y: HH - d0 }, { x: cx + len, y: HH - d1 }, 'l-deske', null, 'fence-top', genKey, { width: 3 }));
+      }
+      // stebri na mejah razponov
+      const tvals = [...new Set(bays.filter(b => b.seg === i).flatMap(b => [b.from, b.to]))].sort((a, b) => a - b);
+      for (const t of tvals) {
+        const d = groundDropAt(i, t);
+        profile.entities.push(R(cx + t - postW / 2, -d, cx + t + postW / 2, HH - d, 'l-stebri', null, 'post', genKey));
+      }
+      // oznaka odseka
+      profile.entities.push(T({ x: cx + 60, y: HH - d0 + 350 }, `ODSEK ${i + 1} · ${Math.round(len)} mm${s.slope ? ` · ${dn(s.slope, 1)}% ${mode === 'step' ? 'step' : 'follow'}` : ''}`, 130));
+      // dim dolžina
+      profile.dims.push(dim('h', [P(cx, -Math.max(d0, d1) - 500), P(cx + len, -Math.max(d0, d1) - 500)], { off: 0, side: -1, genKey, text: String(Math.round(len)) }));
+      // višinska razlika odseka
+      if (Math.abs(d1 - d0) > 0.1) {
+        profile.dims.push(dim('v', [P(cx + len + 120, -d1), P(cx + len + 120, -d0)], { off: 0, side: 1, genKey, text: dn(d1 - d0, 1) }));
+      }
+      // meja med segmenti
+      if (i < segments.length - 1) {
+        profile.entities.push(L({ x: cx + len, y: -Math.max(d0, d1) - 200 }, { x: cx + len, y: HH - Math.min(d0, d1) + 200 }, 'l-kote', null, 'segment-boundary', genKey, { dash: true }));
+      }
+      prevDrop = d1;
+      cx += len;
+    }
+    // skupna kota
+    profile.dims.push(dim('h', [P(0, -Math.max(...segStartDrop) - 1100), P(totalLen, -Math.max(...segStartDrop) - 1100)], { off: 0, side: -1, genKey, text: `Skupaj ${Math.round(totalLen)}` }));
+    // začetna višina
+    profile.dims.push(dim('v', [P(-400, 0), P(-400, HH)], { off: 0, side: -1, genKey, text: String(HH) }));
+    if (Math.abs(segStartDrop[segments.length]) > 0.1) {
+      profile.entities.push(T({ x: 0, y: HH + 700 }, `TERENSKI PROFIL – skupni padec: ${dn(segStartDrop[segments.length], 1)} mm`, 140));
+    } else {
+      profile.entities.push(T({ x: 0, y: HH + 700 }, 'TERENSKI PROFIL – brez višinske razlike', 140));
+    }
+  }
+
   // ---- količine ----
   const railPieces = bays.length * (carriers ? carrierCount : 0);
   const compsOut = [
@@ -694,7 +765,7 @@ export function wpcFenceGeometry(o) {
     genKey, kind: 'wpcfence', name: o.name || 'WPC ograja',
     params: o,
     views: {
-      'wf-elev': { ...elev }, 'wf-plan': { ...plan }, 'wf-side': { ...side }, 'wf-sect': { ...sect },
+      'wf-elev': { ...elev }, 'wf-plan': { ...plan }, 'wf-side': { ...side }, 'wf-profile': { ...profile }, 'wf-sect': { ...sect },
       'wf-fix': { ...dFix }, 'wf-rail': { ...dRail }, 'wf-joint': { ...dJoint },
       'wf-corner': { ...dCorner }, 'wf-anchor': { ...dAnchor },
     },
@@ -965,7 +1036,7 @@ function chkFalse(id) { const e = document.getElementById(id); return e ? !!e.ch
 
 function showGen(gen, previewId, warnId, notesId) {
   const pv = document.getElementById(previewId);
-  if (pv) pv.innerHTML = genPreviewSVG(gen, 'wf-elev') + genPreviewSVG(gen, 'wf-plan');
+  if (pv) pv.innerHTML = genPreviewSVG(gen, 'wf-elev') + genPreviewSVG(gen, 'wf-plan') + genPreviewSVG(gen, 'wf-profile');
   const w = document.getElementById(warnId);
   // Ne podvajamo informativne vrstice o vogalih v opozorilnih karticah, saj je že v povzetku na desni (#wf-notes)
   const uiWarnings = (gen.warnings || []).filter(x => !x.startsWith('Lomljena ograja:'));

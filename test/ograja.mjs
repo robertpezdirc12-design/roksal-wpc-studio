@@ -41,6 +41,12 @@ console.log('1) Načini terena (follow/step) in padec');
   // stranski pogled mora vsebovati oznako stopničasto
   const sideText = (step.views['wf-side']?.entities || []).filter(e => e.type === 'text').map(e => e.text).join(' | ');
   ok(sideText.includes('stopničasto'), `step: stranski pogled označi stopničasto (${sideText})`);
+
+  // terenski profil mora obstajati in vsebovati oznake odsekov
+  ok(step.views['wf-profile'] && step.views['wf-profile'].entities.length > 0, 'step: terenski profil pogled obstaja');
+  const profText = (step.views['wf-profile']?.entities || []).filter(e => e.type === 'text').map(e => e.text).join(' | ');
+  ok(profText.includes('TERENSKI PROFIL'), `step: terenski profil ima naslov (${profText.slice(0, 60)}...)`);
+  ok(profText.includes('ODSEK 1'), 'step: terenski profil označi odsek');
 }
 
 console.log('2) Tip vrat (walk/drive) se ohrani');
