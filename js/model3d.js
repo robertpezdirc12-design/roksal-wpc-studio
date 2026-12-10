@@ -415,7 +415,7 @@ export function render3DLegend() {
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
   document.addEventListener('click', (e) => {
     const t = e.target;
-    if (!(t instanceof Element) || t.id !== 'm3-legend-toggle') return;
+    if (!t || (typeof Element !== 'undefined' && !(t instanceof Element)) || t.id !== 'm3-legend-toggle') return;
     const body = document.getElementById('m3-legend-body');
     if (!body) return;
     const hidden = body.style.display === 'none';

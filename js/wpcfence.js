@@ -825,12 +825,13 @@ export function wpcFenceGeometry(o) {
   }
 
   // ---- količine ----
-  const railPieces = bays.length * (carriers ? carrierCount : 0);
+  let railPieces = bays.length * (carriers ? carrierCount : 0);
+  if (railComp) { railComp.qty = railPieces; railComp.pieceLen = 0; }
   const compsOut = [
     ...(existingPosts ? [] : [postComp]),
     ...(stiffenerComp ? [stiffenerComp] : []),
     boardComp,
-    ...(railComp ? [{ ...railComp, qty: railPieces, pieceLen: 0 }] : []),
+    ...(railComp ? [railComp] : []),
     ...(handrailComp ? [handrailComp] : []),
     ...(finishComp ? [finishComp] : []),
     ...(cornerComp ? [cornerComp] : []),
@@ -840,10 +841,12 @@ export function wpcFenceGeometry(o) {
     clipComp,
     ...gateComps,
   ];
-  const handrailLen = handrail ? totalLen : 0;
+  let handrailLen = handrail ? totalLen : 0;
 
   // ---- odcepi/kraki (T/X) – enosegmentni priključki na glavno verigo ----
   const branchInfos = [];
+  let extraBranchRailPieces = 0;
+  let extraBranchHandrailLen = 0;
   for (let bi = 0; bi < branches.length; bi++) {
     const b = branches[bi];
     const si = Math.min(Math.max(0, b.atSegment - 1), Math.max(0, segments.length - 1));
@@ -888,6 +891,7 @@ export function wpcFenceGeometry(o) {
             genKey, compId: railComp ? railComp.id : null, name: `Nosilec (krak ${bi + 1})`, profileId: 'al-40x20', profile: `40×20×${Math.round(bayLen)}`, L: bayLen, W: 20, H: 40,
             pos: { x: midx, y: midy, z: z - dMid }, rot: { z: rotZ }, fixing: 'vijak v steber', role: 'carrier'
           }));
+          extraBranchRailPieces += 1;
         }
       }
       // boards
@@ -920,6 +924,17 @@ export function wpcFenceGeometry(o) {
           profile: `sokl ${dn(baseH)} mm`, L: bayLen, W: Math.max(120, postW), H: baseH,
           pos: { x: midx, y: midy, z: baseH / 2 - dMid }, rot: { z: rotZ }, role: 'base', material: 'beton', note: 'sokl/podzidek (gradbeni element)'
         }));
+      }
+      // handrail
+      if (handrail) {
+        const hy = handrailPos === 'zgoraj' ? (HH - 30) : handrailH;
+        const hH = 60;
+        model.push(elBox({
+          genKey, compId: handrailComp ? handrailComp.id : null, name: `Ročaj (krak ${bi + 1})`, profileId: handrailProfile,
+          profile: `${(profileById(handrailProfile) || {}).spec || '40×40'}×${Math.round(bayLen)}`, L: bayLen, W: 40, H: hH,
+          pos: { x: midx, y: midy, z: hy - dMid }, rot: { z: rotZ }, fixing: handrailPos === 'zgoraj' ? 'vijak 5×60 skozi ročaj v stebro' : 'kotnik + vijak 5×60 v stebro', role: 'handrail'
+        }));
+        extraBranchHandrailLen += bayLen;
       }
     }
     // posts 3D (skip junction)
@@ -957,8 +972,32 @@ export function wpcFenceGeometry(o) {
   if (extraBranchLen > 0 && baseComp) {
     baseComp.qty = round((baseComp.qty || 0) + (extraBranchLen / 1000), 2);
   }
-  // schematske 2D entitete za deske krakov (da BOM/screw formula šteje tudi krake)
-  if (extraBranchBoards > 0) {
+  // rail/handrail/finish/board BOM consistency for branches
+  if (extraBranchRailPieces > 0 && railComp) {
+    railPieces += extraBranchRailPieces;
+    railComp.qty = railPieces;
+  }
+  if (extraBranchHandrailLen > 0) {
+    handrailLen += extraBranchHandrailLen;
+  }
+  if (handrailComp) {
+    // m-mode BOM counts 2D entities; keep explicit qty as fallback/consistency
+    handrailComp.qty = round(handrailLen / 1000, 3);
+  }
+  if (finishComp) {
+    // no 2D entities for finish profiles; keep explicit meter qty (main + branches)
+    finishComp.qty = round((totalLen + extraBranchLen) / 1000, 3);
+    finishComp.mode = 'fixed';
+    finishComp.unit = 'm';
+  }
+  // board qty consistency (BOM counts entities, but set explicit qty too)
+  boardComp.qty = (boardPieces.length || 0) + extraBranchBoards;
+  // screw formula counts board entities automatically; keep explicit fallback
+  if (screwComp && screwComp.formula) {
+    screwComp.formula = { ...screwComp.formula, add: (screwComp.formula.add || 0) };
+  }
+  // schematske 2D entitete za deske/ročaj krakov (da BOM šteje tudi krake)
+  if (extraBranchBoards > 0 || (handrail && extraBranchHandrailLen > 0)) {
     let bx = x0 + totalLen + 1200;
     for (const bi2 of branchInfos) {
       const bLen2 = bi2.length;
@@ -966,6 +1005,12 @@ export function wpcFenceGeometry(o) {
       // okvir kraka v elevaciji
       elev.entities.push(R(bx, 0, bx + Math.min(bLen2, 2500), bH, 'l-objekt', null, 'branch-elev', genKey));
       elev.entities.push(T({ x: bx, y: bH + 200 }, `KRAK ${bi2.index} (shematski)`, 120));
+      if (handrail && handrailComp) {
+        const hy2 = handrailPos === 'zgoraj' ? (HH - 60) : (handrailH - 30);
+        const hy2b = handrailPos === 'zgoraj' ? HH : (handrailH + 30);
+        // use actual branch length (not clamped drawing width) so BOM m-length is correct
+        elev.entities.push(R(bx + 10, hy2, bx + 10 + bLen2, hy2b, 'l-letve', handrailComp.id, 'handrail', genKey, { branch: bi2.index }));
+      }
       // dodaj board entitete (štetje za BOM/vijake)
       const usableH = Math.max(0, HH - baseH);
       const bRows = vertical ? 0 : Math.max(1, Math.floor((usableH + gap) / (boardW + gap)));
@@ -991,14 +1036,17 @@ export function wpcFenceGeometry(o) {
     }
   }
 
+  const totalBoardPieces = boardPieces.length + extraBranchBoards;
+  const totalLenAll = totalLen + extraBranchLen;
+  const totalPosts = posts.length + extraBranchPosts;
   const assembly = [
-    { genKey, n: 1, title: 'Izmera in lomljena ograja', desc: `Označite ${segments.length} odsekov (skupaj ${Math.round(totalLen)} mm), ${cornerCount} vogalov in ${gateCount} vratnih mest. Preverite diagonale in višinske razlike.`, items: [], tools: ['meter', 'laserski merilnik', 'vrvica'], time: 45 },
-    { genKey, n: 2, title: 'Razpored stebrov', desc: `Postavite ${posts.length} stebrov (razmik do ${round(maxStep)} mm). Vsak vogalni steber se postavi ENKRAT in služi obema odsekoma.`, items: [{ name: 'Stebri', qty: `${posts.length} kos` }], tools: ['vrtalnik', 'libela', 'kotnik'], time: 90 },
-    { genKey, n: 3, title: mount === 'ground' ? 'Sidranje v tla' : mount === 'slab' ? 'Pritrditev ob rob' : 'Pritrditev v steno', desc: mount === 'ground' ? `Betonski temelji: vkop ${buried} mm, beton C25/30.` : `Sidranje v podlago (${substrate}) – ${posts.length * 2} sidernih mest.`, items: [{ name: anchorComp.name, qty: `${anchorComp.qty} ${anchorComp.unit}` }], tools: ['vrtalnik'], time: 120 },
-    { genKey, n: 4, title: 'Aluminijasti nosilci', desc: carriers ? `Montirajte ${railPieces} nosilcev (${carrierCount} na razpon) in preverite vodoravnost.` : 'Nosilci niso predvideni.', items: carriers ? [{ name: 'Alu nosilci', qty: `${railPieces} kos` }] : [], tools: ['vijačnik', 'libela'], time: 90 },
-    { genKey, n: 5, title: 'WPC deske', desc: `Montirajte ${boardPieces.length} kosov desk (vrste: ${rows || 'navpične'}, reža ${gap} mm). Spoji so nad nosilci – glejte detajl spoja.`, items: [{ name: 'WPC deske', qty: `${boardPieces.length} kos` }, { name: 'Vijaki 5×60', qty: `${boardPieces.length * 2} kos` }], tools: ['vijačnik', 'dist. klinčki'], time: 240 },
+    { genKey, n: 1, title: 'Izmera in lomljena ograja', desc: `Označite ${segments.length} odsekov${branchInfos.length ? ` + ${branchInfos.length} krak(ov)` : ''} (skupaj ${Math.round(totalLenAll)} mm), ${cornerCount} vogalov in ${gateCount} vratnih mest. Preverite diagonale in višinske razlike.`, items: [], tools: ['meter', 'laserski merilnik', 'vrvica'], time: 45 },
+    { genKey, n: 2, title: 'Razpored stebrov', desc: `Postavite ${totalPosts} stebrov (razmik do ${round(maxStep)} mm). Vsak vogalni steber se postavi ENKRAT in služi obema odsekoma.`, items: [{ name: 'Stebri', qty: `${totalPosts} kos` }], tools: ['vrtalnik', 'libela', 'kotnik'], time: 90 },
+    { genKey, n: 3, title: mount === 'ground' ? 'Sidranje v tla' : mount === 'slab' ? 'Pritrditev ob rob' : 'Pritrditev v steno', desc: mount === 'ground' ? `Betonski temelji: vkop ${buried} mm, beton C25/30.` : `Sidranje v podlago (${substrate}) – ${(posts.length + extraBranchPosts) * 2} sidernih mest.`, items: [{ name: anchorComp.name, qty: `${anchorComp.qty} ${anchorComp.unit}` }], tools: ['vrtalnik'], time: 120 },
+    { genKey, n: 4, title: 'Aluminijasti nosilci', desc: carriers ? `Montirajte ${railPieces} nosilcev (${carrierCount} na razpon${extraBranchRailPieces ? `, vklj. ${extraBranchRailPieces} za krake` : ''}) in preverite vodoravnost.` : 'Nosilci niso predvideni.', items: carriers ? [{ name: 'Alu nosilci', qty: `${railPieces} kos` }] : [], tools: ['vijačnik', 'libela'], time: 90 },
+    { genKey, n: 5, title: 'WPC deske', desc: `Montirajte ${totalBoardPieces} kosov desk (vrste: ${rows || 'navpične'}, reža ${gap} mm). Spoji so nad nosilci – glejte detajl spoja.`, items: [{ name: 'WPC deske', qty: `${totalBoardPieces} kos` }, { name: 'Vijaki 5×60', qty: `${totalBoardPieces * 2} kos` }], tools: ['vijačnik', 'dist. klinčki'], time: 240 },
     ...(gateCount ? [{ genKey, n: 6, title: 'Vrata', desc: `Namestite ${gateCount} vratni par: okvir, tečaji, ključavnica.`, items: [{ name: 'Okvir vrat', qty: `${gateCount} kos` }, { name: 'Tečaji', qty: `${gateCount * 2} par` }], tools: ['vijačnik', 'libela'], time: 60 }] : []),
-    { genKey, n: gateCount ? 7 : 6, title: 'Ročaj in zaključki', desc: `${handrail ? `Ročaj na višini ${handrailPos === 'zgoraj' ? 'vrha' : dn(handrailH) + ' mm'}` : 'Ročaj ni predviden'}${finishProfiles ? ', zaključni profili na začetku in koncu' : ''}${cornerCount ? `, ${cornerCount} vogalnih elementov` : ''}.`, items: finishProfiles ? [{ name: 'Zaključni profili', qty: `${Math.ceil(totalLen / 3000)} kos` }] : [], tools: ['vijačnik'], time: 90 },
+    { genKey, n: gateCount ? 7 : 6, title: 'Ročaj in zaključki', desc: `${handrail ? `Ročaj na višini ${handrailPos === 'zgoraj' ? 'vrha' : dn(handrailH) + ' mm'}${extraBranchHandrailLen ? ` (vklj. krake)` : ''}` : 'Ročaj ni predviden'}${finishProfiles ? ', zaključni profili na začetku in koncu' : ''}${cornerCount ? `, ${cornerCount} vogalnih elementov` : ''}.`, items: finishProfiles ? [{ name: 'Zaključni profili', qty: `${Math.ceil(totalLenAll / 3000)} kos` }] : [], tools: ['vijačnik'], time: 90 },
     { genKey, n: gateCount ? 8 : 7, title: 'Kontrola', desc: 'Preverite stabilnost, reže, višino ročaja in vse pritrditve. Geometrija NE nadomesti statičnega preverjanja.', items: [], tools: [], time: 20 },
   ];
 
@@ -1025,11 +1073,11 @@ export function wpcFenceGeometry(o) {
       gateIssues: gateIssues.length,
     },
     reports: {
-      fastening: `Sistem ograje: stebri ${postW}×${postW} (${posts.length} kos, vogali šteti enkrat) → ${carriers ? `alu nosilci ${railPieces} kos (${carrierCount}/razpon) → ` : ''}WPC obloga ${boardPieces.length} kos, vijaki 5×60 + sponke/kotniki. Ročaj: ${handrail ? dn(handrailH) + ' mm' : 'ni predviden'}.`,
+      fastening: `Sistem ograje: stebri ${postW}×${postW} (${totalPosts} kos, vogali šteti enkrat) → ${carriers ? `alu nosilci ${railPieces} kos (${carrierCount}/razpon) → ` : ''}WPC obloga ${totalBoardPieces} kos, vijaki 5×60 + sponke/kotniki. Ročaj: ${handrail ? dn(handrailH) + ' mm' : 'ni predviden'}.`,
       joints: bays.map((b, i) => ({ row: i + 1, pieces: [Math.round(b.len)], joints: [] })).slice(0, 60),
       notes: [
-        `Lomljena ograja: ${slCount(segments.length, 'odsek', 'odseka', 'odseki', 'odsekov')}, ${slCount(cornerCount, 'vogal', 'vogala', 'vogali', 'vogalov')} – vogalni stebri in vogalni elementi se štejejo ENKRAT (brez dvojnega štetja).`,
-        `Skupna dolžina ${Math.round(totalLen)} mm · stebri ${posts.length} · razponi ${bays.length + effGates.length} · deske ${boardPieces.length} kosov.`,
+        `Lomljena ograja: ${slCount(segments.length, 'odsek', 'odseka', 'odseki', 'odsekov')}${branchInfos.length ? ` + ${slCount(branchInfos.length, 'krak', 'kraka', 'kraki', 'krakov')}` : ''}, ${slCount(cornerCount, 'vogal', 'vogala', 'vogali', 'vogalov')} – vogalni stebri in vogalni elementi se štejejo ENKRAT (brez dvojnega štetja).`,
+        `Skupna dolžina ${Math.round(totalLenAll)} mm · stebri ${totalPosts} · razponi ${bays.length + effGates.length} (glavna) · deske ${totalBoardPieces} kosov${branchInfos.length ? ` (vklj. krake)` : ''}.`,
         `Pritrditev: ${mount === 'ground' ? 'v tla (betoniranje)' : mount === 'slab' ? 'ob rob (podnožna plošča)' : `v steno (${substrate})`}.`,
         `Spaji dveh desk so vedno nad nosilcem (glejte detajl spoja), reže ${gap} mm.`,
         ...(segStartDrop[segments.length] ? [`Teren: skupni padec ${dn(segStartDrop[segments.length], 1)} mm; načini segmentov: ${segments.map((s,i)=>`${i+1}:${s.mode || 'follow'}${s.slope ? `(${dn(s.slope,1)}%)` : ''}`).join(', ')}.`] : []),

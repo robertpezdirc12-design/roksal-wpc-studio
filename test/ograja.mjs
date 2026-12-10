@@ -159,6 +159,22 @@ console.log('6) Kraki T/X (enosegmentni odcep) – 3D/BOM/povzetek');
   ok((postsYes?.qty || 0) > (postsNo?.qty || 0), `krak: BOM stebri povečani (${postsNo?.qty} -> ${postsYes?.qty})`);
   // opozorilo
   ok(gen.warnings.some(w => w.includes('Kraki/odcepi')), 'krak: opozorilo prisotno');
+  // BOM: nosilci/ročaj/zaključki se skalirajo za krake
+  const railsNo = (no.components || []).find(c => /nosil/i.test(c.name || ''));
+  const railsYes = (gen.components || []).find(c => /nosil/i.test(c.name || ''));
+  ok((railsYes?.qty || 0) > (railsNo?.qty || 0), `krak: BOM nosilci povečani (${railsNo?.qty} -> ${railsYes?.qty})`);
+  const handNo = (no.components || []).find(c => /ročaj/i.test(c.name || ''));
+  const handYes = (gen.components || []).find(c => /ročaj/i.test(c.name || ''));
+  const handNoLen = (no.model || []).filter(m => m.role === 'handrail').reduce((s,m)=>s+(+m.L||0),0);
+  const handYesLen = (gen.model || []).filter(m => m.role === 'handrail').reduce((s,m)=>s+(+m.L||0),0);
+  ok(handYesLen > handNoLen, `krak: 3D ročaj dolžina večja (${handNoLen} -> ${handYesLen})`);
+  const elevHandNo = (no.views['wf-elev']?.entities || []).filter(e => e?.meta?.role === 'handrail' && e.componentId);
+  const elevHandYes = (gen.views['wf-elev']?.entities || []).filter(e => e?.meta?.role === 'handrail' && e.componentId);
+  ok(elevHandYes.length > elevHandNo.length, `krak: 2D ročaj entitete povečane (${elevHandNo.length} -> ${elevHandYes.length})`);
+  const finishNo = (no.components || []).find(c => /zaključ/i.test(c.name || ''));
+  const finishYes = (gen.components || []).find(c => /zaključ/i.test(c.name || ''));
+  ok((finishYes?.qty || 0) > (finishNo?.qty || 0), `krak: BOM zaključki povečani (${finishNo?.qty} -> ${finishYes?.qty})`);
+  ok((finishNo?.qty || 0) > 0, `krak: zaključki tudi brez krakov > 0 (${finishNo?.qty})`);
   // brez krakov: ni opozorila/številke
   ok((no.summary.branchCount || 0) === 0, 'brez krakov: branchCount=0');
 }
