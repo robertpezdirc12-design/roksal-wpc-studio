@@ -372,6 +372,7 @@ export function wpcFenceGeometry(o) {
     const segBays = bays.filter(b => b.seg === i);
     // sokl/podzidek – označba v čelnem pogledu
     if (baseH > 0) {
+      elev.entities.push(R(x0, 0, x0 + segLen, baseH, 'l-tla', null, 'base', genKey));
       elev.entities.push(L({ x: x0, y: baseH }, { x: x0 + segLen, y: baseH }, 'l-oznake', null, 'base', genKey));
       elev.entities.push(T({ x: x0 + 40, y: Math.max(40, baseH / 2) }, `SOKL ${dn(baseH)} mm`, 90));
     }
@@ -387,6 +388,15 @@ export function wpcFenceGeometry(o) {
       const gy = pts[i].y + Math.sin(dirs[i]) * tMid;
       const rotZ = dirs[i] * 180 / Math.PI;
         const dBay = groundDropAt(i, tMid);
+        // sokl/podzidek (3D vizual) – prikaz podzidka, ne šteje se v kosovnico desk
+        if (baseH > 0) {
+          model.push(elBox({
+            genKey, compId: null, name: `Sokl/podzidek (odsek ${i + 1})`, profileId: null,
+            profile: `sokl ${dn(baseH)} mm`, L: b.len, W: Math.max(120, postW), H: baseH,
+            pos: { x: gx, y: gy, z: baseH / 2 - dBay },
+            rot: { z: rotZ }, role: 'base', material: 'beton', note: 'sokl/podzidek (vizual, ni v kosovnici WPC desk)',
+          }));
+        }
         if (vertical) {
           const nBoards = Math.max(1, Math.floor((b.len - 2 * edge) / (boardW + gap)));
           const stepW = (b.len - 2 * edge) / nBoards;

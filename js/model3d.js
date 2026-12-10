@@ -34,6 +34,7 @@ const ROLE_PREFIX = {
   joist: 'N', pedestal: 'P', fascia: 'O', stringer: 'N', tread: 'D', riser: 'C',
   starter: 'O', finish: 'O', corner: 'O', flash: 'O', mesh: 'O', carrier: 'N',
   anchor: 'T', bracket: 'K', substrate: 'Z', 'base-plate': 'K', plate: 'D', step: 'D',
+  base: 'B',
 };
 
 // ---- tovarna elementa ----
