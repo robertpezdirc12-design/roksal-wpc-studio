@@ -952,6 +952,13 @@ export function initExport() {
     const info = exportPackage();
     toast(`Paket pripravljen: ${info.files} datotek (${info.bom} pozicij kosovnice, ${info.cuts} kosov razreza)`);
   });
+  el('ex-offer-pack')?.addEventListener('click', async () => {
+    const docBtn = document.getElementById('doc-pdf');
+    if (docBtn) docBtn.click();
+    await new Promise(r => setTimeout(r, 900));
+    const info = exportPackage();
+    toast(`Paket za ponudbo pripravljen: PDF + ZIP (${info.files} datotek, ${info.bom} pozicij kosovnice)`);
+  });
   el('ex-preview')?.addEventListener('click', () => {
     document.querySelector('.osub[data-o="doc"]')?.click();
     toast('Tiskalni predogled: strani dokumentacije so pripravljene za tiskanje (PDF)');

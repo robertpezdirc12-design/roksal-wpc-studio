@@ -2383,7 +2383,7 @@ function initActionGuardsAndSafety() {
   const HEAVY_IDS = [
     ...GEN_IDS,
     'doc-generate', 'doc-pdf', 'doc-pdfa', 'sheet-pdf',
-    'ex-zip', 'ex-xlsx', 'ex-ifc', 'ex-step', 'ex-stl', 'ex-3mf', 'ex-glb', 'ex-usdz',
+    'ex-zip', 'ex-offer-pack', 'ex-xlsx', 'ex-ifc', 'ex-step', 'ex-stl', 'ex-3mf', 'ex-glb', 'ex-usdz',
     'cut-run', 'ws-compare', 'ex-ai-text',
   ];
   for (const id of HEAVY_IDS) {
@@ -2404,7 +2404,7 @@ function initActionGuardsAndSafety() {
         const s = el('calc-status');
         if (s) { s.hidden = false; s.innerHTML = '<span class="calc-dot"></span> ⏳ Izračunam geometrijo, kosovnico in 3D model …'; }
       }
-      const cooldown = id === 'doc-pdfa' || id === 'ex-ai-text' || id === 'ex-zip' ? 900 : 120;
+      const cooldown = id === 'doc-pdfa' || id === 'ex-ai-text' || id === 'ex-zip' || id === 'ex-offer-pack' ? 1200 : 120;
       setTimeout(() => {
         delete btn.dataset.busy;
         btn.removeAttribute('aria-busy');
