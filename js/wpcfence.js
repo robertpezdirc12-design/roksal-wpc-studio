@@ -720,13 +720,16 @@ export function wpcFenceGeometry(o) {
           const db = (num(s.slope, 0) / 100) * b;
           // raven odsek
           profile.entities.push(L({ x: cx + a, y: -d0 - da }, { x: cx + b, y: -d0 - da }, 'l-objekt', null, 'ground', genKey, { dash: true }));
+          if (baseH > 0) profile.entities.push(L({ x: cx + a, y: baseH - d0 - da }, { x: cx + b, y: baseH - d0 - da }, 'l-oznake', null, 'base', genKey, { dash: true }));
           // stopnica navzdol/navzgor
           if (Math.abs(db - da) > 0.01) {
             profile.entities.push(L({ x: cx + b, y: -d0 - da }, { x: cx + b, y: -d0 - db }, 'l-objekt', null, 'ground-step', genKey, { dash: true }));
+            if (baseH > 0) profile.entities.push(L({ x: cx + b, y: baseH - d0 - da }, { x: cx + b, y: baseH - d0 - db }, 'l-oznake', null, 'base-step', genKey, { dash: true }));
           }
         }
       } else {
         profile.entities.push(L({ x: cx, y: -d0 }, { x: cx + len, y: -d1 }, 'l-objekt', null, 'ground', genKey, { dash: true }));
+        if (baseH > 0) profile.entities.push(L({ x: cx, y: baseH - d0 }, { x: cx + len, y: baseH - d1 }, 'l-oznake', null, 'base', genKey, { dash: true }));
       }
       // vrh ograje
       if (mode === 'step' && s.slope) {
