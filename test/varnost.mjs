@@ -23,16 +23,20 @@ console.log('1) AI posrednik: izvor, modeli, omejitve, hitrostna vrata');
   // api/ai/*.js so CommonJS (Vercel funkcije) – naložimo jih z rokavom
   process.env.KADO_API_KEY = process.env.KADO_API_KEY || 'test-key-ne-resnicen';
   process.env.CROW_API_KEY = process.env.CROW_API_KEY || 'test-key-ne-resnicen';
+  process.env.BYTEZ_API_KEY = process.env.BYTEZ_API_KEY || 'test-key-ne-resnicen';
   const { readFileSync } = await import('fs');
   const { createRequire } = await import('module');
   const loadCjs = (rel) => {
     const src = readFileSync(new URL(rel, import.meta.url), 'utf8');
     const mod = { exports: {} };
-    new Function('module', 'exports', 'require', 'process', src)(mod, mod.exports, createRequire(import.meta.url), process);
+    const req = createRequire(new URL(rel, import.meta.url));
+    new Function('module', 'exports', 'require', 'process', src)(mod, mod.exports, req, process);
     return mod.exports;
   };
   const chat = loadCjs('../api/ai/chat.js');
-  const models = loadCjs('../api/ai/models.js');
+  // models.js izvaža tudi katalog za chat.js – privzeta izvozna pot ostane funkcija (Vercel handler).
+  const modelsMod = loadCjs('../api/ai/models.js');
+  const models = modelsMod.handler;
   const health = loadCjs('../api/ai/health.js');
   const validOrigin = { origin: 'https://roksal-wpc-studio.vercel.app' };
   // nedovoljen izvor → 403 brez CORS glave
@@ -83,8 +87,8 @@ console.log('1) AI posrednik: izvor, modeli, omejitve, hitrostna vrata');
   res = mockRes();
   await models({ method: 'GET', headers: validOrigin }, res);
   ok(
-    res.body && Array.isArray(res.body.kado) && res.body.kado.includes('kado') && res.body.kado.includes('kado-overflow') && res.body.allowlist === true,
-    'models: allowlist vključuje kado in kado-overflow'
+    Array.isArray(res.body.bytez) && res.body.bytez.includes('Qwen/Qwen3-4B') && res.body.bytez.includes('Qwen/Qwen2.5-VL-7B-Instruct') && Array.isArray(res.body.kado) && res.body.kado.includes('kado') && res.body.kado.includes('kado-overflow') && res.body.allowlist === true,
+    'models: allowlist vključuje brezplačna Bytez modela (besedilo + vizija) ter kado in kado-overflow'
   );
   // preverjanje posredovanja upstreamu: vizija ohrani seznam content, review dobi 1600 tokenov, super-vl se pri besedilu preusmeri na bolt-e4b, safety_identifier je HMAC
   const origFetch = global.fetch;
@@ -123,7 +127,7 @@ console.log('1) AI posrednik: izvor, modeli, omejitve, hitrostna vrata');
       body: { provider: 'crow', model: 'nemotron-3.5-super-vl:free', prompt_id: 'review', max_tokens: 1600, safety_id: 'install12345678', messages: [{ role: 'user', content: 'Preglej projekt' }] },
     }, res);
     const revUp = capturedUpstreams[capturedUpstreams.length - 1]?.payload;
-    ok(revUp?.model === 'nemotron-3.5-bolt-e4b:free' && revUp?.max_tokens === 1600, 'review + usmerjanje: super-vl preusmerjen na bolt-e4b in max_tokens=1600 ohranjen');
+    ok(revUp?.model === 'nemotron-3.5-bolt-e4b:free' && revUp?.max_tokens === 1600, 'review + usmerjanje: vizualni super-vl preusmerjen na besedilni bolt-e4b in max_tokens=1600 ohranjen');
 
     res = mockRes();
     await chat({
@@ -136,6 +140,28 @@ console.log('1) AI posrednik: izvor, modeli, omejitve, hitrostna vrata');
       kadoUp?.model === 'kado-overflow' && typeof kadoUp?.safety_identifier === 'string' && kadoUp.safety_identifier.startsWith('rk_') && kadoUp.safety_identifier !== 'client-raw-id-123',
       'kado-overflow dovoljen in safety_identifier kriptografsko izpeljan (rk_...)'
     );
+
+    // c) Bytez: brezplačni Qwen3-4B za besedilo in Qwen2.5-VL-7B za vizijo – modula se ne zamenjujeta
+    res = mockRes();
+    await chat({
+      method: 'POST',
+      headers: { ...validOrigin, 'x-forwarded-for': '198.51.100.14' },
+      body: { provider: 'bytez', model: 'Qwen/Qwen3-4B', prompt_id: 'intent', max_tokens: 400, safety_id: 'install12345678', messages: [{ role: 'user', content: 'Naredi ograjo 8 m' }] },
+    }, res);
+    const bytezUp = capturedUpstreams[capturedUpstreams.length - 1];
+    ok(
+      res.statusCode === 200 && bytezUp?.url === 'https://api.bytez.com/models/v2/openai/v1/chat/completions' && bytezUp?.payload?.model === 'Qwen/Qwen3-4B',
+      'bytez: besedilni klic uporabi brezplačni Qwen3-4B prek OpenAI-združljive poti'
+    );
+
+    res = mockRes();
+    await chat({
+      method: 'POST',
+      headers: { ...validOrigin, 'x-forwarded-for': '198.51.100.15' },
+      body: { provider: 'bytez', model: 'Qwen/Qwen3-4B', prompt_id: 'vision', safety_id: 'install12345678', messages: [{ role: 'user', content: [{ type: 'text', text: 'Preberi skico' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }] }] },
+    }, res);
+    const bytezVis = capturedUpstreams[capturedUpstreams.length - 1]?.payload;
+    ok(res.statusCode === 200 && bytezVis?.model === 'Qwen/Qwen2.5-VL-7B-Instruct', 'bytez vizija: besedilni model se preusmeri na večmodalni Qwen2.5-VL');
   } finally {
     global.fetch = origFetch;
   }

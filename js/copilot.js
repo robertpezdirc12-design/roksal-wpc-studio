@@ -336,22 +336,32 @@ export function cloudToProposal(out, text) {
 }
 
 const AI_PROVIDER_KEY = 'roksal-copilot-provider';
-const PROVIDER_LABELS = { kado: 'Kado oblak', crow: 'CrowLLM' };
-const PROVIDERS_DEFAULT = { kado: 'kado', crow: 'nemotron-3.5-bolt-e4b:free' };
-// Usmerjanje nalog izključno na dovoljene in v benchmarku potrjene modele:
-// bolt-e4b (0,93 · 2,1–3,5 s), kado-overflow (0,92 · 2,6–4,2 s), kado (0,88 · 5,7 s).
-// Vizualni model nemotron-3.5-super-vl se NIKOLI ne uporablja za besedilne naloge!
+const PROVIDER_LABELS = { bytez: 'Bytez', kado: 'Kado oblak', crow: 'CrowLLM' };
+const PROVIDERS_DEFAULT = { bytez: 'Qwen/Qwen3-4B', kado: 'kado', crow: 'nemotron-3.5-bolt-e4b:free' };
+// Modele izbiramo po KRATKI, potrjeni oznaki (benchmark) – za uporabnika berljivo ime za prikaz pa drži mapa.
+const MODEL_LABELS = {
+  'Qwen/Qwen3-4B': 'Qwen3-4B',
+  'Qwen/Qwen2.5-VL-7B': 'Qwen2.5-VL-7B',
+  'nemotron-3.5-super-vl': 'nemotron-3.5-super-vl:free',
+  'nemotron-3.5-bolt-e4b:free': 'nemotron-3.5-bolt-e4b:free',
+};
+const modelLabel = (id) => MODEL_LABELS[id] || id;
+// Usmerjanje nalog na najkakovostnejši BREZPLAČNI model iz kataloga Bytez (100.000+ modelov):
+//   Qwen3-4B (odprt, brezplačen, zanesljiv JSON + slovenščina) za vse besedilne naloge,
+//   Qwen2.5-VL-7B (odprt, brezplačen, večmodalen) za skice in fotografije.
+// Zaledje ostajata potrjena Kado/CrowLLM, če Bytez ni dosegljiv ali nima ključa.
+// Vizualni model se NIKOLI ne uporablja za besedilne naloge!
 export const TASK_ROUTES = {
-  intent: ['crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'kado:kado'],
-  explain: ['kado:kado-overflow', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado'],
-  customer: ['kado:kado-overflow', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado'],
-  review: ['crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'kado:kado'],
-  vision: ['crow:nemotron-3.5-super-vl:free'],
+  intent: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow'],
+  explain: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow'],
+  customer: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow'],
+  review: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow'],
+  vision: ['bytez:Qwen/Qwen2.5-VL-7B', 'crow:nemotron-3.5-super-vl'],
 };
 const CHAIN_AUTO = [
+  { provider: 'bytez', model: 'Qwen/Qwen3-4B' },
   { provider: 'crow', model: 'nemotron-3.5-bolt-e4b:free' },
   { provider: 'kado', model: 'kado-overflow' },
-  { provider: 'kado', model: 'kado' },
 ];
 
 function selectedProvider() {
@@ -362,6 +372,8 @@ function setSelectedProvider(v) {
 }
 
 async function fetchAi(provider, model, text, promptId = 'intent', wantJson = true, maxTokens = 1200, contentArg = null) {
+  // Kratka oznaka iz benchmarka → polno ime modela, ki ga zahteva strežnik (vizualni modeli).
+  const requestModel = MODEL_LABELS[model] && model === 'Qwen/Qwen2.5-VL-7B' ? 'Qwen/Qwen2.5-VL-7B-Instruct' : model;
   if (!canUseAiCall()) {
     const u = getAiUsage();
     throw new Error(`Dosežen dnevni proračun AI (${u.calls}/${u.limit} klicev)`);
@@ -373,7 +385,7 @@ async function fetchAi(provider, model, text, promptId = 'intent', wantJson = tr
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        provider, model, safety_id: installId(), max_tokens: maxTokens, prompt_id: promptId,
+        provider, model: requestModel, safety_id: installId(), max_tokens: maxTokens, prompt_id: promptId,
         ...(wantJson ? { response_format: { type: 'json_object' } } : {}),
         messages: [{ role: 'user', content: contentArg || text }],
       }),
@@ -390,15 +402,25 @@ async function fetchAi(provider, model, text, promptId = 'intent', wantJson = tr
   }
 }
 
+// 'provider:model' → { provider, model }; model lahko vsebuje dvopičje (npr. 'nemotron-3.5-bolt-e4b:free'),
+// zato razdelimo samo na prvem dvopičju.
+function parseModelRef(ref) {
+  const s = String(ref || '');
+  const i = s.indexOf(':');
+  if (i < 0) return { provider: 'bytez', model: s };
+  return { provider: s.slice(0, i), model: s.slice(i + 1) };
+}
+
 // splošni AI klic prek verige ponudnikov (za pregled, pojasnila, besedila)
 function buildChain(promptId) {
-  if (promptId === 'vision') return [{ provider: 'crow', model: 'nemotron-3.5-super-vl:free' }];
+  if (promptId === 'vision') return [...TASK_ROUTES.vision].map(parseModelRef);
   const sel = selectedProvider();
-  const parse = (s) => { const [p2, m2] = s.split(':'); return { provider: p2, model: m2 }; };
+  // 'provider:model' – model lahko vsebuje dvopičje (npr. končnica :free), zato razdelimo le na prvem.
+  const parse = parseModelRef;
   const dedupe = (list) => {
     const seen = new Set();
     return list.filter(c => {
-      if (c.model === 'nemotron-3.5-super-vl:free') return false; // nikoli za besedilo
+      if (/super-vl|Qwen2\.5-VL/i.test(c.model)) return false; // vizualni modeli nikoli za besedilo
       const k = c.provider + ':' + c.model;
       if (seen.has(k)) return false;
       seen.add(k);
@@ -408,7 +430,7 @@ function buildChain(promptId) {
   const route = (TASK_ROUTES[promptId] || TASK_ROUTES.intent).map(parse);
   if (sel === 'auto') return dedupe([...route, ...CHAIN_AUTO]);
   const chosen = parse(sel);
-  if (!chosen.model || chosen.model === 'nemotron-3.5-super-vl:free') {
+  if (!chosen.model || /super-vl|Qwen2\.5-VL/i.test(chosen.model)) {
     chosen.model = PROVIDERS_DEFAULT[chosen.provider] || 'kado';
   }
   return dedupe([chosen, ...route, ...CHAIN_AUTO]);
@@ -428,7 +450,7 @@ export async function aiStream(promptId, userText, onDelta) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          provider: step.provider, model: step.model, safety_id: installId(),
+          provider: step.provider, model: step.model === 'Qwen/Qwen2.5-VL-7B' ? 'Qwen/Qwen2.5-VL-7B-Instruct' : step.model, safety_id: installId(),
           max_tokens: promptId === 'review' ? 1600 : 1200, prompt_id: promptId, stream: true,
           response_format: { type: 'json_object' },
           messages: [{ role: 'user', content: userText }],
@@ -461,7 +483,7 @@ export async function aiStream(promptId, userText, onDelta) {
       }
       if (!full) throw new Error('prazen tok');
       recordAiCall(promptId);
-      const source = `${PROVIDER_LABELS[step.provider] || step.provider} · ${step.model}`;
+      const source = `${PROVIDER_LABELS[step.provider] || step.provider} · ${modelLabel(step.model)}`;
       onDelta && onDelta(sanitizeKado(full), true, source);
       return { text: sanitizeKado(full), json: extractJSON(full), source };
     } catch (e) {
@@ -841,16 +863,14 @@ export async function visionInterpret(dataUrl, userText) {
     { type: 'image_url', image_url: { url: dataUrl } },
   ];
   // Vizijo podpira izključno večmodalni model (ne padamo na besedilne modele!)
-  const chain = [
-    { provider: 'crow', model: 'nemotron-3.5-super-vl:free' },
-  ];
+  const chain = [...TASK_ROUTES.vision].map(parseModelRef);
   let lastErr = null;
   for (const step of chain) {
     try {
       const r = await fetchAi(step.provider, step.model, prompt, 'vision', true, 1200, content);
       const proposal = r.out ? cloudToProposal(r.out, 'skica') : null;
       if (proposal) {
-        proposal.source = `${PROVIDER_LABELS[step.provider] || step.provider} · ${step.model}`;
+        proposal.source = `${PROVIDER_LABELS[step.provider] || step.provider} · ${modelLabel(step.model)}`;
         return proposal;
       }
     } catch (e) { lastErr = e; }
@@ -1207,6 +1227,10 @@ function initModelSelect() {
     const cur = selectedProvider();
     sel.innerHTML = `
       <option value="auto">Samodejno (veriga)</option>
+      <optgroup label="Bytez (brezplačni modeli)">
+        <option value="bytez:Qwen/Qwen3-4B">Qwen3 4B</option>
+        <option value="bytez:Qwen/Qwen2.5-VL-7B-Instruct">Qwen2.5-VL 7B (slika)</option>
+      </optgroup>
       <optgroup label="Kado">
         <option value="kado:kado">kado</option>
         <option value="kado:kado-overflow">kado-overflow</option>
