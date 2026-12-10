@@ -3277,10 +3277,10 @@ const OAUTH_ERR_MESSAGES = {
 };
 
 async function syncServerAccessSession({ oauthOk = '', oauthErr = '', oauthEmail = '' } = {}) {
-  if (typeof fetch === 'undefined') return;
+  if (typeof fetch === 'undefined') return false;
   try {
     const r = await fetch('/api/access', { credentials: 'same-origin' });
-    if (!r.ok) return;
+    if (!r.ok) return false;
     const j = await r.json().catch(() => ({}));
     const prevGoogle = _googleConfigured;
     _googleConfigured = !!j.googleConfigured;
@@ -3316,7 +3316,7 @@ async function syncServerAccessSession({ oauthOk = '', oauthErr = '', oauthEmail
       });
       bus.emit('google-identity-ready', srvSess);
       if (oauthOk) toast(`✓ Identiteta potrjena z Googlom (${srvSess.email || srvSess.name})`);
-      return;
+      return false;
     }
 
     if (srvSess.role === 'monter') {
@@ -3327,7 +3327,7 @@ async function syncServerAccessSession({ oauthOk = '', oauthErr = '', oauthEmail
         sub: srvSess.sub || '',
         provider: srvSess.provider || 'google',
       });
-      return;
+      return true;
     }
     if (srvSess.role === 'pisarna' && !/[?&]portal=stranka\b/i.test((typeof location !== 'undefined' && location.search) || '')) {
       enterOfficePortal({
@@ -3336,7 +3336,7 @@ async function syncServerAccessSession({ oauthOk = '', oauthErr = '', oauthEmail
         sub: srvSess.sub || '',
         provider: srvSess.provider || 'password',
       });
-      return;
+      return true;
     }
     if (srvSess.role === 'stranka') {
       dismissWelcomeOverlay();
@@ -3346,12 +3346,15 @@ async function syncServerAccessSession({ oauthOk = '', oauthErr = '', oauthEmail
         sub: srvSess.sub || '',
         provider: srvSess.provider || 'google',
       });
+      return true;
     }
+    return false;
   } catch (e) { /* lokalno brez strežnika */ }
+  return false;
 }
 
 // ==================== 5. ZAGON IN URL USMERJANJE ====================
-export function initPortals() {
+export async function initPortals() {
   if (_portalsInitialized) return;
   _portalsInitialized = true;
   if (typeof location !== 'undefined') syncPublicSeo(location.pathname || '/');
@@ -3511,8 +3514,21 @@ export function initPortals() {
   } else if (!isShareLink) {
     dismissWelcomeOverlay();
     restoreCustomerDraft();
-    // Na javni vstopni točki '/' vedno odpremo pristajalno stran; zavihek določa pot (/izris, /ponudba, /projekti).
-    enterCustomerPortal('', { tab: 'home' });
+    // Na javni vstopni točki '/' najprej preveri strežniško sejo: prijavljenega
+    // osebja (veljaven cookie, a potekel/izbrisan lokalni zapis) ne sme najprej
+    // utripniti strankarski portal in nato studio (meritve).
+    const rootShell = el('main-content');
+    if (rootShell) rootShell.style.visibility = 'hidden';
+    const navHandled = await Promise.race([
+      syncServerAccessSession({ oauthOk, oauthErr, oauthEmail }),
+      new Promise((resolve) => setTimeout(() => resolve(false), 2500)),
+    ]);
+    if (rootShell) rootShell.style.visibility = '';
+    if (!navHandled && !getPortalSession()) {
+      enterCustomerPortal('', { tab: 'home' });
+    }
+    syncRoleBodyClasses();
+    return;
   } else {
     // Pri #share=... zaklenemo vlogo kot stranko, da zaprtje ponudbe vrne na promocijsko stran in NE v CAD Studio!
     savePortalSession({ portal: 'stranka', role: 'stranka', name: 'Stranka', exp: Date.now() + 30 * 24 * 3600 * 1000 });
