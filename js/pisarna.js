@@ -276,15 +276,24 @@ function officeWorkspaceData() {
 
 function renderPisarna() {
   const host = el('office-container');
-  if (!host) return;
+  if (!host) {
+    // Zavihek Pisarna se gradi ob nalaganju; ko je pripravljen, ga izrišemo (tudi pri neposredni povezavi /osebje).
+    if (typeof setTimeout !== 'undefined' && !renderPisarna._pending) {
+      renderPisarna._pending = true;
+      setTimeout(() => { renderPisarna._pending = false; renderPisarna(); }, 50);
+    }
+    return;
+  }
   const restrictedPortal = isLockedInstallerSession()
-    || (typeof document !== 'undefined' && document.body?.classList.contains('portal-stranka'));
+    || (typeof document !== 'undefined' && document.body?.classList.contains('portal-stranka') && !document.body?.classList.contains('portal-pisarna'));
   if (restrictedPortal) {
     host.replaceChildren();
     return;
   }
   renderSOV();
   const o = state.order || {};
+  // Predviden termin montaže: uporabi shranjenega ali predlagaj 3 dni naprej (urejevalno polje).
+  const woDateDefault = o.plannedDate || new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
   const phases = phaseStatus();
   const offer = computeOffer();
   const proc = computeProcurement();
@@ -361,7 +370,7 @@ function renderPisarna() {
             ${(ROKSAL_INSTALLERS.length ? ROKSAL_INSTALLERS : [o.installer || 'Monter']).map((nm) => `<option value="${esc(nm)}" ${(o.installer || '') === nm ? 'selected' : ''}>${esc(nm)}</option>`).join('')}
           </select>
         </label>
-        <label>Termin montaže <input id="ord-wo-date" type="date" value="${esc(o.plannedDate || '')}"></label>
+        <label>Termin montaže <input id="ord-wo-date" type="date" value="${esc(woDateDefault)}"></label>
       </div>
       <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap;align-items:flex-end">
         <label class="grow">Navodilo monterju (brez cen)
@@ -896,6 +905,16 @@ export function initPisarna() {
     state.order = { number: 'NR-' + new Date().getFullYear() + '-001', customer: '', object: '', productType: 'WPC ograja', date: new Date().toISOString().slice(0, 10), status: 'v pripravi', confirmed: {}, offer: { status: 'ni izdelana' }, procurement: { status: 'ni izdelan' }, workshop: 'ni začeto', assembly: 'ni začeta' };
   }
   renderPisarna();
+  // Ko je zavihek Pisarna odprt ob nalaganju (npr. /osebje), se vsebina izriše šele ob prikazu,
+  // sicer ostane seznam delovnih nalogov prazen do naslednje spremembe.
+  const officeTab = el('tab-office');
+  const paintWhenVisible = () => {
+    if (!officeTab || officeTab.classList.contains('active')) renderPisarna();
+  };
+  if (typeof MutationObserver !== 'undefined' && officeTab) {
+    new MutationObserver(paintWhenVisible).observe(officeTab, { attributes: true, attributeFilter: ['class'] });
+  }
+  requestAnimationFrame(() => paintWhenVisible());
   bus.on('portal-data-change', () => renderOfficePortalBoxes(false));
   let offTimer = null;
   bus.on('change', () => {

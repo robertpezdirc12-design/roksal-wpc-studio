@@ -58,6 +58,8 @@ body {
 .topbar .btn { background: #22304a; border-color: #2b3a52; color: #dce5f2; }
 .topbar .btn:hover { border-color: #7dd3fc; color: #7dd3fc; }
 .topbar .btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+/* Zaklenjen CAD Studio (inert) je tudi vizualno skrit, ne le nedosegljiv. */
+#main-content[inert], .topbar[inert] { visibility: hidden; }
 .file-btn { display: inline-flex; align-items: center; }
 
 /* ---- zavihki ---- */
@@ -1391,6 +1393,8 @@ body.theme-dark .chip-badge.val{background:#22304d;color:#b8c9f2;border-color:#3
   .topbar .tb-drop{position:fixed;left:10px;right:10px;top:56px;min-width:0}
   .vb-pre,.vb-bars{display:none}
   .panel, .osub-page, .tab-page{max-width:100vw;overflow-x:hidden}
+/* Pult monterja in glava ostanejo znotraj zaslona tudi na 390 px (brez vodoravnega preliva). */
+.monter-portal-bar, .monter-portal-bar *{min-width:0;max-width:100%;overflow-wrap:anywhere}
   table.data{display:block;width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;white-space:normal}
   table.data thead{display:table-header-group;width:auto;table-layout:auto}
   table.data tbody{display:table-row-group;width:auto;table-layout:auto}
@@ -1898,8 +1902,13 @@ body.role-monter #bom-sort option[value="value"] {
   padding: 8px 14px;
   font-size: 13px;
 }
-.mpb-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.mpb-who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mpb-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; max-width: 100%; }
+@media (max-width: 640px) { .mpb-top { align-items: flex-start; } .mpb-actions .btn { flex: 1 1 auto; } }
+.mpb-who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; max-width: 100%; }
+// Na ozkih zaslonih (monterjev telefon) seznami in gumbi ne smejo razsiriti vrstice cez zaslon.
+.mpb-who b, .mpb-who .muted { min-width: 0; overflow-wrap: anywhere; }
+.mpb-who select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.mpb-actions { min-width: 0; max-width: 100%; }
 .mpb-who select { background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 7px; padding: 4px 8px; }
 .mpb-badge { background: #f59e0b; color: #0f172a; font-weight: 800; font-size: 11px; padding: 2px 8px; border-radius: 999px; }
 .mpb-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -2733,7 +2742,6 @@ body.theme-dark .modal-box input[type=checkbox]{accent-color:#6366f1}
   #bom-panel table.data{display:block!important;width:100%;max-width:100%;overflow-x:auto!important;overflow-y:visible;white-space:nowrap;}
   #bom-panel table.data thead,#bom-panel table.data tbody{display:table!important;width:max-content!important;min-width:100%;table-layout:auto!important}
   #bom-panel table.data th,#bom-panel table.data td{display:table-cell!important;white-space:nowrap;min-width:64px;max-width:240px;}
-  body.role-monter #bom-panel table.data th.col-price,body.role-monter #bom-panel table.data td.col-price{display:none!important}
   #bom-panel table.data th:nth-child(3),#bom-panel table.data td:nth-child(3){position:sticky;left:0;z-index:3;min-width:170px;background:var(--v2-surface,#fff)}
   body.theme-dark #bom-panel table.data th:nth-child(3),body.theme-dark #bom-panel table.data td:nth-child(3){background:#171e2e}
   #bom-panel table.data th:nth-child(7),#bom-panel table.data td:nth-child(7){min-width:48px}

@@ -37,6 +37,8 @@ export function registerStudioBridge(fns = {}) {
 
 function applyPermissions() {
   if (typeof document === 'undefined') return;
+  // Pult monterja: če še ni v DOM, ga zgradimo, ko bo stran pripravljena (sicer bar pusti praznino).
+  if (state.user?.role === 'monter' && !el('monter-portal-bar')) scheduleRoleSync();
   if (_studioBridge.applyPermissions) {
     _studioBridge.applyPermissions();
     return;
@@ -246,6 +248,14 @@ export function isLockedInstallerSession() {
 }
 
 // ---- Uveljavitev pravic in strogega skrivanja cen za Monterja in Stranko ----
+// Značko in pult monterja osvežimo, ko so objekti v DOM (po pripravljenosti aplikacije), sicer bar obstane prazen.
+let _roleSyncPending = false;
+function scheduleRoleSync() {
+  if (_roleSyncPending || typeof window === 'undefined') return;
+  _roleSyncPending = true;
+  setTimeout(() => { _roleSyncPending = false; syncRoleBodyClasses(); }, 0);
+}
+
 export function syncRoleBodyClasses() {
   if (typeof document === 'undefined') return;
   const role = state.user?.role || 'upravitelj';
@@ -650,6 +660,11 @@ export async function enterInstallerPortal({ name = 'Monter', email = '', sub = 
   syncRoleBodyClasses();
   applyPermissions();
   document.querySelector('.tab-btn[data-tab="out"]')?.click();
+  // Ko je zavihki vrstica pripravljena, se pult monterja izriše brez zakasnitve.
+  if (!el('monter-portal-bar')) setTimeout(() => renderMonterBar(), 60);
+  // Pult monterja mora biti v DOM takoj, ko je stran pripravljena (tudi ob neposredni povezavi #nalog=).
+  renderMonterBar();
+  scheduleRoleSync();
   setTimeout(() => document.querySelector('.osub[data-o="ws"]')?.click(), 40);
   toast(`🔧 Prijavljen monter: ${name} (cene in ponudbe so skrite)`);
 }
@@ -2099,6 +2114,8 @@ function renderPromoHomeHTML() {
           <li>Brezplačen izris in vzorec po pošti</li>
           <li>Brez registracije in brez obveznosti</li>
           <li>Salon v Kranju · montaža po Sloveniji</li>
+          <li><b>Več kot 9.000</b> zadovoljnih strank</li>
+          <li><b>Več kot 419.000</b> vgrajenih desk WoodCore®</li>
         </ul>
       </div>
     </section>
@@ -2298,7 +2315,7 @@ function renderPromoHomeHTML() {
           <input type="email" id="cp-nl-email" placeholder="vas@email.si" aria-label="E-poštni naslov za e-novice" required>
         </label>
         <label class="cp-nl-consent" for="cp-nl-consent"><input type="checkbox" id="cp-nl-consent" required><span>Izrecno soglašam, da Roksal d.o.o. moj e-poštni naslov uporablja za pošiljanje e-novic in ponudb. Privolitev lahko kadarkoli prekličem. <a href="/zasebnost" target="_blank" rel="noopener">Obvestilo o zasebnosti</a>.</span></label>
-        <button type="submit" class="btn primary" id="cp-nl-btn">Prijavi se</button>
+        <button type="submit" class="btn" id="cp-nl-btn">Prijavi se</button>
       </form>
       <div id="cp-nl-status" class="muted" style="font-size:12px;margin-top:6px" aria-live="polite"></div>
       <p class="muted" style="font-size:12px;margin-top:8px">Iščemo podizvajalce in montažne ekipe: <a href="mailto:info@roksal.com?subject=Podizvajalec%20Roksal">pošljite nam svojo predstavitev</a> ali <button type="button" class="btn small" id="cp-contractor-open">Prijava podizvajalca →</button>. Poslovni partnerji in distributerji: <a href="mailto:info@roksal.com?subject=Poslovno%20partnerstvo">kontaktirajte nas</a>.</p>
@@ -2318,7 +2335,7 @@ function renderPromoHomeHTML() {
           <textarea id="cp-ctr-note" rows="2" placeholder="npr. Montaža teras in ograj, 5 let izkušenj ..."></textarea>
         </label>
         <div class="row" style="margin-top:10px;gap:8px;align-items:center">
-          <button type="button" class="btn primary small" id="cp-ctr-submit">Pošlji prijavo</button>
+          <button type="button" class="btn small" id="cp-ctr-submit">Pošlji prijavo</button>
           <button type="button" class="btn small" id="cp-ctr-cancel">Prekliči</button>
           <span id="cp-ctr-status" class="muted" style="font-size:12px" aria-live="polite"></span>
         </div>
@@ -3034,6 +3051,7 @@ function renderCustomerPortal() {
 
     if (lengthMm < 300 || lengthMm > 100000) {
       setFieldErr('cp-len', 'Vpišite dolžino v mm (najmanj 300 mm, npr. 5000 za 5 m).');
+      showValidationErr('Manjkajo mere: vpišite dolžino v mm (najmanj 300 mm).', 'cp-len');
       const invalidLength = el('cp-len');
       invalidLength?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
       invalidLength?.focus?.({ preventScroll: true });
@@ -3041,16 +3059,19 @@ function renderCustomerPortal() {
     }
     if (isFence && (shape === 'L' || shape === 'U') && (sideBMm < 300 || sideBMm > 100000)) {
       setFieldErr('cp-side-b', 'Vpišite dolžino stranice B v mm (najmanj 300 mm).');
+      showValidationErr('Manjkajo mere: vpišite dolžino stranice B v mm (najmanj 300 mm).', 'cp-side-b');
       el('cp-side-b')?.focus?.();
       return;
     }
     if (isFence && shape === 'U' && (sideCMm < 300 || sideCMm > 100000)) {
       setFieldErr('cp-side-c', 'Vpišite dolžino stranice C v mm (najmanj 300 mm).');
+      showValidationErr('Manjkajo mere: vpišite dolžino stranice C v mm (najmanj 300 mm).', 'cp-side-c');
       el('cp-side-c')?.focus?.();
       return;
     }
     if (widthOrHeightMm < 300 || widthOrHeightMm > 50000) {
       setFieldErr('cp-dim2', `Vpišite polje »${cat.dim2}« v mm (najmanj 300 mm).`);
+      showValidationErr('Manjkajo mere: vpišite višino oz. globino v mm (najmanj 300 mm).', 'cp-dim2');
       el('cp-dim2')?.focus?.();
       return;
     }
@@ -3075,6 +3096,7 @@ function renderCustomerPortal() {
     }
     if (hasErr || !consentPrivacy) {
       // Fokus vedno na prvo neveljavno polje (ime -> telefon -> e-pošta), šele nato na soglasje.
+      if (hasErr && consentPrivacy) showValidationErr('Preverite označena polja (ime, telefon, e-pošta, naslov vzorca).');
       const firstErr = fieldIds.find((id) => el(id)?.getAttribute('aria-invalid') === 'true');
       if (firstErr) el(firstErr)?.focus?.();
       else el('cp-consent-privacy')?.focus?.();

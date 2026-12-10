@@ -1,7 +1,7 @@
 // Deljenje s stranko: samostojen HTML pogled (projekt, povzetek konstrukcij,
 // ponudba, QR povezava do naročila, obvezni opombi o nosilnosti) in besedilni
 // povzetek za sporočila. Datoteka je prenosljiva in deluje brez povezave.
-import { state, commit } from './state.js';
+import { state, commit, bus } from './state.js';
 import { computeOffer } from './pisarna.js';
 import { estimateGenPrice } from './output.js';
 import { genPreviewSVG } from './draw.js';
@@ -635,8 +635,10 @@ export async function copyShareLink() {
         toast(error);
         return { ok: false, url: '', snap: null, error: 'storage_not_confirmed' };
       }
-      if (saved.expiresAt) snap.expiresAt = saved.expiresAt;
+      // Veljavnost (expiresAt) preveri streznik ob vsakem dejanju; vsebine podpisa ne spreminjamo,
+      // sicer se HMAC podpis ponudbe ne ujema vec in stranka podpisa ne more oddati.
       snap._shareSig = saved.shareSig;
+      snap._shareB64 = b64Payload;
       url = buildShareUrl(null, snap);
     } catch (e) {
       toast('Centralna hramba ni dosegljiva. Ponudba ni izdana in povezave ni mogoče deliti.');
@@ -679,6 +681,8 @@ export async function copyShareLink() {
 export async function recordShareViewed(activeSnap = null) {
   const sid = activeSnap?.shareId || state.project?.shareId;
   if (!sid || typeof fetch === 'undefined') return null;
+  // Varnostna mreza: uporabnik nima nikoli svoje kopije povezave brez podpisa iz Pisarne (podpis bi bil zavrnjen).
+  if (!snap._shareSig && typeof console !== 'undefined') console.warn('[share] manjka podpis ponudbe iz Pisarne');
   let response;
   let result;
   try {
@@ -695,6 +699,7 @@ export async function recordShareViewed(activeSnap = null) {
   state.order = state.order || {};
   state.order.quoteFlow = { ...(state.order.quoteFlow || {}), ...qf };
   commit();
+  try { bus.emit('quote-flow-updated', qf); } catch (e) { /* tiho */ }
   appendOpLog('quote.viewed', { shareId: sid, count: qf.viewedCount }).catch(() => {});
   return qf;
 }
@@ -729,7 +734,8 @@ export async function recordQuoteSignature({
       body: JSON.stringify({
         action: 'share.sign', shareId: snap.shareId, signature,
         shareSig: activeSnap?._shareSig || snap._shareSig || '',
-        shareB64: activeSnap?._shareB64 || snap._shareB64 || '',
+        // Vsebino pošljemo iz povezave, po kateri je stranka odprla ponudbo (to je natanko podpisana izdaja).
+        shareB64: activeSnap?._shareB64 || snap._shareB64 || [],
       }),
     });
     result = await response.json().catch(() => ({}));
@@ -783,6 +789,9 @@ export async function markQuotePaid(paidRef = 'Potrjeno plačilo arabe', activeS
     return { ok: false, error: result?.error || `Centralna hramba ni potrdila spremembe (${response.status}).` };
   }
   const qf = { ...getQuoteFlow(), ...result.quoteFlow };
+  // Pisarna mora novo stanje videti takoj v prodajnem toku (brez ročnega osveževanja).
+  state.order = state.order || {};
+  state.order.quoteFlow = { ...(state.order.quoteFlow || {}), ...qf };
   if (!byCustomer && qf.paidVerified) {
     if (state.order) state.order.status = 'potrjeno – araba plačana';
   }
