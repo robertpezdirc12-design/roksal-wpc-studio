@@ -68,6 +68,11 @@ console.log('3) O-oblika (dvorišče) – zunanja oblika + ovira');
   // ovira mora zmanjšati efektivno površino polaganja (board pieces/area covered logic differs) ali biti upoštevana
   ok(Array.isArray(g.warnings), 'O: warnings obstaja');
   ok(Array.isArray(g.model) && g.model.length > 0, 'O: 3D model ima elemente');
+  const obsEnts = (g.views?.['deck-plan']?.entities || []).filter(e => e?.meta?.role === 'obstacle');
+  ok(obsEnts.length === 1, `O: 1 obstacle entity v planu (${obsEnts.length})`);
+  ok(obsEnts[0]?.meta?.obstacleIndex === 0, 'O: obstacleIndex=0');
+  ok((g.views?.['deck-boards']?.entities || []).some(e => e?.meta?.role === 'obstacle' && e?.meta?.obstacleIndex === 0), 'O: obstacle entity v boards pogledu');
+  ok((g.views?.['deck-joists']?.entities || []).some(e => e?.meta?.role === 'obstacle' && e?.meta?.obstacleIndex === 0), 'O: obstacle entity v joists pogledu');
 }
 
 console.log(`\nTerasa testi: ${checks - failed}/${checks} uspešnih`);
