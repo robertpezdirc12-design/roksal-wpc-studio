@@ -455,11 +455,11 @@ export function initStairs() {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }
-  document.getElementById('s-generate')?.addEventListener('click', (event) => {
+  const generateStairsNow = ({ printAfter = false } = {}) => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
     const errors = validateStairsForm();
     presentValidationErrors('s-warnings', errors);
-    if (errors.length) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+    if (errors.length) return false;
     const p = stairsParamsFromForm();
     const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const gen = stairsGeometry(p);
@@ -467,10 +467,11 @@ export function initStairs() {
     gen.params = p;
     applyGenerated(gen);
     try { window.dispatchEvent(new Event('roksal-fit')); } catch (e) { /* tiho */ }
-    const undoToast = () => { undo(); };
     const t = document.getElementById('toast');
     if (t) {
-      t.textContent = `Stopnice generirane: ${gen.summary.steps} stopnic, ${gen.summary.treadPieces} kosov desk`;
+      t.textContent = printAfter
+        ? 'Stopnice generirane – pripravljam ponudbeni paket (PDF)...'
+        : `Stopnice generirane: ${gen.summary.steps} stopnic, ${gen.summary.treadPieces} kosov desk`;
       const ub = document.createElement('button');
       ub.textContent = 'Razveljavi';
       ub.addEventListener('click', () => { undo(); t.classList.remove('show'); });
@@ -478,6 +479,22 @@ export function initStairs() {
       t.classList.add('show');
       setTimeout(() => t.classList.remove('show'), 6000);
     }
+    if (printAfter) {
+      try { window.dispatchEvent(new Event('roksal-doc-refresh')); } catch (e) { /* tiho */ }
+      setTimeout(() => {
+        // osveži tehnične risbe pred tiskom (če uporabnik ni bil na zavihku Izhodi)
+        try { document.getElementById('sheet-rebuild')?.click(); } catch (e) { /* tiho */ }
+        const printBtn = document.getElementById('btn-print') || document.getElementById('sheet-print') || document.getElementById('doc-print');
+        if (printBtn) printBtn.click();
+        else window.print();
+      }, 300);
+    }
+    return true;
+  };
+  document.getElementById('s-generate')?.addEventListener('click', (event) => {
+    const ok = generateStairsNow();
+    if (!ok) { event.preventDefault(); event.stopImmediatePropagation(); }
   });
+  document.getElementById('s-quote-pack')?.addEventListener('click', () => generateStairsNow({ printAfter: true }));
   refresh();
 }

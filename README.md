@@ -21,6 +21,7 @@ Parametrična spletna aplikacija za načrtovanje WPC teras, ograj, stopnic, fasa
 ### Dokumentacija in delavnica
 
 - Kosovnice, tehnične risbe, izračun razreza ter priprava delavniških izpisov.
+- En gumb **“Generiraj + ponudbeni paket (PDF)”** pri ograji, terasi, stopnicah in fasadi (generiranje + tisk/PDF tehničnih risb).
 - Izvozi, ki jih podpirajo posamezni moduli, vključujejo PDF/SVG/DXF, preglednice in CSV ter izbrane 3D/BIM formate. Podrobnosti in obseg posameznega izvoza preverite v vmesniku in testih; ne vsak format je na voljo za vsak tip projekta.
 - Kontrolni seznami za izbrane WoodCore® garancijske pogoje ter informativna orodja za veter in sneg. Ti pregledi niso nadomestilo za projektantski izračun.
 

@@ -671,11 +671,11 @@ export function initFacade() {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }
-  document.getElementById('fa-generate')?.addEventListener('click', (event) => {
+  const generateFacadeNow = ({ printAfter = false } = {}) => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
     const errors = validateFacadeForm();
     presentValidationErrors('fa-warnings', errors);
-    if (errors.length) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+    if (errors.length) return false;
     const p = facadeParamsFromForm();
     const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const gen = facadeGeometry(p);
@@ -683,10 +683,11 @@ export function initFacade() {
     gen.params = p;
     applyGenerated(gen);
     try { window.dispatchEvent(new Event('roksal-fit')); } catch (e) { /* tiho */ }
-    const undoToast = () => { undo(); };
     const t = document.getElementById('toast');
     if (t) {
-      t.textContent = `Fasada generirana: ${gen.summary.zones} delovnih površin, ${gen.summary.boardPieces} kosov desk, ${gen.summary.anchorQty} sider`;
+      t.textContent = printAfter
+        ? 'Fasada generirana – pripravljam ponudbeni paket (PDF)...'
+        : `Fasada generirana: ${gen.summary.zones} delovnih površin, ${gen.summary.boardPieces} kosov desk, ${gen.summary.anchorQty} sider`;
       const ub = document.createElement('button');
       ub.textContent = 'Razveljavi';
       ub.addEventListener('click', () => { undo(); t.classList.remove('show'); });
@@ -694,6 +695,22 @@ export function initFacade() {
       t.classList.add('show');
       setTimeout(() => t.classList.remove('show'), 6000);
     }
+    if (printAfter) {
+      try { window.dispatchEvent(new Event('roksal-doc-refresh')); } catch (e) { /* tiho */ }
+      setTimeout(() => {
+        // osveži tehnične risbe pred tiskom (če uporabnik ni bil na zavihku Izhodi)
+        try { document.getElementById('sheet-rebuild')?.click(); } catch (e) { /* tiho */ }
+        const printBtn = document.getElementById('btn-print') || document.getElementById('sheet-print') || document.getElementById('doc-print');
+        if (printBtn) printBtn.click();
+        else window.print();
+      }, 300);
+    }
+    return true;
+  };
+  document.getElementById('fa-generate')?.addEventListener('click', (event) => {
+    const ok = generateFacadeNow();
+    if (!ok) { event.preventDefault(); event.stopImmediatePropagation(); }
   });
+  document.getElementById('fa-quote-pack')?.addEventListener('click', () => generateFacadeNow({ printAfter: true }));
   refresh();
 }

@@ -1315,10 +1315,12 @@ export function initFence() {
       // osveži dokumentacijo/risbe in odpri tisk
       try { window.dispatchEvent(new Event('roksal-doc-refresh')); } catch (e) { /* tiho */ }
       setTimeout(() => {
-        const printBtn = document.getElementById('btn-print') || document.getElementById('doc-print');
+        // osveži tehnične risbe pred tiskom (če uporabnik ni bil na zavihku Izhodi)
+        try { document.getElementById('sheet-rebuild')?.click(); } catch (e) { /* tiho */ }
+        const printBtn = document.getElementById('btn-print') || document.getElementById('sheet-print') || document.getElementById('doc-print');
         if (printBtn) printBtn.click();
         else window.print();
-      }, 250);
+      }, 300);
     }
     return true;
   };
