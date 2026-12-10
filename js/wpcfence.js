@@ -370,6 +370,11 @@ export function wpcFenceGeometry(o) {
     const segLen = lens[i];
     const segPosts = posts.filter(p => p.seg === i || (i > 0 && p.kind === 'corner' && dist(p, pts[i]) < 2));
     const segBays = bays.filter(b => b.seg === i);
+    // sokl/podzidek – označba v čelnem pogledu
+    if (baseH > 0) {
+      elev.entities.push(L({ x: x0, y: baseH }, { x: x0 + segLen, y: baseH }, 'l-oznake', null, 'base', genKey));
+      elev.entities.push(T({ x: x0 + 40, y: Math.max(40, baseH / 2) }, `SOKL ${dn(baseH)} mm`, 90));
+    }
     // stebri
     const tvals = [...new Set(segBays.flatMap(b => [b.from, b.to]))].sort((a, b) => a - b);
     for (const t of tvals) {
