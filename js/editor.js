@@ -194,6 +194,17 @@ export function pickHandle(worldPt, tolPx = 8) {
         return { ent: e, index: e.type === 'rect' ? [0, 1, 2, 3][i] : i, p: pts[i] };
       }
     }
+    if (e.type === 'rect') {
+      const mids = [
+        { x: (pts[0].x + pts[1].x) / 2, y: pts[0].y, index: 'm-top' },
+        { x: pts[1].x, y: (pts[1].y + pts[2].y) / 2, index: 'm-right' },
+        { x: (pts[2].x + pts[3].x) / 2, y: pts[2].y, index: 'm-bottom' },
+        { x: pts[0].x, y: (pts[3].y + pts[0].y) / 2, index: 'm-left' },
+      ];
+      for (const m of mids) {
+        if (dist(m, worldPt) < tol) return { ent: e, index: m.index, p: m };
+      }
+    }
     if (e.type === 'circle' && Math.abs(dist(e.pts[0], worldPt) - e.r) < tol) {
       return { ent: e, index: 'r', p: worldPt };
     }
@@ -281,6 +292,19 @@ export function render() {
     for (const p of pts) {
       const s = toScreen(p);
       g.fillRect(s.x - 3.5, s.y - 3.5, 7, 7);
+    }
+    if (e.type === 'rect') {
+      const mids = [
+        { x: (pts[0].x + pts[1].x) / 2, y: pts[0].y },
+        { x: pts[1].x, y: (pts[1].y + pts[2].y) / 2 },
+        { x: (pts[2].x + pts[3].x) / 2, y: pts[2].y },
+        { x: pts[0].x, y: (pts[3].y + pts[0].y) / 2 },
+      ];
+      g.fillStyle = '#60a5fa';
+      for (const p of mids) {
+        const s = toScreen(p);
+        g.fillRect(s.x - 3, s.y - 3, 6, 6);
+      }
     }
     if (e.type === 'circle') {
       const s = toScreen({ x: e.pts[0].x + e.r, y: e.pts[0].y });
@@ -415,7 +439,11 @@ export function initEditor(canvasEl) {
         if (i === 0) { h.ent.pts[0].x = wp.x; h.ent.pts[0].y = wp.y; }
         else if (i === 1) { h.ent.pts[1].x = wp.x; h.ent.pts[0].y = wp.y; }
         else if (i === 2) { h.ent.pts[1].x = wp.x; h.ent.pts[1].y = wp.y; }
-        else { h.ent.pts[0].x = wp.x; h.ent.pts[1].y = wp.y; }
+        else if (i === 3) { h.ent.pts[0].x = wp.x; h.ent.pts[1].y = wp.y; }
+        else if (i === 'm-top') { h.ent.pts[0].y = wp.y; }
+        else if (i === 'm-right') { h.ent.pts[1].x = wp.x; }
+        else if (i === 'm-bottom') { h.ent.pts[1].y = wp.y; }
+        else if (i === 'm-left') { h.ent.pts[0].x = wp.x; }
       } else {
         h.ent.pts[h.index] = { x: wp.x, y: wp.y };
       }
