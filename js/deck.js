@@ -941,13 +941,14 @@ export function initDeck() {
     const color = document.getElementById('d-color')?.selectedOptions?.[0]?.textContent?.trim() || p.color || '';
     const price = (typeof estimateGenPrice === 'function') ? estimateGenPrice({ ...gen, params: p }) : null;
     const priceTxt = price && price.total ? `\nOcena materiala: ${String(price.total).replace('.', ',')} € z DDV` : '';
+    const obsTxt = (p.obstacles || []).length ? `, ovire: ${(p.obstacles || []).length}` : '';
     const lines = [
       `Povzetek ponudbe – WPC terasa`,
       `Projekt: ${p.name || 'Terasa'}`,
-      `Mere: ${dims}, smer desk: ${dir}`,
+      `Mere: ${dims}, smer desk: ${dir}${obsTxt}`,
       `Deska: ${profile}, barva: ${color}`,
       `Površina: ${dn(s.areaM2 ?? s.area ?? 0, 2)} m², deske: ${s.boardPieces || 0} kosov, stiki: ${s.joints || 0}`,
-      `Podkonstrukcija: letve ${s.joistPieces || 0}, podnožja: ${s.pedestalQty || 0}${priceTxt}`,
+      `Podkonstrukcija: letve ${s.joistPieces || 0}, podnožja: ${s.pedestalQty || 0}, višina: ${dn(p.height || 0)} mm${priceTxt}`,
       `Opomba: informativni izračun; končno ponudbo potrdi Roksal.`,
     ];
     const text = lines.join('\n');
