@@ -2733,6 +2733,7 @@ body.theme-dark .modal-box input[type=checkbox]{accent-color:#6366f1}
   #bom-panel table.data{display:block!important;width:100%;max-width:100%;overflow-x:auto!important;overflow-y:visible;white-space:nowrap;}
   #bom-panel table.data thead,#bom-panel table.data tbody{display:table!important;width:max-content!important;min-width:100%;table-layout:auto!important}
   #bom-panel table.data th,#bom-panel table.data td{display:table-cell!important;white-space:nowrap;min-width:64px;max-width:240px;}
+  body.role-monter #bom-panel table.data th.col-price,body.role-monter #bom-panel table.data td.col-price{display:none!important}
   #bom-panel table.data th:nth-child(3),#bom-panel table.data td:nth-child(3){position:sticky;left:0;z-index:3;min-width:170px;background:var(--v2-surface,#fff)}
   body.theme-dark #bom-panel table.data th:nth-child(3),body.theme-dark #bom-panel table.data td:nth-child(3){background:#171e2e}
   #bom-panel table.data th:nth-child(7),#bom-panel table.data td:nth-child(7){min-width:48px}

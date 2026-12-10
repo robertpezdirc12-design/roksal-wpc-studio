@@ -14,16 +14,16 @@ global.sessionStorage = {
 };
 
 let passed = 0, failed = 0;
-function ok(cond, msg) {
+function ok(cond, msg, details = '') {
   if (cond) { passed++; console.log('  ✓', msg); }
-  else { failed++; console.error('  ✗ NAPAKA:', msg); }
+  else { failed++; console.error('  ✗ NAPAKA:', msg, details ? JSON.stringify(details) : ''); }
 }
 
-const { state, WOODCORE_COLORS, woodcoreColorsForProfile, profileById, newState, setState, applyGenerated } = await import('../js/state.js');
+const { state, WOODCORE_COLORS, woodcoreColorsForProfile, profileById, newState, setState, applyGenerated, exportJSON } = await import('../js/state.js');
 const { wpcFenceGeometry } = await import('../js/wpcfence.js');
 const { deckGeometry } = await import('../js/deck.js');
 const { facadeGeometry } = await import('../js/facade.js');
-const { computeCut } = await import('../js/output.js');
+const { computeCut, computeBOM } = await import('../js/output.js');
 const { runChecks, runWoodCoreChecks, FIX_ACTIONS } = await import('../js/kontrola.js');
 const { listTemplates } = await import('../js/templates.js');
 const { resolvePortalIntent } = await import('../js/portals.js');
@@ -200,8 +200,42 @@ console.log('5) Predloge WoodCore® (terasa, Romb obstoječi stebrički, Polna-1
 console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda nalog → Monter zaključi primopredajo brez cen');
 {
   const accessMod = createRequire(import.meta.url)('../api/access.js');
+  const { randomUUID } = await import('node:crypto');
+  const fixtureSuffix = randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase();
+  const testWorkOrderId = `DN-TEST-${fixtureSuffix}`;
+  const testPhotoWorkOrderId = `DN-FOTO-${fixtureSuffix}`;
+  const testShareId = `sh-test-${fixtureSuffix}`;
+
+  // Integration fixtures must never use developer/production persistence or send email/webhooks.
+  // This test exercises the local in-process store; actual Postgres needs a dedicated test database.
+  for (const key of [
+    'DATABASE_URL', 'POSTGRES_URL', 'POSTGRES_PRISMA_URL', 'POSTGRES_URL_NON_POOLING',
+    'KV_REST_API_URL', 'KV_REST_API_TOKEN', 'RESEND_API_KEY', 'INQUIRY_WEBHOOK_URL',
+    'VERCEL_ENV', 'ACCESS_SECRET', 'OFFICE_PASSWORD', 'INSTALLER_PINS',
+  ]) delete process.env[key];
+  process.env.NODE_ENV = 'test';
+
   const officeToken = accessMod.signPortalToken({ role: 'pisarna', portal: 'pisarna', name: 'Irena Kranj', exp: Date.now() + 3600000 });
   const markoToken = accessMod.signPortalToken({ role: 'monter', portal: 'monter', name: 'Marko', exp: Date.now() + 3600000 });
+
+  const callAccess = async (method, body = null) => {
+    let code = 200, payload = null;
+    const req = { method, headers: { host: 'localhost:8000', origin: 'http://localhost:8000', 'x-forwarded-for': '127.0.0.20' }, body, socket: { remoteAddress: '127.0.0.20' } };
+    const res = {
+      setHeader() {},
+      getHeader() { return undefined; },
+      status(c) { code = c; return this; },
+      json(p) { payload = p; return this; },
+      end() { return this; },
+    };
+    await accessHandler(req, res);
+    return { code, payload };
+  };
+  const accessHandler = createRequire(import.meta.url)('../api/access.js');
+  const installerLogin = await callAccess('POST', { action: 'login.installer', pin: '1010' });
+  const authenticatedIgorToken = installerLogin.payload?.token || '';
+  ok(installerLogin.code === 200 && installerLogin.payload?.session?.role === 'monter' && installerLogin.payload?.session?.name === 'Igor Lozar' && !!authenticatedIgorToken,
+    'API prijava monterja izda podpisano sejo z vlogo in identiteto, ki ju preveri strežnik');
 
   const callStore = async (method, query = {}, body = null, token = '') => {
     let code = 200, payload = null;
@@ -290,13 +324,35 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
   const savedMaja = rInqList.payload?.inquiries?.find((x) => x.id === assignedInqId);
   ok(rInqList.code === 200 && savedMaja?.customerName === 'Maja Kovač' && savedMaja?.existingPosts === true, 'pisarna z veljavno sejo prebere nedotaknjeno povpraševanje v nabiralniku');
 
+  // Uporabi resnično CAD-generirano stanje z dimenzijami, kosovnico in koraki montaže,
+  // ne ročno izmišljenega payload-a za monterja.
+  setState(newState());
+  state.project.name = 'Izolirani monter test';
+  state.project.number = `TEST-${fixtureSuffix}`;
+  state.order.customer = 'Maja Kovač';
+  const installerGeometry = wpcFenceGeometry({
+    segmentsText: '4000,0,0', height: 1600, postSpacing: 1500,
+    boardProfile: 'wc-romb-67x26', boardDir: 'horizontal', gap: 8, wpcColor: 'rustic-walnut',
+  });
+  applyGenerated(installerGeometry);
+  const installerProjectSnapshot = JSON.parse(exportJSON());
+  // The standard generator uses its default project number; tie this realistic CAD snapshot to the test job.
+  installerProjectSnapshot.project.number = `TEST-${fixtureSuffix}`;
+  const installerBom = computeBOM().map(({ code, name, qty, unit, pieceLenText }) => ({ code, name, qty, unit, pieceLenText }));
+  const generatedDimensionCount = Object.values(installerGeometry.views).reduce((sum, view) => sum + (view.dims?.length || 0), 0);
+  ok(generatedDimensionCount > 0 && installerProjectSnapshot.assembly.length > 0 && installerBom.length > 0,
+    'terenski posnetek uporablja obstoječi generator CAD: kote, kosovnico in montažne korake');
+
   const rWoSave = await callStore('POST', {}, {
     action: 'workorder.save',
     workorder: {
-      id: 'DN-TEST-99',
+      id: testWorkOrderId,
       installer: 'Igor Lozar',
       customer: 'Maja Kovač',
       location: 'Škofja Loka',
+      phone: '041 555 888',
+      projectState: installerProjectSnapshot,
+      bomSummary: installerBom,
       cena: 9999,
       offer: { total: 4800 },
       bom: [{ pos: 1, code: 'WC-ROMB-67', name: 'WoodCore ROMB', qty: 30, cena: 7.8, total: 1200 }],
@@ -305,22 +361,65 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
   }, officeToken);
   ok(rWoSave.code === 200 && rWoSave.payload?.workorder?.cena === undefined && rWoSave.payload?.workorder?.offer === undefined, 'izdani delovni nalog ob shranjevanju odstrani vse finančne podatke');
 
-  const rMarkoList = await callStore('POST', {}, { action: 'workorder.list', installer: 'vsi' }, markoToken);
-  ok(rMarkoList.code === 200 && !rMarkoList.payload?.workorders?.some((w) => w.id === 'DN-TEST-99'), 'monter Marko pri workorder.list NE vidi nalogov monterja Igorja Lozarja');
+  const originalCreatedAt = rWoSave.payload?.workorder?.createdAt;
+  const rWoUpdate = await callStore('POST', {}, {
+    action: 'workorder.save',
+    workorder: { id: testWorkOrderId, installer: 'Igor Lozar', note: 'Posodobljeno navodilo pisarne' },
+  }, officeToken);
+  const rOfficeAssigned = await callStore('POST', {}, { action: 'workorder.list', installer: 'vsi' }, officeToken);
+  const officeAssignedMatches = rOfficeAssigned.payload?.workorders?.filter((w) => w.id === testWorkOrderId) || [];
+  ok(rWoUpdate.code === 200 && officeAssignedMatches.length === 1 && officeAssignedMatches[0].createdAt === originalCreatedAt && officeAssignedMatches[0].note === 'Posodobljeno navodilo pisarne',
+    'ponovna izdaja istega ID-ja posodobi obstoječi nalog (brez podvojitve) in Pisarna vidi isti zapis');
 
-  const rWoGet = await callStore('GET', { nalog: 'DN-TEST-99' }, null);
-  const woJson = JSON.stringify(rWoGet.payload);
-  ok(rWoGet.code === 200 && !woJson.includes('9999') && !woJson.includes('4800') && !woJson.includes('"cena"') && rWoGet.payload.workorder.bom[0].qty === 30 && !('customer' in rWoGet.payload.workorder) && !('phone' in rWoGet.payload.workorder) && !('location' in rWoGet.payload.workorder) && !('projectState' in rWoGet.payload.workorder), 'javni GET ?nalog vrne tehnične količine brez cen, osebnih kontaktov ali celotnega projekta');
+  const rIgorList = await callStore('POST', {}, { action: 'workorder.list', installer: 'vsi' }, authenticatedIgorToken);
+  const assignedOrder = rIgorList.payload?.workorders?.find((w) => w.id === testWorkOrderId);
+  const assignedJson = JSON.stringify(assignedOrder || {});
+  ok(rIgorList.code === 200 && !!assignedOrder && assignedOrder.customer === 'Maja Kovač' && assignedOrder.phone === '041 555 888'
+    && !assignedJson.includes('"cena"') && !assignedJson.includes('"offer"') && !assignedJson.includes('"total"'),
+  'prijavljeni dodeljeni monter vidi kontakt naročnika in svoj nalog, ne pa finančnih polj');
+
+  const rUnauthWoList = await callStore('POST', {}, { action: 'workorder.list' });
+  const rMonterCannotIssue = await callStore('POST', {}, {
+    action: 'workorder.save', workorder: { id: testWorkOrderId, installer: 'Marko', customer: 'Nedovoljen prepis' },
+  }, authenticatedIgorToken);
+  ok(rUnauthWoList.code === 401 && rMonterCannotIssue.code === 403,
+    'API brez seje zavrne seznam nalog, prijavljen monter pa ne more izdajati ali prepisovati nalogov');
+
+  const rMarkoList = await callStore('POST', {}, { action: 'workorder.list', installer: 'vsi' }, markoToken);
+  ok(rMarkoList.code === 200 && !rMarkoList.payload?.workorders?.some((w) => w.id === testWorkOrderId), 'monter Marko pri workorder.list NE vidi nalogov monterja Igorja Lozarja');
+
+  const rWoAssignedGet = await callStore('GET', { nalog: testWorkOrderId }, null, authenticatedIgorToken);
+  const assignedDetail = rWoAssignedGet.payload?.workorder || {};
+  const projectSnapshot = assignedDetail.projectState;
+  const projectViews = Array.isArray(projectSnapshot?.views) ? projectSnapshot.views : [];
+  const projectAssembly = Array.isArray(projectSnapshot?.assembly) ? projectSnapshot.assembly : [];
+  const installerBomRows = Array.isArray(assignedDetail.bomSummary) ? assignedDetail.bomSummary : [];
+  const assignedSnapshotCheck = {
+    code: rWoAssignedGet.code,
+    customer: assignedDetail.customer,
+    projectNumber: projectSnapshot?.project?.number,
+    views: projectViews.map((v) => ({ id: v.id, dims: v.dims?.length || 0 })),
+    assembly: projectAssembly.length,
+    bom: installerBomRows.map((row) => ({ code: row.code, qty: row.qty })),
+  };
+  ok(rWoAssignedGet.code === 200 && assignedDetail.customer === 'Maja Kovač' && projectSnapshot?.project?.number === `TEST-${fixtureSuffix}`
+    && projectViews.some((v) => (v.dims || []).length > 0) && projectAssembly.length > 0
+    && installerBomRows.some((row) => row.qty > 0),
+  'dodeljeni monter odpre isti CAD-posnetek, dimenzije, montažne korake in potrebno količino materiala', assignedSnapshotCheck);
+
+  const rWoPublicGet = await callStore('GET', { nalog: testWorkOrderId }, null);
+  const woJson = JSON.stringify(rWoPublicGet.payload);
+  ok(rWoPublicGet.code === 200 && !woJson.includes('9999') && !woJson.includes('4800') && !woJson.includes('"cena"') && rWoPublicGet.payload.workorder.bom[0].qty === 30 && !('customer' in rWoPublicGet.payload.workorder) && !('phone' in rWoPublicGet.payload.workorder) && !('location' in rWoPublicGet.payload.workorder) && !('projectState' in rWoPublicGet.payload.workorder), 'javni GET ?nalog vrne tehnične količine brez cen, osebnih kontaktov ali celotnega projekta');
 
   const rWoIncomplete = await callStore('POST', {}, {
-    action: 'workorder.complete', id: 'DN-TEST-99',
+    action: 'workorder.complete', id: testWorkOrderId,
     report: { signerName: 'QA brez podpisa', checklist: [] },
   });
   ok(rWoIncomplete.code === 400, 'primopredaja brez PNG podpisa in petih garancijskih potrdil je zavrnjena');
 
   const rWoDone = await callStore('POST', {}, {
     action: 'workorder.complete',
-    id: 'DN-TEST-99',
+    id: testWorkOrderId,
     handover: {
       signerName: 'Maja Kovač',
       installer: 'Igor Lozar',
@@ -333,11 +432,24 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
       ],
       note: 'Montaža zaključena brez pripomb',
       sigData: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+      photoData: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/',
     },
-  });
+  }, authenticatedIgorToken);
   const handoverAudit = rWoDone.payload?.workorder?.handover?.audit;
   ok(rWoDone.code === 200 && rWoDone.payload?.workorder?.status === 'zaključeno' && rWoDone.payload?.workorder?.handover?.signerName === 'Maja Kovač', 'monter odda podpisan primopredajni zapisnik nazaj v Pisarno');
-  ok(handoverAudit?.algorithm === 'SHA-256' && /^[a-f0-9]{64}$/.test(handoverAudit.documentHash) && Number.isFinite(Date.parse(handoverAudit.recordedAt)), 'primopredaja shrani SHA-256 hash dokumenta in čas strežniškega zapisa');
+  const rOfficeCompleted = await callStore('POST', {}, { action: 'workorder.list', installer: 'vsi' }, officeToken);
+  const officeCompleted = rOfficeCompleted.payload?.workorders?.filter((w) => w.id === testWorkOrderId) || [];
+  const officeCompletionCheck = {
+    code: rOfficeCompleted.code,
+    count: officeCompleted.length,
+    status: officeCompleted[0]?.status,
+    photo: officeCompleted[0]?.handover?.photoData,
+    projectNumber: officeCompleted[0]?.projectState?.project?.number,
+  };
+  ok(handoverAudit?.algorithm === 'SHA-256' && /^[a-f0-9]{64}$/.test(handoverAudit.documentHash) && Number.isFinite(Date.parse(handoverAudit.recordedAt))
+    && officeCompleted.length === 1 && officeCompleted[0].status === 'zaključeno' && officeCompleted[0].handover?.photoData === 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/'
+    && officeCompleted[0].projectState?.project?.number === `TEST-${fixtureSuffix}`,
+  'Pisarni se po zaključku vrne isti nalog z dokaznim zapisnikom, fotografijo in izvornim projektom brez duplikata', officeCompletionCheck);
 
   // 7) v1.7.0 / v2.0.0: Fotografija objekta (sanitizacija), 4-stopenjski sledilnik POV-... (GDPR + 0 €) in samodejni prehod faz
   const validPhoto = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
@@ -374,7 +486,7 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
   await callStore('POST', {}, { action: 'inquiry.status', id: fotoId, status: 'v obdelavi', sampleSent: true }, officeToken);
   await callStore('POST', {}, {
     action: 'share.save',
-    shareId: 'sh-tajni-zeton-177',
+    shareId: testShareId,
     snapshot: { sourceInquiryId: fotoId, project: { name: 'Terasa Novak' }, offer: { total: 3450 }, arabaCfg: { iban: 'SI11 0201 0000 0000 000', reference: 'SI00 000020260001' } },
   }, officeToken);
 
@@ -389,18 +501,18 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
     !trackStr.includes('041 999 111') &&
     !trackStr.includes('matej.skrito') &&
     !trackStr.includes('Skrita ulica') &&
-    !trackStr.includes('sh-tajni-zeton-177') &&
+    !trackStr.includes(testShareId) &&
     !trackStr.includes('3450'),
     'v1.7: javno sledenje POV-... vrne status in odpremo vzorca BREZ osebnih podatkov, BREZ cen in BREZ tajnega shareId'
   );
 
   await callStore('POST', {}, {
     action: 'workorder.save',
-    workorder: { id: 'DN-FOTO-17', sourceInquiryId: fotoId, installer: 'Igor Lozar', customer: 'Matej Novak' },
+    workorder: { id: testPhotoWorkOrderId, sourceInquiryId: fotoId, installer: 'Igor Lozar', customer: 'Matej Novak' },
   }, officeToken);
   await callStore('POST', {}, {
     action: 'workorder.complete',
-    id: 'DN-FOTO-17',
+    id: testPhotoWorkOrderId,
     handover: {
       signerName: 'Matej Novak', installer: 'Igor Lozar',
       checklist: [

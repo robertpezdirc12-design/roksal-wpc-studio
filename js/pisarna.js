@@ -702,7 +702,7 @@ function renderPisarna() {
     state.order.id = orderId;
     const wo = await issueInstallerWorkOrder({ installer, plannedDate, note });
     if (!wo) return;
-    const base = typeof location !== 'undefined' ? location.href.split('#')[0].split('?')[0] : '';
+    const base = typeof window !== 'undefined' && window.location ? window.location.href.split('#')[0].split('?')[0] : '';
     const link = `${base}#nalog=${encodeURIComponent(wo.id)}`;
     try { await navigator.clipboard?.writeText(link); } catch (e) { /* tiho */ }
     toast(`Izdani delovni nalog ${wo.id} za monterja ${wo.installer} (brez cen) – povezava kopirana!`);
