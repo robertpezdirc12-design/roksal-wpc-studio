@@ -494,6 +494,12 @@ export function wpcFenceGeometry(o) {
     // kote odseka
     const modeTxt = s.slope ? ` · ${s.mode === 'step' ? 'stopnica' : 'sledi terenu'}` : '';
     elev.entities.push(T({ x: x0 + 60, y: HH + 500 }, `ODSEK ${i + 1} · ${Math.round(segLen)} mm${s.slope ? ` · naklon ${dn(s.slope, 1)} %${modeTxt}` : ''}`, 160));
+    const dHseg = (segStartDrop[i + 1] || 0) - (segStartDrop[i] || 0);
+    const parts = [];
+    if (s.slope || Math.abs(dHseg) > 0.1) parts.push(`ΔH odsek ${dn(dHseg, 1)} mm`);
+    if (s.slope || Math.abs(dHseg) > 0.1) parts.push(`H konec ${dn(HH - (segStartDrop[i + 1] || 0), 1)} mm`);
+    if (baseH > 0) parts.push(`sokl ${dn(baseH)} mm`);
+    if (parts.length) elev.entities.push(T({ x: x0 + 60, y: HH + 320 }, parts.join(' · '), 110));
     elev.dims.push(dim('chain', tvals.map(t => P(x0 + t, HH + 1600)), { off: 0, side: 1, genKey, showTotal: true }));
     elev.dims.push(dim('h', [P(x0, -1100), P(x0 + segLen, -1100)], { off: 0, side: -1, genKey, tol: true }));
     x0 += segLen + 800;
