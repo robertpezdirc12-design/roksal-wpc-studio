@@ -2492,6 +2492,8 @@ function syncDeckObstacleFromSelection() {
   if (!changed) return;
   obsTa.value = rows.map(r => [r.x, r.y, r.w, r.h, (r.label || '').trim()].join(',')).join('\n');
   obsTa.dispatchEvent(new Event('input', { bubbles: true }));
+  const genBtn = document.getElementById('d-generate');
+  if (genBtn) { genBtn.classList.add('needs-regenerate'); genBtn.dataset.dirty2d = '1'; genBtn.style.boxShadow = '0 0 0 2px #f59e0b'; }
   toast('Ovira posodobljena iz 2D pogleda – klikni »Generiraj« za preračun kosovnice/3D.');
 }
 bus.on('entity-drag-end', () => { try { syncDeckObstacleFromSelection(); } catch { /* no-op */ } });

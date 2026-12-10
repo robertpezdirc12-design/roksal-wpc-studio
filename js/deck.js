@@ -936,6 +936,8 @@ export function initDeck() {
         else window.print();
       }, 350);
     }
+    const genBtn = document.getElementById('d-generate');
+    if (genBtn) { genBtn.classList.remove('needs-regenerate'); delete genBtn.dataset.dirty2d; genBtn.style.boxShadow = ''; }
     return true;
   };
   document.getElementById('d-generate')?.addEventListener('click', (event) => {
