@@ -1012,15 +1012,28 @@ function initFenceStructuredEditors(refresh) {
       rows = [{ length: '5000', angle: '0', slope: '0', mode: 'follow' }];
       if (!ta.value.trim()) { syncing = true; ta.value = '5000,0,0,follow'; syncing = false; }
     }
-    tbody.innerHTML = rows.map((r, i) => `
+    const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+    let cum = 0;
+    tbody.innerHTML = rows.map((r, i) => {
+      const len = num(r.length);
+      const slope = num(r.slope);
+      const delta = len * (slope / 100);
+      cum += delta;
+      const deltaTxt = (len > 0 && slope !== 0) ? `${delta > 0 ? '+' : ''}${dn(delta, 1)}` : '0';
+      const cumTxt = `${cum > 0 ? '+' : ''}${dn(cum, 1)}`;
+      const slopeWarn = Math.abs(slope) > 15 ? ' style="color:#b45309;font-weight:600"' : '';
+      return `
       <tr>
         <td class="wf-row-num">${i + 1}</td>
         <td><input data-seg="${i}" data-k="length" inputmode="decimal" value="${esc(r.length)}" placeholder="5000"></td>
         <td><input data-seg="${i}" data-k="angle" inputmode="decimal" value="${esc(r.angle)}" placeholder="0"></td>
         <td><input data-seg="${i}" data-k="slope" inputmode="decimal" value="${esc(r.slope)}" placeholder="0"></td>
         <td><select data-seg="${i}" data-k="mode"><option value="follow"${r.mode==='follow'?' selected':''}>follow (sledi)</option><option value="step"${r.mode==='step'?' selected':''}>step (stopnica)</option></select></td>
+        <td${slopeWarn}>${deltaTxt}</td>
+        <td${slopeWarn}>${cumTxt}</td>
         <td class="wf-del"><button type="button" class="btn small icon" data-seg-del="${i}" title="Odstrani odsek" aria-label="Odstrani odsek">✕</button></td>
-      </tr>`).join('');
+      </tr>`;
+    }).join('');
   }
 
   function renderGateRows() {
