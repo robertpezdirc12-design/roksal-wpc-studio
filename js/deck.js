@@ -754,6 +754,53 @@ export function initDeck() {
     if (!ok) { event.preventDefault(); event.stopImmediatePropagation(); }
   });
   document.getElementById('d-quote-pack')?.addEventListener('click', () => generateDeckNow({ printAfter: true }));
+  document.getElementById('d-copy-summary')?.addEventListener('click', async () => {
+    clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
+    const errors = validateDeckForm();
+    presentValidationErrors('d-warnings', errors);
+    if (errors.length) {
+      if (wizardOn) {
+        const step1Ids = new Set(['d-name', 'd-l', 'd-l-src', 'd-w', 'd-w-src', 'd-shape', 'd-poly', 'd-obstacles']);
+        const firstId = errors[0]?.id;
+        if (firstId) setDeckWizardStep(step1Ids.has(firstId) ? 1 : 2);
+      }
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = `Povzetek ni na voljo – ${errors[0].message || 'preveri vnos.'}`; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 4500); }
+      return;
+    }
+    const p = deckParamsFromForm();
+    const gen = deckGeometry(p);
+    const s = gen.summary || {};
+    const dims = p.mode === 'poly' ? `poligon (${(p.poly || []).length} točk)` : `${dn(p.length, 0)} × ${dn(p.width, 0)} mm`;
+    const dir = p.boardDir === 'width' ? 'vzdolž širine' : 'vzdolž dolžine';
+    const profile = document.getElementById('d-board-profile')?.selectedOptions?.[0]?.textContent?.trim() || p.boardProfile || '';
+    const color = document.getElementById('d-color')?.selectedOptions?.[0]?.textContent?.trim() || p.color || '';
+    const price = (typeof estimateGenPrice === 'function') ? estimateGenPrice({ ...gen, params: p }) : null;
+    const priceTxt = price && price.total ? `\nOcena materiala: ${String(price.total).replace('.', ',')} € z DDV` : '';
+    const lines = [
+      `Povzetek ponudbe – WPC terasa`,
+      `Projekt: ${p.name || 'Terasa'}`,
+      `Mere: ${dims}, smer desk: ${dir}`,
+      `Deska: ${profile}, barva: ${color}`,
+      `Površina: ${dn(s.areaM2 ?? s.area ?? 0, 2)} m², deske: ${s.boardPieces || 0} kosov, stiki: ${s.joints || 0}`,
+      `Podkonstrukcija: letve ${s.joistPieces || 0}, podnožja: ${s.pedestalQty || 0}${priceTxt}`,
+      `Opomba: informativni izračun; končno ponudbo potrdi Roksal.`,
+    ];
+    const text = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = 'Povzetek ponudbe kopiran (pripravljeno za WhatsApp/e-mail).'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (_) { /* tiho */ }
+      document.body.removeChild(ta);
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = 'Povzetek ponudbe kopiran.'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+    }
+  });
   syncDeckShapeUI();
   syncDeckWizard();
   refresh();

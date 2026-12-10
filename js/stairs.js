@@ -496,5 +496,37 @@ export function initStairs() {
     if (!ok) { event.preventDefault(); event.stopImmediatePropagation(); }
   });
   document.getElementById('s-quote-pack')?.addEventListener('click', () => generateStairsNow({ printAfter: true }));
+  document.getElementById('s-copy-summary')?.addEventListener('click', async () => {
+    clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
+    const errors = validateStairsForm();
+    presentValidationErrors('s-warnings', errors);
+    if (errors.length) {
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = `Povzetek ni na voljo – ${errors[0].message || 'preveri vnos.'}`; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 4500); }
+      return;
+    }
+    const p = stairsParamsFromForm();
+    const gen = stairsGeometry(p);
+    const s = gen.summary || {};
+    const price = (typeof estimateGenPrice === 'function') ? estimateGenPrice({ ...gen, params: p }) : null;
+    const priceTxt = price && price.total ? `\nOcena materiala: ${String(price.total).replace('.', ',')} € z DDV` : '';
+    const lines = [
+      `Povzetek ponudbe – Stopnice`,
+      `Projekt: ${p.name || 'Stopnice'}`,
+      `Višina: ${dn(p.totalHeight || 0)} mm, širina: ${dn(p.width || 0)} mm, število stopnic: ${s.steps || 0}`,
+      `Gazišča: ${s.treadPieces || 0} kosov desk, korak: ${dn(s.rise || 0)} / ${dn(s.run || 0)} mm${priceTxt}`,
+      `Opomba: informativni izračun; končno ponudbo potrdi Roksal.`,
+    ];
+    const text = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = 'Povzetek ponudbe kopiran (pripravljeno za WhatsApp/e-mail).'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+    } catch (e) {
+      const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (_) { /* tiho */ } document.body.removeChild(ta);
+      const t = document.getElementById('toast'); if (t) { t.textContent = 'Povzetek ponudbe kopiran.'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+    }
+  });
   refresh();
 }

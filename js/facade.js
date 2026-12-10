@@ -712,5 +712,38 @@ export function initFacade() {
     if (!ok) { event.preventDefault(); event.stopImmediatePropagation(); }
   });
   document.getElementById('fa-quote-pack')?.addEventListener('click', () => generateFacadeNow({ printAfter: true }));
+  document.getElementById('fa-copy-summary')?.addEventListener('click', async () => {
+    clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
+    const errors = validateFacadeForm();
+    presentValidationErrors('fa-warnings', errors);
+    if (errors.length) {
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = `Povzetek ni na voljo – ${errors[0].message || 'preveri vnos.'}`; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 4500); }
+      return;
+    }
+    const p = facadeParamsFromForm();
+    const gen = facadeGeometry(p);
+    const s = gen.summary || {};
+    const price = (typeof estimateGenPrice === 'function') ? estimateGenPrice({ ...gen, params: p }) : null;
+    const priceTxt = price && price.total ? `\nOcena materiala: ${String(price.total).replace('.', ',')} € z DDV` : '';
+    const lines = [
+      `Povzetek ponudbe – WPC fasada`,
+      `Projekt: ${p.name || 'Fasada'}`,
+      `Dimenzije: ${dn(p.length || 0)} × ${dn(p.height || 0)} mm, smer: ${p.boardDir === 'vertical' ? 'navpična' : 'vodoravna'}`,
+      `Površina: ${dn(s.areaM2 ?? s.area ?? 0, 2)} m², cone: ${s.zones || 0}, deske: ${s.boardPieces || 0} kosov`,
+      `Podkonstrukcija: letve ${s.battenPieces || 0}, prečne ${s.counterPieces || 0}, sidra: ${s.anchorQty || 0}${priceTxt}`,
+      `Opomba: informativni izračun; končno ponudbo potrdi Roksal.`,
+    ];
+    const text = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = 'Povzetek ponudbe kopiran (pripravljeno za WhatsApp/e-mail).'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+    } catch (e) {
+      const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (_) { /* tiho */ } document.body.removeChild(ta);
+      const t = document.getElementById('toast'); if (t) { t.textContent = 'Povzetek ponudbe kopiran.'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+    }
+  });
   refresh();
 }
