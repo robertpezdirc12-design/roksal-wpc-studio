@@ -1278,7 +1278,7 @@ export function initFence() {
       refresh();
     });
   });
-  document.getElementById('wf-generate')?.addEventListener('click', () => {
+  const generateFenceNow = ({ printAfter = false } = {}) => {
     // NIČ lažnega uspeha: neveljaven vnos ustavi generiranje z razlogom
     const errs = validateFenceForm();
     showFenceErrors(errs, true);
@@ -1290,7 +1290,7 @@ export function initFence() {
         setTimeout(() => t.classList.remove('show'), 5200);
       }
       document.getElementById(errs[0].id)?.focus?.();
-      return;
+      return false;
     }
     const p = paramsFromForm();
     const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -1299,10 +1299,11 @@ export function initFence() {
     gen.params = p;
     applyGenerated(gen);
     try { window.dispatchEvent(new Event('roksal-fit')); } catch (e) { /* tiho */ }
-    const undoToast = () => { undo(); };
     const t = document.getElementById('toast');
     if (t) {
-      t.textContent = `Ograja generirana: ${gen.summary.segments} odsekov, ${gen.summary.posts} stebrov (vogali brez dvojnega štetja), ${gen.summary.boardPieces} kosov desk`;
+      t.textContent = printAfter
+        ? `Ograja generirana – pripravljam ponudbeni paket (PDF)...`
+        : `Ograja generirana: ${gen.summary.segments} odsekov, ${gen.summary.posts} stebrov (vogali brez dvojnega štetja), ${gen.summary.boardPieces} kosov desk`;
       const ub = document.createElement('button');
       ub.textContent = 'Razveljavi';
       ub.addEventListener('click', () => { undo(); t.classList.remove('show'); });
@@ -1310,6 +1311,19 @@ export function initFence() {
       t.classList.add('show');
       setTimeout(() => t.classList.remove('show'), 6000);
     }
-  });
+    if (printAfter) {
+      // osveži dokumentacijo/risbe in odpri tisk
+      try { window.dispatchEvent(new Event('roksal-doc-refresh')); } catch (e) { /* tiho */ }
+      setTimeout(() => {
+        const printBtn = document.getElementById('btn-print') || document.getElementById('doc-print');
+        if (printBtn) printBtn.click();
+        else window.print();
+      }, 250);
+    }
+    return true;
+  };
+
+  document.getElementById('wf-generate')?.addEventListener('click', () => generateFenceNow());
+  document.getElementById('wf-quote-pack')?.addEventListener('click', () => generateFenceNow({ printAfter: true }));
   refresh();
 }

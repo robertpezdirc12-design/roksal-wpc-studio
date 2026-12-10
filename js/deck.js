@@ -550,11 +550,11 @@ export function initDeck() {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }
-  document.getElementById('d-generate')?.addEventListener('click', (event) => {
+  const generateDeckNow = ({ printAfter = false } = {}) => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
     const errors = validateDeckForm();
     presentValidationErrors('d-warnings', errors);
-    if (errors.length) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+    if (errors.length) return false;
     const p = deckParamsFromForm();
     const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const gen = deckGeometry(p);
@@ -562,10 +562,11 @@ export function initDeck() {
     gen.params = p;
     applyGenerated(gen);
     try { window.dispatchEvent(new Event('roksal-fit')); } catch (e) { /* tiho */ }
-    const undoToast = () => { undo(); };
     const t = document.getElementById('toast');
     if (t) {
-      t.textContent = `Terasa generirana: ${gen.summary.boardPieces} kosov desk, ${gen.summary.joints} stikov, ${gen.summary.pedestalQty} podnožij`;
+      t.textContent = printAfter
+        ? 'Terasa generirana – pripravljam ponudbeni paket (PDF)...'
+        : `Terasa generirana: ${gen.summary.boardPieces} kosov desk, ${gen.summary.joints} stikov, ${gen.summary.pedestalQty} podnožij`;
       const ub = document.createElement('button');
       ub.textContent = 'Razveljavi';
       ub.addEventListener('click', () => { undo(); t.classList.remove('show'); });
@@ -573,7 +574,21 @@ export function initDeck() {
       t.classList.add('show');
       setTimeout(() => t.classList.remove('show'), 6000);
     }
+    if (printAfter) {
+      try { window.dispatchEvent(new Event('roksal-doc-refresh')); } catch (e) { /* tiho */ }
+      setTimeout(() => {
+        const printBtn = document.getElementById('btn-print') || document.getElementById('doc-print');
+        if (printBtn) printBtn.click();
+        else window.print();
+      }, 250);
+    }
+    return true;
+  };
+  document.getElementById('d-generate')?.addEventListener('click', (event) => {
+    const ok = generateDeckNow();
+    if (!ok) { event.preventDefault(); event.stopImmediatePropagation(); }
   });
+  document.getElementById('d-quote-pack')?.addEventListener('click', () => generateDeckNow({ printAfter: true }));
   refresh();
 }
 
