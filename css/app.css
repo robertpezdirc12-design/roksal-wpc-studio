@@ -2808,7 +2808,7 @@ body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{mi
 .wf-seg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .wf-seg-actions{display:flex;gap:6px;flex-wrap:wrap}
 .wf-table-wrap{overflow:auto;border:1px solid #d7dde5;border-radius:8px;background:#fff}
-.wf-table{width:100%;border-collapse:collapse;font-size:13px;min-width:680px}
+.wf-table{width:100%;border-collapse:collapse;font-size:13px;min-width:820px}
 .wf-table th,.wf-table td{padding:6px 8px;border-bottom:1px solid #edf0f4;text-align:left;vertical-align:middle}
 .wf-table th{background:#f7f9fb;font-weight:600;color:#334155;font-size:12px}
 .wf-table tr:last-child td{border-bottom:none}

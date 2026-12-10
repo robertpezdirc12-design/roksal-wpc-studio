@@ -1083,22 +1083,28 @@ function initFenceStructuredEditors(refresh) {
       rows = [{ length: '5000', angle: '0', slope: '0', mode: 'follow' }];
       if (!ta.value.trim()) { syncing = true; ta.value = '5000,0,0,follow'; syncing = false; }
     }
-    const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+    const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+    const h0 = num(document.getElementById('wf-h0')?.value);
+    const h0v = Number.isFinite(h0) ? h0 : 0;
     let cum = 0;
     tbody.innerHTML = rows.map((r, i) => {
-      const len = num(r.length);
-      const slope = num(r.slope);
+      const len = Number.isFinite(num(r.length)) ? num(r.length) : 0;
+      const slope = Number.isFinite(num(r.slope)) ? num(r.slope) : 0;
       const delta = len * (slope / 100);
+      const hStart = h0v + cum;
       cum += delta;
+      const hEnd = h0v + cum;
       const deltaTxt = (len > 0 && slope !== 0) ? `${delta > 0 ? '+' : ''}${dn(delta, 1)}` : '0';
       const cumTxt = `${cum > 0 ? '+' : ''}${dn(cum, 1)}`;
       const slopeWarn = Math.abs(slope) > 15 ? ' style="color:#b45309;font-weight:600"' : '';
+      const hEndTxt = (len > 0 || slope !== 0 || i === 0) ? String(Math.round(hEnd * 10) / 10).replace(/\.0$/, '') : '';
       return `
       <tr>
         <td class="wf-row-num">${i + 1}</td>
         <td><input data-seg="${i}" data-k="length" inputmode="decimal" value="${esc(r.length)}" placeholder="5000"></td>
         <td><input data-seg="${i}" data-k="angle" inputmode="decimal" value="${esc(r.angle)}" placeholder="0"></td>
         <td><input data-seg="${i}" data-k="slope" inputmode="decimal" value="${esc(r.slope)}" placeholder="0"></td>
+        <td><input data-seg="${i}" data-k="hend" inputmode="decimal" value="${esc(hEndTxt)}" placeholder="${esc(String(Math.round(hStart)))}" title="Končna višina terena na koncu tega odseka (mm). Sprememba samodejno preračuna naklon %."></td>
         <td><select data-seg="${i}" data-k="mode"><option value="follow"${r.mode==='follow'?' selected':''}>follow (sledi)</option><option value="step"${r.mode==='step'?' selected':''}>step (stopnica)</option></select></td>
         <td${slopeWarn}>${deltaTxt}</td>
         <td${slopeWarn}>${cumTxt}</td>
@@ -1191,12 +1197,46 @@ function initFenceStructuredEditors(refresh) {
   renderSegRows();
   renderGateRows();
 
+  const applyHeightEndEdit = (target) => {
+    if (!target || target.getAttribute('data-k') !== 'hend') return false;
+    const tr = target.closest('tr');
+    const tbody = tr?.parentElement;
+    if (!tr || !tbody) return false;
+    const rows = [...tbody.querySelectorAll('tr')];
+    const idx = rows.indexOf(tr);
+    if (idx < 0) return false;
+    const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+    const h0 = num(document.getElementById('wf-h0')?.value);
+    let hStart = Number.isFinite(h0) ? h0 : 0;
+    // compute H_start for this row from previous rows' slopes
+    for (let i = 0; i < idx; i++) {
+      const get = (k) => rows[i].querySelector(`[data-k="${k}"]`)?.value ?? '';
+      const len = num(get('length')); const slope = num(get('slope'));
+      if (Number.isFinite(len) && Number.isFinite(slope)) hStart += len * (slope / 100);
+    }
+    const len = num(tr.querySelector('[data-k="length"]')?.value);
+    const hEnd = num(target.value);
+    if (!Number.isFinite(len) || len <= 0 || !Number.isFinite(hEnd)) return false;
+    const slope = ((hEnd - hStart) / len) * 100;
+    const slopeInp = tr.querySelector('[data-k="slope"]');
+    if (slopeInp) slopeInp.value = String(Math.round(slope * 1000) / 1000).replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
+    return true;
+  };
+
   // table events
   document.getElementById('wf-segments-rows')?.addEventListener('input', (e) => {
-    if (e.target?.closest('[data-seg]')) syncTextFromSegRows();
+    const t = e.target?.closest('[data-seg]');
+    if (!t) return;
+    if (t.getAttribute('data-k') === 'hend') { applyHeightEndEdit(t); }
+    syncTextFromSegRows();
   });
   document.getElementById('wf-segments-rows')?.addEventListener('change', (e) => {
-    if (e.target?.closest('[data-seg]')) syncTextFromSegRows();
+    const t = e.target?.closest('[data-seg]');
+    if (!t) return;
+    if (t.getAttribute('data-k') === 'hend') { applyHeightEndEdit(t); }
+    syncTextFromSegRows();
+    // po potrditvi vnosa osveži izračunane stolpce (H konec/ΔH/kum.) brez motenja med tipkanjem
+    renderSegRows();
   });
   document.getElementById('wf-segments-rows')?.addEventListener('click', (e) => {
     const btn = e.target?.closest('[data-seg-del]');
@@ -1240,6 +1280,10 @@ function initFenceStructuredEditors(refresh) {
   // textarea -> table sync (manual/raw mode)
   document.getElementById('wf-segments')?.addEventListener('input', () => { if (!syncing) renderSegRows(); });
   document.getElementById('wf-gates')?.addEventListener('input', () => { if (!syncing) renderGateRows(); });
+
+  // višinski način: sprememba H0 samo prerenderira H-konec (naklon ostane vir resnice)
+  document.getElementById('wf-h0')?.addEventListener('input', () => { renderSegRows(); refresh(); });
+  document.getElementById('wf-h0')?.addEventListener('change', () => { renderSegRows(); refresh(); });
 
   return { renderSegRows, renderGateRows };
 }

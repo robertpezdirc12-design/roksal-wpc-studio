@@ -547,9 +547,15 @@
                 <button type="button" class="btn small" id="wf-seg-add">+ Dodaj odsek</button>
               </div>
             </div>
+            <div class="row" style="gap:10px;align-items:end;margin:6px 0 8px;flex-wrap:wrap">
+              <label style="max-width:220px">Referenčna višina H0 (mm)
+                <input id="wf-h0" type="number" value="0" step="1" title="Začetna višina terena na prvem stebru (referenca). Vnesi končne višine H po odsekih v tabeli za samodejni izračun naklona.">
+              </label>
+              <span class="hint" style="margin:0;flex:1;min-width:220px">Namig: vnesi <b>H konec</b> po odsekih → naklon % se izračuna samodejno. Lahko pa še vedno urejaš naklon % neposredno.</span>
+            </div>
             <div class="wf-table-wrap">
               <table class="wf-table" aria-label="Odseki ograje">
-                <thead><tr><th>#</th><th>Dolžina (mm)</th><th>Kot naprej (°)</th><th>Naklon (%)</th><th>Način</th><th>ΔH (mm)</th><th>Kum. (mm)</th><th></th></tr></thead>
+                <thead><tr><th>#</th><th>Dolžina (mm)</th><th>Kot naprej (°)</th><th>Naklon (%)</th><th>H konec (mm)</th><th>Način</th><th>ΔH (mm)</th><th>Kum. (mm)</th><th></th></tr></thead>
                 <tbody id="wf-segments-rows"></tbody>
               </table>
             </div>

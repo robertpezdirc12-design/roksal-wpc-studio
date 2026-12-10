@@ -13,7 +13,7 @@ Parametrična spletna aplikacija za načrtovanje WPC teras, ograj, stopnic, fasa
 ### Projektiranje
 
 - Parametrične konfiguratorje za terase, ograje, stopnice in fasade; v javnem portalu so na voljo tudi konfiguracije za nadstreške, napušče in pregrade.
-- WPC ograje: lomljeni odseki, vrata/prehodi (tip walk/drive), naklon terena po segmentih z načinom `follow` (sledi terenu) ali `step` (stopničasto), preračun padca v 2D/3D prikazu in opozorila.
+- WPC ograje: lomljeni odseki, vrata/prehodi (tip walk/drive), naklon terena po segmentih z načinom `follow` (sledi terenu) ali `step` (stopničasto), vnos višinskih točk (H0/H konec → samodejni naklon), preračun padca v 2D/3D/profilnem prikazu in opozorila.
 - 2D-risalnik z osnovnimi geometrijskimi orodji, sloji, snapom, kotiranjem in uvozom DXF.
 - 3D-predogled konstrukcije ter prikaz postavitve na fotografiji; slikovne meritve in vizualizacije so informativne.
 - Urejanje mer, profilov, odtenkov in izbranih konstrukcijskih možnosti z izračunom količin.
