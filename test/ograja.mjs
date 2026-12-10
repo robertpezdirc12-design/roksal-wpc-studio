@@ -1,0 +1,96 @@
+// Testi za WPC ograjo: teren (follow/step), tip vrat, neumeščena vrata.
+import { wpcFenceGeometry, layoutFencePosts, validateFenceForm } from '../js/wpcfence.js';
+
+let failed = 0, checks = 0;
+const ok = (c, m) => { checks++; if (!c) { console.error('  ✗', m); failed++; } else { console.log('  ✓', m); } };
+const near = (a, b, eps = 0.01) => Math.abs(a - b) <= eps;
+
+console.log('1) Načini terena (follow/step) in padec');
+{
+  const follow = wpcFenceGeometry({
+    name: 'Naklon follow',
+    segments: [{ length: 5000, angle: 0, slope: 5, mode: 'follow' }],
+    height: 1800,
+    postSpacingMax: 2000,
+    gates: [],
+  });
+  ok(near(follow.summary.totalDrop, 250, 0.1), `follow: skupni padec 250 mm (dobimo ${follow.summary.totalDrop})`);
+  ok(follow.summary.modes.includes('follow'), 'follow: način v povzetku');
+  ok(follow.warnings.some(w => w.includes('sledi terenu')), 'follow: opozorilo omenja sledenje terenu');
+
+  const step = wpcFenceGeometry({
+    name: 'Naklon step',
+    segments: [{ length: 5000, angle: 0, slope: 5, mode: 'step' }],
+    height: 1800,
+    postSpacingMax: 2000,
+    gates: [],
+  });
+  ok(near(step.summary.totalDrop, 250, 0.1), `step: skupni padec 250 mm (dobimo ${step.summary.totalDrop})`);
+  ok(step.summary.modes.includes('step'), 'step: način v povzetku');
+  ok(step.warnings.some(w => w.toLowerCase().includes('stopnič')), 'step: opozorilo omenja stopničasti način');
+
+  // step mora dati ravne deske po razponih (vsaka deska je en kos = en Z)
+  const stepBoards = step.model.filter(m => m.role === 'board');
+  ok(stepBoards.length > 0, 'step: deske v 3D modelu obstajajo');
+  // vsak board element ima svojo višino (H) in en Z center – raven kos; preverimo da Z ni NaN
+  ok(stepBoards.every(b => Number.isFinite(b.pos.z) && Number.isFinite(b.H) && b.H > 0), 'step: deske imajo veljaven Z/H');
+  // različni razponi imajo lahko različen Z (stopnica) – to je pričakovano
+  const uniqueZ = new Set(stepBoards.map(b => Math.round(b.pos.z * 100) / 100));
+  ok(uniqueZ.size >= 1, 'step: Z vrednosti desk so izračunane');
+
+  // stranski pogled mora vsebovati oznako stopničasto
+  const sideText = (step.views['wf-side']?.entities || []).filter(e => e.type === 'text').map(e => e.text).join(' | ');
+  ok(sideText.includes('stopničasto'), `step: stranski pogled označi stopničasto (${sideText})`);
+}
+
+console.log('2) Tip vrat (walk/drive) se ohrani');
+{
+  const gen = wpcFenceGeometry({
+    name: 'Vrata tip',
+    segments: [{ length: 7000, angle: 0, slope: 0, mode: 'follow' }],
+    height: 1800,
+    postSpacingMax: 2000,
+    gates: [
+      { segment: 0, pos: 1000, width: 1000, type: 'walk' },
+      { segment: 0, pos: 4000, width: 1500, type: 'drive' },
+    ],
+  });
+  ok(gen.summary.gates === 2, `vrata: umeščeni 2 (dobimo ${gen.summary.gates})`);
+  ok(gen.summary.gateIssues === 0, 'vrata: brez težav pri umestitvi');
+  const gateModels = gen.model.filter(m => m.role === 'gate' && m.name.includes('Vrata – krilo'));
+  ok(gateModels.some(m => m.name.includes('peš')), 'vrata: tip walk/peš v 3D modelu');
+  ok(gateModels.some(m => m.name.includes('vozna')), 'vrata: tip drive/vozna v 3D modelu');
+  ok(gen.warnings.some(w => w.includes('vozna/dvokrilna') || w.includes('peš/enokrilna')), 'vrata: opozorilo vsebuje tip');
+}
+
+console.log('3) Neumeščena vrata → opozorilo (brez tihega izpusta)');
+{
+  const gen = wpcFenceGeometry({
+    name: 'Slaba vrata',
+    segments: [{ length: 3000, angle: 0, slope: 0, mode: 'follow' }],
+    height: 1800,
+    postSpacingMax: 2000,
+    gates: [
+      { segment: 0, pos: 50, width: 1000, type: 'walk' }, // preblizu začetka
+      { segment: 2, pos: 500, width: 1000, type: 'drive' }, // neobstoječ odsek
+    ],
+  });
+  ok(gen.summary.gates === 0, `slaba vrata: umeščeno 0 (dobimo ${gen.summary.gates})`);
+  ok(gen.summary.gateIssues === 2, `slaba vrata: 2 težavi (dobimo ${gen.summary.gateIssues})`);
+  ok(gen.warnings.some(w => w.includes('Vrata izpuščena/neumeščena')), 'slaba vrata: opozorilo prisotno');
+  ok(gen.reports.notes.some(n => n.includes('neumeščena vrata')), 'slaba vrata: opomba v poročilu prisotna');
+}
+
+console.log('4) layoutFencePosts vrne gateIssues');
+{
+  const layout = layoutFencePosts(
+    [{ length: 2000, angle: 0, slope: 0, mode: 'follow' }],
+    2000,
+    [{ segment: 0, pos: 100, width: 1900, type: 'walk' }]
+  );
+  ok(layout.gates.length === 0, 'layout: prevelika vrata niso umeščena');
+  ok(Array.isArray(layout.gateIssues) && layout.gateIssues.length === 1, 'layout: gateIssues vrne razlog');
+}
+
+console.log(`\nOgraja testi: ${checks - failed}/${checks} uspešnih`);
+if (failed) process.exit(1);
