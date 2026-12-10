@@ -499,15 +499,23 @@ function renderObstacleTable() {
     tbody.innerHTML = '<tr class="muted-row"><td colspan="6" style="padding:8px;color:var(--muted)">Ni ovir. Klikni “+ Dodaj oviro”.</td></tr>';
     return;
   }
-  tbody.innerHTML = rows.map((r, i) => `
-    <tr data-obs-i="${i}">
+  const mode = document.getElementById('d-shape')?.value || 'rect';
+  const L = Math.max(0, parseFloat(String(document.getElementById('d-l')?.value || '').replace(',', '.')) || 0);
+  const W = Math.max(0, parseFloat(String(document.getElementById('d-w')?.value || '').replace(',', '.')) || 0);
+  tbody.innerHTML = rows.map((r, i) => {
+    const outOfBounds = mode === 'rect' && L > 0 && W > 0 && (r.x < 0 || r.y < 0 || r.w <= 0 || r.h <= 0 || (r.x + r.w) > L + 1 || (r.y + r.h) > W + 1);
+    const warn = outOfBounds ? ' title="Ovira presega meje terase (pravokotnik). Preveri X/Y/širino/višino."' : '';
+    const style = outOfBounds ? ' style="background:#fff7ed"' : '';
+    return `
+    <tr data-obs-i="${i}"${style}${warn}>
       <td><input type="number" class="obs-inp" data-obs-f="x" value="${escapeHtml(r.x)}" step="any" style="width:78px"></td>
       <td><input type="number" class="obs-inp" data-obs-f="y" value="${escapeHtml(r.y)}" step="any" style="width:78px"></td>
       <td><input type="number" class="obs-inp" data-obs-f="w" value="${escapeHtml(r.w)}" step="any" min="1" style="width:78px"></td>
       <td><input type="number" class="obs-inp" data-obs-f="h" value="${escapeHtml(r.h)}" step="any" min="1" style="width:78px"></td>
       <td><input type="text" class="obs-inp" data-obs-f="label" value="${escapeHtml(r.label || '')}" placeholder="ovira" style="width:120px"></td>
       <td><button type="button" class="btn small obs-del" data-obs-del="${i}" title="Odstrani oviro" aria-label="Odstrani oviro">✕</button></td>
-    </tr>`).join('');
+    </tr>`;
+  }).join('');
 }
 function syncObstacleTableToTextarea() {
   const ta = document.getElementById('d-obstacles');
@@ -809,6 +817,11 @@ export function initDeck() {
     suppressObstacleTableRender = true;
     try { syncObstacleTableToTextarea(); obsTa?.dispatchEvent(new Event('input', { bubbles: true })); } finally { suppressObstacleTableRender = false; }
   });
+  document.getElementById('d-obstacles-rows')?.addEventListener('change', () => {
+    suppressObstacleTableRender = true;
+    try { syncObstacleTableToTextarea(); obsTa?.dispatchEvent(new Event('input', { bubbles: true })); } finally { suppressObstacleTableRender = false; }
+    renderObstacleTable();
+  });
   document.getElementById('d-obstacles-rows')?.addEventListener('click', (e) => {
     const btn = e.target?.closest?.('[data-obs-del]');
     if (!btn) return;
@@ -844,6 +857,11 @@ export function initDeck() {
   });
 
   renderObstacleTable();
+  ['d-l','d-w','d-shape'].forEach(id => {
+    const el = document.getElementById(id);
+    el?.addEventListener('input', () => { if (!document.activeElement?.closest?.('#d-obstacles-rows')) renderObstacleTable(); });
+    el?.addEventListener('change', () => { if (!document.activeElement?.closest?.('#d-obstacles-rows')) renderObstacleTable(); });
+  });
 
   const generateDeckNow = ({ printAfter = false } = {}) => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
