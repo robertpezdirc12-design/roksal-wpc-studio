@@ -517,7 +517,7 @@ function renderObstacleTable() {
       <td><input type="number" class="obs-inp" data-obs-f="w" value="${escapeHtml(r.w)}" step="any" min="1" style="width:78px"></td>
       <td><input type="number" class="obs-inp" data-obs-f="h" value="${escapeHtml(r.h)}" step="any" min="1" style="width:78px"></td>
       <td><input type="text" class="obs-inp" data-obs-f="label" value="${escapeHtml(r.label || '')}" placeholder="ovira" style="width:120px"></td>
-      <td style="white-space:nowrap"><button type="button" class="btn small obs-dup" data-obs-dup="${i}" title="Podvoji oviro" aria-label="Podvoji oviro">⎘</button> <button type="button" class="btn small obs-del" data-obs-del="${i}" title="Odstrani oviro" aria-label="Odstrani oviro">✕</button></td>
+      <td style="white-space:nowrap"><button type="button" class="btn small obs-center" data-obs-center="${i}" title="Postavi na sredino terase" aria-label="Centriraj oviro">◎</button> <button type="button" class="btn small obs-dup" data-obs-dup="${i}" title="Podvoji oviro" aria-label="Podvoji oviro">⎘</button> <button type="button" class="btn small obs-del" data-obs-del="${i}" title="Odstrani oviro" aria-label="Odstrani oviro">✕</button></td>
     </tr>`;
   }).join('');
 }
@@ -829,13 +829,14 @@ export function initDeck() {
   document.getElementById('d-obstacles-rows')?.addEventListener('click', (e) => {
     const delBtn = e.target?.closest?.('[data-obs-del]');
     const dupBtn = e.target?.closest?.('[data-obs-dup]');
-    if (!delBtn && !dupBtn) return;
+    const centerBtn = e.target?.closest?.('[data-obs-center]');
+    if (!delBtn && !dupBtn && !centerBtn) return;
     const rows = parseObstaclesText(obsTa?.value || '');
     if (delBtn) {
       const idx = Number(delBtn.getAttribute('data-obs-del'));
       if (idx < 0 || idx >= rows.length) return;
       rows.splice(idx, 1);
-    } else {
+    } else if (dupBtn) {
       const idx = Number(dupBtn.getAttribute('data-obs-dup'));
       if (idx < 0 || idx >= rows.length) return;
       const copy = { ...rows[idx] };
@@ -844,6 +845,14 @@ export function initDeck() {
       copy.y = Math.round((+copy.y || 0) + n);
       copy.label = copy.label ? `${copy.label} (kopija)` : `ovira ${rows.length + 1}`;
       rows.splice(idx + 1, 0, copy);
+    } else if (centerBtn) {
+      const idx = Number(centerBtn.getAttribute('data-obs-center'));
+      if (idx < 0 || idx >= rows.length) return;
+      const L = Math.max(1000, parseFloat(String(document.getElementById('d-l')?.value || '').replace(',', '.')) || 6000);
+      const W = Math.max(1000, parseFloat(String(document.getElementById('d-w')?.value || '').replace(',', '.')) || 4000);
+      const r = rows[idx];
+      r.x = Math.round(Math.max(0, (L - (+r.w || 0)) / 2));
+      r.y = Math.round(Math.max(0, (W - (+r.h || 0)) / 2));
     }
     if (obsTa) {
       obsTa.value = obstacleRowsToText(rows);
