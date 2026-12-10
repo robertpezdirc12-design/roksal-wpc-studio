@@ -225,24 +225,17 @@ export function initMeasure() {
       length: Math.round(s.len),
       angle: idx === 0 ? 0 : (s.angle || 0),
       slope: 0,
+      mode: 'follow',
     }));
     commit();
     document.querySelector('.tab-btn[data-tab="gen"]')?.click();
     document.querySelector('.gsub[data-g="wpcfence"]')?.click();
-    const wrap = el('wf-segments');
-    if (wrap) {
-      const inputs = wrap.querySelectorAll('.seg-row');
-      // če število vrstic ne ustreza, sprožimo klik na + Odsek ali posodobimo obstoječe
-      const addBtn = el('wf-add-seg');
-      while (addBtn && wrap.querySelectorAll('.seg-row').length < chain.length) addBtn.click();
-      wrap.querySelectorAll('.seg-row').forEach((row, idx) => {
-        const seg = state.generators.wpcfence.segments[idx];
-        if (!seg) return;
-        const lInp = row.querySelector('[data-k="length"]');
-        const aInp = row.querySelector('[data-k="angle"]');
-        if (lInp) { lInp.value = String(seg.length); lInp.dispatchEvent(new Event('input', { bubbles: true })); }
-        if (aInp) { aInp.value = String(seg.angle || 0); aInp.dispatchEvent(new Event('input', { bubbles: true })); }
-      });
+    const segTa = document.getElementById('wf-segments');
+    if (segTa) {
+      const lines = (state.generators.wpcfence.segments || []).map((s) => `${Math.round(s.length)},${s.angle || 0},${s.slope || 0},${s.mode || 'follow'}`);
+      segTa.value = lines.join('\n');
+      segTa.dispatchEvent(new Event('input', { bubbles: true }));
+      segTa.dispatchEvent(new Event('change', { bubbles: true }));
     }
     toast(`Veriga (${chain.length} odsekov) prenesena v WPC ograjo brez pretipkavanja`);
   });

@@ -1228,6 +1228,14 @@ function initFenceStructuredEditors(refresh) {
 
   document.getElementById('wf-seg-add')?.addEventListener('click', addSegRow);
   document.getElementById('wf-gate-add')?.addEventListener('click', addGateRow);
+  document.getElementById('wf-seg-from-chain')?.addEventListener('click', () => {
+    const chainBtn = document.getElementById('chain-to-gen');
+    if (chainBtn) chainBtn.click();
+    else {
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = 'Odpri modul Meritve in najprej zgradi verigo.'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+    }
+  });
 
   // textarea -> table sync (manual/raw mode)
   document.getElementById('wf-segments')?.addEventListener('input', () => { if (!syncing) renderSegRows(); });
