@@ -261,6 +261,21 @@ export function buildShareHTML() {
 
   <div class="warn"><b>Obvezna opomba:</b> ${esc(DESCRIPTION_SAFE())}</div>
 
+  <div class="card">
+    <h2>Pogoji in potrditev</h2>
+    <div style="font-size:12.5px;color:#5b6676;line-height:1.7">
+      Ponudba je informativna in velja po potrditvi končnih meritev na objektu. Cene materiala so izračunane po trenutni konfiguraciji; končna ponudba, dobavni rok in montaža se potrdijo pisno.
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:22px;font-size:12.5px">
+      <div>
+        <div style="border-top:1px solid #94a3b8;margin-top:34px;padding-top:6px">Ponudnik: Roksal / WoodCore®</div>
+      </div>
+      <div>
+        <div style="border-top:1px solid #94a3b8;margin-top:34px;padding-top:6px">Naročnik (podpis): ${esc(p.client || o.customer || '____________________')}</div>
+      </div>
+    </div>
+  </div>
+
   <div class="card qr">
     ${qr}
     <div>

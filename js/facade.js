@@ -698,12 +698,14 @@ export function initFacade() {
     if (printAfter) {
       try { window.dispatchEvent(new Event('roksal-doc-refresh')); } catch (e) { /* tiho */ }
       setTimeout(() => {
-        // osveži tehnične risbe pred tiskom (če uporabnik ni bil na zavihku Izhodi)
+        // ponudbeni paket: prednost ima ponudba za stranko (glava + povzetek + BOM + cene)
+        const offerBtn = document.getElementById('ex-share-print');
+        if (offerBtn) { offerBtn.click(); return; }
         try { document.getElementById('sheet-rebuild')?.click(); } catch (e) { /* tiho */ }
         const printBtn = document.getElementById('btn-print') || document.getElementById('sheet-print') || document.getElementById('doc-print');
         if (printBtn) printBtn.click();
         else window.print();
-      }, 300);
+      }, 350);
     }
     return true;
   };
