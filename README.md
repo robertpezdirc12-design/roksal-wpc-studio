@@ -101,12 +101,13 @@ Za samostojni E2E test lahko zaženete lokalni strežnik in nato:
 BASE=http://127.0.0.1:8000 node test/e2e.mjs
 ```
 
-Ročni Playwright smoke (ni del `npm test`) preveri ključne CAD tokove (ograja s soklom, terasa T/O/krog) na zgrajenem `public/`:
+Ročni Playwright smoke (ni del `npm test`) preveri ključne CAD tokove (ograja s soklom, terasa T/O/krog, stopnice, fasada) na zgrajenem `public/`:
 
 ```bash
 npm run build
 PLAYWRIGHT_BROWSERS_PATH=/path/to/playwright-browsers node scripts/e2e-smoke.mjs
 # ali: BASE_URL=http://127.0.0.1:8765 E2E_OUT_DIR=./.e2e-out node scripts/e2e-smoke.mjs
+# realni portal UI (deploy/route z backend prijavo): E2E_REAL_PORTAL=1 E2E_PORTAL_PASSWORD=... BASE_URL=https://... node scripts/e2e-smoke.mjs
 ```
 
 ## SEO in javne poti

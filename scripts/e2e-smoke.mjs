@@ -6,6 +6,11 @@
  * Uporaba:
  *   PLAYWRIGHT_BROWSERS_PATH=/home/user/tools/playwright-browsers node scripts/e2e-smoke.mjs
  *   BASE_URL=http://127.0.0.1:8765 node scripts/e2e-smoke.mjs   # če strežnik že teče
+ *   E2E_REAL_PORTAL=1 E2E_PORTAL_PASSWORD=... BASE_URL=https://... node scripts/e2e-smoke.mjs
+ *
+ * Prijava:
+ * - privzeto (lokalni static build): sessionStorage seed (brez backend gesla)
+ * - E2E_REAL_PORTAL=1 + E2E_PORTAL_PASSWORD: pravi UI portal flow (Pisarna)
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -69,11 +74,34 @@ const clickId = async (id) => { await page.evaluate((id) => { const el = documen
 try {
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForTimeout(1000);
-  await page.evaluate(() => {
-    sessionStorage.setItem('roksal-portal-session-v1', JSON.stringify({ portal: 'pisarna', role: 'pisarna', name: 'Dev', email: 'dev@local', exp: Date.now() + 3600 * 1000 }));
-  });
-  await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
-  await page.waitForTimeout(2500);
+  const realPortal = process.env.E2E_REAL_PORTAL === '1';
+  const portalPassword = process.env.E2E_PORTAL_PASSWORD || '';
+  if (realPortal && portalPassword) {
+    // Real UI portal flow (works on deployed route with backend auth).
+    await clickId('btn-portal-switch');
+    await page.waitForTimeout(800);
+    await page.evaluate(() => { const tabs = [...document.querySelectorAll('.pa-tab')]; tabs[2]?.click(); }); // Pisarna
+    await page.waitForTimeout(400);
+    await page.evaluate((pwd) => {
+      const name = document.getElementById('pa-office-name');
+      if (name) { name.value = 'E2E Pisarna'; name.dispatchEvent(new Event('input', { bubbles: true })); }
+      const inp = document.getElementById('pa-secret-input');
+      if (!inp) throw new Error('missing pa-secret-input');
+      inp.value = pwd;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    }, portalPassword);
+    await clickId('portal-auth-submit');
+    await page.waitForTimeout(3000);
+    report.push({ step: 'auth', mode: 'real-portal-ui' });
+  } else {
+    // Local static build convenience (no backend password check).
+    await page.evaluate(() => {
+      sessionStorage.setItem('roksal-portal-session-v1', JSON.stringify({ portal: 'pisarna', role: 'pisarna', name: 'Dev', email: 'dev@local', exp: Date.now() + 3600 * 1000 }));
+    });
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForTimeout(2500);
+    report.push({ step: 'auth', mode: 'session-seed-local' });
+  }
 
   // Fence + sokl
   await page.evaluate(() => { const el = document.getElementById('wf-base-height'); el.value = '300'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
