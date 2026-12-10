@@ -394,13 +394,13 @@ export function wpcFenceGeometry(o) {
       const gy = pts[i].y + Math.sin(dirs[i]) * tMid;
       const rotZ = dirs[i] * 180 / Math.PI;
         const dBay = groundDropAt(i, tMid);
-        // sokl/podzidek (3D vizual) – prikaz podzidka, ne šteje se v kosovnico desk
+        // sokl/podzidek (3D vizual) – prikaz podzidka, ne šteje se v kosovnici desk
         if (baseH > 0) {
           model.push(elBox({
-            genKey, compId: null, name: `Sokl/podzidek (odsek ${i + 1})`, profileId: null,
+            genKey, compId: baseComp ? baseComp.id : null, name: `Sokl/podzidek (odsek ${i + 1})`, profileId: null,
             profile: `sokl ${dn(baseH)} mm`, L: b.len, W: Math.max(120, postW), H: baseH,
             pos: { x: gx, y: gy, z: baseH / 2 - dBay },
-            rot: { z: rotZ }, role: 'base', material: 'beton', note: 'sokl/podzidek (vizual, ni v kosovnici WPC desk)',
+            rot: { z: rotZ }, role: 'base', material: 'beton', note: 'sokl/podzidek (gradbeni element)',
           }));
         }
         if (vertical) {
