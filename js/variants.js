@@ -61,6 +61,7 @@ export function applyVariant(id) {
 export function deleteVariant(id) {
   state.variants = (state.variants || []).filter(x => x.id !== id);
   commit();
+  persistVariantsBackup();
 }
 
 // ---- primerjava parametrov (z oznakami polj iz formmap) ----
@@ -188,14 +189,64 @@ function genPreviewSVGFor(v) {
 // (obvestila: skupna vrsta iz measure.js)
 
 
+const VAR_LS_KEY = 'roksal-variants-v1';
+
+function persistVariantsBackup() {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(VAR_LS_KEY, JSON.stringify(state.variants || []));
+  } catch (e) { /* tiho */ }
+}
+
+function loadVariantsBackup() {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(VAR_LS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.filter(v => v && typeof v === 'object' && v.kind && v.params) : [];
+  } catch (e) { return []; }
+}
+
+function mergeVariants(loaded) {
+  const existing = state.variants || [];
+  const ids = new Set(existing.map(v => v.id));
+  let added = 0;
+  for (const v of loaded) {
+    const id = v.id || ('var-' + Math.random().toString(36).slice(2, 8));
+    if (ids.has(id)) continue;
+    existing.push({ ...v, id });
+    ids.add(id);
+    added++;
+  }
+  state.variants = existing;
+  if (added > 0) { commit(); persistVariantsBackup(); }
+  return added;
+}
+
+function downloadJSON(name, obj) {
+  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 // ---- zagon ----
 export function initVariants() {
   if (typeof document === 'undefined') return;
+  // obnovi lokalni backup, če je stanje prazno
+  if ((!state.variants || state.variants.length === 0)) {
+    const backup = loadVariantsBackup();
+    if (backup.length) { state.variants = backup; }
+  }
   renderVariants();
   el('var-snap')?.addEventListener('click', () => {
     const name = typeof prompt !== 'undefined' ? prompt('Ime variante:', 'Varianta ' + ((state.variants?.length || 0) + 1)) : null;
     const v = snapshotVariant(name || undefined);
     if (v) {
+      persistVariantsBackup();
       toast('Varianta shranjena: ' + v.name);
       renderVariants();
     } else toast('Za shranjevanje variante najprej odprite generator konstrukcije');
@@ -210,6 +261,28 @@ export function initVariants() {
     const id = el('var-a')?.value;
     if (id && applyVariant(id)) toast('Varianta A uporabljena');
   });
+  el('var-export')?.addEventListener('click', () => {
+    const list = state.variants || [];
+    if (!list.length) { toast('Ni variant za izvoz.'); return; }
+    downloadJSON('roksal-variante.json', { version: 1, exportedAt: new Date().toISOString(), variants: list });
+    toast(`Izvoženih variant: ${list.length}.`);
+  });
+  el('var-import')?.addEventListener('change', async (e) => {
+    const file = e.target?.files?.[0];
+    if (!file) return;
+    try {
+      const txt = await file.text();
+      const data = JSON.parse(txt);
+      const arr = Array.isArray(data) ? data : (Array.isArray(data?.variants) ? data.variants : []);
+      const added = mergeVariants(arr);
+      renderVariants();
+      toast(added ? `Uvoženih novih variant: ${added}.` : 'Ni novih variant za uvoz (morda že obstajajo).');
+    } catch (err) {
+      toast('Uvoz variant ni uspel (neveljaven JSON).');
+    } finally {
+      e.target.value = '';
+    }
+  });
   el('var-a')?.addEventListener('change', renderVariants);
   el('var-b')?.addEventListener('change', renderVariants);
   // osveži ob vsakem prikazu strani variant
@@ -217,6 +290,7 @@ export function initVariants() {
     if (b.dataset.o === 'variants') setTimeout(renderVariants, 20);
   }));
   bus.on('change', () => {
+    persistVariantsBackup();
     if (el('tab-out')?.classList.contains('active') && el('variants-container')) {
       clearTimeout(initVariants._t);
       initVariants._t = setTimeout(renderVariants, 200);

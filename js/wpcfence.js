@@ -194,6 +194,14 @@ export function wpcFenceGeometry(o) {
   const finishProfiles = o.finishProfiles !== false;
   const cornerElements = o.cornerElements !== false;
   const gates = (o.gates || []).filter(g => +g.width > 200);
+  const branches = (Array.isArray(o.branches) ? o.branches : []).map(b => ({
+    atSegment: clamp(Math.floor(+b.atSegment || 1), 1, 999),
+    atPos: Math.max(0, +b.atPos || 0),
+    length: clamp(+b.length || 0, 0, 200000),
+    angle: clamp(+b.angle ?? 90, -179, 179),
+    slope: clamp(+b.slope || 0, -30, 30),
+    mode: b.mode === 'step' ? 'step' : 'follow',
+  })).filter(b => b.length > 200).slice(0, 20);
 
   const layout = layoutFencePosts(segments, spacingMax, gates);
   const { posts, bays, corners, pts, dirs, lens } = layout;
@@ -470,6 +478,9 @@ export function wpcFenceGeometry(o) {
       const gx = x0 + clamp(+g.pos || 0, 0, segLen);
       const gateTypeLabel = g.type === 'drive' ? 'DVOKRILNA/VOZNA' : 'ENOKRILNA/PEŠ';
       elev.entities.push(R(gx, 20, gx + (+g.width), HH - 40, 'l-stebri', gateComps[0] ? gateComps[0].id : null, 'gate', genKey));
+      // shematsko krilo vrata (diagonalna opora)
+      elev.entities.push(L({ x: gx + 40, y: 60 }, { x: gx + (+g.width) - 40, y: HH - 80 }, 'l-stebri', null, 'gate-leaf', genKey));
+      elev.entities.push(L({ x: gx + 40, y: HH - 80 }, { x: gx + (+g.width) - 40, y: 60 }, 'l-stebri', null, 'gate-leaf', genKey));
       elev.entities.push(T({ x: gx + 60, y: HH + 150 }, `VRATA ${Math.round(+g.width)} mm · ${gateTypeLabel}`, 120));
       elev.entities.push(L({ x: gx + 55, y: HH + 120 }, { x: gx + (+g.width) / 2, y: HH - 40 }, 'l-oznake', null, 'leader', genKey));
       elev.dims.push(dim('h', [P(gx, -500), P(gx + (+g.width), -500)], { off: 0, side: -1, genKey, text: String(Math.round(+g.width)) }));
@@ -530,8 +541,36 @@ export function wpcFenceGeometry(o) {
     const t = g.pos + g.width / 2;
     const gx = pts[g.segment].x + Math.cos(dirs[g.segment]) * t;
     const gy = pts[g.segment].y + Math.sin(dirs[g.segment]) * t;
-    plan.entities.push(T({ x: gx + 120, y: gy - 350 }, 'vrata', 110));
+    const gateLabel = g.type === 'drive' ? 'vozna vrata' : 'vrata';
+    plan.entities.push(T({ x: gx + 120, y: gy - 350 }, gateLabel, 110));
     plan.entities.push(L({ x: gx + 115, y: gy - 320 }, { x: gx, y: gy }, 'l-oznake', null, 'leader', genKey));
+    // shematski prikaz krila (tloris): črta krila + lok odpiranja
+    const hingeT = g.pos;
+    const endT = g.pos + (+g.width);
+    const hx = pts[g.segment].x + Math.cos(dirs[g.segment]) * hingeT;
+    const hy = pts[g.segment].y + Math.sin(dirs[g.segment]) * hingeT;
+    const ex = pts[g.segment].x + Math.cos(dirs[g.segment]) * endT;
+    const ey = pts[g.segment].y + Math.sin(dirs[g.segment]) * endT;
+    const ang = dirs[g.segment];
+    const nx = -Math.sin(ang);
+    const ny = Math.cos(ang);
+    const leafW = (+g.width);
+    // leaf line (open 90deg)
+    const lx = hx + nx * leafW;
+    const ly = hy + ny * leafW;
+    plan.entities.push(L({ x: hx, y: hy }, { x: lx, y: ly }, 'l-stebri', null, 'gate-leaf', genKey, { dash: true }));
+    // swing arc as polyline
+    const arcPts = [];
+    for (let a = 0; a <= 90; a += 15) {
+      const rad = (a * Math.PI) / 180;
+      arcPts.push({ x: hx + Math.cos(ang) * Math.cos(rad) * leafW + nx * Math.sin(rad) * leafW, y: hy + Math.sin(ang) * Math.cos(rad) * leafW + ny * Math.sin(rad) * leafW });
+    }
+    for (let i = 1; i < arcPts.length; i++) {
+      plan.entities.push(L(arcPts[i - 1], arcPts[i], 'l-oznake', null, 'gate-swing', genKey, { dash: true }));
+    }
+    // gate post markers at opening ends
+    plan.entities.push(R(hx - 35, hy - 35, hx + 35, hy + 35, 'l-stebri', null, 'gate-post', genKey));
+    plan.entities.push(R(ex - 35, ey - 35, ex + 35, ey + 35, 'l-stebri', null, 'gate-post', genKey));
   }
   corners.forEach((c, i) => {
     plan.dims.push(dim('angle', [P(pts[i].x, pts[i].y), P(pts[i + 1].x, pts[i + 1].y), P(pts[i + 2].x, pts[i + 2].y)], { off: 1100, genKey, text: `${Math.abs(c.angle)}°` }));
@@ -803,6 +842,155 @@ export function wpcFenceGeometry(o) {
   ];
   const handrailLen = handrail ? totalLen : 0;
 
+  // ---- odcepi/kraki (T/X) – enosegmentni priključki na glavno verigo ----
+  const branchInfos = [];
+  for (let bi = 0; bi < branches.length; bi++) {
+    const b = branches[bi];
+    const si = Math.min(Math.max(0, b.atSegment - 1), Math.max(0, segments.length - 1));
+    const at = clamp(b.atPos, 0, lens[si] || 0);
+    const basePt = { x: pts[si].x + Math.cos(dirs[si]) * at, y: pts[si].y + Math.sin(dirs[si]) * at };
+    const bDir = dirs[si] + (b.angle * Math.PI / 180);
+    const bLen = b.length;
+    // posts along branch
+    const bMaxStep = spacingMax;
+    const bSpans = Math.max(1, Math.ceil(bLen / bMaxStep));
+    const bStep = bLen / bSpans;
+    const bPosts = [];
+    for (let k = 0; k <= bSpans; k++) {
+      const t = Math.min(k * bStep, bLen);
+      bPosts.push({ x: basePt.x + Math.cos(bDir) * t, y: basePt.y + Math.sin(bDir) * t, t, kind: (k === 0 ? 'junction' : (k === bSpans ? 'end' : 'line')) });
+    }
+    // plan lines
+    plan.entities.push(L(basePt, { x: basePt.x + Math.cos(bDir) * bLen, y: basePt.y + Math.sin(bDir) * bLen }, 'l-objekt', null, 'branch-line', genKey));
+    plan.entities.push(T({ x: basePt.x + Math.cos(bDir) * bLen * 0.5 + 120, y: basePt.y + Math.sin(bDir) * bLen * 0.5 + 120 }, `krak ${bi + 1}: ${Math.round(bLen)} mm`, 120));
+    for (const p of bPosts) {
+      if (p.kind === 'junction') continue; // avoid duplicate at attachment
+      plan.entities.push(R(p.x - postW / 2, p.y - postW / 2, p.x + postW / 2, p.y + postW / 2, 'l-stebri', null, 'post', genKey, {}));
+    }
+    // bays / 3D
+    const bBoardPieces = [];
+    const bDrop = (num(b.slope, 0) / 100) * bLen;
+    for (let k = 0; k < bPosts.length - 1; k++) {
+      const p0 = bPosts[k], p1 = bPosts[k + 1];
+      const bayLen = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+      const midx = (p0.x + p1.x) / 2;
+      const midy = (p0.y + p1.y) / 2;
+      const rotZ = bDir * 180 / Math.PI;
+      const d0 = (b.slope / 100) * p0.t;
+      const d1 = (b.slope / 100) * p1.t;
+      const dMid = (d0 + d1) / 2;
+      // rails
+      if (carriers) {
+        const nR = carrierCount;
+        for (let r = 0; r < nR; r++) {
+          const z = baseH + (nR === 1 ? (HH - baseH) / 2 : (HH - baseH) * (r / (nR - 1)));
+          model.push(elBox({
+            genKey, compId: railComp ? railComp.id : null, name: `Nosilec (krak ${bi + 1})`, profileId: 'al-40x20', profile: `40×20×${Math.round(bayLen)}`, L: bayLen, W: 20, H: 40,
+            pos: { x: midx, y: midy, z: z - dMid }, rot: { z: rotZ }, fixing: 'vijak v steber', role: 'carrier'
+          }));
+        }
+      }
+      // boards
+      const usableH = Math.max(0, HH - baseH);
+      const bRows = vertical ? 0 : Math.max(1, Math.floor((usableH + gap) / (boardW + gap)));
+      if (!vertical) {
+        for (let r = 0; r < bRows; r++) {
+          const z0 = baseH + r * (boardW + gap);
+          model.push(elBox({
+            genKey, compId: boardComp ? boardComp.id : null, name: `WPC deska (krak ${bi + 1})`, profileId: boardProfile, profile: `${boardThick}×${boardW}×${Math.round(bayLen)}`,
+            L: bayLen, W: boardThick, H: boardW, pos: { x: midx, y: midy, z: z0 + boardW / 2 - dMid }, rot: { z: rotZ }, fixing: 'sponka/vijak na nosilec', role: 'board'
+          }));
+          bBoardPieces.push({ len: bayLen });
+        }
+      } else {
+        const bCount = Math.max(1, Math.floor((bayLen + gap) / (boardW + gap)));
+        for (let r = 0; r < bCount; r++) {
+          const tMid = Math.min(r * (boardW + gap) + boardW / 2, bayLen);
+          model.push(elBox({
+            genKey, compId: boardComp ? boardComp.id : null, name: `WPC deska navp. (krak ${bi + 1})`, profileId: boardProfile, profile: `${boardThick}×${boardW}×${Math.round(usableH)}`,
+            L: boardThick, W: boardW, H: usableH, pos: { x: basePt.x + Math.cos(bDir) * tMid, y: basePt.y + Math.sin(bDir) * tMid, z: baseH + usableH / 2 - (b.slope / 100) * tMid }, rot: { z: rotZ }, fixing: 'vijak na nosilec', role: 'board'
+          }));
+          bBoardPieces.push({ len: usableH });
+        }
+      }
+      // base/sokl
+      if (baseH > 0) {
+        model.push(elBox({
+          genKey, compId: baseComp ? baseComp.id : null, name: `Sokl/podzidek (krak ${bi + 1})`, profileId: null,
+          profile: `sokl ${dn(baseH)} mm`, L: bayLen, W: Math.max(120, postW), H: baseH,
+          pos: { x: midx, y: midy, z: baseH / 2 - dMid }, rot: { z: rotZ }, role: 'base', material: 'beton', note: 'sokl/podzidek (gradbeni element)'
+        }));
+      }
+    }
+    // posts 3D (skip junction)
+    for (const p of bPosts) {
+      if (p.kind === 'junction') continue;
+      const dP = (b.slope / 100) * p.t;
+      model.push(elBox({
+        genKey, compId: postComp ? postComp.id : null, name: `Steber (krak ${bi + 1})`, profileId: postProfile, profile: `${postW}×${postW}×${HH + 600}`,
+        L: postW, W: postW, H: HH + 600, pos: { x: p.x, y: p.y, z: (HH + 600) / 2 - 600 - dP }, rot: { z: bDir * 180 / Math.PI }, fixing: mount, role: 'post'
+      }));
+    }
+    // simple elevation marker
+    elev.entities.push(T({ x: x0 + 60, y: HH + 900 }, `KRAK ${bi + 1} (odsek ${si + 1} @ ${Math.round(at)} mm): ${Math.round(bLen)} mm · kot ${dn(b.angle, 0)}°`, 140));
+    branchInfos.push({ index: bi + 1, atSegment: si + 1, atPos: at, length: bLen, angle: b.angle, slope: b.slope, mode: b.mode, posts: Math.max(0, bPosts.length - 1), boardPieces: bBoardPieces.length });
+  }
+  if (branchInfos.length) {
+    warnings.push(`Kraki/odcepi (T/X): ${branchInfos.length} – geometrija/BOM sta informativna; preveri priključke in vogale na mestu.`);
+  }
+
+  const extraBranchPosts = branchInfos.reduce((s,b)=>s+b.posts,0);
+  const extraBranchBoards = branchInfos.reduce((s,b)=>s+b.boardPieces,0);
+  const extraBranchLen = branchInfos.reduce((s,b)=>s+b.length,0);
+  // posodobi fiksne količine komponent za krake (BOM konsistentnost)
+  if (extraBranchPosts > 0) {
+    if (!existingPosts) postComp.qty = (postComp.qty || 0) + extraBranchPosts;
+    clipComp.qty = (clipComp.qty || 0) + extraBranchPosts * (mount === 'wall' ? 2 : 4);
+    if (existingPosts) {
+      anchorComp.qty = (anchorComp.qty || 0) + extraBranchPosts * 4;
+    } else if (mount === 'ground') {
+      anchorComp.qty = round((anchorComp.qty || 0) + extraBranchPosts * 0.09, 2);
+    } else {
+      anchorComp.qty = (anchorComp.qty || 0) + extraBranchPosts * 2;
+    }
+  }
+  if (extraBranchLen > 0 && baseComp) {
+    baseComp.qty = round((baseComp.qty || 0) + (extraBranchLen / 1000), 2);
+  }
+  // schematske 2D entitete za deske krakov (da BOM/screw formula šteje tudi krake)
+  if (extraBranchBoards > 0) {
+    let bx = x0 + totalLen + 1200;
+    for (const bi2 of branchInfos) {
+      const bLen2 = bi2.length;
+      const bH = HH;
+      // okvir kraka v elevaciji
+      elev.entities.push(R(bx, 0, bx + Math.min(bLen2, 2500), bH, 'l-objekt', null, 'branch-elev', genKey));
+      elev.entities.push(T({ x: bx, y: bH + 200 }, `KRAK ${bi2.index} (shematski)`, 120));
+      // dodaj board entitete (štetje za BOM/vijake)
+      const usableH = Math.max(0, HH - baseH);
+      const bRows = vertical ? 0 : Math.max(1, Math.floor((usableH + gap) / (boardW + gap)));
+      if (!vertical) {
+        const bSpans2 = Math.max(1, Math.ceil(bLen2 / Math.max(600, (spacingMax || 2000))));
+        const bStep2 = bLen2 / bSpans2;
+        for (let k = 0; k < bSpans2; k++) {
+          const bayLen2 = Math.min(bStep2, bLen2 - k * bStep2);
+          for (let r = 0; r < bRows; r++) {
+            const y0 = baseH + edge + r * (boardW + gap);
+            elev.entities.push(R(bx + 10 + (r % 3) * 5, y0, bx + 10 + (r % 3) * 5 + Math.min(bayLen2, 2400), y0 + boardW, 'l-deske', boardComp.id, 'board', genKey, { branch: bi2.index }));
+          }
+        }
+      } else {
+        const bCount = Math.max(1, Math.floor((bLen2 + gap) / (boardW + gap)));
+        const drawLen = Math.min(bLen2, 2500);
+        for (let r = 0; r < bCount; r++) {
+          const x = bx + 10 + r * Math.min(boardW + gap, 80);
+          elev.entities.push(R(x, baseH, x + Math.min(boardW, 60), HH, 'l-deske', boardComp.id, 'board', genKey, { branch: bi2.index }));
+        }
+      }
+      bx += Math.min(bLen2, 2500) + 800;
+    }
+  }
+
   const assembly = [
     { genKey, n: 1, title: 'Izmera in lomljena ograja', desc: `Označite ${segments.length} odsekov (skupaj ${Math.round(totalLen)} mm), ${cornerCount} vogalov in ${gateCount} vratnih mest. Preverite diagonale in višinske razlike.`, items: [], tools: ['meter', 'laserski merilnik', 'vrvica'], time: 45 },
     { genKey, n: 2, title: 'Razpored stebrov', desc: `Postavite ${posts.length} stebrov (razmik do ${round(maxStep)} mm). Vsak vogalni steber se postavi ENKRAT in služi obema odsekoma.`, items: [{ name: 'Stebri', qty: `${posts.length} kos` }], tools: ['vrtalnik', 'libela', 'kotnik'], time: 90 },
@@ -827,12 +1015,13 @@ export function wpcFenceGeometry(o) {
     assembly,
     warnings,
     summary: {
-      segments: segments.length, length: round(totalLen), height: HH, baseHeight: baseH, fillHeight: round(fillH),
-      posts: posts.length, existingPosts, stiffeners: wideBays, wpcColor, corners: cornerCount, gates: gateCount,
-      bays: bays.length + effGates.length, boardPieces: boardPieces.length, rows,
+      segments: segments.length, length: round(totalLen + extraBranchLen), height: HH, baseHeight: baseH, fillHeight: round(fillH),
+      posts: posts.length + extraBranchPosts, existingPosts, stiffeners: wideBays, wpcColor, corners: cornerCount, gates: gateCount,
+      bays: bays.length + effGates.length, boardPieces: boardPieces.length + extraBranchBoards, rows,
       spacingMax: round(maxStep), handrailHeight: handrailH, mount, substrate,
       totalDrop: round(segStartDrop[segments.length] || 0, 1),
       modes: [...new Set(segments.map(s => s.mode || 'follow'))],
+      branchCount: branchInfos.length,
       gateIssues: gateIssues.length,
     },
     reports: {
@@ -1070,6 +1259,22 @@ function parseGatesText(text) {
   }).filter(g => g && isFinite(g.width) && g.width > 200);
 }
 
+function parseBranchesText(text) {
+  return (text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
+    const m = line.split(/[,;\t]+/).map(s => s.trim());
+    const mode = (m[5] ?? 'follow').toLowerCase() === 'step' || (m[5] ?? '').toLowerCase() === 'stopnica' ? 'step' : 'follow';
+    const angle = parseFloat(String(m[3] ?? '90').replace(',', '.'));
+    return {
+      atSegment: parseInt(m[0], 10) || 1,
+      atPos: parseFloat(String(m[1] ?? '0').replace(',', '.')) || 0,
+      length: parseFloat(String(m[2] ?? '0').replace(',', '.')) || 0,
+      angle: Number.isFinite(angle) ? angle : 90,
+      slope: parseFloat(String(m[4] ?? '0').replace(',', '.')) || 0,
+      mode,
+    };
+  }).filter(b => b && isFinite(b.length) && b.length > 200);
+}
+
 export function paramsFromForm() {
   return {
     name: val('wf-name') || 'WPC ograja',
@@ -1092,6 +1297,7 @@ export function paramsFromForm() {
     mount: val('wf-mount') || 'ground',
     substrate: val('wf-substrate') || 'beton',
     gates: parseGatesText(val('wf-gates') || ''),
+    branches: parseBranchesText(val('wf-branches') || ''),
     finishProfiles: chk('wf-finish'),
     cornerElements: chk('wf-corner-el'),
   };
@@ -1112,7 +1318,8 @@ function showGen(gen, previewId, warnId, notesId) {
     const modesTxt = (s.modes || []).includes('step') ? ` · način: <b>${(s.modes || []).join('/')}</b>` : '';
     const gateIssueTxt = s.gateIssues ? ` · <span class="warn-inline">⚠ neumeščena vrata: <b>${s.gateIssues}</b></span>` : '';
     const baseTxt = s.baseHeight ? ` · sokl: <b>${dn(s.baseHeight)} mm</b>` : '';
-    n.innerHTML = `Odsekov: <b>${s.segments}</b> (lomljena ograja) · dolžina: <b>${dn(s.length)} mm</b>${dropTxt}${modesTxt}${baseTxt} · stebri: <b>${s.posts}</b> (vogali šteti enkrat) · vogali: <b>${s.corners}</b> · razponi: <b>${s.bays}</b> · deske: <b>${s.boardPieces} kosov</b> · vrata: <b>${s.gates}</b>${gateIssueTxt}${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>material tega modula: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('wpcfence', s);
+    const branchTxt = s.branchCount ? ` · kraki T/X: <b>${s.branchCount}</b>` : '';
+    n.innerHTML = `Odsekov: <b>${s.segments}</b> (lomljena ograja) · dolžina: <b>${dn(s.length)} mm</b>${dropTxt}${modesTxt}${baseTxt}${branchTxt} · stebri: <b>${s.posts}</b> (vogali šteti enkrat) · vogali: <b>${s.corners}</b> · razponi: <b>${s.bays}</b> · deske: <b>${s.boardPieces} kosov</b> · vrata: <b>${s.gates}</b>${gateIssueTxt}${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>material tega modula: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('wpcfence', s);
   }
 }
 
@@ -1136,6 +1343,21 @@ function initFenceStructuredEditors(refresh) {
       const rawType = (m[3] ?? 'walk').toLowerCase();
       const type = (rawType === 'drive' || rawType === 'dvokrilna' || rawType === 'vozna') ? 'drive' : 'walk';
       return { segment: m[0] ?? '1', pos: m[1] ?? '', width: m[2] ?? '', type };
+    });
+  }
+
+  function parseBranchRows(text) {
+    return (text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
+      const m = line.split(/[,;\t]+/).map(s => s.trim());
+      const mode = (m[5] ?? 'follow').toLowerCase() === 'step' || (m[5] ?? '').toLowerCase() === 'stopnica' ? 'step' : 'follow';
+      return {
+        segment: m[0] ?? '1',
+        pos: m[1] ?? '0',
+        length: m[2] ?? '',
+        angle: m[3] ?? '90',
+        slope: m[4] ?? '0',
+        mode,
+      };
     });
   }
 
@@ -1176,8 +1398,9 @@ function initFenceStructuredEditors(refresh) {
         <td class="wf-del"><button type="button" class="btn small icon" data-seg-del="${i}" title="Odstrani odsek" aria-label="Odstrani odsek">✕</button></td>
       </tr>`;
     }).join('');
-    // keep gate hints/validation in sync with segment lengths
+    // keep gate/branch hints/validation in sync with segment lengths
     renderGateRows();
+    renderBranchRows();
   }
 
   function renderGateRows() {
@@ -1282,9 +1505,77 @@ function initFenceStructuredEditors(refresh) {
     refresh();
   }
 
+  function renderBranchRows() {
+    const tbody = document.getElementById('wf-branches-rows');
+    const ta = document.getElementById('wf-branches');
+    const segTa = document.getElementById('wf-segments');
+    if (!tbody || !ta) return;
+    const rows = parseBranchRows(ta.value);
+    const segRows = parseSegRows(segTa?.value || '');
+    tbody.innerHTML = rows.map((r, i) => {
+      const segIdx = Math.max(1, parseInt(r.segment, 10) || 1);
+      const segLen = +(segRows[segIdx - 1]?.length) || 0;
+      const segHint = segLen > 0 ? `Odsek ${segIdx}: ${Math.round(segLen)} mm` : `Odsek ${segIdx}: (ni dolžine)`;
+      const modeSel = (r.mode === 'step') ? 'step' : 'follow';
+      return `
+      <tr>
+        <td class="wf-row-num">${i + 1}</td>
+        <td><input data-branch="${i}" data-k="segment" inputmode="numeric" value="${esc(r.segment)}" placeholder="1" title="${esc(segHint)}"></td>
+        <td><input data-branch="${i}" data-k="pos" inputmode="decimal" value="${esc(r.pos)}" placeholder="2000" title="Pozicija od začetka odseka (mm)"></td>
+        <td><input data-branch="${i}" data-k="length" inputmode="decimal" value="${esc(r.length)}" placeholder="3000" title="Dolžina kraka (mm)"></td>
+        <td><input data-branch="${i}" data-k="angle" inputmode="decimal" value="${esc(r.angle)}" placeholder="90" title="Kot odcepa (°): 90 desno, -90 levo"></td>
+        <td><input data-branch="${i}" data-k="slope" inputmode="decimal" value="${esc(r.slope)}" placeholder="0" title="Naklon terena (%)"></td>
+        <td><select data-branch="${i}" data-k="mode"><option value="follow"${modeSel==='follow'?' selected':''}>follow</option><option value="step"${modeSel==='step'?' selected':''}>step</option></select></td>
+        <td class="wf-del"><button type="button" class="btn small icon" data-branch-del="${i}" title="Odstrani krak" aria-label="Odstrani krak">✕</button></td>
+      </tr>`;
+    }).join('');
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="8" class="muted" style="padding:10px;color:#64748b">Ni odcepov/krakov. Dodaj T/X krak po potrebi.</td></tr>`;
+    }
+  }
+
+  function branchRowsToText() {
+    const tbody = document.getElementById('wf-branches-rows');
+    if (!tbody) return '';
+    return [...tbody.querySelectorAll('tr')].map(tr => {
+      const get = (k) => tr.querySelector(`[data-k="${k}"]`)?.value?.trim() ?? '';
+      const seg = get('segment'); const pos = get('pos'); const len = get('length');
+      const angle = get('angle'); const slope = get('slope') || '0'; const mode = get('mode') || 'follow';
+      if (!seg && !pos && !len) return null;
+      return `${seg},${pos},${len},${angle},${slope},${mode}`;
+    }).filter(Boolean).join('\n');
+  }
+
+  function syncTextFromBranchRows() {
+    const ta = document.getElementById('wf-branches');
+    if (!ta) return;
+    syncing = true;
+    ta.value = branchRowsToText();
+    syncing = false;
+    markTouched('wf-branches');
+    refresh();
+  }
+
+  function addBranchRow() {
+    const ta = document.getElementById('wf-branches');
+    if (!ta) return;
+    const segTa = document.getElementById('wf-segments');
+    const segRows = parseSegRows(segTa?.value || '');
+    const rows = parseBranchRows(ta.value);
+    const segIdx = rows.length ? Math.min(parseInt(rows[rows.length - 1].segment, 10) || 1, Math.max(1, segRows.length)) : 1;
+    const segLen = Math.max(1000, +(segRows[(segIdx - 1)]?.length) || 5000);
+    const pos = Math.round(segLen / 2);
+    rows.push({ segment: String(segIdx), pos: String(pos), length: '3000', angle: '90', slope: '0', mode: 'follow' });
+    ta.value = rows.map(r => `${r.segment},${r.pos},${r.length},${r.angle},${r.slope},${r.mode}`).join('\n');
+    renderBranchRows();
+    markTouched('wf-branches');
+    refresh();
+  }
+
   // initial render
   renderSegRows();
   renderGateRows();
+  renderBranchRows();
 
   const applyHeightEndEdit = (target) => {
     if (!target || target.getAttribute('data-k') !== 'hend') return false;
@@ -1358,6 +1649,24 @@ function initFenceStructuredEditors(refresh) {
   document.getElementById('wf-seg-add')?.addEventListener('click', addSegRow);
   document.getElementById('wf-gate-add')?.addEventListener('click', () => addGateRow('walk'));
   document.getElementById('wf-gate-add-drive')?.addEventListener('click', () => addGateRow('drive'));
+
+  document.getElementById('wf-branches-rows')?.addEventListener('input', (e) => {
+    if (e.target?.closest('[data-branch]')) syncTextFromBranchRows();
+  });
+  document.getElementById('wf-branches-rows')?.addEventListener('change', (e) => {
+    if (e.target?.closest('[data-branch]')) { syncTextFromBranchRows(); renderBranchRows(); }
+  });
+  document.getElementById('wf-branches-rows')?.addEventListener('click', (e) => {
+    const btn = e.target?.closest('[data-branch-del]');
+    if (!btn) return;
+    const idx = Number(btn.getAttribute('data-branch-del'));
+    const ta = document.getElementById('wf-branches');
+    const rows = parseBranchRows(ta?.value || '');
+    rows.splice(idx, 1);
+    ta.value = rows.map(r => `${r.segment},${r.pos},${r.length},${r.angle},${r.slope},${r.mode}`).join('\n');
+    renderBranchRows(); markTouched('wf-branches'); refresh();
+  });
+  document.getElementById('wf-branch-add')?.addEventListener('click', addBranchRow);
   document.getElementById('wf-seg-from-chain')?.addEventListener('click', () => {
     const chainBtn = document.getElementById('chain-to-gen');
     if (chainBtn) chainBtn.click();
@@ -1368,8 +1677,12 @@ function initFenceStructuredEditors(refresh) {
   });
 
   // textarea -> table sync (manual/raw mode)
-  document.getElementById('wf-segments')?.addEventListener('input', () => { if (!syncing) { renderSegRows(); renderGateRows(); } });
+  document.getElementById('wf-segments')?.addEventListener('input', () => { if (!syncing) { renderSegRows(); renderGateRows(); renderBranchRows(); } });
+  document.getElementById('wf-segments')?.addEventListener('change', () => { if (!syncing) { renderSegRows(); renderGateRows(); renderBranchRows(); } });
   document.getElementById('wf-gates')?.addEventListener('input', () => { if (!syncing) renderGateRows(); });
+  document.getElementById('wf-gates')?.addEventListener('change', () => { if (!syncing) renderGateRows(); });
+  document.getElementById('wf-branches')?.addEventListener('input', () => { if (!syncing) renderBranchRows(); });
+  document.getElementById('wf-branches')?.addEventListener('change', () => { if (!syncing) renderBranchRows(); });
 
   // višinski način: sprememba H0 samo prerenderira H-konec (naklon ostane vir resnice)
   document.getElementById('wf-h0')?.addEventListener('input', () => { renderSegRows(); refresh(); });
@@ -1411,7 +1724,7 @@ function initFenceStructuredEditors(refresh) {
     if (t) { t.textContent = `Padec porazdeljen linearno: naklon ${slopeTxt} % (ΔH ${(hk-h0) > 0 ? '+' : ''}${dn(hk-h0, 1)} mm / ${dn(totalLen, 0)} mm).`; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 4500); }
   });
 
-  return { renderSegRows, renderGateRows };
+  return { renderSegRows, renderGateRows, renderBranchRows };
 }
 
 export function initFence() {
@@ -1428,7 +1741,7 @@ export function initFence() {
       inp.addEventListener('change', () => { markTouched(id); });
     }
   }
-  for (const id of ['wf-name', 'wf-segments', 'wf-height', 'wf-base-height', 'wf-post-profile', 'wf-post-spacing', 'wf-existing-posts', 'wf-board', 'wf-color', 'wf-gap', 'wf-dir', 'wf-handrail', 'wf-handrail-height', 'wf-handrail-pos', 'wf-handrail-profile', 'wf-carriers', 'wf-carrier-count', 'wf-mount', 'wf-substrate', 'wf-gates', 'wf-finish', 'wf-corner-el']) {
+  for (const id of ['wf-name', 'wf-segments', 'wf-height', 'wf-base-height', 'wf-post-profile', 'wf-post-spacing', 'wf-existing-posts', 'wf-board', 'wf-color', 'wf-gap', 'wf-dir', 'wf-handrail', 'wf-handrail-height', 'wf-handrail-pos', 'wf-handrail-profile', 'wf-carriers', 'wf-carrier-count', 'wf-mount', 'wf-substrate', 'wf-gates', 'wf-branches', 'wf-finish', 'wf-corner-el']) {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }

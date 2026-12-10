@@ -694,6 +694,28 @@
                 </details>
                 <div class="field-err" id="wf-gates-err"></div>
               </div>
+              <div class="wf-seg-editor">
+                <div class="wf-seg-head">
+                  <label>Odcepi / kraki (T/X, informativno)</label>
+                  <div class="wf-seg-actions">
+                    <button type="button" class="btn small" id="wf-branch-add">+ Dodaj krak</button>
+                  </div>
+                </div>
+                <div class="wf-table-wrap">
+                  <table class="wf-table" aria-label="Odcepi in kraki ograje">
+                    <thead><tr><th>#</th><th>Odsek</th><th>Pozicija (mm)</th><th>Dolžina (mm)</th><th>Kot (°)</th><th>Naklon %</th><th>Način</th><th></th></tr></thead>
+                    <tbody id="wf-branches-rows"></tbody>
+                  </table>
+                </div>
+                <p class="hint">Krak je enosegmentni odcep od glavne verige (npr. T/X). Pozicija = oddaljenost od začetka izbranega odseka. Kot 90° = pravokotno desno, -90° = levo. Geometrija/BOM sta informativna; priključke preveri na mestu.</p>
+                <details class="wf-raw-details">
+                  <summary>Ročni vnos / uvoz besedila</summary>
+                  <label for="wf-branches">Kraki – en na vrstico: <code>odsek,pozicija,dolžina,kot,naklon,način</code>
+                    <textarea id="wf-branches" rows="2" placeholder="1,2000,3000,90,0,follow"></textarea>
+                  </label>
+                </details>
+                <div class="field-err" id="wf-branches-err"></div>
+              </div>
               <div class="row">
                 <label class="grow chk-inline"><input type="checkbox" id="wf-finish" checked> Zaključni profili</label>
                 <label class="grow chk-inline"><input type="checkbox" id="wf-corner-el" checked> Vogalni elementi</label>
@@ -1268,6 +1290,8 @@
         <select id="var-b" title="Varianta B"></select>
         <button id="var-apply-a" class="btn">Uporabi varianto A</button>
         <button id="var-print" class="btn">Natisni primerjavo</button>
+        <button id="var-export" class="btn">Izvozi variante (JSON)</button>
+        <label class="btn file-btn">Uvozi variante<input type="file" id="var-import" accept=".json" hidden></label>
       </div>
       <div id="variants-container"></div>
       <p class="hint">Varianta zajame parametre aktivnega generatorja, povzetek (kosi, palice, odpad) in vrednost.
@@ -1377,6 +1401,13 @@
         <button class="btn small" id="m3-measure-clear">Počisti</button>
       </div>
       <div id="m3-measure-out" class="hint">Merjenje: vklopite »Meri« in kliknite dva elementa.</div>
+      <div class="m3-legend" id="m3-legend" style="margin-top:8px;padding:8px 0;border-top:1px solid var(--line);font-size:11px">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+          <div style="font-weight:600;flex:1">Legenda 3D (materiali / vloge)</div>
+          <button id="m3-legend-toggle" class="btn small" type="button" style="padding:2px 6px;font-size:10px">Skrij</button>
+        </div>
+        <div id="m3-legend-body"></div>
+      </div>
       <div id="m3-tree" class="m3-tree"></div>
     </aside>
     <div class="m3-main">

@@ -31,6 +31,7 @@ export const GEN_FORMS = {
       handrailPos: { id: 'wf-handrail-pos' },
       handrailProfile: { id: 'wf-handrail-profile' },
       gates: { id: 'wf-gates', type: 'gates' },
+      branches: { id: 'wf-branches', type: 'branches' },
       finishProfiles: { id: 'wf-finish', type: 'check' },
       cornerElements: { id: 'wf-corner-el', type: 'check' },
     },
@@ -121,7 +122,8 @@ export function serializeField(type, v) {
   if (v == null) return '';
   switch (type) {
     case 'segments': return (v || []).map(s => [s.length, s.angle ?? 0, s.slope ?? 0].join(',')).join('\n');
-    case 'gates': return (v || []).map(g => [(g.segment ?? 0) + 1, g.pos, g.width].join(',')).join('\n');
+    case 'gates': return (v || []).map(g => [(g.segment ?? 0) + 1, g.pos, g.width, g.type || 'walk'].join(',')).join('\n');
+    case 'branches': return (v || []).map(b => [b.atSegment ?? b.segment ?? 1, b.atPos ?? b.pos ?? 0, b.length ?? 0, b.angle ?? 90, b.slope ?? 0, b.mode || 'follow'].join(',')).join('\n');
     case 'poly': return (v || []).map(p => `${p.x},${p.y}`).join('\n');
     case 'obstacles': return (v || []).map(o => [o.x, o.y, o.w, o.h, o.label || ''].join(',')).join('\n');
     case 'boxesType': return (v || []).map(o => [o.x, o.y, o.w, o.h, o.type || o.label || 'okno'].join(',')).join('\n');

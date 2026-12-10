@@ -1,7 +1,8 @@
 // Modul za terase: pravokotne, L-, U- in nepravilne oblike (poligon), ovire, spoji desk,
 // podkonstrukcija, odvodnjavanje, detajli. Kosovnica in razrez izhajajo iz modela.
 import { round, clamp, polyArea, polyLen, dist, uid, bbox, DEG } from './geometry.js';
-import { state, profileById, undo, applyGenerated, commit } from './state.js';
+import { state, profileById, undo, applyGenerated, commit, bus, activeView } from './state.js';
+import { cam, fitView, getSelection, setSelection, requestRender } from './editor.js';
 import { genPreviewSVG } from './draw.js';
 import { checkDeck, DECK_NORMS, DISCLAIMER, proofHTML } from './norms.js';
 import { wpcFenceGeometry } from './wpcfence.js';
@@ -888,7 +889,7 @@ export function initDeck() {
     el?.addEventListener('change', () => { if (!document.activeElement?.closest?.('#d-obstacles-rows')) renderObstacleTable(); });
   });
 
-  const generateDeckNow = ({ printAfter = false } = {}) => {
+  const generateDeckNow = ({ printAfter = false, preserveView = false, preserveSelection = false, silent = false } = {}) => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
     const errors = validateDeckForm();
     presentValidationErrors('d-warnings', errors);
@@ -905,15 +906,44 @@ export function initDeck() {
       }
       return false;
     }
+    // ohrani pogled/izbor pri auto-recalc (2D drag ovire)
+    let savedCam = null;
+    let selectedObstacleIdx = null;
+    if (preserveView) savedCam = { cx: cam.cx, cy: cam.cy, scale: cam.scale };
+    if (preserveSelection) {
+      try {
+        const sel = getSelection();
+        const v = activeView();
+        for (const id of sel) {
+          const ent = (v.entities || []).find(e => e.id === id);
+          if ((ent?.meta?.role === 'obstacle' || ent?.meta?.role === 'deck-obstacle') && Number.isFinite(ent.meta.obstacleIndex)) {
+            selectedObstacleIdx = ent.meta.obstacleIndex;
+            break;
+          }
+        }
+      } catch (e) { /* tiho */ }
+    }
     const p = deckParamsFromForm();
     const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const gen = deckGeometry(p);
     setTimeout(() => window.setCalcStatus && window.setCalcStatus((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0, (gen.model || []).length), 0);
     gen.params = p;
     applyGenerated(gen);
-    try { window.dispatchEvent(new CustomEvent('roksal-fit', { detail: { view: 'deck-plan' } })); } catch (e) { /* tiho */ }
+    if (preserveView && savedCam) {
+      cam.cx = savedCam.cx; cam.cy = savedCam.cy; cam.scale = savedCam.scale;
+      requestRender();
+    } else {
+      try { window.dispatchEvent(new CustomEvent('roksal-fit', { detail: { view: 'deck-plan' } })); } catch (e) { /* tiho */ }
+    }
+    if (preserveSelection && selectedObstacleIdx != null) {
+      try {
+        const v = activeView();
+        const ent = (v.entities || []).find(e => (e?.meta?.role === 'obstacle' || e?.meta?.role === 'deck-obstacle') && e.meta.obstacleIndex === selectedObstacleIdx);
+        if (ent) setSelection([ent.id]);
+      } catch (e) { /* tiho */ }
+    }
     const t = document.getElementById('toast');
-    if (t) {
+    if (t && !silent) {
       t.textContent = printAfter
         ? 'Terasa generirana – pripravljam ponudbeni paket (PDF)...'
         : `Terasa generirana: ${gen.summary.boardPieces} kosov desk, ${gen.summary.joints} stikov, ${gen.summary.pedestalQty} podnožij`;
@@ -944,6 +974,7 @@ export function initDeck() {
     const ok = generateDeckNow();
     if (!ok) { event.preventDefault(); event.stopImmediatePropagation(); }
   });
+  bus.on('deck-regenerate', (opts = {}) => { generateDeckNow({ preserveView: true, preserveSelection: true, silent: true, ...(opts || {}) }); });
   document.getElementById('d-quote-pack')?.addEventListener('click', () => generateDeckNow({ printAfter: true }));
   document.getElementById('d-copy-summary')?.addEventListener('click', async () => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));

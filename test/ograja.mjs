@@ -133,5 +133,35 @@ console.log('5) Sokl/podzidek (baseHeight) zmanjša polnilo in dvigne deske');
   ok(!noBaseComp, 'base 0: brez sokl komponente');
 }
 
+console.log('6) Kraki T/X (enosegmentni odcep) – 3D/BOM/povzetek');
+{
+  const base = { name: 'Krak', segments: [{ length: 5000, angle: 0, slope: 0, mode: 'follow' }], height: 1800, postSpacingMax: 2000, gates: [] };
+  const no = wpcFenceGeometry({ ...base, branches: [] });
+  const gen = wpcFenceGeometry({ ...base, branches: [{ atSegment: 1, atPos: 2500, length: 3000, angle: 90, slope: 0, mode: 'follow' }] });
+  ok((gen.summary.branchCount || 0) === 1, `krak: branchCount=1 (dobimo ${gen.summary.branchCount})`);
+  ok(gen.summary.length > no.summary.length, `krak: skupna dolžina večja (${gen.summary.length} > ${no.summary.length})`);
+  ok(gen.summary.posts > no.summary.posts, `krak: več stebrov (${gen.summary.posts} > ${no.summary.posts})`);
+  ok(gen.summary.boardPieces > no.summary.boardPieces, `krak: več desk (${gen.summary.boardPieces} > ${no.summary.boardPieces})`);
+  // 3D: obstajajo elementi kraka
+  const branchBoards = gen.model.filter(m => m.role === 'board' && String(m.name || '').includes('krak'));
+  const branchPosts = gen.model.filter(m => m.role === 'post' && String(m.name || '').includes('krak'));
+  ok(branchBoards.length > 0, `krak: 3D deske kraka obstajajo (${branchBoards.length})`);
+  ok(branchPosts.length > 0, `krak: 3D stebri kraka obstajajo (${branchPosts.length})`);
+  // 2D: plan vsebuje oznako kraka
+  const planTexts = (gen.views['wf-plan']?.entities || []).filter(e => e.type === 'text').map(e => e.text).join(' | ');
+  ok(planTexts.includes('krak 1'), `krak: plan označi krak (${planTexts.slice(0,80)}...)`);
+  // 2D: elevacija vsebuje schematske deske kraka (za BOM štetje)
+  const elevBranchBoards = (gen.views['wf-elev']?.entities || []).filter(e => e?.meta?.role === 'board' && (e?.meta?.branch === 1 || e?.branch === 1));
+  ok(elevBranchBoards.length > 0, `krak: 2D elev shematske deske kraka (${elevBranchBoards.length})`);
+  // BOM: fiksne količine stebrov/pritrditve se povečajo
+  const postsNo = (no.components || []).find(c => /steber|stebr/i.test(c.name || ''));
+  const postsYes = (gen.components || []).find(c => /steber|stebr/i.test(c.name || ''));
+  ok((postsYes?.qty || 0) > (postsNo?.qty || 0), `krak: BOM stebri povečani (${postsNo?.qty} -> ${postsYes?.qty})`);
+  // opozorilo
+  ok(gen.warnings.some(w => w.includes('Kraki/odcepi')), 'krak: opozorilo prisotno');
+  // brez krakov: ni opozorila/številke
+  ok((no.summary.branchCount || 0) === 0, 'brez krakov: branchCount=0');
+}
+
 console.log(`\nOgraja testi: ${checks - failed}/${checks} uspešnih`);
 if (failed) process.exit(1);

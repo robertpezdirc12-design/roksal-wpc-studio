@@ -2466,11 +2466,11 @@ function parseDeckObstacleRows(text) {
 }
 function syncDeckObstacleFromSelection() {
   const selIds = getSelection();
-  if (!selIds || !selIds.length) return;
+  if (!selIds || !selIds.length) return false;
   const view = activeView();
-  if (!view || !/^deck-/.test(view.id || '')) return;
+  if (!view || !/^deck-/.test(view.id || '')) return false;
   const obsTa = document.getElementById('d-obstacles');
-  if (!obsTa) return;
+  if (!obsTa) return false;
   const rows = parseDeckObstacleRows(obsTa.value || '');
   let changed = false;
   for (const id of selIds) {
@@ -2483,20 +2483,30 @@ function syncDeckObstacleFromSelection() {
     if (xs.length < 2 || ys.length < 2) continue;
     const minx = Math.min(...xs), maxx = Math.max(...xs);
     const miny = Math.min(...ys), maxy = Math.max(...ys);
-    rows[oi].x = Math.round(minx);
-    rows[oi].y = Math.round(miny);
-    rows[oi].w = Math.max(1, Math.round(maxx - minx));
-    rows[oi].h = Math.max(1, Math.round(maxy - miny));
+    const nx = Math.round(minx);
+    const ny = Math.round(miny);
+    const nw = Math.max(1, Math.round(maxx - minx));
+    const nh = Math.max(1, Math.round(maxy - miny));
+    if (rows[oi].x === nx && rows[oi].y === ny && rows[oi].w === nw && rows[oi].h === nh) continue;
+    rows[oi].x = nx; rows[oi].y = ny; rows[oi].w = nw; rows[oi].h = nh;
     changed = true;
   }
-  if (!changed) return;
+  if (!changed) return false;
   obsTa.value = rows.map(r => [r.x, r.y, r.w, r.h, (r.label || '').trim()].join(',')).join('\n');
   obsTa.dispatchEvent(new Event('input', { bubbles: true }));
-  const genBtn = document.getElementById('d-generate');
-  if (genBtn) { genBtn.classList.add('needs-regenerate'); genBtn.dataset.dirty2d = '1'; genBtn.style.boxShadow = '0 0 0 2px #f59e0b'; }
-  toast('Ovira posodobljena iz 2D pogleda – klikni »Generiraj« za preračun kosovnice/3D.');
+  return true;
 }
-bus.on('entity-drag-end', () => { try { syncDeckObstacleFromSelection(); } catch { /* no-op */ } });
+bus.on('entity-drag-end', () => {
+  try {
+    const changed = syncDeckObstacleFromSelection();
+    if (!changed) return;
+    // Auto-preračun po 2D premiku ovire (brez izgube pogleda/izbora).
+    bus.emit('deck-regenerate', { preserveView: true, preserveSelection: true, silent: true });
+    const genBtn = document.getElementById('d-generate');
+    if (genBtn) { genBtn.classList.remove('needs-regenerate'); delete genBtn.dataset.dirty2d; genBtn.style.boxShadow = ''; }
+    toast('Ovira posodobljena iz 2D – preračun narejen (pogled/izbor ohranjen).');
+  } catch { /* no-op */ }
+});
 
 let _studioBooted = false;
 
