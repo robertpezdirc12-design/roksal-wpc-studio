@@ -2456,6 +2456,46 @@ function initHelpAndDocSearch() {
   }
 }
 
+function parseDeckObstacleRows(text) {
+  return (text || '').split(/\r?\n/).map(l => {
+    const m = l.trim().split(/[,;\t]+/);
+    if (m.length < 4) return null;
+    const [x, y, w, h] = m.map(v => parseFloat(String(v).replace(',', '.')));
+    return isFinite(x) && isFinite(y) && isFinite(w) && isFinite(h) ? { x, y, w, h, label: (m[4] || '').trim() } : null;
+  }).filter(Boolean);
+}
+function syncDeckObstacleFromSelection() {
+  const selIds = getSelection();
+  if (!selIds || !selIds.length) return;
+  const view = activeView();
+  if (!view || !/^deck-/.test(view.id || '')) return;
+  const obsTa = document.getElementById('d-obstacles');
+  if (!obsTa) return;
+  const rows = parseDeckObstacleRows(obsTa.value || '');
+  let changed = false;
+  for (const id of selIds) {
+    const ent = (view.entities || []).find(e => e.id === id);
+    if (!ent || ent.type !== 'rect' || ent.meta?.role !== 'obstacle') continue;
+    const oi = ent.meta.obstacleIndex;
+    if (typeof oi !== 'number' || !rows[oi]) continue;
+    const xs = (ent.pts || []).map(p => p.x);
+    const ys = (ent.pts || []).map(p => p.y);
+    if (xs.length < 2 || ys.length < 2) continue;
+    const minx = Math.min(...xs), maxx = Math.max(...xs);
+    const miny = Math.min(...ys), maxy = Math.max(...ys);
+    rows[oi].x = Math.round(minx);
+    rows[oi].y = Math.round(miny);
+    rows[oi].w = Math.max(1, Math.round(maxx - minx));
+    rows[oi].h = Math.max(1, Math.round(maxy - miny));
+    changed = true;
+  }
+  if (!changed) return;
+  obsTa.value = rows.map(r => [r.x, r.y, r.w, r.h, (r.label || '').trim()].join(',')).join('\n');
+  obsTa.dispatchEvent(new Event('input', { bubbles: true }));
+  toast('Ovira posodobljena iz 2D pogleda – klikni »Generiraj« za preračun kosovnice/3D.');
+}
+bus.on('entity-drag-end', () => { try { syncDeckObstacleFromSelection(); } catch { /* no-op */ } });
+
 let _studioBooted = false;
 
 export function bootStudio() {

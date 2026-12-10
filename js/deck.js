@@ -210,15 +210,15 @@ export function deckGeometry(o) {
     plan.entities.push({ id: nid('e'), type: 'point', layer: 'l-oznake', pts: [{ x: p.x, y: p.y }], name: `${cross > 0 ? 'V' : 'NV'}${i + 1}`, meta: { genKey, role: 'corner' } });
   });
   // ovire
-  for (const ob of obstacles) {
+  for (let oi = 0; oi < obstacles.length; oi++) {
+    const ob = obstacles[oi];
     const name = (ob.label || 'ovira').trim();
     const obLabel = `${name} (${dn(+ob.x)},${dn(+ob.y)} · ${dn(+ob.w)}×${dn(+ob.h)} mm)`;
-    plan.entities.push(R(+ob.x, +ob.y, +ob.x + +ob.w, +ob.y + +ob.h, 'l-izrezi', null, 'obstacle', genKey, { fill: 'rgba(147,51,234,0.10)' }));
-    plan.entities.push(T({ x: +ob.x, y: +ob.y + +ob.h + 120 }, obLabel, 110));
-    boardsView.entities.push(R(+ob.x, +ob.y, +ob.x + +ob.w, +ob.y + +ob.h, 'l-izrezi', null, 'obstacle', genKey, { fill: 'rgba(147,51,234,0.10)' }));
-    boardsView.entities.push(T({ x: +ob.x, y: +ob.y + +ob.h + 120 }, obLabel, 100));
-    joistsView.entities.push(R(+ob.x, +ob.y, +ob.x + +ob.w, +ob.y + +ob.h, 'l-izrezi', null, 'obstacle', genKey, { fill: 'rgba(147,51,234,0.10)' }));
-    joistsView.entities.push(T({ x: +ob.x, y: +ob.y + +ob.h + 120 }, obLabel, 100));
+    const mkOb = (layer2) => { const e = R(+ob.x, +ob.y, +ob.x + +ob.w, +ob.y + +ob.h, layer2, null, 'obstacle', genKey, { fill: 'rgba(147,51,234,0.10)' }); e.meta.obstacleIndex = oi; e.meta.obstacleLabel = ob.label || ''; return e; };
+    const mkLbl = (h) => { const e = T({ x: +ob.x, y: +ob.y + +ob.h + 120 }, obLabel, h); e.meta.obstacleIndex = oi; e.meta.role = 'obstacle-label'; return e; };
+    plan.entities.push(mkOb('l-izrezi')); plan.entities.push(mkLbl(110));
+    boardsView.entities.push(mkOb('l-izrezi')); boardsView.entities.push(mkLbl(100));
+    joistsView.entities.push(mkOb('l-izrezi')); joistsView.entities.push(mkLbl(100));
   }
 
   // deske: scanline čez poligon

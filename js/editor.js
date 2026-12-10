@@ -451,8 +451,10 @@ export function initEditor(canvasEl) {
     const snap = getSnap(world, { from: handlers.lastPoint ? handlers.lastPoint() : null });
     const wp = snap ? snap.p : world;
     if (drag && (drag.mode === 'handle' || drag.mode === 'move')) {
+      const mode = drag.mode;
       drag = null;
       commit();
+      bus.emit('entity-drag-end', { mode });
       return;
     }
     if (boxSelect) {
