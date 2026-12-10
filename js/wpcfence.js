@@ -1242,11 +1242,19 @@ function initFenceStructuredEditors(refresh) {
     markTouched('wf-segments');
     refresh();
   }
-  function addGateRow() {
+  function addGateRow(type = 'walk') {
     const ta = document.getElementById('wf-gates');
     if (!ta) return;
+    const segTa = document.getElementById('wf-segments');
+    const segRows = parseSegRows(segTa?.value || '');
     const rows = parseGateRows(ta.value);
-    rows.push({ segment: '1', pos: '2000', width: '1000', type: 'walk' });
+    const segIdx = rows.length ? Math.min(rows[rows.length - 1].segment || 1, Math.max(1, segRows.length)) : 1;
+    const segLen = Math.max(1000, +(segRows[(segIdx - 1)]?.length) || 5000);
+    const widthWanted = type === 'drive' ? 3000 : 1000;
+    const width = Math.round(Math.min(widthWanted, Math.max(800, segLen - 200)));
+    const maxPos = Math.max(0, segLen - width - 100);
+    const pos = Math.round(Math.max(50, Math.min(maxPos, (segLen - width) / 2)));
+    rows.push({ segment: String(segIdx), pos: String(pos), width: String(width), type });
     ta.value = rows.map(r => `${r.segment},${r.pos},${r.width},${r.type}`).join('\n');
     renderGateRows();
     markTouched('wf-gates');
@@ -1327,7 +1335,8 @@ function initFenceStructuredEditors(refresh) {
   });
 
   document.getElementById('wf-seg-add')?.addEventListener('click', addSegRow);
-  document.getElementById('wf-gate-add')?.addEventListener('click', addGateRow);
+  document.getElementById('wf-gate-add')?.addEventListener('click', () => addGateRow('walk'));
+  document.getElementById('wf-gate-add-drive')?.addEventListener('click', () => addGateRow('drive'));
   document.getElementById('wf-seg-from-chain')?.addEventListener('click', () => {
     const chainBtn = document.getElementById('chain-to-gen');
     if (chainBtn) chainBtn.click();
