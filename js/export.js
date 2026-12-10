@@ -948,17 +948,19 @@ export function initExport() {
     const t = el('toast');
     if (t) { t.textContent = 'Excel datoteka pripravljena (Povzetek, Kosovnica, Razrez)'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3200); }
   });
-  el('ex-zip')?.addEventListener('click', () => {
-    const info = exportPackage();
-    toast(`Paket pripravljen: ${info.files} datotek (${info.bom} pozicij kosovnice, ${info.cuts} kosov razreza)`);
-  });
-  el('ex-offer-pack')?.addEventListener('click', async () => {
+  const runOfferPack = async () => {
     const docBtn = document.getElementById('doc-pdf');
     if (docBtn) docBtn.click();
     await new Promise(r => setTimeout(r, 900));
     const info = exportPackage();
     toast(`Paket za ponudbo pripravljen: PDF + ZIP (${info.files} datotek, ${info.bom} pozicij kosovnice)`);
+  };
+  el('ex-zip')?.addEventListener('click', () => {
+    const info = exportPackage();
+    toast(`Paket pripravljen: ${info.files} datotek (${info.bom} pozicij kosovnice, ${info.cuts} kosov razreza)`);
   });
+  el('ex-offer-pack')?.addEventListener('click', runOfferPack);
+  el('doc-offer-pack')?.addEventListener('click', runOfferPack);
   el('ex-preview')?.addEventListener('click', () => {
     document.querySelector('.osub[data-o="doc"]')?.click();
     toast('Tiskalni predogled: strani dokumentacije so pripravljene za tiskanje (PDF)');
