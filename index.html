@@ -766,12 +766,26 @@
                 <textarea id="d-poly" rows="4" placeholder="0,0&#10;6000,0&#10;6000,2500&#10;3500,2500&#10;3500,4000&#10;0,4000"></textarea>
               </label>
             </div>
-            <label>Ovire – stebri, drevesa, stopnice, odprtine (ena na vrstico: <code>x,y,širina,višina,ime</code>)
-              <textarea id="d-obstacles" rows="2" placeholder="4200,2600,1200,1000,drevo"></textarea>
-            </label>
-            <div class="row" style="gap:8px;margin:-2px 0 8px;flex-wrap:wrap">
-              <button type="button" class="btn small" id="d-obstacle-add" title="Dodaj prazno vrstico za oviro (x,y,širina,višina,ime)">+ Dodaj oviro</button>
-              <button type="button" class="btn small" id="d-obstacle-clear" title="Počisti vse ovire">Počisti ovire</button>
+            <div class="field" style="margin-bottom:6px">
+              <div class="field-label-row" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+                <span style="font-weight:600">Ovire – stebri, drevesa, stopnice, odprtine</span>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn small" id="d-obstacle-add" title="Dodaj oviro z privzetimi merami">+ Dodaj oviro</button>
+                  <button type="button" class="btn small" id="d-obstacle-clear" title="Počisti vse ovire">Počisti ovire</button>
+                </div>
+              </div>
+              <div id="d-obstacles-table-wrap" class="wf-table-wrap" style="margin-bottom:6px">
+                <table class="wf-table" aria-label="Ovire na terasi">
+                  <thead><tr><th>X (mm)</th><th>Y (mm)</th><th>Širina (mm)</th><th>Višina (mm)</th><th>Oznaka</th><th></th></tr></thead>
+                  <tbody id="d-obstacles-rows"><tr class="muted-row"><td colspan="6" style="padding:8px;color:var(--muted)">Ni ovir. Klikni “+ Dodaj oviro”.</td></tr></tbody>
+                </table>
+              </div>
+              <details class="wf-raw-details" id="d-obstacles-csv-details">
+                <summary>Ročni vnos / uvoz ovir (CSV)</summary>
+                <label for="d-obstacles" style="margin-top:6px">Ena na vrstico: <code>x,y,širina,višina,ime</code>
+                  <textarea id="d-obstacles" rows="2" placeholder="4200,2600,1200,1000,drevo" aria-label="Ovire CSV"></textarea>
+                </label>
+              </details>
             </div>
           </div>
 

@@ -469,6 +469,54 @@ export function parseObstaclesText(text) {
   }).filter(Boolean);
 }
 
+function escapeHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function obstacleRowsToText(rows) {
+  return rows.map(r => [r.x, r.y, r.w, r.h, (r.label || '').trim()].map(v => String(v ?? '')).join(',')).join('\n');
+}
+function readObstacleTableRows() {
+  const tbody = document.getElementById('d-obstacles-rows');
+  if (!tbody) return null;
+  const rows = [];
+  tbody.querySelectorAll('tr[data-obs-i]').forEach(tr => {
+    const get = (f) => tr.querySelector(`[data-obs-f="${f}"]`)?.value ?? '';
+    const x = parseFloat(String(get('x')).replace(',', '.'));
+    const y = parseFloat(String(get('y')).replace(',', '.'));
+    const w = parseFloat(String(get('w')).replace(',', '.'));
+    const h = parseFloat(String(get('h')).replace(',', '.'));
+    const label = String(get('label') || '').trim();
+    if ([x,y,w,h].every(Number.isFinite)) rows.push({ x, y, w, h, label });
+  });
+  return rows;
+}
+function renderObstacleTable() {
+  const tbody = document.getElementById('d-obstacles-rows');
+  const ta = document.getElementById('d-obstacles');
+  if (!tbody || !ta) return;
+  const rows = parseObstaclesText(ta.value || '');
+  if (!rows.length) {
+    tbody.innerHTML = '<tr class="muted-row"><td colspan="6" style="padding:8px;color:var(--muted)">Ni ovir. Klikni “+ Dodaj oviro”.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map((r, i) => `
+    <tr data-obs-i="${i}">
+      <td><input type="number" class="obs-inp" data-obs-f="x" value="${escapeHtml(r.x)}" step="any" style="width:78px"></td>
+      <td><input type="number" class="obs-inp" data-obs-f="y" value="${escapeHtml(r.y)}" step="any" style="width:78px"></td>
+      <td><input type="number" class="obs-inp" data-obs-f="w" value="${escapeHtml(r.w)}" step="any" min="1" style="width:78px"></td>
+      <td><input type="number" class="obs-inp" data-obs-f="h" value="${escapeHtml(r.h)}" step="any" min="1" style="width:78px"></td>
+      <td><input type="text" class="obs-inp" data-obs-f="label" value="${escapeHtml(r.label || '')}" placeholder="ovira" style="width:120px"></td>
+      <td><button type="button" class="btn small obs-del" data-obs-del="${i}" title="Odstrani oviro" aria-label="Odstrani oviro">✕</button></td>
+    </tr>`).join('');
+}
+function syncObstacleTableToTextarea() {
+  const ta = document.getElementById('d-obstacles');
+  if (!ta) return;
+  const rows = readObstacleTableRows();
+  if (!rows) return;
+  ta.value = obstacleRowsToText(rows);
+}
+
 export function deckParamsFromForm() {
   return {
     name: val('d-name') || 'Terasa',
@@ -705,6 +753,7 @@ export function initDeck() {
       const oh = r(W * 0.50);
       if (obsTa) {
         obsTa.value = `${ox},${oy},${ow},${oh},dvorišče`;
+        obsTa.dispatchEvent(new Event('input', { bubbles: true }));
       }
     } else if (preset === 'circle') {
       if (shapeSel) shapeSel.value = 'poly';
@@ -727,6 +776,7 @@ export function initDeck() {
     // O-preset nastavi dvorišče; pri drugih presetih počisti samo samodejno "dvorišče" oviro
     if (preset !== 'O' && obsTa && /^\s*-?\d[\d.,\s-]*dvorišče\s*$/i.test(obsTa.value || '')) {
       obsTa.value = '';
+      obsTa.dispatchEvent(new Event('input', { bubbles: true }));
     }
     syncDeckShapeUI();
     refresh();
@@ -747,6 +797,31 @@ export function initDeck() {
     syncDeckShapeUI();
   });
 
+  let suppressObstacleTableRender = false;
+  const refreshObstacleTable = () => { if (!suppressObstacleTableRender) renderObstacleTable(); };
+
+  const obsTa = document.getElementById('d-obstacles');
+  // Programski input (dodaj/počisti/prefill) osveži tabelo takoj; ročni vnos v textarea osveži na change (blur), da ne skače med tipkanjem.
+  obsTa?.addEventListener('input', (e) => { if (!e.isTrusted) refreshObstacleTable(); });
+  obsTa?.addEventListener('change', refreshObstacleTable);
+
+  document.getElementById('d-obstacles-rows')?.addEventListener('input', () => {
+    suppressObstacleTableRender = true;
+    try { syncObstacleTableToTextarea(); obsTa?.dispatchEvent(new Event('input', { bubbles: true })); } finally { suppressObstacleTableRender = false; }
+  });
+  document.getElementById('d-obstacles-rows')?.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-obs-del]');
+    if (!btn) return;
+    const idx = Number(btn.getAttribute('data-obs-del'));
+    const rows = parseObstaclesText(obsTa?.value || '');
+    if (idx < 0 || idx >= rows.length) return;
+    rows.splice(idx, 1);
+    if (obsTa) {
+      obsTa.value = obstacleRowsToText(rows);
+      obsTa.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+
   document.getElementById('d-obstacle-add')?.addEventListener('click', () => {
     const ta = document.getElementById('d-obstacles');
     if (!ta) return;
@@ -760,7 +835,6 @@ export function initDeck() {
     const line = `${ox},${oy},${ow},${oh},ovira ${existing + 1}`;
     ta.value = (ta.value || '').trim() ? (ta.value.replace(/\s*$/, '') + '\n' + line) : line;
     ta.dispatchEvent(new Event('input', { bubbles: true }));
-    ta.focus();
   });
   document.getElementById('d-obstacle-clear')?.addEventListener('click', () => {
     const ta = document.getElementById('d-obstacles');
@@ -768,6 +842,8 @@ export function initDeck() {
     ta.value = '';
     ta.dispatchEvent(new Event('input', { bubbles: true }));
   });
+
+  renderObstacleTable();
 
   const generateDeckNow = ({ printAfter = false } = {}) => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
