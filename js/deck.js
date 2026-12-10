@@ -750,9 +750,15 @@ export function initDeck() {
   document.getElementById('d-obstacle-add')?.addEventListener('click', () => {
     const ta = document.getElementById('d-obstacles');
     if (!ta) return;
-    const v = (ta.value || '').trim();
-    const line = '1000,1000,500,500,ovira';
-    ta.value = v ? (ta.value.replace(/\s*$/, '') + '\n' + line) : line;
+    const L = Math.max(1000, parseFloat(String(document.getElementById('d-l')?.value || '').replace(',', '.')) || 6000);
+    const W = Math.max(1000, parseFloat(String(document.getElementById('d-w')?.value || '').replace(',', '.')) || 4000);
+    const existing = (ta.value || '').trim().split(/\r?\n/).filter(Boolean).length;
+    const ox = Math.round(Math.min(L - 400, L * 0.15 + existing * Math.max(120, L * 0.08)));
+    const oy = Math.round(Math.min(W - 400, W * 0.15 + existing * Math.max(120, W * 0.08)));
+    const ow = Math.round(Math.max(300, Math.min(L * 0.25, L - ox - 100)));
+    const oh = Math.round(Math.max(300, Math.min(W * 0.25, W - oy - 100)));
+    const line = `${ox},${oy},${ow},${oh},ovira ${existing + 1}`;
+    ta.value = (ta.value || '').trim() ? (ta.value.replace(/\s*$/, '') + '\n' + line) : line;
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     ta.focus();
   });
