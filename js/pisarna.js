@@ -788,6 +788,7 @@ function paintOfficePortalDom(inquiries, workorders) {
         ${selectedInquiry.note ? `<p class="office-inquiry-detail-note"><b>Opomba stranke</b><br>${esc(selectedInquiry.note)}</p>` : ''}
         <div class="office-inquiry-detail-actions">
           ${selectedHasPhoto ? `<button type="button" class="btn small" data-photoview-inq="${esc(selectedInquiry.id)}">Odpri fotomontažo</button>` : ''}
+          <a class="btn small" href="/izris?cat=${encodeURIComponent(selectedInquiry.category || 'fence')}&l=${Math.round(+selectedInquiry.lengthMm||0)}&w=${Math.round(+selectedInquiry.widthOrHeightMm||0)}&barva=${encodeURIComponent(selectedInquiry.wpcColor || 'amazon-wood')}&oblika=${encodeURIComponent(selectedInquiry.shape || 'I')}${selectedInquiry.hasGate ? `&vrata=${Math.round(+selectedInquiry.gateWidthMm||1000)}` : ''}" target="_blank" rel="noopener" title="Odpri strankarski konfigurator s parametri tega povpraševanja">Odpri v konfiguratorju</a>
           <button type="button" class="btn primary small" data-load-inq="${esc(selectedInquiry.id)}">Prenesi v projekt</button>
         </div>
       ` : '<p class="muted">Izberi povpraševanje za podrobnosti.</p>';

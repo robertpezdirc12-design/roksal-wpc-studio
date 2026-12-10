@@ -1620,15 +1620,26 @@ export function applySharedCustomerConfig(rawConfig = null) {
       _cpState.wizardStep = 3;
       return true;
     }
-    // C3: preprosti query parametri (l,w,barva,oblikа,vrata)
+    // C3: preprosti query parametri (cat,l,w,barva,oblikа,vrata)
     const l = +sp.get('l'); const w = +sp.get('w');
     const barva = sp.get('barva') || sp.get('color') || '';
     let changed = false;
+    const catParam = sp.get('cat') || sp.get('category') || '';
+    if (catParam) {
+      const matched = findCategoryByIdOrSlug(catParam);
+      if (matched) {
+        _cpState.category = matched.id;
+        if (!_cpState.profileId || !matched.profiles.includes(_cpState.profileId)) _cpState.profileId = matched.profiles[0];
+        changed = true;
+      }
+    }
     if (l >= 300) { _cpState.lengthMm = Math.round(l); changed = true; }
     if (w >= 300) { _cpState.widthOrHeightMm = Math.round(w); changed = true; }
     if (barva && WOODCORE_COLORS.some((c) => c.id === barva)) { _cpState.wpcColor = barva; changed = true; }
     if (sp.get('oblika') && ['I','L','U'].includes(sp.get('oblika').toUpperCase())) { _cpState.shape = sp.get('oblika').toUpperCase(); changed = true; }
-    if (sp.get('vrata') === '1') { _cpState.hasGate = true; changed = true; }
+    const vrata = sp.get('vrata');
+    if (vrata === '1') { _cpState.hasGate = true; changed = true; }
+    else if (vrata && +vrata >= 600) { _cpState.hasGate = true; _cpState.gateWidthMm = Math.round(+vrata); changed = true; }
     if (changed) { _cpState.tab = 'config'; _cpState.wizardStep = 3; return true; }
     return false;
   } catch { return false; }
