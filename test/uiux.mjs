@@ -1631,13 +1631,16 @@ console.log('REGRESIJA: izris portala za stranke');
   ok(!!grid, 'config: mreža .cp-grid obstaja');
   ok(!!grid && grid.children.length === 2 && grid.children[0].classList.contains('cp-form-card') && grid.children[1].classList.contains('cp-preview-card'),
     'config: .cp-grid ima točno obrazec + predogled v pravilnem vrstnem redu');
-  ok(!!host.querySelector('#cp-len') && !!host.querySelector('#cp-dim2'), 'config: vnosni polji Dolžina in druga mera sta prisotni');
-  ok(!!host.querySelector('#cp-submit-inq'), 'config: gumb za oddajo povpraševanja obstaja');
+  ok(!!host.querySelector('.cp-stepper'), 'config: wizard stepper je prisoten');
   ok(host.querySelectorAll('.cp-prof-card').length >= 2, 'config: kartice WoodCore profila so izrisane');
   ok(host.querySelectorAll('.cp-swatch-tile').length >= 3, 'config: barvni odtenki so izrisani');
   ok(host.querySelectorAll('[data-cp-surface]').length >= 2, 'config: izbirnik površine deske (terase) je viden');
   ok(host.querySelectorAll('[data-cp-delivery]').length >= 2, 'config: izbira dostava/prevzem je vidna');
   ok(!!host.querySelector('#cp-copy-design-link') && !!host.querySelector('#cp-save-design'), 'config: ločena gumba za shranjevanje v brskalnik in deljenje konfiguracije sta vidna');
+  // wizard: mere so na koraku 3
+  host.querySelector('#cp-step-next')?.click(); await sleep(60);
+  host.querySelector('#cp-step-next')?.click(); await sleep(60);
+  ok(!!host.querySelector('#cp-len') && !!host.querySelector('#cp-dim2'), 'config: vnosni polji Dolžina in druga mera sta prisotni');
   host.querySelector('#cp-len').value = '6200';
   const configUrl = new URL(portalMod.buildCustomerConfigLink(), 'https://example.test');
   const sharedCfg = JSON.parse(configUrl.searchParams.get('cfg'));
@@ -1648,12 +1651,22 @@ console.log('REGRESIJA: izris portala za stranke');
   ok(portalMod.applySharedCustomerConfig(JSON.stringify({ c: 'deck', p: 'wc-klasik-4000', k: 'amazon-wood', l: 6100, w: 3400, m: false })),
     'konfiguracijska povezava se varno dekodira in validira');
   portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
+  await sleep(120);
+  host.querySelector('[data-cp-step="3"]')?.click(); await sleep(60);
   ok(host.querySelector('#cp-len')?.value === '6100' && host.querySelector('#cp-dim2')?.value === '3400',
     'odprta deljena povezava obnovi konfiguracijo');
   ok(!portalMod.applySharedCustomerConfig(JSON.stringify({ c: 'invalid', p: 'unknown' })),
     'konfiguracijska povezava zavrne neznano kategorijo');
   ok(host.querySelector('#cp-side-b').closest('label').hidden && host.querySelector('#cp-side-c').closest('label').hidden,
     'config: pri navadni obliki sta stranici B in C skriti (hidden premaga .grow display:flex)');
+  // wizard: oddaja je na koraku 4 (potrditveni korak)
+  host.querySelector('#cp-step-next')?.click(); await sleep(60);
+  ok(!!host.querySelector('#cp-name') && !!host.querySelector('#cp-phone'), 'config: kontaktna polja so prisotna');
+  // potrditveni korak pokaže gumb za oddajo
+  host.querySelector('#cp-name').value = 'Test Uporabnik';
+  host.querySelector('#cp-phone').value = '041123456';
+  host.querySelector('#cp-step-next')?.click(); await sleep(80);
+  ok(!!host.querySelector('#cp-submit-inq'), 'config: gumb za oddajo povpraševanja obstaja');
   localStorage.removeItem('roksal-cp-saved-designs-v1');
   host.querySelector('#cp-save-design').click();
   const savedDesigns = JSON.parse(localStorage.getItem('roksal-cp-saved-designs-v1') || '[]');
@@ -1683,15 +1696,24 @@ console.log('REGRESIJA: izris portala za stranke');
 
   portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
   await sleep(120);
+  host.querySelector('[data-cp-step="3"]')?.click(); await sleep(60);
   const lenInp = host.querySelector('#cp-len');
-  const submitBtn = host.querySelector('#cp-submit-inq');
-  if (lenInp && submitBtn) {
+  const dimInp = host.querySelector('#cp-dim2');
+  if (lenInp && dimInp) {
     lenInp.value = '100';
-    submitBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    dimInp.value = '3200';
+    // pojdi na korak 4 in sproži validacijo
+    host.querySelector('#cp-step-next')?.click(); await sleep(80);
+    const nameInp = host.querySelector('#cp-name');
+    const phoneInp = host.querySelector('#cp-phone');
+    if (nameInp) nameInp.value = 'Test';
+    if (phoneInp) phoneInp.value = '041123456';
+    host.querySelector('#cp-step-next')?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
     await sleep(250);
     const errLen = host.querySelector('#cp-err-len');
+    const lenNow = host.querySelector('#cp-len');
     ok(errLen && errLen.textContent.trim().length > 0, 'ponudba: neveljavna mera sproži vidno napako POD poljem (#cp-err-len)');
-    ok(lenInp.getAttribute('aria-invalid') === 'true', 'ponudba: polje dobi aria-invalid="true"');
+    ok(lenNow && lenNow.getAttribute('aria-invalid') === 'true', 'ponudba: polje dobi aria-invalid="true"');
   } else {
     ok(false, 'ponudba: gumb in polje za dolžino morata obstajati za test vezav');
   }
