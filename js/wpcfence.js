@@ -305,6 +305,12 @@ export function wpcFenceGeometry(o) {
   const handrailComp = handrail ? mk('handrail', handrailProfile, 'Ročaj ograje', 'm', 'profili', { stockLen: handrailStock, spec: handrailSpec }) : null;
   const finishComp = finishProfiles ? mk('finish', 'zacetni-profil', 'Zaključni profili', 'm', 'profili', { stockLen: 3000 }) : null;
   const cornerComp = cornerElements && cornerCount ? mk('corner', 'vogalni-profil', 'Vogalni elementi', 'fixed', 'profili', { qty: cornerCount, pieceLen: 150, stockLen: 3000, note: '1 element na vogal (150 mm)' }) : null;
+  const baseComp = baseH > 0 ? mk('base', 'sokl-beton', 'Sokl/podzidek (gradbeni, ločeno od WPC)', 'fixed', 'podlaga', {
+    qty: Math.round((totalLen / 1000) * 100) / 100,
+    unit: 'm',
+    spec: `višina ${dn(baseH)} mm`,
+    note: 'linearni metri sokla/podzidka – gradbeno delo/material (ni v WoodCore dobavi desk)',
+  }) : null;
   const anchorProf = substrate === 'les' ? 'vijak-les-6x80' : 'zlepek-8x80';
   const anchorComp = existingPosts
     ? mk('anchor', 'vijak-5x60', 'Pritrdilni RF vijaki v obstoječe stebre', 'fixed', 'sidranje', {
@@ -775,6 +781,7 @@ export function wpcFenceGeometry(o) {
     ...(handrailComp ? [handrailComp] : []),
     ...(finishComp ? [finishComp] : []),
     ...(cornerComp ? [cornerComp] : []),
+    ...(baseComp ? [baseComp] : []),
     anchorComp,
     screwComp,
     clipComp,

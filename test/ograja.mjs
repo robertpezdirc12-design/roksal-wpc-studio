@@ -118,6 +118,19 @@ console.log('5) Sokl/podzidek (baseHeight) zmanjša polnilo in dvigne deske');
   ok(elevBoards.length > 0, 'base 400: 2D deske obstajajo');
   const minY = Math.min(...elevBoards.map(e => Math.min(e.pts?.[0]?.y ?? 9999, e.pts?.[1]?.y ?? 9999)));
   ok(minY >= 439, `base 400: 2D deske >= baseH+edge (dobimo ${minY})`);
+  // 2D elevacija: sokl označen
+  const elevBase = (withBase.views['wf-elev']?.entities || []).filter(e => e?.meta?.role === 'base');
+  ok(elevBase.length > 0, 'base 400: 2D sokl označen');
+  // BOM: sokl komponenta prisotna (informativno)
+  const baseComp = (withBase.components || []).find(c => c.name?.toLowerCase().includes('sokl'));
+  ok(!!baseComp, 'base 400: sokl komponenta v kosovnici');
+  ok(baseComp?.qty === 5, `base 400: sokl količina 5 m (dobimo ${baseComp?.qty})`);
+  // 3D: sokl element prisoten
+  const base3d = withBase.model.filter(m => m.role === 'base');
+  ok(base3d.length > 0, 'base 400: 3D sokl element prisoten');
+  // brez sokla: ni sokl komponente
+  const noBaseComp = (noBase.components || []).find(c => c.name?.toLowerCase().includes('sokl'));
+  ok(!noBaseComp, 'base 0: brez sokl komponente');
 }
 
 console.log(`\nOgraja testi: ${checks - failed}/${checks} uspešnih`);
