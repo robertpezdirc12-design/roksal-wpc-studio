@@ -98,5 +98,27 @@ console.log('4) layoutFencePosts vrne gateIssues');
   ok(Array.isArray(layout.gateIssues) && layout.gateIssues.length === 1, 'layout: gateIssues vrne razlog');
 }
 
+console.log('5) Sokl/podzidek (baseHeight) zmanjša polnilo in dvigne deske');
+{
+  const base = { name: 'Sokl', segments: [{ length: 5000, angle: 0, slope: 0, mode: 'follow' }], height: 1800, postSpacingMax: 2000 };
+  const noBase = wpcFenceGeometry({ ...base, baseHeight: 0 });
+  const withBase = wpcFenceGeometry({ ...base, baseHeight: 400 });
+  ok(noBase.summary.baseHeight === 0, 'base 0: summary baseHeight=0');
+  ok(withBase.summary.baseHeight === 400, 'base 400: summary baseHeight=400');
+  ok(withBase.summary.fillHeight < noBase.summary.fillHeight, 'base 400: fillHeight manjša');
+  ok(withBase.summary.rows < noBase.summary.rows || withBase.summary.boardPieces < noBase.summary.boardPieces, 'base 400: manj desk/vrst');
+  ok(withBase.warnings.some(w => w.includes('Sokl/podzidek')), 'base 400: opozorilo o soklu');
+  // nobena deska ne sme biti pod soklom (z >= baseH)
+  const boardEls = withBase.model.filter(m => m.role === 'board');
+  ok(boardEls.length > 0, 'base 400: deske obstajajo');
+  const minZ = Math.min(...boardEls.map(m => (m.pos?.z || 0) - ((m.H || 0) / 2)));
+  ok(minZ >= 399, `base 400: najnižja deska >= sokl (dobimo ${minZ.toFixed(1)} mm)`);
+  // 2D elevacija: noben board rect ne seže pod soklom
+  const elevBoards = (withBase.views['wf-elev']?.entities || []).filter(e => e?.meta?.role === 'board' && e.type === 'rect');
+  ok(elevBoards.length > 0, 'base 400: 2D deske obstajajo');
+  const minY = Math.min(...elevBoards.map(e => Math.min(e.pts?.[0]?.y ?? 9999, e.pts?.[1]?.y ?? 9999)));
+  ok(minY >= 439, `base 400: 2D deske >= baseH+edge (dobimo ${minY})`);
+}
+
 console.log(`\nOgraja testi: ${checks - failed}/${checks} uspešnih`);
 if (failed) process.exit(1);

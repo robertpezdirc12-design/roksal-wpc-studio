@@ -14,6 +14,7 @@ export const GEN_FORMS = {
       name: { id: 'wf-name' },
       segments: { id: 'wf-segments', type: 'segments' },
       height: { id: 'wf-height' },
+      baseHeight: { id: 'wf-base-height' },
       postSpacingMax: { id: 'wf-post-spacing' },
       existingPosts: { id: 'wf-existing-posts', type: 'check' },
       postProfile: { id: 'wf-post-profile' },

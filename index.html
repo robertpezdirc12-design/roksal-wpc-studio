@@ -586,6 +586,8 @@
           <div class="row">
             <label class="grow" for="wf-height">Višina ograje (mm) <input id="wf-height" value="1800" aria-label="Višina ograje (mm)"></label>
             <div class="field-err" id="wf-height-err"></div>
+            <label class="grow" for="wf-base-height" title="Višina podzidka/sokla od tal do prve deske (0 = brez sokla)">Višina sokla/podzidka (mm) <input id="wf-base-height" value="0" aria-label="Višina sokla ali podzidka (mm)"></label>
+            <div class="field-err" id="wf-base-height-err"></div>
             <label class="grow" for="wf-post-spacing">Največji razmik stebrov (mm) <input id="wf-post-spacing" value="2000" aria-label="Največji razmik stebrov (mm)"></label>
             <div class="field-err" id="wf-post-spacing-err"></div>
           </div>
@@ -738,7 +740,10 @@
               <span class="muted" style="font-size:12px">Hitra oblika:</span>
               <button type="button" class="btn small" data-d-preset="rect">▭ Pravokotnik</button>
               <button type="button" class="btn small" data-d-preset="L">┗ L-oblika</button>
+              <button type="button" class="btn small" data-d-preset="T">┳ T-oblika</button>
               <button type="button" class="btn small" data-d-preset="U">┗━┛ U-oblika</button>
+              <button type="button" class="btn small" data-d-preset="O">▣ O (dvorišče)</button>
+              <button type="button" class="btn small" data-d-preset="circle">◯ Krog</button>
             </div>
             <div class="row">
               <label class="grow">Dolžina (mm) <input id="d-l" value="6000"></label>

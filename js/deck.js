@@ -660,6 +660,7 @@ export function initDeck() {
     const W = (Number.isFinite(wRaw) && wRaw > 0) ? wRaw : 4000;
     const shapeSel = document.getElementById('d-shape');
     const polyTa = document.getElementById('d-poly');
+    const obsTa = document.getElementById('d-obstacles');
     const r = (n) => Math.max(100, Math.round(n / 10) * 10);
     if (preset === 'rect') {
       if (shapeSel) shapeSel.value = 'rect';
@@ -672,6 +673,16 @@ export function initDeck() {
         polyTa.value = `0,0\n${r(L)},0\n${r(L)},${Wb}\n${La},${Wb}\n${La},${r(W)}\n0,${r(W)}`;
         polyTa.dataset.preset = 'L';
       }
+    } else if (preset === 'T') {
+      if (shapeSel) shapeSel.value = 'poly';
+      const L1 = r(L * 0.30);
+      const L2 = r(L * 0.70);
+      const W1 = r(W * 0.45);
+      if (polyTa) {
+        // T: široka spodnja ploskev + sredinski "steblo" navzgor
+        polyTa.value = `0,${W1}\n${L1},${W1}\n${L1},0\n${L2},0\n${L2},${W1}\n${r(L)},${W1}\n${r(L)},${r(W)}\n0,${r(W)}`;
+        polyTa.dataset.preset = 'T';
+      }
     } else if (preset === 'U') {
       if (shapeSel) shapeSel.value = 'poly';
       const L1 = r(L * 0.33);
@@ -681,6 +692,41 @@ export function initDeck() {
         polyTa.value = `0,0\n${r(L)},0\n${r(L)},${r(W)}\n${L2},${r(W)}\n${L2},${W1}\n${L1},${W1}\n${L1},${r(W)}\n0,${r(W)}`;
         polyTa.dataset.preset = 'U';
       }
+    } else if (preset === 'O') {
+      if (shapeSel) shapeSel.value = 'poly';
+      // O (dvorišče): zunanji pravokotnik + pravokotna ovira v sredini
+      if (polyTa) {
+        polyTa.value = `0,0\n${r(L)},0\n${r(L)},${r(W)}\n0,${r(W)}`;
+        polyTa.dataset.preset = 'O';
+      }
+      const ox = r(L * 0.25);
+      const oy = r(W * 0.25);
+      const ow = r(L * 0.50);
+      const oh = r(W * 0.50);
+      if (obsTa) {
+        obsTa.value = `${ox},${oy},${ow},${oh},dvorišče`;
+      }
+    } else if (preset === 'circle') {
+      if (shapeSel) shapeSel.value = 'poly';
+      // Krog aproksimiran s 24 točkami (znotraj L x W bounding boxa)
+      const cx = L / 2;
+      const cy = W / 2;
+      const rx = L / 2;
+      const ry = W / 2;
+      const n = 24;
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const a = (Math.PI * 2 * i) / n - Math.PI / 2;
+        pts.push(`${r(cx + rx * Math.cos(a))},${r(cy + ry * Math.sin(a))}`);
+      }
+      if (polyTa) {
+        polyTa.value = pts.join('\n');
+        polyTa.dataset.preset = 'circle';
+      }
+    }
+    // O-preset nastavi dvorišče; pri drugih presetih počisti samo samodejno "dvorišče" oviro
+    if (preset !== 'O' && obsTa && /^\s*-?\d[\d.,\s-]*dvorišče\s*$/i.test(obsTa.value || '')) {
+      obsTa.value = '';
     }
     syncDeckShapeUI();
     refresh();
