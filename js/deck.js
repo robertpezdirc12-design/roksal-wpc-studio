@@ -770,7 +770,7 @@ export function initDeck() {
     setTimeout(() => window.setCalcStatus && window.setCalcStatus((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0, (gen.model || []).length), 0);
     gen.params = p;
     applyGenerated(gen);
-    try { window.dispatchEvent(new Event('roksal-fit')); } catch (e) { /* tiho */ }
+    try { window.dispatchEvent(new CustomEvent('roksal-fit', { detail: { view: 'deck-plan' } })); } catch (e) { /* tiho */ }
     const t = document.getElementById('toast');
     if (t) {
       t.textContent = printAfter

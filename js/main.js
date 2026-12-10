@@ -218,9 +218,22 @@ function boot() {
       });
     }
   }).catch(() => { /* tiho */ });
-  // platno se po generiranju prilega risbi (fit-to-extents)
-  window.addEventListener('roksal-fit', () => {
-    import('./editor.js').then((m) => { if (m.fitView) m.fitView(); }).catch(() => { /* tiho */ });
+  // platno se po generiranju prilega risbi (fit-to-extents); opcijsko preklopi na primarni pogled modula
+  window.addEventListener('roksal-fit', (ev) => {
+    const preferred = ev?.detail?.view;
+    import('./editor.js').then((m) => {
+      if (preferred) {
+        const vs = document.getElementById('view-select');
+        if (vs && [...vs.options].some(o => o.value === preferred)) {
+          if (vs.value !== preferred) {
+            vs.value = preferred;
+            vs.dispatchEvent(new Event('change', { bubbles: true }));
+            return; // change handler pokliče fitView()
+          }
+        }
+      }
+      if (m.fitView) m.fitView();
+    }).catch(() => { /* tiho */ });
   });
   // tipkovnica v menijih (WAI-ARIA): Esc zapre, puščici premikajo po vnosih
   document.addEventListener('keydown', (ev) => {
