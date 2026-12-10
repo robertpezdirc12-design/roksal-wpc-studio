@@ -211,10 +211,14 @@ export function deckGeometry(o) {
   });
   // ovire
   for (const ob of obstacles) {
+    const name = (ob.label || 'ovira').trim();
+    const obLabel = `${name} (${Math.round(+ob.w)}×${Math.round(+ob.h)} mm)`;
     plan.entities.push(R(+ob.x, +ob.y, +ob.x + +ob.w, +ob.y + +ob.h, 'l-izrezi', null, 'obstacle', genKey, { fill: 'rgba(147,51,234,0.10)' }));
-    plan.entities.push(T({ x: +ob.x, y: +ob.y + +ob.h + 120 }, `ovira: ${ob.label || ''}`.trim(), 110));
+    plan.entities.push(T({ x: +ob.x, y: +ob.y + +ob.h + 120 }, obLabel, 110));
     boardsView.entities.push(R(+ob.x, +ob.y, +ob.x + +ob.w, +ob.y + +ob.h, 'l-izrezi', null, 'obstacle', genKey, { fill: 'rgba(147,51,234,0.10)' }));
+    boardsView.entities.push(T({ x: +ob.x, y: +ob.y + +ob.h + 120 }, obLabel, 100));
     joistsView.entities.push(R(+ob.x, +ob.y, +ob.x + +ob.w, +ob.y + +ob.h, 'l-izrezi', null, 'obstacle', genKey, { fill: 'rgba(147,51,234,0.10)' }));
+    joistsView.entities.push(T({ x: +ob.x, y: +ob.y + +ob.h + 120 }, obLabel, 100));
   }
 
   // deske: scanline čez poligon
