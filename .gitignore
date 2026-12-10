@@ -30,3 +30,6 @@ __pycache__/
 *.py[cod]
 .vercel
 .env*
+
+# Lokalni E2E izpisi
+.e2e-out/
