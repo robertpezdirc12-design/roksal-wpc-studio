@@ -980,11 +980,184 @@ function showGen(gen, previewId, warnId, notesId) {
   }
 }
 
+function initFenceStructuredEditors(refresh) {
+  let syncing = false;
+
+  function parseSegRows(text) {
+    return (text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
+      const m = line.split(/[,;\t]+/).map(s => s.trim());
+      return {
+        length: m[0] ?? '',
+        angle: m[1] ?? '0',
+        slope: m[2] ?? '0',
+        mode: (m[3] ?? 'follow').toLowerCase() === 'step' || (m[3] ?? '').toLowerCase() === 'stopnica' ? 'step' : 'follow',
+      };
+    });
+  }
+  function parseGateRows(text) {
+    return (text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
+      const m = line.split(/[,;\t]+/).map(s => s.trim());
+      const rawType = (m[3] ?? 'walk').toLowerCase();
+      const type = (rawType === 'drive' || rawType === 'dvokrilna' || rawType === 'vozna') ? 'drive' : 'walk';
+      return { segment: m[0] ?? '1', pos: m[1] ?? '', width: m[2] ?? '', type };
+    });
+  }
+
+  function renderSegRows() {
+    const tbody = document.getElementById('wf-segments-rows');
+    const ta = document.getElementById('wf-segments');
+    if (!tbody || !ta) return;
+    let rows = parseSegRows(ta.value);
+    if (!rows.length) {
+      rows = [{ length: '5000', angle: '0', slope: '0', mode: 'follow' }];
+      if (!ta.value.trim()) { syncing = true; ta.value = '5000,0,0,follow'; syncing = false; }
+    }
+    tbody.innerHTML = rows.map((r, i) => `
+      <tr>
+        <td class="wf-row-num">${i + 1}</td>
+        <td><input data-seg="${i}" data-k="length" inputmode="decimal" value="${esc(r.length)}" placeholder="5000"></td>
+        <td><input data-seg="${i}" data-k="angle" inputmode="decimal" value="${esc(r.angle)}" placeholder="0"></td>
+        <td><input data-seg="${i}" data-k="slope" inputmode="decimal" value="${esc(r.slope)}" placeholder="0"></td>
+        <td><select data-seg="${i}" data-k="mode"><option value="follow"${r.mode==='follow'?' selected':''}>follow (sledi)</option><option value="step"${r.mode==='step'?' selected':''}>step (stopnica)</option></select></td>
+        <td class="wf-del"><button type="button" class="btn small icon" data-seg-del="${i}" title="Odstrani odsek" aria-label="Odstrani odsek">✕</button></td>
+      </tr>`).join('');
+  }
+
+  function renderGateRows() {
+    const tbody = document.getElementById('wf-gates-rows');
+    const ta = document.getElementById('wf-gates');
+    if (!tbody || !ta) return;
+    const rows = parseGateRows(ta.value);
+    tbody.innerHTML = rows.map((r, i) => `
+      <tr>
+        <td class="wf-row-num">${i + 1}</td>
+        <td><input data-gate="${i}" data-k="segment" inputmode="numeric" value="${esc(r.segment)}" placeholder="1"></td>
+        <td><input data-gate="${i}" data-k="pos" inputmode="decimal" value="${esc(r.pos)}" placeholder="2000"></td>
+        <td><input data-gate="${i}" data-k="width" inputmode="decimal" value="${esc(r.width)}" placeholder="1000"></td>
+        <td><select data-gate="${i}" data-k="type"><option value="walk"${r.type==='walk'?' selected':''}>walk (peš)</option><option value="drive"${r.type==='drive'?' selected':''}>drive (vozna)</option></select></td>
+        <td class="wf-del"><button type="button" class="btn small icon" data-gate-del="${i}" title="Odstrani vrata" aria-label="Odstrani vrata">✕</button></td>
+      </tr>`).join('');
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="muted" style="padding:10px;color:#64748b">Ni vrat/prehodov. Dodaj jih po potrebi.</td></tr>`;
+    }
+  }
+
+  function segRowsToText() {
+    const tbody = document.getElementById('wf-segments-rows');
+    if (!tbody) return '';
+    return [...tbody.querySelectorAll('tr')].map(tr => {
+      const get = (k) => tr.querySelector(`[data-k="${k}"]`)?.value?.trim() ?? '';
+      const len = get('length'); const ang = get('angle') || '0'; const slope = get('slope') || '0'; const mode = get('mode') || 'follow';
+      if (!len && !ang && !slope) return null;
+      return `${len},${ang},${slope},${mode}`;
+    }).filter(Boolean).join('\n');
+  }
+  function gateRowsToText() {
+    const tbody = document.getElementById('wf-gates-rows');
+    if (!tbody) return '';
+    return [...tbody.querySelectorAll('tr')].map(tr => {
+      const get = (k) => tr.querySelector(`[data-k="${k}"]`)?.value?.trim() ?? '';
+      const seg = get('segment'); const pos = get('pos'); const width = get('width'); const type = get('type') || 'walk';
+      if (!seg && !pos && !width) return null;
+      return `${seg},${pos},${width},${type}`;
+    }).filter(Boolean).join('\n');
+  }
+
+  function syncTextFromSegRows() {
+    const ta = document.getElementById('wf-segments');
+    if (!ta) return;
+    syncing = true;
+    ta.value = segRowsToText();
+    syncing = false;
+    markTouched('wf-segments');
+    refresh();
+  }
+  function syncTextFromGateRows() {
+    const ta = document.getElementById('wf-gates');
+    if (!ta) return;
+    syncing = true;
+    ta.value = gateRowsToText();
+    syncing = false;
+    markTouched('wf-gates');
+    refresh();
+  }
+
+  function addSegRow() {
+    const ta = document.getElementById('wf-segments');
+    if (!ta) return;
+    const rows = parseSegRows(ta.value);
+    rows.push({ length: '4000', angle: '0', slope: '0', mode: 'follow' });
+    ta.value = rows.map(r => `${r.length},${r.angle},${r.slope},${r.mode}`).join('\n');
+    renderSegRows();
+    markTouched('wf-segments');
+    refresh();
+  }
+  function addGateRow() {
+    const ta = document.getElementById('wf-gates');
+    if (!ta) return;
+    const rows = parseGateRows(ta.value);
+    rows.push({ segment: '1', pos: '2000', width: '1000', type: 'walk' });
+    ta.value = rows.map(r => `${r.segment},${r.pos},${r.width},${r.type}`).join('\n');
+    renderGateRows();
+    markTouched('wf-gates');
+    refresh();
+  }
+
+  // initial render
+  renderSegRows();
+  renderGateRows();
+
+  // table events
+  document.getElementById('wf-segments-rows')?.addEventListener('input', (e) => {
+    if (e.target?.closest('[data-seg]')) syncTextFromSegRows();
+  });
+  document.getElementById('wf-segments-rows')?.addEventListener('change', (e) => {
+    if (e.target?.closest('[data-seg]')) syncTextFromSegRows();
+  });
+  document.getElementById('wf-segments-rows')?.addEventListener('click', (e) => {
+    const btn = e.target?.closest('[data-seg-del]');
+    if (!btn) return;
+    const idx = Number(btn.getAttribute('data-seg-del'));
+    const ta = document.getElementById('wf-segments');
+    const rows = parseSegRows(ta?.value || '');
+    rows.splice(idx, 1);
+    ta.value = rows.map(r => `${r.length},${r.angle},${r.slope},${r.mode}`).join('\n');
+    renderSegRows(); markTouched('wf-segments'); refresh();
+  });
+
+  document.getElementById('wf-gates-rows')?.addEventListener('input', (e) => {
+    if (e.target?.closest('[data-gate]')) syncTextFromGateRows();
+  });
+  document.getElementById('wf-gates-rows')?.addEventListener('change', (e) => {
+    if (e.target?.closest('[data-gate]')) syncTextFromGateRows();
+  });
+  document.getElementById('wf-gates-rows')?.addEventListener('click', (e) => {
+    const btn = e.target?.closest('[data-gate-del]');
+    if (!btn) return;
+    const idx = Number(btn.getAttribute('data-gate-del'));
+    const ta = document.getElementById('wf-gates');
+    const rows = parseGateRows(ta?.value || '');
+    rows.splice(idx, 1);
+    ta.value = rows.map(r => `${r.segment},${r.pos},${r.width},${r.type}`).join('\n');
+    renderGateRows(); markTouched('wf-gates'); refresh();
+  });
+
+  document.getElementById('wf-seg-add')?.addEventListener('click', addSegRow);
+  document.getElementById('wf-gate-add')?.addEventListener('click', addGateRow);
+
+  // textarea -> table sync (manual/raw mode)
+  document.getElementById('wf-segments')?.addEventListener('input', () => { if (!syncing) renderSegRows(); });
+  document.getElementById('wf-gates')?.addEventListener('input', () => { if (!syncing) renderGateRows(); });
+
+  return { renderSegRows, renderGateRows };
+}
+
 export function initFence() {
   const refresh = () => {
     showFenceErrors(validateFenceForm(), false); // napake le za dotaknjena polja
     showGen(wpcFenceGeometry(paramsFromForm()), 'wf-preview', 'wf-warnings', 'wf-notes');
   };
+  const editors = initFenceStructuredEditors(refresh);
   // polje postane "dotaknjeno" ob izgubi fokusa ali spremembi
   for (const id of ['wf-segments', 'wf-gates', 'wf-height', 'wf-post-spacing', 'wf-gap', 'wf-handrail-height']) {
     const inp = document.getElementById(id);
@@ -1004,11 +1177,12 @@ export function initFence() {
       const firstLen = Math.max(1000, parseInt((segInp.value || '').split(/[,\n]/)[0], 10) || 5000);
       const sideB = Math.max(1000, Math.round(firstLen * 0.7 / 100) * 100 || 3600);
       const p = btn.dataset.wfPreset;
-      if (p === 'L') segInp.value = `${firstLen},90,0\n${sideB},0,0`;
-      else if (p === 'U') segInp.value = `${firstLen},90,0\n${sideB},90,0\n${firstLen},0,0`;
-      else if (p === 'O') segInp.value = `${firstLen},90,0\n${sideB},90,0\n${firstLen},90,0\n${sideB},0,0`;
-      else segInp.value = `${firstLen},0,0`;
+      if (p === 'L') segInp.value = `${firstLen},90,0,follow\n${sideB},0,0,follow`;
+      else if (p === 'U') segInp.value = `${firstLen},90,0,follow\n${sideB},90,0,follow\n${firstLen},0,0,follow`;
+      else if (p === 'O') segInp.value = `${firstLen},90,0,follow\n${sideB},90,0,follow\n${firstLen},90,0,follow\n${sideB},0,0,follow`;
+      else segInp.value = `${firstLen},0,0,follow`;
       document.querySelectorAll('#wf-shape-presets [data-wf-preset]').forEach((b) => b.classList.toggle('active', b === btn));
+      editors.renderSegRows();
       refresh();
     });
   });

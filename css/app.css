@@ -2802,3 +2802,23 @@ body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{mi
   border-color: #1e40af;
   color: #fff;
 }
+
+/* ---- WPC fence structured editor ---- */
+.wf-seg-editor{margin:8px 0 10px}
+.wf-seg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.wf-seg-actions{display:flex;gap:6px;flex-wrap:wrap}
+.wf-table-wrap{overflow:auto;border:1px solid #d7dde5;border-radius:8px;background:#fff}
+.wf-table{width:100%;border-collapse:collapse;font-size:13px;min-width:520px}
+.wf-table th,.wf-table td{padding:6px 8px;border-bottom:1px solid #edf0f4;text-align:left;vertical-align:middle}
+.wf-table th{background:#f7f9fb;font-weight:600;color:#334155;font-size:12px}
+.wf-table tr:last-child td{border-bottom:none}
+.wf-table input,.wf-table select{width:100%;min-width:72px;padding:6px 7px;border:1px solid #cfd8e3;border-radius:6px;font:inherit;background:#fff}
+.wf-table .wf-row-num{width:34px;color:#64748b;font-weight:600;text-align:center}
+.wf-table .wf-del{width:44px;text-align:center}
+.wf-table .btn.icon{padding:4px 8px;line-height:1}
+.wf-raw-details{margin-top:6px}
+.wf-raw-details summary{cursor:pointer;color:#475569;font-size:12px;margin-bottom:4px}
+@media (max-width: 700px){
+  .wf-seg-head{flex-direction:column;align-items:flex-start}
+  .wf-table{font-size:12px}
+}

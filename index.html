@@ -539,11 +539,28 @@
             <button type="button" class="btn small" data-wf-preset="U">┗━┛ U-oblika</button>
             <button type="button" class="btn small" data-wf-preset="O">▭ 4 strani</button>
           </div>
-          <label for="wf-segments">Odseki ograje – en na vrstico: <code>dolžina,kot naslednjega odseka (°),naklon (%),način</code>
-            <textarea id="wf-segments" rows="4" placeholder="5000,90,0,follow&#10;4000,0,2,step" aria-label="Odseki ograje (dolžina, kot, naklon, način follow/step)"></textarea>
+          <div class="wf-seg-editor">
+            <div class="wf-seg-head">
+              <label>Odseki ograje (strukturirano)</label>
+              <div class="wf-seg-actions">
+                <button type="button" class="btn small" id="wf-seg-add">+ Dodaj odsek</button>
+              </div>
+            </div>
+            <div class="wf-table-wrap">
+              <table class="wf-table" aria-label="Odseki ograje">
+                <thead><tr><th>#</th><th>Dolžina (mm)</th><th>Kot naprej (°)</th><th>Naklon (%)</th><th>Način</th><th></th></tr></thead>
+                <tbody id="wf-segments-rows"></tbody>
+              </table>
+            </div>
+            <details class="wf-raw-details">
+              <summary>Ročni vnos / uvoz besedila</summary>
+              <label for="wf-segments">Odseki – en na vrstico: <code>dolžina,kot,naklon,način</code>
+                <textarea id="wf-segments" rows="3" placeholder="5000,90,0,follow&#10;4000,0,2,step" aria-label="Odseki ograje (dolžina, kot, naklon, način follow/step)"></textarea>
+              </label>
+              <span class="hint">Način: <code>follow</code> = sledi terenu, <code>step</code> = stopničasto. (Združljivo s starim formatom brez načina.)</span>
+            </details>
             <div class="field-err" id="wf-segments-err"></div>
-            <span class="hint">Način je neobvezen: <code>follow</code> = deske sledijo terenu, <code>step</code> = stopničasta postavitev (za teren z višinskimi razlikami).</span>
-          </label>
+          </div>
           <div class="row">
             <label class="grow" for="wf-height">Višina ograje (mm) <input id="wf-height" value="1800" aria-label="Višina ograje (mm)"></label>
             <div class="field-err" id="wf-height-err"></div>
@@ -630,11 +647,28 @@
                   </select>
                 </label>
               </div>
-              <label>Vrata / prehodi – en na vrstico: <code>odsek,pozicija od začetka (mm),širina (mm),tip</code>
-                <textarea id="wf-gates" rows="2" placeholder="1,2000,1000,walk"></textarea>
+              <div class="wf-seg-editor">
+                <div class="wf-seg-head">
+                  <label>Vrata / prehodi (strukturirano)</label>
+                  <div class="wf-seg-actions">
+                    <button type="button" class="btn small" id="wf-gate-add">+ Dodaj vrata</button>
+                  </div>
+                </div>
+                <div class="wf-table-wrap">
+                  <table class="wf-table" aria-label="Vrata in prehodi">
+                    <thead><tr><th>#</th><th>Odsek</th><th>Pozicija (mm)</th><th>Širina (mm)</th><th>Tip</th><th></th></tr></thead>
+                    <tbody id="wf-gates-rows"></tbody>
+                  </table>
+                </div>
+                <details class="wf-raw-details">
+                  <summary>Ročni vnos / uvoz besedila</summary>
+                  <label for="wf-gates">Vrata – en na vrstico: <code>odsek,pozicija,širina,tip</code>
+                    <textarea id="wf-gates" rows="2" placeholder="1,2000,1000,walk"></textarea>
+                  </label>
+                  <span class="hint">Tip: <code>walk</code> = enokrilna/peš, <code>drive</code> = dvokrilna/vozna.</span>
+                </details>
                 <div class="field-err" id="wf-gates-err"></div>
-                <span class="hint">Tip je neobvezen: <code>walk</code> = enokrilna/peš, <code>drive</code> = dvokrilna/vozna.</span>
-              </label>
+              </div>
               <div class="row">
                 <label class="grow chk-inline"><input type="checkbox" id="wf-finish" checked> Zaključni profili</label>
                 <label class="grow chk-inline"><input type="checkbox" id="wf-corner-el" checked> Vogalni elementi</label>
