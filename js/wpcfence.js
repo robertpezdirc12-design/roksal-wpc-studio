@@ -952,6 +952,15 @@ export function wpcFenceGeometry(o) {
   }
   if (branchInfos.length) {
     warnings.push(`Kraki/odcepi (T/X): ${branchInfos.length} – geometrija/BOM sta informativna; preveri priključke in vogale na mestu.`);
+    for (const bi2 of branchInfos) {
+      const segGates = (effGates || []).filter(g => g.segment === (bi2.atSegment - 1));
+      for (const g of segGates) {
+        const gFrom = g.pos, gTo = g.pos + g.width;
+        if (bi2.atPos >= gFrom - 50 && bi2.atPos <= gTo + 50) {
+          warnings.push(`Krak ${bi2.index} je postavljen na/ob vratih (odsek ${bi2.atSegment}) – preveri konflikt priključka in vrat.`);
+        }
+      }
+    }
   }
 
   const extraBranchPosts = branchInfos.reduce((s,b)=>s+b.posts,0);

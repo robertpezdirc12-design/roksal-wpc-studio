@@ -3467,43 +3467,55 @@ function renderCustomerPortal() {
   }));
   el('cp-step-next')?.addEventListener('click', () => {
     saveCustomerDraft();
+    const setFieldErr = (fieldId, msg = '') => { const errEl = el('cp-err-' + fieldId.replace('cp-', '')); if (errEl) { errEl.textContent = msg; errEl.hidden = !msg; } const inp = el(fieldId); if (inp) { if (msg) inp.setAttribute('aria-invalid','true'); else inp.removeAttribute('aria-invalid'); } };
+    const isFence = isFenceCategory(_cpState.category);
+    const shape = isFence ? (_cpState.shape || 'I') : 'I';
+    const readLen = () => Number((el('cp-len')?.value ?? _cpState.lengthMm) || 0);
+    const readDim2 = () => Number((el('cp-dim2')?.value ?? _cpState.widthOrHeightMm) || 0);
+    const readSideB = () => isFence && (shape === 'L' || shape === 'U') ? Number((el('cp-side-b')?.value ?? _cpState.sideBMm) || 0) : 0;
+    const readSideC = () => isFence && shape === 'U' ? Number((el('cp-side-c')?.value ?? _cpState.sideCMm) || 0) : 0;
+    const validateDims = () => {
+      const errs = {};
+      const lengthMm = readLen();
+      const widthOrHeightMm = readDim2();
+      const sideBMm = readSideB();
+      const sideCMm = readSideC();
+      if (!lengthMm || lengthMm < 300) errs['cp-len'] = 'Vpišite dolžino (najmanj 300 mm).';
+      if (!widthOrHeightMm || widthOrHeightMm < 300) errs['cp-dim2'] = 'Vpišite širino/višino (najmanj 300 mm).';
+      if (isFence && (shape === 'L' || shape === 'U') && (!sideBMm || sideBMm < 300)) errs['cp-side-b'] = 'Vpišite stranico B (najmanj 300 mm).';
+      if (isFence && shape === 'U' && (!sideCMm || sideCMm < 300)) errs['cp-side-c'] = 'Vpišite stranico C (najmanj 300 mm).';
+      return errs;
+    };
+
     // A5: step 4 first click validates contact and shows confirmation
     if (_cpState.wizardStep === 4 && (_cpState.submitStep || 1) === 1) {
       const customerName = (el('cp-name')?.value || '').trim();
       const phone = (el('cp-phone')?.value || '').trim();
       const email = (el('cp-email')?.value || '').trim();
-      const lengthMm = Number((el('cp-len')?.value ?? _cpState.lengthMm) || 0);
-      const widthOrHeightMm = Number((el('cp-dim2')?.value ?? _cpState.widthOrHeightMm) || 0);
-      const isFence = isFenceCategory(_cpState.category);
-      const shape = isFence ? (_cpState.shape || 'I') : 'I';
-      const sideBMm = isFence && (shape === 'L' || shape === 'U') ? Number((el('cp-side-b')?.value ?? _cpState.sideBMm) || 0) : 0;
-      const sideCMm = isFence && shape === 'U' ? Number((el('cp-side-c')?.value ?? _cpState.sideCMm) || 0) : 0;
-      const setFieldErr = (fieldId, msg = '') => { const errEl = el('cp-err-' + fieldId.replace('cp-', '')); if (errEl) { errEl.textContent = msg; errEl.hidden = !msg; } const inp = el(fieldId); if (inp) { if (msg) inp.setAttribute('aria-invalid','true'); else inp.removeAttribute('aria-invalid'); } };
-      ['cp-name','cp-phone','cp-email','cp-len','cp-dim2','cp-side-b','cp-side-c'].forEach((id)=>setFieldErr(id,''));
-      let ok = true; let firstBad = null;
-      const mark = (id,msg)=>{ setFieldErr(id,msg); ok=false; if(!firstBad) firstBad=id; };
-      if (!customerName) mark('cp-name','Vpišite ime in priimek.');
-      if (!phone || phone.replace(/\D/g,'').length < 6) mark('cp-phone','Vpišite telefonsko številko (vsaj 6 števk).');
-      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) mark('cp-email','E-poštni naslov ni videti pravilen.');
-      if (!lengthMm || lengthMm < 300) mark('cp-len','Vpišite dolžino (najmanj 300 mm).');
-      if (!widthOrHeightMm || widthOrHeightMm < 300) mark('cp-dim2','Vpišite širino/višino (najmanj 300 mm).');
-      if (isFence && (shape === 'L' || shape === 'U') && (!sideBMm || sideBMm < 300)) mark('cp-side-b','Vpišite stranico B (najmanj 300 mm).');
-      if (isFence && shape === 'U' && (!sideCMm || sideCMm < 300)) mark('cp-side-c','Vpišite stranico C (najmanj 300 mm).');
-      if (!ok) {
+      ['cp-name','cp-phone','cp-email','cp-len','cp-dim2','cp-side-b','cp-side-c','cp-sample-addr'].forEach((id)=>setFieldErr(id,''));
+      const errs = validateDims();
+      if (!customerName) errs['cp-name'] = 'Vpišite ime in priimek.';
+      if (!phone || phone.replace(/\D/g,'').length < 6) errs['cp-phone'] = 'Vpišite telefonsko številko (vsaj 6 števk).';
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errs['cp-email'] = 'E-poštni naslov ni videti pravilen.';
+      if (_cpState.wantSample && !((el('cp-sample-addr')?.value || _cpState.draftSampleAddr || '').trim())) errs['cp-sample-addr'] = 'Vpišite naslov za pošiljanje vzorca.';
+      const badIds = Object.keys(errs);
+      if (badIds.length) {
         _cpState.submitErrorMsg = 'Preverite označena polja.';
         _cpState.submitStep = 1;
-        // skoči na korak, kjer je polje
+        // skoči na korak, kjer je prvo polje
+        const firstBad = badIds[0];
         if (['cp-len','cp-dim2','cp-side-b','cp-side-c','cp-gate-width'].includes(firstBad)) _cpState.wizardStep = 3;
-        else if (['cp-name','cp-phone','cp-email','cp-sample-addr'].includes(firstBad)) _cpState.wizardStep = 4;
+        else _cpState.wizardStep = 4;
         renderCustomerPortal();
-        // po renderju ponovno prikaži napako (render jo počisti)
-        if (firstBad) {
-          const msgMap = { 'cp-name':'Vpišite ime in priimek.', 'cp-phone':'Vpišite telefonsko številko (vsaj 6 števk).', 'cp-email':'E-poštni naslov ni videti pravilen.', 'cp-len':'Vpišite dolžino (najmanj 300 mm).', 'cp-dim2':'Vpišite širino/višino (najmanj 300 mm).', 'cp-side-b':'Vpišite stranico B (najmanj 300 mm).', 'cp-side-c':'Vpišite stranico C (najmanj 300 mm).', 'cp-sample-addr':'Vpišite naslov za pošiljanje vzorca.' };
-          const errEl = el('cp-err-' + firstBad.replace('cp-', ''));
-          if (errEl && msgMap[firstBad]) { errEl.textContent = msgMap[firstBad]; errEl.hidden = false; }
-          const inp = el(firstBad);
-          if (inp) { inp.setAttribute('aria-invalid','true'); inp.focus({preventScroll:false}); }
+        // po renderju ponovno prikaži VSE napake (render jih počisti)
+        for (const [id,msg] of Object.entries(errs)) {
+          const errEl = el('cp-err-' + id.replace('cp-', ''));
+          if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
+          const inp = el(id);
+          if (inp) inp.setAttribute('aria-invalid','true');
         }
+        const focusId = badIds.find((id) => el(id));
+        if (focusId) el(focusId)?.focus?.({preventScroll:false});
         return;
       }
       _cpState.submitErrorMsg = '';
@@ -3515,6 +3527,24 @@ function renderCustomerPortal() {
       saveCustomerDraft();
       renderCustomerPortal();
       return;
+    }
+    // Step 3 -> 4: validate dimensions before advancing
+    if (_cpState.wizardStep === 3) {
+      const errs = validateDims();
+      const badIds = Object.keys(errs);
+      if (badIds.length) {
+        ['cp-len','cp-dim2','cp-side-b','cp-side-c'].forEach((id)=>setFieldErr(id,''));
+        for (const [id,msg] of Object.entries(errs)) setFieldErr(id,msg);
+        const firstBad = badIds[0];
+        const inp = el(firstBad);
+        if (inp) { inp.scrollIntoView?.({ behavior:'smooth', block:'center' }); inp.focus?.({preventScroll:true}); }
+        return;
+      }
+      // persist valid dimensions
+      _cpState.lengthMm = Math.round(readLen());
+      _cpState.widthOrHeightMm = Math.round(readDim2());
+      if (isFence && (shape === 'L' || shape === 'U')) _cpState.sideBMm = Math.round(readSideB());
+      if (isFence && shape === 'U') _cpState.sideCMm = Math.round(readSideC());
     }
     _cpState.wizardStep = Math.min(4, (_cpState.wizardStep || 1) + 1);
     renderCustomerPortal();
@@ -3637,42 +3667,34 @@ function renderCustomerPortal() {
       return;
     }
     // Per-field validation (contact details)
-    let hasErr = false;
-    if (!customerName) { setFieldErr('cp-name', 'Ime in priimek je obvezen.'); hasErr = true; }
-    const phoneNorm = phone.replace(/\s+/g, '');
     const phoneRe = /^(\+386|0)[1-9][0-9]{7,8}$/;
-    if (!phone) { setFieldErr('cp-phone', 'Telefonska številka je obvezna.'); hasErr = true; }
-    else if (!phoneRe.test(phoneNorm)) { setFieldErr('cp-phone', 'Vpišite veljavno slovensko številko (npr. 041 123 456 ali +386 41 123 456).'); hasErr = true; }
-    const emailVal = (el('cp-email')?.value || '').trim();
-    if (emailVal) {
-      const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-      if (!emailRe.test(emailVal)) { setFieldErr('cp-email', 'Vpišite veljaven e-poštni naslov (npr. ime@primer.si).'); hasErr = true; }
-    }
-    if (_cpState.wantSample && !((el('cp-sample-addr')?.value || _cpState.draftSampleAddr || '').trim())) {
-      setFieldErr('cp-sample-addr', 'Za pošiljanje vzorca vpišite naslov za dostavo.');
-      hasErr = true;
-    }
+    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    const applyContactFieldErrors = () => {
+      const _name = (el('cp-name')?.value || customerName || '').trim();
+      const _phone = (el('cp-phone')?.value || phone || '').trim();
+      const _email = (el('cp-email')?.value || '').trim();
+      const _sample = (el('cp-sample-addr')?.value || _cpState.draftSampleAddr || '').trim();
+      let has = false;
+      if (!_name) { setFieldErr('cp-name', 'Ime in priimek je obvezen.'); has = true; }
+      if (!_phone) { setFieldErr('cp-phone', 'Telefonska številka je obvezna.'); has = true; }
+      else if (!phoneRe.test(_phone.replace(/\s+/g, ''))) { setFieldErr('cp-phone', 'Vpišite veljavno slovensko številko (npr. 041 123 456 ali +386 41 123 456).'); has = true; }
+      if (_email && !emailRe.test(_email)) { setFieldErr('cp-email', 'Vpišite veljaven e-poštni naslov (npr. ime@primer.si).'); has = true; }
+      if (_cpState.wantSample && !_sample) { setFieldErr('cp-sample-addr', 'Za pošiljanje vzorca vpišite naslov za dostavo.'); has = true; }
+      const first = fieldIds.find((id) => el(id)?.getAttribute('aria-invalid') === 'true');
+      return { has, first };
+    };
+    let { has: hasErr, first: firstErr } = applyContactFieldErrors();
     if (!consentPrivacy) {
       showValidationErr('Za oddajo povpraševanja označite soglasje za obdelavo osebnih podatkov (ZVOP-2 / GDPR).', 'cp-consent-privacy');
     }
     if (hasErr || !consentPrivacy) {
       // Fokus vedno na prvo neveljavno polje (ime -> telefon -> e-pošta), šele nato na soglasje.
-      const firstErr = fieldIds.find((id) => el(id)?.getAttribute('aria-invalid') === 'true');
       const needsStep4 = firstErr && ['cp-name','cp-phone','cp-email','cp-sample-addr'].includes(firstErr);
       if (needsStep4 && (_cpState.wizardStep !== 4 || _cpState.submitStep !== 1)) {
         _cpState.wizardStep = 4; _cpState.submitStep = 1; renderCustomerPortal();
-        // ponovno nastavi napake po renderju
-        const _name = (el('cp-name')?.value||'').trim();
-        const _phone = (el('cp-phone')?.value||'').trim();
-        const _email = (el('cp-email')?.value||'').trim();
-        if (!_name) setFieldErr('cp-name','Ime in priimek je obvezen.');
-        if (!_phone) setFieldErr('cp-phone','Telefonska številka je obvezna.');
-        else if (!phoneRe.test(_phone.replace(/\s+/g,''))) setFieldErr('cp-phone','Vpišite veljavno slovensko številko (npr. 041 123 456 ali +386 41 123 456).');
-        if (_email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(_email)) setFieldErr('cp-email','Vpišite veljaven e-poštni naslov (npr. ime@primer.si).');
-        if (_cpState.wantSample && !((el('cp-sample-addr')?.value || _cpState.draftSampleAddr || '').trim())) setFieldErr('cp-sample-addr','Za pošiljanje vzorca vpišite naslov za dostavo.');
+        ({ has: hasErr, first: firstErr } = applyContactFieldErrors());
       }
-      const firstErr2 = fieldIds.find((id) => el(id)?.getAttribute('aria-invalid') === 'true');
-      if (firstErr2) el(firstErr2)?.focus?.();
+      if (firstErr) el(firstErr)?.focus?.();
       else el('cp-consent-privacy')?.focus?.();
       return;
     }

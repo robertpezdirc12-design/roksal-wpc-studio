@@ -103,10 +103,17 @@ function paramRows(kind, a, b) {
 
 function metricRows(a, b) {
   const m = (v) => v?.metrics || {};
-  const row = (label, va, vb, fmt = (x) => String(x).replace('.', ',')) => {
+  const row = (label, va, vb, fmt = (x) => String(x).replace('.', ','), lowerBetter = true) => {
     const diff = va !== vb;
-    const better = (typeof va === 'number' && typeof vb === 'number') ? (va < vb ? 'a' : vb < va ? 'b' : '') : '';
-    return `<tr><td>${label}</td><td class="${better === 'a' ? 'down' : ''}">${fmt(va)}</td><td class="${better === 'b' ? 'down' : ''}">${fmt(vb)}</td><td>${diff ? '<b class="up">≠</b>' : ''}</td></tr>`;
+    const better = (typeof va === 'number' && typeof vb === 'number') ? (lowerBetter ? (va < vb ? 'a' : vb < va ? 'b' : '') : (va > vb ? 'a' : vb > va ? 'b' : '')) : '';
+    let delta = '';
+    if (typeof va === 'number' && typeof vb === 'number' && diff) {
+      const d = vb - va;
+      const pct = va !== 0 ? ((d / va) * 100) : null;
+      const sign = d > 0 ? '+' : '';
+      delta = `<span class="muted" style="font-size:11px">${sign}${fmt(Number.isInteger(d) ? d : Math.round(d * 100) / 100)}${pct != null ? ` (${sign}${pct.toFixed(1).replace('.', ',')} %)` : ''}</span>`;
+    }
+    return `<tr><td>${label}</td><td class="${better === 'a' ? 'down' : ''}">${fmt(va)}</td><td class="${better === 'b' ? 'down' : ''}">${fmt(vb)}</td><td>${diff ? `<b class="up">≠</b> ${delta}` : ''}</td></tr>`;
   };
   return [
     row('Vrednost z DDV (€)', m(a).priceTotal ?? 0, m(b).priceTotal ?? 0),
