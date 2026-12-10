@@ -376,15 +376,28 @@ export function exportPackage() {
     ...bom.map(r => [r.pos, r.code, r.name, r.spec, r.group, r.pieceLenText, String(r.qty).replace('.', ','), r.unit, r.totalLen, r.mass].join(';'))].join('\n');
   const cutCSV = ['oznaka;profil;koda;dolžina_mm;palica;vrstni_red',
     ...cut.groups.flatMap(g => g.bars.flatMap((b, bi) => b.cuts.map((c, ci) => [c.label, g.profile, g.code, round(c.len, 1), (b.source === 'skladišče' ? 'O' : 'P') + (bi + 1), ci + 1].join(';'))))].join('\n');
+  const fgen = state.generators?.wpcfence;
+  const dgen = state.generators?.deck;
+  const paramLines = [];
+  if (fgen?.params) {
+    const baseH = +fgen.params.baseHeight || 0;
+    const len = (fgen.params.segments || []).reduce((s, x) => s + (+x.length || 0), 0);
+    paramLines.push(`Ograja: H=${Math.round(+fgen.params.height || 1800)} mm, sokl=${Math.round(baseH)} mm, dolžina=${Math.round(len)} mm.`);
+  }
+  if (dgen?.params) {
+    paramLines.push(`Terasa: površina=${Number((dgen.summary && dgen.summary.area) || 0).toFixed(2)} m², višina=${Math.round(+dgen.params.height || 320)} mm, razmik letev=${Math.round(+dgen.params.joistSpacing || 350)} mm.`);
+  }
   const readme = [
     `PAKET ZA NAROČILO – ${p.name} (${p.number || ''})`,
     `Naročilo: ${state.order?.number || '—'} · revizija: ${p.rev || 'A'} · datum: ${new Date().toISOString().slice(0, 10)}`,
     '',
+    ...paramLines,
+    paramLines.length ? '' : null,
     'Vsebine: projekt.json (celoten model), kosovnica.csv, razrez.csv, risbe.dxf (2D), model.stl / model.step (3D).',
     'Mere so v milimetrih (MM).',
     '',
     'OPOZORILO: programska oprema preverja geometrijo; statično zasnovo potrdi pooblaščeni inženir.',
-  ].join('\n');
+  ].filter(v => v !== null).join('\n');
   const zip = zipStore([
     { name: 'projekt.json', content: exportJSONSafe() },
     { name: 'kosovnica.csv', content: bomCSV },
