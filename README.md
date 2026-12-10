@@ -101,6 +101,14 @@ Za samostojni E2E test lahko zaženete lokalni strežnik in nato:
 BASE=http://127.0.0.1:8000 node test/e2e.mjs
 ```
 
+Ročni Playwright smoke (ni del `npm test`) preveri ključne CAD tokove (ograja s soklom, terasa T/O/krog) na zgrajenem `public/`:
+
+```bash
+npm run build
+PLAYWRIGHT_BROWSERS_PATH=/path/to/playwright-browsers node scripts/e2e-smoke.mjs
+# ali: BASE_URL=http://127.0.0.1:8765 E2E_OUT_DIR=./.e2e-out node scripts/e2e-smoke.mjs
+```
+
 ## SEO in javne poti
 
 Javni metapodatki za indeksabilne konfiguracijske poti se nastavljajo v `syncPublicSeo()` v `js/portals.js`; seznam prijavljenih javnih URL-jev je v `sitemap.xml`. Osebne poti ponudb/projektov niso vključene v sitemap in so označene kot neindeksabilne. `/salon` je trenutno navigacijska bližnjica do vsebine domače strani, ne samostojna stran, zato ni v sitemapu.

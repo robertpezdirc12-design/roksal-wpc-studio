@@ -130,9 +130,30 @@ try {
   await page.waitForTimeout(1200);
   await page.screenshot({ path: shot('deck-circle-2d') });
 
+  // Stairs
+  await click('.tab-btn[data-tab="build"][data-sub="stairs"]');
+  await page.waitForTimeout(700);
+  await clickId('s-generate');
+  await page.waitForTimeout(1500);
+  report.push({ step: 'stairs-generated', ...(await page.evaluate(() => {
+    const notes = document.getElementById('s-notes')?.innerText || '';
+    return { hasNotes: notes.length > 20, notes: notes.slice(0, 250) };
+  })) });
+
+  // Facade
+  await click('.tab-btn[data-tab="build"][data-sub="facade"]');
+  await page.waitForTimeout(700);
+  await clickId('fa-generate');
+  await page.waitForTimeout(1500);
+  report.push({ step: 'facade-generated', ...(await page.evaluate(() => {
+    const notes = document.getElementById('fa-notes')?.innerText || '';
+    return { hasNotes: notes.length > 20, notes: notes.slice(0, 250) };
+  })) });
+
   const ok = report.every((r) => {
     if (r.step === 'fence-generated') return r.hasSokl === true;
     if (r.step.startsWith('deck-')) return /preset/.test(JSON.stringify(r));
+    if (r.step === 'stairs-generated' || r.step === 'facade-generated') return r.hasNotes === true;
     return true;
   });
   report.push({ ok });
