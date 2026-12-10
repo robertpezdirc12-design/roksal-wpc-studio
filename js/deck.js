@@ -517,7 +517,7 @@ function renderObstacleTable() {
       <td><input type="number" class="obs-inp" data-obs-f="w" value="${escapeHtml(r.w)}" step="any" min="1" style="width:78px"></td>
       <td><input type="number" class="obs-inp" data-obs-f="h" value="${escapeHtml(r.h)}" step="any" min="1" style="width:78px"></td>
       <td><input type="text" class="obs-inp" data-obs-f="label" value="${escapeHtml(r.label || '')}" placeholder="ovira" style="width:120px"></td>
-      <td><button type="button" class="btn small obs-del" data-obs-del="${i}" title="Odstrani oviro" aria-label="Odstrani oviro">✕</button></td>
+      <td style="white-space:nowrap"><button type="button" class="btn small obs-dup" data-obs-dup="${i}" title="Podvoji oviro" aria-label="Podvoji oviro">⎘</button> <button type="button" class="btn small obs-del" data-obs-del="${i}" title="Odstrani oviro" aria-label="Odstrani oviro">✕</button></td>
     </tr>`;
   }).join('');
 }
@@ -827,12 +827,24 @@ export function initDeck() {
     renderObstacleTable();
   });
   document.getElementById('d-obstacles-rows')?.addEventListener('click', (e) => {
-    const btn = e.target?.closest?.('[data-obs-del]');
-    if (!btn) return;
-    const idx = Number(btn.getAttribute('data-obs-del'));
+    const delBtn = e.target?.closest?.('[data-obs-del]');
+    const dupBtn = e.target?.closest?.('[data-obs-dup]');
+    if (!delBtn && !dupBtn) return;
     const rows = parseObstaclesText(obsTa?.value || '');
-    if (idx < 0 || idx >= rows.length) return;
-    rows.splice(idx, 1);
+    if (delBtn) {
+      const idx = Number(delBtn.getAttribute('data-obs-del'));
+      if (idx < 0 || idx >= rows.length) return;
+      rows.splice(idx, 1);
+    } else {
+      const idx = Number(dupBtn.getAttribute('data-obs-dup'));
+      if (idx < 0 || idx >= rows.length) return;
+      const copy = { ...rows[idx] };
+      const n = Math.max(50, Math.round((+copy.w || 300) * 0.1));
+      copy.x = Math.round((+copy.x || 0) + n);
+      copy.y = Math.round((+copy.y || 0) + n);
+      copy.label = copy.label ? `${copy.label} (kopija)` : `ovira ${rows.length + 1}`;
+      rows.splice(idx + 1, 0, copy);
+    }
     if (obsTa) {
       obsTa.value = obstacleRowsToText(rows);
       obsTa.dispatchEvent(new Event('input', { bubbles: true }));
