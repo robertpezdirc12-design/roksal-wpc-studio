@@ -52,11 +52,49 @@ export function layoutFencePosts(segments, spacingMax, gates = []) {
   const raw = [];   // {x, y, seg, t, kind}
   const bays = [];
   const effGates = [];
+  const gateIssues = [];
+  for (const g of gates) {
+    const seg = (+g.segment || 0);
+    if (seg < 0 || seg >= segments.length) {
+      gateIssues.push({
+        segment: seg + 1,
+        pos: Math.round(+g.pos || 0),
+        width: Math.round(+g.width || 0),
+        reason: `odsek ${seg + 1} ne obstaja (na voljo 1–${segments.length})`,
+      });
+    } else if (!(+g.width > 200) || !isFinite(+g.width)) {
+      gateIssues.push({
+        segment: seg + 1,
+        pos: Math.round(+g.pos || 0),
+        width: Math.round(+g.width || 0),
+        reason: 'širina vrat mora biti večja od 200 mm',
+      });
+    }
+  }
   for (let i = 0; i < segments.length; i++) {
     const len = lens[i];
-    const segGates = gates.filter(g => (+g.segment || 0) === i && +g.width > 200)
-      .map(g => ({ pos: clamp(+g.pos || 0, 0, len), width: +g.width, type: g.type || 'walk' }))
-      .filter(g => g.pos + g.width < len - 100 && g.pos > 100)
+    const segGatesRaw = gates.filter(g => (+g.segment || 0) === i && +g.width > 200);
+    const segGates = segGatesRaw
+      .map(g => ({
+        pos: clamp(+g.pos || 0, 0, len),
+        rawPos: +g.pos || 0,
+        width: +g.width,
+        type: g.type || 'walk',
+      }))
+      .filter(g => {
+        const ok = g.pos + g.width < len - 100 && g.pos > 100;
+        if (!ok) {
+          gateIssues.push({
+            segment: i + 1,
+            pos: Math.round(g.rawPos),
+            width: Math.round(g.width),
+            reason: g.pos <= 100
+              ? 'položaj je preblizu začetka odseka (min 100 mm)'
+              : (g.pos + g.width >= len - 100 ? 'vrata segajo preblizu konca odseka (min 100 mm roba)' : 'neveljavna lega'),
+          });
+        }
+        return ok;
+      })
       .sort((a, b) => a.pos - b.pos);
     // ENAKOMERNA POLJA CEZ CELOTEN ODSEK: vrata stojijo na mejah polj.
     // Tako so vsa polja enaka in se verige kotov zapirajo natanko do skupne kote
@@ -116,7 +154,7 @@ export function layoutFencePosts(segments, spacingMax, gates = []) {
     const post = posts.find(q => dist(q, v) < 2);
     if (post) { post.kind = 'corner'; corners.push({ x: v.x, y: v.y, post, angle: num(segments[i - 1].angle, 0), segIndex: i }); }
   }
-  return { posts, bays, corners, pts, dirs, lens, gates: effGates };
+  return { posts, bays, corners, pts, dirs, lens, gates: effGates, gateIssues };
 }
 
 // ================= WPC OGRAJA =================
@@ -159,6 +197,7 @@ export function wpcFenceGeometry(o) {
   const layout = layoutFencePosts(segments, spacingMax, gates);
   const { posts, bays, corners, pts, dirs, lens } = layout;
   const effGates = layout.gates;          // samo VRATA, ki dejansko obstojijo v razporedu
+  const gateIssues = layout.gateIssues || [];
   const totalLen = lens.reduce((s, l) => s + l, 0);
   const gateCount = effGates.length;
   const cornerCount = corners.length;
@@ -226,7 +265,14 @@ export function wpcFenceGeometry(o) {
     const modeLabel = modes.includes('step') ? 'stopničasto/sledi terenu' : 'sledi terenu';
     warnings.push(`Naklon ograje (${modeLabel}): preverite višinske razlike, vodoravnost ročaja in enakomernost vrzeli. Pri "step" načinu preverite višino stopnice na vsaki spremembi.`);
   }
-  if (gateCount) warnings.push(`Vrata/prehodi (${gateCount}): preverite zračnost, tečaje in padajoči profil.`);
+  if (gateIssues.length) {
+    const shown = gateIssues.slice(0, 4).map(g => `odsek ${g.segment}, pos ${g.pos} mm, širina ${g.width} mm (${g.reason})`);
+    warnings.push(`Vrata izpuščena/neumeščena (${gateIssues.length}): ${shown.join(' | ')}${gateIssues.length > 4 ? ' | …' : ''}. Popravite vnos vrat.`);
+  }
+  if (gateCount) {
+    const types = [...new Set(effGates.map(g => g.type === 'drive' ? 'vozna/dvokrilna' : 'peš/enokrilna'))];
+    warnings.push(`Vrata/prehodi (${gateCount}, ${types.join(', ')}): preverite zračnost, tečaje, padajoči profil in usklajenost s stebri.`);
+  }
   if (cornerCount) warnings.push(`Lomljena ograja: ${slCount(cornerCount, 'vogal', 'vogala', 'vogali', 'vogalov')} – vsak vogalni steber se šteje ENKRAT (brez dvojnega štetja).`);
   warnings.push(DISCLAIMER);
 
@@ -663,6 +709,7 @@ export function wpcFenceGeometry(o) {
       spacingMax: round(maxStep), handrailHeight: handrailH, mount, substrate,
       totalDrop: round(segStartDrop[segments.length] || 0, 1),
       modes: [...new Set(segments.map(s => s.mode || 'follow'))],
+      gateIssues: gateIssues.length,
     },
     reports: {
       fastening: `Sistem ograje: stebri ${postW}×${postW} (${posts.length} kos, vogali šteti enkrat) → ${carriers ? `alu nosilci ${railPieces} kos (${carrierCount}/razpon) → ` : ''}WPC obloga ${boardPieces.length} kos, vijaki 5×60 + sponke/kotniki. Ročaj: ${handrail ? dn(handrailH) + ' mm' : 'ni predviden'}.`,
@@ -672,6 +719,8 @@ export function wpcFenceGeometry(o) {
         `Skupna dolžina ${Math.round(totalLen)} mm · stebri ${posts.length} · razponi ${bays.length + effGates.length} · deske ${boardPieces.length} kosov.`,
         `Pritrditev: ${mount === 'ground' ? 'v tla (betoniranje)' : mount === 'slab' ? 'ob rob (podnožna plošča)' : `v steno (${substrate})`}.`,
         `Spaji dveh desk so vedno nad nosilcem (glejte detajl spoja), reže ${gap} mm.`,
+        ...(segStartDrop[segments.length] ? [`Teren: skupni padec ${dn(segStartDrop[segments.length], 1)} mm; načini segmentov: ${segments.map((s,i)=>`${i+1}:${s.mode || 'follow'}${s.slope ? `(${dn(s.slope,1)}%)` : ''}`).join(', ')}.`] : []),
+        ...(gateIssues.length ? [`Pozor – neumeščena vrata (${gateIssues.length}): ${gateIssues.map(g=>`odsek ${g.segment} @${g.pos}mm/${g.width}mm – ${g.reason}`).join('; ')}.`] : []),
         DISCLAIMER,
       ],
     },
@@ -926,7 +975,8 @@ function showGen(gen, previewId, warnId, notesId) {
     const s = gen.summary;
     const dropTxt = s.totalDrop ? ` · padec terena: <b>${dn(s.totalDrop, 1)} mm</b>` : '';
     const modesTxt = (s.modes || []).includes('step') ? ` · način: <b>${(s.modes || []).join('/')}</b>` : '';
-    n.innerHTML = `Odsekov: <b>${s.segments}</b> (lomljena ograja) · dolžina: <b>${dn(s.length)} mm</b>${dropTxt}${modesTxt} · stebri: <b>${s.posts}</b> (vogali šteti enkrat) · vogali: <b>${s.corners}</b> · razponi: <b>${s.bays}</b> · deske: <b>${s.boardPieces} kosov</b> · vrata: <b>${s.gates}</b>${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>material tega modula: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('wpcfence', s);
+    const gateIssueTxt = s.gateIssues ? ` · <span class="warn-inline">⚠ neumeščena vrata: <b>${s.gateIssues}</b></span>` : '';
+    n.innerHTML = `Odsekov: <b>${s.segments}</b> (lomljena ograja) · dolžina: <b>${dn(s.length)} mm</b>${dropTxt}${modesTxt} · stebri: <b>${s.posts}</b> (vogali šteti enkrat) · vogali: <b>${s.corners}</b> · razponi: <b>${s.bays}</b> · deske: <b>${s.boardPieces} kosov</b> · vrata: <b>${s.gates}</b>${gateIssueTxt}${(function(){ const est = estimateGenPrice(gen); return est ? ` · <span class='live-price'>material tega modula: <b>${String(est.total).replace('.', ',')} €</b> z DDV</span>` : ''; })()}` + proofHTML('wpcfence', s);
   }
 }
 
