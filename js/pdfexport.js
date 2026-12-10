@@ -318,7 +318,8 @@ export async function buildDokumentPDF({ format = 'A3' } = {}) {
       const Htotal = fp.height || 1800;
       const w = computeWind({ zone: 1, altitude: 300, terrain: 'II', h: Htotal, length: len, phi: solidityRatio(140, fp.gap ?? 5), bay: fp.postSpacingMax || 2000 });
       loadRows.push(['Veter (ograja)', `qp = ${num(w.qp, 0)} Pa`, `cp,net A = ${num(w.cp.A, 2)}`, `w = ${num(w.w.A / 1000, 2)} kN/m²`, `M stebra = ${num(w.Mpost, 0)} Nm`]);
-      paramLines.push(`Ograja: H = ${num(Htotal, 0)} mm · sokl/podzidek = ${num(baseH, 0)} mm · H polnitve = ${num(Math.max(0, Htotal - baseH), 0)} mm · dolžina = ${num(len, 0)} mm · razmik stebrov = ${num(fp.postSpacingMax || 2000, 0)} mm`);
+      const gateCount = (fp.gates || []).filter(g => +g.width > 200).length;
+      paramLines.push(`Ograja: H = ${num(Htotal, 0)} mm · sokl/podzidek = ${num(baseH, 0)} mm · H polnitve = ${num(Math.max(0, Htotal - baseH), 0)} mm · dolžina = ${num(len, 0)} mm · razmik stebrov = ${num(fp.postSpacingMax || 2000, 0)} mm${gateCount ? ` · vrata: ${gateCount}` : ''}`);
     }
     if (dgen && dgen.params) {
       const dp = dgen.params;

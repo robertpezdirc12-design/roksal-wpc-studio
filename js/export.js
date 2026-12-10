@@ -382,7 +382,8 @@ export function exportPackage() {
   if (fgen?.params) {
     const baseH = +fgen.params.baseHeight || 0;
     const len = (fgen.params.segments || []).reduce((s, x) => s + (+x.length || 0), 0);
-    paramLines.push(`Ograja: H=${Math.round(+fgen.params.height || 1800)} mm, sokl=${Math.round(baseH)} mm, dolžina=${Math.round(len)} mm.`);
+    const gateCount = (fgen.params.gates || []).filter(g => +g.width > 200).length;
+    paramLines.push(`Ograja: H=${Math.round(+fgen.params.height || 1800)} mm, sokl=${Math.round(baseH)} mm, dolžina=${Math.round(len)} mm${gateCount ? `, vrata=${gateCount}` : ''}.`);
   }
   if (dgen?.params) {
     paramLines.push(`Terasa: površina=${Number((dgen.summary && dgen.summary.area) || 0).toFixed(2)} m², višina=${Math.round(+dgen.params.height || 320)} mm, razmik letev=${Math.round(+dgen.params.joistSpacing || 350)} mm.`);
