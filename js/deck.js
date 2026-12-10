@@ -747,6 +747,22 @@ export function initDeck() {
     syncDeckShapeUI();
   });
 
+  document.getElementById('d-obstacle-add')?.addEventListener('click', () => {
+    const ta = document.getElementById('d-obstacles');
+    if (!ta) return;
+    const v = (ta.value || '').trim();
+    const line = '1000,1000,500,500,ovira';
+    ta.value = v ? (ta.value.replace(/\s*$/, '') + '\n' + line) : line;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    ta.focus();
+  });
+  document.getElementById('d-obstacle-clear')?.addEventListener('click', () => {
+    const ta = document.getElementById('d-obstacles');
+    if (!ta) return;
+    ta.value = '';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
   const generateDeckNow = ({ printAfter = false } = {}) => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
     const errors = validateDeckForm();
