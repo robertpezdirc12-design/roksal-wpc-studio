@@ -1589,6 +1589,41 @@ function wireModals() {
   });
   el('btn-help')?.addEventListener('click', () => el('modal-help').classList.add('open'));
   el('help-close')?.addEventListener('click', () => el('modal-help').classList.remove('open'));
+  const syncQuoteMetaUI = () => {
+    const set = (id, val) => { const n = el(id); if (n && document.activeElement !== n && n.value !== (val || '')) n.value = val || ''; };
+    set('q-client', state.project.client || '');
+    set('q-objekt', state.project.objekt || '');
+    set('q-number', state.project.number || '');
+    // datuma ne briši iz UI, če v stanju ni nastavljen (UI privzame današnji)
+    if (state.project.date) set('q-date', state.project.date);
+  };
+  const bindQuoteMetaUI = () => {
+    // privzeti datum (samo UI) – če ni nastavljen, pokaži danes
+    if (!state.project.date) {
+      const d = new Date();
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const n = el('q-date'); if (n && !n.value) n.value = iso;
+    }
+    const bind = (id, key) => {
+      const n = el(id);
+      if (!n || n.dataset.bound === '1') return;
+      n.dataset.bound = '1';
+      n.addEventListener('input', () => {
+        state.project[key] = n.value;
+        // keep project modal in sync if open/loaded later
+        const modalMap = { client: 'proj-client', objekt: 'proj-objekt', number: 'proj-number' };
+        const mid = modalMap[key];
+        if (mid && el(mid) && el(mid).value !== n.value) el(mid).value = n.value;
+      });
+      n.addEventListener('change', () => { state.project[key] = n.value; commit(); });
+    };
+    bind('q-client', 'client');
+    bind('q-objekt', 'objekt');
+    bind('q-number', 'number');
+    bind('q-date', 'date');
+    syncQuoteMetaUI();
+  };
+
   el('btn-project')?.addEventListener('click', () => {
     el('proj-name').value = state.project.name || '';
     el('proj-client').value = state.project.client || '';
@@ -1615,9 +1650,12 @@ function wireModals() {
     el('project-name').value = state.project.name;
     commit();
     refreshOutputs();
+    syncQuoteMetaUI();
     el('modal-project').classList.remove('open');
     toast('Podatki projekta shranjeni');
   });
+  bindQuoteMetaUI();
+  bus.on('change', syncQuoteMetaUI);
   for (const id of ['modal-help', 'modal-project', 'modal-templates']) {
     el(id)?.addEventListener('click', (ev) => {
       if (ev.target === el(id)) el(id).classList.remove('open');

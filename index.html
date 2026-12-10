@@ -526,6 +526,17 @@
     <button class="bsub" data-b="facade">Fasada</button>
   </div>
 
+  <details class="panel quote-meta-bar" open style="margin:10px 0 12px;padding:10px 14px">
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">Podatki za ponudbo (stranka / objekt / datum)</summary>
+    <div class="row" style="gap:10px;align-items:end;flex-wrap:wrap;margin-top:10px">
+      <label class="grow" style="min-width:160px">Naročnik / stranka <input id="q-client" placeholder="Ime in priimek / podjetje"></label>
+      <label class="grow" style="min-width:160px">Objekt / naslov <input id="q-objekt" placeholder="Naslov, kraj"></label>
+      <label style="min-width:150px">Št. projekta/ponudbe <input id="q-number" placeholder="npr. 2026-001"></label>
+      <label style="min-width:150px">Datum ponudbe <input id="q-date" type="date"></label>
+    </div>
+    <div class="hint" style="margin-top:6px">Ti podatki se samodejno uporabijo v ponudbenem PDF/povzetku.</div>
+  </details>
+
   <div class="bsub-page active" data-b="fence">
     <div class="build-wrap">
       <div class="panel">

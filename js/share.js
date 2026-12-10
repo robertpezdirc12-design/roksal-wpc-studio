@@ -229,7 +229,7 @@ export function buildShareHTML() {
     <span>Naročnik: <b>${esc(p.client || o.customer || '—')}</b></span>
     <span>Objekt: <b>${esc(p.objekt || o.object || '—')}</b></span>
     <span>Revizija: <b>${esc(p.rev || 'A')}</b></span>
-    <span>Datum: <b>${new Date().toLocaleDateString('sl-SI')}</b></span>
+    <span>Datum: <b>${p.date ? new Date(p.date + 'T00:00:00').toLocaleDateString('sl-SI') : new Date().toLocaleDateString('sl-SI')}</b></span>
   </div>
 </div></header>
 <div class="wrap">
