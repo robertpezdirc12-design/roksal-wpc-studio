@@ -2822,3 +2822,20 @@ body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{mi
   .wf-seg-head{flex-direction:column;align-items:flex-start}
   .wf-table{font-size:12px}
 }
+
+/* ---------- Deck wizard (P0-3) ---------- */
+.dwiz-hidden{display:none !important}
+.wiz{margin:10px 0 14px;padding:12px;border:1px solid var(--line,#dbe3ee);border-radius:12px;background:var(--panel-soft,#f8fafc)}
+.wiz-steps{display:flex;gap:8px;flex-wrap:wrap}
+.wiz-step{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;border:1px solid var(--line,#d7deea);background:var(--panel,#fff);color:inherit;cursor:pointer;font:inherit;font-size:13px}
+.wiz-step.active{border-color:var(--primary,#2563eb);box-shadow:0 0 0 2px rgba(37,99,235,.12);font-weight:700}
+.wiz-step.done .wiz-n{background:#16a34a;color:#fff;border-color:#16a34a}
+.wiz-n{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:999px;border:1px solid var(--line,#cbd5e1);font-size:12px;font-weight:700;background:var(--panel-soft,#f1f5f9)}
+.wiz-step.active .wiz-n{background:var(--primary,#2563eb);color:#fff;border-color:var(--primary,#2563eb)}
+.wiz-progress{height:6px;background:rgba(148,163,184,.25);border-radius:999px;margin-top:10px;overflow:hidden}
+.wiz-bar{height:100%;background:linear-gradient(90deg,#2563eb,#16a34a);border-radius:999px;transition:width .2s ease}
+.wiz-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.wiz-sum-item{padding:10px 12px;border:1px solid var(--line,#e2e8f0);border-radius:10px;background:var(--panel,#fff)}
+.wiz-sum-item .k{display:block;font-size:11px;color:var(--muted,#64748b);margin-bottom:4px;text-transform:uppercase;letter-spacing:.3px}
+.wiz-sum-item .v{font-size:14px;font-weight:700}
+@media (max-width: 700px){.wiz-steps{flex-direction:column}.wiz-step{width:100%}}

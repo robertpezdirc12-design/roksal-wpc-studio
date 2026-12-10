@@ -542,19 +542,123 @@ function validateDeckForm() {
 }
 
 export function initDeck() {
+  let wizardOn = false;
+  let wizardStep = 1;
+  const WIZ_STEPS = {
+    1: 'Korak 1/3: določite obliko in mere terase.',
+    2: 'Korak 2/3: izberite deske, podkonstrukcijo in detajle.',
+    3: 'Korak 3/3: preverite povzetek in generirajte / izvozite ponudbeni paket.',
+  };
+
+  const renderDeckWizardSummary = () => {
+    const host = document.getElementById('d-wizard-summary');
+    if (!host) return;
+    const p = deckParamsFromForm();
+    const shape = p.mode === 'poly' ? 'L/U/nepravilna (poligon)' : 'Pravokotna';
+    const dir = p.boardDir === 'width' ? 'vzdolž širine' : 'vzdolž dolžine';
+    const dims = p.mode === 'poly'
+      ? `${(p.poly || []).length} točk`
+      : `${dn(p.length, 0)} × ${dn(p.width, 0)} mm`;
+    const profile = document.getElementById('d-board-profile')?.selectedOptions?.[0]?.textContent?.trim() || p.boardProfile || '—';
+    const color = document.getElementById('d-color')?.selectedOptions?.[0]?.textContent?.trim() || p.color || '—';
+    const joist = document.getElementById('d-joist-profile')?.selectedOptions?.[0]?.textContent?.trim() || p.joistProfile || '—';
+    const items = [
+      ['Oblika', shape],
+      ['Mere', dims],
+      ['Smer desk', dir],
+      ['Deska / barva', `${profile} · ${color}`],
+      ['Podkonstrukcija', `${joist} · razmik ${dn(p.joistSpacing, 0)} mm`],
+      ['Višina / padec', `${dn(p.height, 0)} mm · padec ${dn(p.slopePct, 2)} %`],
+    ];
+    host.innerHTML = items.map(([k, v]) => `<div class="wiz-sum-item"><span class="k">${k}</span><span class="v">${v}</span></div>`).join('');
+  };
+
+  const syncDeckWizard = () => {
+    const wizard = document.getElementById('d-wizard');
+    const nav = document.getElementById('d-wizard-nav');
+    const toggle = document.getElementById('d-wizard-toggle');
+    const hint = document.getElementById('d-wizard-hint');
+    const bar = document.getElementById('d-wizard-bar');
+    const stepLabel = document.getElementById('d-wiz-step-label');
+    const panels = Array.from(document.querySelectorAll('[data-dstep-panel]'));
+    const steps = Array.from(document.querySelectorAll('.wiz-step[data-dstep]'));
+    if (toggle) {
+      toggle.textContent = wizardOn ? 'Čarovnik: vklopljen' : 'Čarovnik: izklopljen';
+      toggle.setAttribute('aria-pressed', wizardOn ? 'true' : 'false');
+      toggle.classList.toggle('primary', wizardOn);
+    }
+    wizard?.classList.toggle('dwiz-hidden', !wizardOn);
+    nav?.classList.toggle('dwiz-hidden', !wizardOn);
+    panels.forEach((panel) => {
+      const step = Number(panel.getAttribute('data-dstep-panel'));
+      panel.classList.toggle('dwiz-hidden', wizardOn && step !== wizardStep);
+    });
+    steps.forEach((btn) => {
+      const step = Number(btn.getAttribute('data-dstep'));
+      const active = step === wizardStep;
+      const done = step < wizardStep;
+      btn.classList.toggle('active', active);
+      btn.classList.toggle('done', wizardOn && done);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    if (hint) hint.textContent = WIZ_STEPS[wizardStep] || WIZ_STEPS[1];
+    if (bar) bar.style.width = `${Math.round((wizardStep / 3) * 100)}%`;
+    if (stepLabel) stepLabel.textContent = `Korak ${wizardStep} / 3`;
+    const prev = document.getElementById('d-wiz-prev');
+    const next = document.getElementById('d-wiz-next');
+    if (prev) prev.disabled = wizardStep <= 1;
+    if (next) {
+      next.disabled = wizardStep >= 3;
+      next.textContent = wizardStep >= 2 ? 'Na povzetek →' : 'Naprej →';
+    }
+    renderDeckWizardSummary();
+  };
+
+  const setDeckWizardStep = (n) => {
+    wizardStep = Math.max(1, Math.min(3, Number(n) || 1));
+    syncDeckWizard();
+  };
+
   const refresh = () => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
     showGen(deckGeometry(deckParamsFromForm()), 'd-preview', 'd-warnings', 'd-notes');
+    renderDeckWizardSummary();
   };
   for (const id of ['d-name', 'd-shape', 'd-poly', 'd-obstacles', 'd-l', 'd-w', 'd-board-dir', 'd-board-profile', 'd-color', 'd-gap', 'd-stock', 'd-joist-profile', 'd-joist-spacing', 'd-support-spacing', 'd-height', 'd-hmax', 'd-fascia', 'd-slope', 'd-slope-dir', 'd-wallgap']) {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }
+  document.getElementById('d-wizard-toggle')?.addEventListener('click', () => {
+    wizardOn = !wizardOn;
+    if (wizardOn) wizardStep = 1;
+    syncDeckWizard();
+  });
+  document.querySelectorAll('.wiz-step[data-dstep]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!wizardOn) wizardOn = true;
+      setDeckWizardStep(btn.getAttribute('data-dstep'));
+    });
+  });
+  document.getElementById('d-wiz-prev')?.addEventListener('click', () => setDeckWizardStep(wizardStep - 1));
+  document.getElementById('d-wiz-next')?.addEventListener('click', () => setDeckWizardStep(wizardStep + 1));
+
   const generateDeckNow = ({ printAfter = false } = {}) => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
     const errors = validateDeckForm();
     presentValidationErrors('d-warnings', errors);
-    if (errors.length) return false;
+    if (errors.length) {
+      if (wizardOn) {
+        const step1Ids = new Set(['d-name', 'd-l', 'd-l-src', 'd-w', 'd-w-src', 'd-shape', 'd-poly', 'd-obstacles']);
+        const firstId = errors[0]?.id;
+        if (firstId) setDeckWizardStep(step1Ids.has(firstId) ? 1 : 2);
+        // po preklopu koraka znova pokaži napake na vidnem polju
+        setTimeout(() => {
+          clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
+          presentValidationErrors('d-warnings', errors);
+        }, 0);
+      }
+      return false;
+    }
     const p = deckParamsFromForm();
     const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const gen = deckGeometry(p);
@@ -591,6 +695,7 @@ export function initDeck() {
     if (!ok) { event.preventDefault(); event.stopImmediatePropagation(); }
   });
   document.getElementById('d-quote-pack')?.addEventListener('click', () => generateDeckNow({ printAfter: true }));
+  syncDeckWizard();
   refresh();
 }
 

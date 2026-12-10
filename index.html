@@ -697,94 +697,124 @@
   <div class="bsub-page" data-b="deck">
     <div class="build-wrap">
       <div class="panel">
-        <h3>Parametri WPC terase</h3>
+        <div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <h3 style="margin:0">Parametri WPC terase</h3>
+          <button id="d-wizard-toggle" class="btn small" type="button" aria-pressed="false" title="Voden način po korakih">Čarovnik: izklopljen</button>
+        </div>
+        <div id="d-wizard" class="wiz dwiz-hidden" aria-label="Čarovnik za teraso">
+          <div class="wiz-steps" role="tablist" aria-label="Koraki čarovnika">
+            <button type="button" class="wiz-step active" data-dstep="1" role="tab" aria-selected="true"><span class="wiz-n">1</span><span>Oblika in mere</span></button>
+            <button type="button" class="wiz-step" data-dstep="2" role="tab" aria-selected="false"><span class="wiz-n">2</span><span>Deske in podkonstrukcija</span></button>
+            <button type="button" class="wiz-step" data-dstep="3" role="tab" aria-selected="false"><span class="wiz-n">3</span><span>Povzetek in generiranje</span></button>
+          </div>
+          <div class="wiz-progress"><div id="d-wizard-bar" class="wiz-bar" style="width:33%"></div></div>
+          <div id="d-wizard-hint" class="hint" style="margin:8px 0 0">Korak 1/3: določite obliko in mere terase.</div>
+        </div>
         <div class="form">
-          <label>Ime konstrukcije <input id="d-name" value="Terasa"></label>
-          <div class="row">
-            <label class="grow">Dolžina (mm) <input id="d-l" value="6000"></label>
-            <label class="grow">Iz meritev <select id="d-l-src"></select></label>
-          </div>
-          <div class="row">
-            <label class="grow">Širina (mm) <input id="d-w" value="4000"></label>
-            <label class="grow">Iz meritev <select id="d-w-src"></select></label>
-          </div>
-          <div class="row">
-            <label class="grow">Smer polaganja desk
-              <select id="d-board-dir"><option value="length">Vzdolž dolžine</option><option value="width">Vzdolž širine</option></select>
-            </label>
-            <label class="grow">Profil deske
-              <select id="d-board-profile">
-                <option value="wpc-deska-21x140">WPC deska 21×140</option>
-                <option value="wpc-deska-21x146">WPC deska 21×146</option>
-                <option value="wc-klasik-4000">WoodCore KLASIK 150×25 (4,0 + 2,2 m)</option>
-                <option value="wc-klasik-2200">WoodCore KLASIK 150×25 (2,2 m)</option>
-                <option value="wc-rustic-4000">WoodCore RUSTIC 150×25 (4,0 + 2,2 m)</option>
-              </select>
-            </label>
-            <label class="grow">Odtenek WoodCore®
-              <select id="d-color">
-                <option value="amazon-wood">Amazon wood</option>
-                <option value="ash-wood">Ash wood</option>
-                <option value="golden-teak">Golden teak</option>
-                <option value="burma-teak">Burma teak</option>
-                <option value="oak">Oak wood</option>
-                <option value="rustic-oak">Rustic oak</option>
-                <option value="rustic-walnut">Rustic walnut</option>
-              </select>
-            </label>
-          </div>
-          <div class="row">
-            <label class="grow">Odmik med deskami (mm) <input id="d-gap" data-min="4" data-max="6" value="5"></label>
-            <label class="grow">Standardna dolžina deske (mm) <input id="d-stock" value="5800"></label>
-            <label class="grow">Dilatacija ob fasadi (mm) <input id="d-wallgap" data-min="10" data-max="200" value="10"></label>
-          </div>
-          <div class="row">
-            <label class="grow">Profil podporne letvi
-              <select id="d-joist-profile">
-                <option value="wpc-letev-40x60">WPC letev 40×60</option>
-                <option value="wc-podlozna-40x30">WoodCore WPC podložna letev 40×30 (2,2 m)</option>
-                <option value="wc-alu-cev-6000">Alu cev 40×20 (nizka terasa 45 mm · 6,0 m)</option>
-                <option value="jeklo-40x40">Jekleni nosilec 40×40</option>
-              </select>
-            </label>
-            <label class="grow">Razmik letev (mm) <input id="d-joist-spacing" data-min="150" data-max="600" value="350"></label>
-          </div>
-          <div class="row">
-            <label class="grow">Razmik podpor (mm) <input id="d-support-spacing" value="500"></label>
-            <label class="grow">Višina terase (mm) <input id="d-height" value="150"></label>
-            <label class="grow">Največja višina izravnave (mm) <input id="d-hmax" value="150"></label>
-            <label class="grow chk-inline"><input type="checkbox" id="d-fascia" checked> Zaključne letve</label>
-          </div>
-          <details class="adv-params" id="d-advanced">
-            <summary class="adv-summary">⚙ Napredni parametri (padec, L/U oblika, ovire)</summary>
-            <div class="adv-body">
-              <div class="row">
-                <label class="grow">Nagib za odvodnjavanje (%) <input id="d-slope" value="1.5"></label>
-                <label class="grow">Smer odvodnjavanja
-                  <select id="d-slope-dir"><option value="x+">vzdolž +X</option><option value="x-">vzdolž −X</option><option value="y+">vzdolž +Y</option><option value="y-">vzdolž −Y</option></select>
-                </label>
-              </div>
-              <div class="row">
-                <label class="grow">Oblika terase
-                  <select id="d-shape">
-                    <option value="rect">Pravokotna (dolžina × širina)</option>
-                    <option value="poly">L / U / nepravilna (koordinate vogalov)</option>
-                  </select>
-                </label>
-              </div>
-              <label>Vogalne točke oblike (ena na vrstico: <code>x,y</code> v mm – L/U/nepravilna oblika)
-                <textarea id="d-poly" rows="4" placeholder="0,0&#10;6000,0&#10;6000,2500&#10;3500,2500&#10;3500,4000&#10;0,4000"></textarea>
-              </label>
-              <label>Ovire – stebri, drevesa, stopnice, odprtine (ena na vrstico: <code>x,y,širina,višina,ime</code>)
-                <textarea id="d-obstacles" rows="2" placeholder="4200,2600,1200,1000,drevo"></textarea>
+          <div class="dwiz-panel" data-dstep-panel="1">
+            <label>Ime konstrukcije <input id="d-name" value="Terasa"></label>
+            <div class="row">
+              <label class="grow">Dolžina (mm) <input id="d-l" value="6000"></label>
+              <label class="grow">Iz meritev <select id="d-l-src"></select></label>
+            </div>
+            <div class="row">
+              <label class="grow">Širina (mm) <input id="d-w" value="4000"></label>
+              <label class="grow">Iz meritev <select id="d-w-src"></select></label>
+            </div>
+            <div class="row">
+              <label class="grow">Oblika terase
+                <select id="d-shape">
+                  <option value="rect">Pravokotna (dolžina × širina)</option>
+                  <option value="poly">L / U / nepravilna (koordinate vogalov)</option>
+                </select>
               </label>
             </div>
-          </details>
-          <div class="row" style="gap:8px;flex-wrap:wrap">
-            <button id="d-generate" class="btn primary big">Generiraj teraso v model</button>
-            <button id="d-quote-pack" class="btn big" title="Generiraj teraso in odpri tisk/PDF ponudbeni paket">Generiraj + ponudbeni paket (PDF)</button>
+            <label>Vogalne točke oblike (ena na vrstico: <code>x,y</code> v mm – L/U/nepravilna oblika)
+              <textarea id="d-poly" rows="4" placeholder="0,0&#10;6000,0&#10;6000,2500&#10;3500,2500&#10;3500,4000&#10;0,4000"></textarea>
+            </label>
+            <label>Ovire – stebri, drevesa, stopnice, odprtine (ena na vrstico: <code>x,y,širina,višina,ime</code>)
+              <textarea id="d-obstacles" rows="2" placeholder="4200,2600,1200,1000,drevo"></textarea>
+            </label>
           </div>
+
+          <div class="dwiz-panel" data-dstep-panel="2">
+            <div class="row">
+              <label class="grow">Smer polaganja desk
+                <select id="d-board-dir"><option value="length">Vzdolž dolžine</option><option value="width">Vzdolž širine</option></select>
+              </label>
+              <label class="grow">Profil deske
+                <select id="d-board-profile">
+                  <option value="wpc-deska-21x140">WPC deska 21×140</option>
+                  <option value="wpc-deska-21x146">WPC deska 21×146</option>
+                  <option value="wc-klasik-4000">WoodCore KLASIK 150×25 (4,0 + 2,2 m)</option>
+                  <option value="wc-klasik-2200">WoodCore KLASIK 150×25 (2,2 m)</option>
+                  <option value="wc-rustic-4000">WoodCore RUSTIC 150×25 (4,0 + 2,2 m)</option>
+                </select>
+              </label>
+              <label class="grow">Odtenek WoodCore®
+                <select id="d-color">
+                  <option value="amazon-wood">Amazon wood</option>
+                  <option value="ash-wood">Ash wood</option>
+                  <option value="golden-teak">Golden teak</option>
+                  <option value="burma-teak">Burma teak</option>
+                  <option value="oak">Oak wood</option>
+                  <option value="rustic-oak">Rustic oak</option>
+                  <option value="rustic-walnut">Rustic walnut</option>
+                </select>
+              </label>
+            </div>
+            <div class="row">
+              <label class="grow">Odmik med deskami (mm) <input id="d-gap" data-min="4" data-max="6" value="5"></label>
+              <label class="grow">Standardna dolžina deske (mm) <input id="d-stock" value="5800"></label>
+              <label class="grow">Dilatacija ob fasadi (mm) <input id="d-wallgap" data-min="10" data-max="200" value="10"></label>
+            </div>
+            <div class="row">
+              <label class="grow">Profil podporne letvi
+                <select id="d-joist-profile">
+                  <option value="wpc-letev-40x60">WPC letev 40×60</option>
+                  <option value="wc-podlozna-40x30">WoodCore WPC podložna letev 40×30 (2,2 m)</option>
+                  <option value="wc-alu-cev-6000">Alu cev 40×20 (nizka terasa 45 mm · 6,0 m)</option>
+                  <option value="jeklo-40x40">Jekleni nosilec 40×40</option>
+                </select>
+              </label>
+              <label class="grow">Razmik letev (mm) <input id="d-joist-spacing" data-min="150" data-max="600" value="350"></label>
+            </div>
+            <div class="row">
+              <label class="grow">Razmik podpor (mm) <input id="d-support-spacing" value="500"></label>
+              <label class="grow">Višina terase (mm) <input id="d-height" value="150"></label>
+              <label class="grow">Največja višina izravnave (mm) <input id="d-hmax" value="150"></label>
+              <label class="grow chk-inline"><input type="checkbox" id="d-fascia" checked> Zaključne letve</label>
+            </div>
+            <details class="adv-params" id="d-advanced">
+              <summary class="adv-summary">⚙ Napredni parametri (padec / odvodnjavanje)</summary>
+              <div class="adv-body">
+                <div class="row">
+                  <label class="grow">Nagib za odvodnjavanje (%) <input id="d-slope" value="1.5"></label>
+                  <label class="grow">Smer odvodnjavanja
+                    <select id="d-slope-dir"><option value="x+">vzdolž +X</option><option value="x-">vzdolž −X</option><option value="y+">vzdolž +Y</option><option value="y-">vzdolž −Y</option></select>
+                  </label>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <div class="dwiz-panel" data-dstep-panel="3">
+            <div class="wiz-summary" id="d-wizard-summary">
+              <div class="hint">Povzetek se osveži samodejno.</div>
+            </div>
+            <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+              <button id="d-generate" class="btn primary big">Generiraj teraso v model</button>
+              <button id="d-quote-pack" class="btn big" title="Generiraj teraso in odpri tisk/PDF ponudbeni paket">Generiraj + ponudbeni paket (PDF)</button>
+            </div>
+          </div>
+
           <div id="d-warnings"></div>
+
+          <div id="d-wizard-nav" class="row dwiz-hidden" style="gap:8px;flex-wrap:wrap;margin-top:12px;justify-content:space-between">
+            <button id="d-wiz-prev" type="button" class="btn">← Nazaj</button>
+            <div class="hint" id="d-wiz-step-label" style="margin:0;align-self:center">Korak 1 / 3</div>
+            <button id="d-wiz-next" type="button" class="btn primary">Naprej →</button>
+          </div>
         </div>
       </div>
       <div class="panel">
