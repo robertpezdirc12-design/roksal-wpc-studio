@@ -719,6 +719,12 @@
         <div class="form">
           <div class="dwiz-panel" data-dstep-panel="1">
             <label>Ime konstrukcije <input id="d-name" value="Terasa"></label>
+            <div class="wf-shape-bar" id="d-shape-presets" role="group" aria-label="Hitra izbira oblike terase" style="margin:6px 0 10px">
+              <span class="muted" style="font-size:12px">Hitra oblika:</span>
+              <button type="button" class="btn small" data-d-preset="rect">▭ Pravokotnik</button>
+              <button type="button" class="btn small" data-d-preset="L">┗ L-oblika</button>
+              <button type="button" class="btn small" data-d-preset="U">┗━┛ U-oblika</button>
+            </div>
             <div class="row">
               <label class="grow">Dolžina (mm) <input id="d-l" value="6000"></label>
               <label class="grow">Iz meritev <select id="d-l-src"></select></label>
@@ -735,9 +741,11 @@
                 </select>
               </label>
             </div>
-            <label>Vogalne točke oblike (ena na vrstico: <code>x,y</code> v mm – L/U/nepravilna oblika)
-              <textarea id="d-poly" rows="4" placeholder="0,0&#10;6000,0&#10;6000,2500&#10;3500,2500&#10;3500,4000&#10;0,4000"></textarea>
-            </label>
+            <div id="d-poly-wrap" style="display:none">
+              <label>Vogalne točke oblike (ena na vrstico: <code>x,y</code> v mm – L/U/nepravilna oblika)
+                <textarea id="d-poly" rows="4" placeholder="0,0&#10;6000,0&#10;6000,2500&#10;3500,2500&#10;3500,4000&#10;0,4000"></textarea>
+              </label>
+            </div>
             <label>Ovire – stebri, drevesa, stopnice, odprtine (ena na vrstico: <code>x,y,širina,višina,ime</code>)
               <textarea id="d-obstacles" rows="2" placeholder="4200,2600,1200,1000,drevo"></textarea>
             </label>

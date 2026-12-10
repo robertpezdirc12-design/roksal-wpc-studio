@@ -642,6 +642,65 @@ export function initDeck() {
   document.getElementById('d-wiz-prev')?.addEventListener('click', () => setDeckWizardStep(wizardStep - 1));
   document.getElementById('d-wiz-next')?.addEventListener('click', () => setDeckWizardStep(wizardStep + 1));
 
+  const syncDeckShapeUI = () => {
+    const shape = document.getElementById('d-shape')?.value || 'rect';
+    const polyWrap = document.getElementById('d-poly-wrap');
+    if (polyWrap) polyWrap.style.display = shape === 'poly' ? '' : 'none';
+    document.querySelectorAll('#d-shape-presets [data-d-preset]').forEach((btn) => {
+      const p = btn.dataset.dPreset;
+      const active = (p === 'rect' && shape === 'rect') || (p !== 'rect' && shape === 'poly' && (document.getElementById('d-poly')?.dataset.preset || '') === p);
+      btn.classList.toggle('active', active);
+    });
+  };
+
+  const applyDeckShapePreset = (preset) => {
+    const lRaw = parseFloat(String(document.getElementById('d-l')?.value || '').replace(',', '.'));
+    const wRaw = parseFloat(String(document.getElementById('d-w')?.value || '').replace(',', '.'));
+    const L = (Number.isFinite(lRaw) && lRaw > 0) ? lRaw : 6000;
+    const W = (Number.isFinite(wRaw) && wRaw > 0) ? wRaw : 4000;
+    const shapeSel = document.getElementById('d-shape');
+    const polyTa = document.getElementById('d-poly');
+    const r = (n) => Math.max(100, Math.round(n / 10) * 10);
+    if (preset === 'rect') {
+      if (shapeSel) shapeSel.value = 'rect';
+      if (polyTa) polyTa.dataset.preset = '';
+    } else if (preset === 'L') {
+      if (shapeSel) shapeSel.value = 'poly';
+      const La = r(L * 0.55);
+      const Wb = r(W * 0.45);
+      if (polyTa) {
+        polyTa.value = `0,0\n${r(L)},0\n${r(L)},${Wb}\n${La},${Wb}\n${La},${r(W)}\n0,${r(W)}`;
+        polyTa.dataset.preset = 'L';
+      }
+    } else if (preset === 'U') {
+      if (shapeSel) shapeSel.value = 'poly';
+      const L1 = r(L * 0.33);
+      const L2 = r(L * 0.67);
+      const W1 = r(W * 0.45);
+      if (polyTa) {
+        polyTa.value = `0,0\n${r(L)},0\n${r(L)},${r(W)}\n${L2},${r(W)}\n${L2},${W1}\n${L1},${W1}\n${L1},${r(W)}\n0,${r(W)}`;
+        polyTa.dataset.preset = 'U';
+      }
+    }
+    syncDeckShapeUI();
+    refresh();
+  };
+
+  document.querySelectorAll('#d-shape-presets [data-d-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => applyDeckShapePreset(btn.dataset.dPreset));
+  });
+  document.getElementById('d-shape')?.addEventListener('change', () => {
+    const polyTa = document.getElementById('d-poly');
+    if (polyTa) polyTa.dataset.preset = '';
+    syncDeckShapeUI();
+  });
+  // če uporabnik ročno ureja poligon, ne ohranjamo aktivnega L/U preseta
+  document.getElementById('d-poly')?.addEventListener('input', () => {
+    const polyTa = document.getElementById('d-poly');
+    if (polyTa) polyTa.dataset.preset = '';
+    syncDeckShapeUI();
+  });
+
   const generateDeckNow = ({ printAfter = false } = {}) => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
     const errors = validateDeckForm();
@@ -695,6 +754,7 @@ export function initDeck() {
     if (!ok) { event.preventDefault(); event.stopImmediatePropagation(); }
   });
   document.getElementById('d-quote-pack')?.addEventListener('click', () => generateDeckNow({ printAfter: true }));
+  syncDeckShapeUI();
   syncDeckWizard();
   refresh();
 }
