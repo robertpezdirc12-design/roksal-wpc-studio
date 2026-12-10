@@ -506,6 +506,11 @@ export function wpcFenceGeometry(o) {
   });
   elev.dims.push(dim('v', [P(-700, 0), P(-700, HH)], { off: 0, side: -1, genKey, text: String(HH), tol: true }));
   if (handrail) elev.dims.push(dim('v', [P(-1300, 0), P(-1300, handrailH)], { off: 0, side: -1, genKey, text: String(handrailH) }));
+  const endDrop = segStartDrop[segments.length] || 0;
+  if (Math.abs(endDrop) > 0.1) {
+    const totalW = segments.reduce((s, seg) => s + seg.length, 0) + Math.max(0, segments.length - 1) * 800;
+    elev.dims.push(dim('v', [P(totalW + 300, -endDrop), P(totalW + 300, HH - endDrop)], { off: 0, side: 1, genKey, text: String(Math.round(HH - endDrop)) }));
+  }
   elev.entities.push(T({ x: 0, y: -1800 }, `Stebrov: ${posts.length} (vogali šteti enkrat) · razponov: ${bays.length + effGates.length} · vrst desk: ${rows || 'navpične'} · pritrditev: ${mount === 'ground' ? 'v tla' : mount === 'slab' ? 'ob rob' : 'v steno'}`, 150));
 
   // ---- tloris: lomljena ograja z globalnimi koordinatami ----
