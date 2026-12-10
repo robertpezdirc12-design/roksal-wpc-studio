@@ -1285,6 +1285,42 @@ function initFenceStructuredEditors(refresh) {
   document.getElementById('wf-h0')?.addEventListener('input', () => { renderSegRows(); refresh(); });
   document.getElementById('wf-h0')?.addEventListener('change', () => { renderSegRows(); refresh(); });
 
+  document.getElementById('wf-distribute-slope')?.addEventListener('click', () => {
+    const ta = document.getElementById('wf-segments');
+    if (!ta) return;
+    const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+    const h0 = num(document.getElementById('wf-h0')?.value);
+    const hk = num(document.getElementById('wf-hend-total')?.value);
+    if (!Number.isFinite(h0) || !Number.isFinite(hk)) {
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = 'Vnesi veljavni H0 in Hk (mm) za linearno porazdelitev padca.'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 4200); }
+      return;
+    }
+    const rows = parseSegRows(ta.value);
+    if (!rows.length) {
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = 'Najprej dodaj vsaj en odsek ograje.'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+      return;
+    }
+    const totalLen = rows.reduce((sum, r) => { const L = num(r.length); return sum + (Number.isFinite(L) && L > 0 ? L : 0); }, 0);
+    if (totalLen <= 0) {
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = 'Skupna dolžina odsekov mora biti večja od 0.'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+      return;
+    }
+    const slopePct = ((hk - h0) / totalLen) * 100;
+    const slopeTxt = String(Math.round(slopePct * 1000) / 1000).replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
+    const next = rows.map(r => ({ ...r, slope: slopeTxt }));
+    syncing = true;
+    ta.value = next.map(r => `${r.length},${r.angle},${r.slope},${r.mode}`).join('\n');
+    syncing = false;
+    renderSegRows();
+    markTouched('wf-segments');
+    refresh();
+    const t = document.getElementById('toast');
+    if (t) { t.textContent = `Padec porazdeljen linearno: naklon ${slopeTxt} % (ΔH ${(hk-h0) > 0 ? '+' : ''}${dn(hk-h0, 1)} mm / ${dn(totalLen, 0)} mm).`; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 4500); }
+  });
+
   return { renderSegRows, renderGateRows };
 }
 

@@ -551,7 +551,11 @@
               <label style="max-width:220px">Referenčna višina H0 (mm)
                 <input id="wf-h0" type="number" value="0" step="1" title="Začetna višina terena na prvem stebru (referenca). Vnesi končne višine H po odsekih v tabeli za samodejni izračun naklona.">
               </label>
-              <span class="hint" style="margin:0;flex:1;min-width:220px">Namig: vnesi <b>H konec</b> po odsekih → naklon % se izračuna samodejno. Lahko pa še vedno urejaš naklon % neposredno.</span>
+              <label style="max-width:240px">Končna višina Hk (mm)
+                <input id="wf-hend-total" type="number" value="0" step="1" title="Višina terena na zadnjem stebru. Uporabi z gumbom 'Porazdeli padec linearno'.">
+              </label>
+              <button type="button" class="btn small" id="wf-distribute-slope" title="Izračuna enakomeren naklon % po vseh odsekih iz H0 in Hk (linearno po dolžini).">Porazdeli padec linearno</button>
+              <span class="hint" style="margin:0;flex:1;min-width:220px">Namig: vnesi <b>H konec</b> po odsekih ali uporabi H0+Hk za linearen padec. Naklon % lahko še vedno urejaš ročno.</span>
             </div>
             <div class="wf-table-wrap">
               <table class="wf-table" aria-label="Odseki ograje">
