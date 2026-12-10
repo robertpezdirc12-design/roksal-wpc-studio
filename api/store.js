@@ -523,6 +523,9 @@ module.exports = async function handler(req, res) {
 
   if (req.method !== 'POST') return res.status(405).json({ error: 'GET ali POST' });
 
+  const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
+  if (rawBody.length > 2000000) return res.status(413).json({ error: 'telo zahteve preveliko' });
+
   let body = {};
   try {
     body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});

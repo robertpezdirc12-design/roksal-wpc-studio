@@ -96,7 +96,10 @@ function _pgPool() {
   let ssl = false;
   try {
     const parsed = new URL(url);
-    if (!/^(localhost|127\.0\.0\.1)$/.test(parsed.hostname)) ssl = { rejectUnauthorized: false };
+    if (!/^(localhost|127\.0\.0\.1)$/.test(parsed.hostname)) {
+      // Privzeto preverjaj TLS certifikat (MITM zaščita). Izrecni opt-out samo za debug.
+      ssl = process.env.PG_TLS_INSECURE === '1' ? { rejectUnauthorized: false } : true;
+    }
   } catch (e) {
     return null;
   }
@@ -680,6 +683,8 @@ module.exports = async function handler(req, res) {
   const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'anon');
   if (await rateLimited(ip, 24, 'access')) return res.status(429).json({ error: 'Preveč zahtevkov – počakajte minuto.' });
 
+  const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
+  if (rawBody.length > 32768) return res.status(413).json({ error: 'telo zahteve preveliko' });
   let body = {};
   try {
     body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
