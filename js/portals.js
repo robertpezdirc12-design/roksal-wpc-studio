@@ -5058,14 +5058,26 @@ async function syncServerAccessSession({ oauthOk = '', oauthErr = '', oauthEmail
     }
 
     if (srvSess.role === 'monter') {
-      dismissWelcomeOverlay();
-      await enterInstallerPortal({
-        name: srvSess.name || 'Monter',
-        email: srvSess.email || '',
-        sub: srvSess.sub || '',
-        provider: srvSess.provider || 'google',
-      });
-      return true;
+      const explicitMonter = oauthOk === 'monter'
+        || resolvePortalIntent((typeof location !== 'undefined' && location.pathname) || '/', (typeof location !== 'undefined' && location.search) || '', (typeof location !== 'undefined' && location.hash) || '') === 'monter'
+        || /[?&]open=monter\b/i.test((typeof location !== 'undefined' && location.search) || '');
+      if (explicitMonter) {
+        _serverStaffSession = null;
+        dismissWelcomeOverlay();
+        await enterInstallerPortal({
+          name: srvSess.name || 'Monter',
+          email: srvSess.email || '',
+          sub: srvSess.sub || '',
+          provider: srvSess.provider || 'google',
+        });
+        return true;
+      }
+      // Seja monterja obstaja, a uporabnik je odprl javno vstopno stran (npr. Vercel "Odpri aplikacijo")
+      // — pokaži domačo stran in ne vsili Studia. Seja ostane na strežniku; gumb "← Monter" jo odpre namerno.
+      _serverStaffSession = { ...srvSess, role: 'monter', portal: 'monter' };
+      if (oauthOk) toast(`✓ Prijavljeni kot ${srvSess.email || srvSess.name || 'Monter'}`);
+      if (el('customer-portal') && !el('customer-portal').hidden) renderCustomerPortal();
+      return false;
     }
     if (srvSess.role === 'pisarna' && !/[?&]portal=stranka\b/i.test((typeof location !== 'undefined' && location.search) || '')) {
       const explicitStudio = oauthOk === 'pisarna'
