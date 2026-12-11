@@ -5268,10 +5268,19 @@ export async function initPortals() {
 
   // Če ni aktivne seje Pisarne ali Monterja, se na '/' VEDNO odpre javna promocijska vstopna stran (CAD Studio je zaklenjen!)
   const existing = getPortalSession();
-  if (existing?.portal === 'monter') {
+  const _pathNow = (typeof location !== 'undefined' ? (location.pathname || '/').replace(/\/+$/, '') || '/' : '/');
+  const _searchNow = (typeof location !== 'undefined' ? (location.search || '') : '');
+  const _hashNow = (typeof location !== 'undefined' ? (location.hash || '') : '');
+  const roleIntentNow = resolvePortalIntent(_pathNow, _searchNow, _hashNow);
+  const explicitStaffIntent = oauthOk === 'pisarna' || oauthOk === 'monter'
+    || roleIntentNow === 'monter' || roleIntentNow === 'pisarna'
+    || /[?&]open=(monter|pisarna)\b/i.test(_searchNow);
+  const publicEntry = typeof window !== 'undefined' && !!window.__ROKSAL_PUBLIC_ENTRY__;
+  const staffLocal = existing?.portal === 'monter' || existing?.portal === 'pisarna';
+  if (existing?.portal === 'monter' && (explicitStaffIntent || !publicEntry)) {
     state.user = { role: 'monter', name: existing.name || 'Monter', sessionLocked: true };
     fetchWorkOrdersForInstaller(existing.name || '').then(() => syncRoleBodyClasses());
-  } else if (existing?.portal === 'pisarna') {
+  } else if (existing?.portal === 'pisarna' && (explicitStaffIntent || !publicEntry)) {
     state.user = { role: 'upravitelj', name: existing.name || 'Pisarna Kranj', ...(existing.email ? { email: existing.email, provider: existing.provider } : {}) };
   } else if (!isShareLink) {
     dismissWelcomeOverlay();
@@ -5279,6 +5288,7 @@ export async function initPortals() {
     // Na javni vstopni točki '/' najprej preveri strežniško sejo: prijavljenega
     // osebja (veljaven cookie, a potekel/izbrisan lokalni zapis) ne sme najprej
     // utripniti strankarski portal in nato studio (meritve).
+    // Enako velja za lokalno sejo osebja brez eksplicitnega namena (npr. Vercel "Odpri aplikacijo" na '/').
     const rootShell = el('main-content');
     if (rootShell) rootShell.style.visibility = 'hidden';
     const navHandled = await Promise.race([
@@ -5288,12 +5298,15 @@ export async function initPortals() {
     if (rootShell) rootShell.style.visibility = '';
     if (!navHandled && !getPortalSession()) {
       enterCustomerPortal('', { tab: 'home' });
+    } else if (!navHandled && staffLocal && getPortalSession()) {
+      // Lokalna seja osebja ostane shranjena; na javnem vstopu pokaži landing (gumb "← Monter/Pisarna").
+      enterCustomerPortal('', { tab: 'home' });
     }
     syncRoleBodyClasses();
     return;
   } else {
     // Pri #share=... zaklenemo vlogo kot stranko, da zaprtje ponudbe vrne na promocijsko stran in NE v CAD Studio!
-    savePortalSession({ portal: 'stranka', role: 'stranka', name: 'Stranka', exp: Date.now() + 30 * 24 * 3600 * 1000 });
+    if (!staffLocal) savePortalSession({ portal: 'stranka', role: 'stranka', name: 'Stranka', exp: Date.now() + 30 * 24 * 3600 * 1000 });
   }
   syncRoleBodyClasses();
   syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
