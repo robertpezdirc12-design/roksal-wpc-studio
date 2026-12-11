@@ -2399,7 +2399,7 @@ function buildLiveWoodCoreSVG(st) {
       bayLabels += `<text x="${bx.toFixed(1)}" y="206" text-anchor="middle" fill="${isGate ? '#fde68a' : '#94a3b8'}" font-size="7" font-family="system-ui,sans-serif">${isGate ? 'P'+(g.local+1)+' (vrata)' : 'P'+(g.local+1)}</text>`;
       bayLabels += `<text x="${bx.toFixed(1)}" y="214" text-anchor="middle" fill="#64748b" font-size="6.3" font-family="system-ui,sans-serif">${g.actualMm || g.seg.bayW} mm</text>`;
       if (shape !== 'I' && g.local === 0) {
-        bayLabels += `<text x="${(g.x + 3).toFixed(1)}" y="52" fill="#7dd3fc" font-size="8" font-weight="700" font-family="system-ui,sans-serif">${g.seg.name}</text>`;
+        bayLabels += `<g class="cp-seg-label-hit" data-cp-select-seg="${g.seg.idx}" style="cursor:pointer"><rect x="${(g.x + 1).toFixed(1)}" y="42" width="28" height="14" rx="4" fill="rgba(15,23,42,.35)" stroke="#334155" stroke-width="0.6"/><text x="${(g.x + 15).toFixed(1)}" y="52" text-anchor="middle" fill="#7dd3fc" font-size="8" font-weight="700" font-family="system-ui,sans-serif">${g.seg.name}</text><title>Izberi stranico ${g.seg.name}</title></g>`;
       }
       // B2: klikljivo polje (segment + bay-in-segment)
       const hitTopY = topYFor((g.seg && g.seg.heightMm >= 400) ? g.seg.heightMm : globalH);
@@ -3432,6 +3432,9 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
   const segKeys = (_cpState.shape === 'U') ? ['A','B','C'] : (_cpState.shape === 'L' ? ['A','B'] : ['A']);
   const editorSeg = Math.min(segKeys.length - 1, Math.max(0, Number(_cpState._editorSeg || 0)));
   const et = _cpState._editorTool || '';
+  const _edGlobalH = Math.max(300, +_cpState.widthOrHeightMm || 1800);
+  const _edSegHKeys = ['segHeightMm','segHeightBMm','segHeightCMm'];
+  const _edCurSegH = (+_cpState[_edSegHKeys[editorSeg]] || 0) >= 400 ? Math.round(+_cpState[_edSegHKeys[editorSeg]]) : Math.round(_edGlobalH);
   const editorTools = ((step === 2 || step === 3) && isFence && _cpState.editorMode) ? `
         <div class="cp-editor-tools" aria-label="Orodja naprednega urejevalnika">
           <span class="cp-editor-tools-label">Orodja:</span>
@@ -3442,8 +3445,9 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <button type="button" class="cp-editor-tool ${et==='posts'?'active':''}" data-cp-tool="posts">🧱 Stebri</button>
           <button type="button" class="cp-editor-tool cp-editor-tool-muted" data-cp-tool="reset">↺ Ponastavi</button>
           ${segKeys.length > 1 ? `<span class="cp-editor-seg-wrap" aria-label="Izbrana stranica"><span class="cp-editor-tools-label">Stranica:</span>${segKeys.map((k,i)=>`<button type="button" class="cp-editor-seg ${i===editorSeg?'active':''}" data-cp-editor-seg="${i}" aria-pressed="${i===editorSeg?'true':'false'}">${k}</button>`).join('')}</span>` : ''}
+          ${step === 3 ? `<label class="cp-editor-quick-h" title="Višina izbrane stranice (mm)">Višina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input type="number" min="400" max="4000" step="50" value="${_edCurSegH}" data-cp-seg-height="${editorSeg}" aria-label="Višina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>` : ''}
         </div>
-        <p class="cp-editor-hint">Namig: povleci ročice na predogledu za dolžino/segment. Orodja odprejo ustrezen del nastavitev.${segKeys.length > 1 ? ' Izberi stranico (A/B/C) za urejanje.' : ''}</p>` : '';
+        <p class="cp-editor-hint">Namig: povleci ročice na predogledu za dolžino/segment. Klik na oznako stranice (A/B/C) na predogledu izbere segment.${segKeys.length > 1 ? ' Izberi stranico za urejanje.' : ''}</p>` : '';
 
   return `
     <div class="cp-grid ${(step === 2 || step === 3) && isFence && _cpState.editorMode ? 'cp-editor-mode' : ''}">
@@ -4402,6 +4406,24 @@ function renderCustomerPortal() {
   });
   host.querySelectorAll('[data-cp-terrain]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.terrain = b.dataset.cpTerrain; if (_cpState.terrain === 'flat') _cpState.terrainDeltaMm = 0; saveCustomerDraft(); renderCustomerPortal(); }));
 
+  host.querySelectorAll('[data-cp-select-seg]').forEach((b) => b.addEventListener('click', (e) => {
+    e.preventDefault?.();
+    e.stopPropagation?.();
+    const seg = Math.max(0, Math.min(2, Number(b.getAttribute('data-cp-select-seg') || 0)));
+    _cpState._editorSeg = seg;
+    if (_cpState.editorMode) _cpState._editorTool = 'fields';
+    const scrollY = window.scrollY;
+    saveCustomerDraft();
+    renderCustomerPortal();
+    window.scrollTo(0, scrollY);
+    if (_cpState.editorMode) {
+      setTimeout(() => {
+        const segs = [...document.querySelectorAll('.cp-seg-advanced')];
+        const target = segs[seg];
+        if (target) target.open = true;
+      }, 40);
+    }
+  }));
   host.querySelectorAll('[data-cp-bay]').forEach((b) => b.addEventListener('click', () => {
     cpUndoPush();
     const idx = Number(b.getAttribute('data-cp-bay'));
