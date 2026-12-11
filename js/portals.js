@@ -4329,7 +4329,7 @@ function renderCustomerPortal() {
         const newLen = Math.max(500, Math.min(100000, Math.round(startLen + dMm)));
         _cpState[key] = newLen;
         // live length input
-        const inpId = segIdx === 0 ? 'cp-length' : (segIdx === 1 ? 'cp-sideb' : 'cp-sidec');
+        const inpId = segIdx === 0 ? 'cp-len' : (segIdx === 1 ? 'cp-side-b' : 'cp-side-c');
         const inp = host.querySelector('#' + inpId);
         if (inp) inp.value = String(newLen);
         // live handle position (approximate: scale within original segment box)
