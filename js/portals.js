@@ -3435,6 +3435,9 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
   const _edGlobalH = Math.max(300, +_cpState.widthOrHeightMm || 1800);
   const _edSegHKeys = ['segHeightMm','segHeightBMm','segHeightCMm'];
   const _edCurSegH = (+_cpState[_edSegHKeys[editorSeg]] || 0) >= 400 ? Math.round(+_cpState[_edSegHKeys[editorSeg]]) : Math.round(_edGlobalH);
+  const _edTerrainDKeys = ['terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm'];
+  const _edCurDelta = Math.max(0, Math.round(+_cpState[_edTerrainDKeys[editorSeg]] || 0));
+  const _edTerrainIsSlope = _cpState.terrain === 'slope' || _cpState.terrain === 'steps';
   const editorTools = ((step === 2 || step === 3) && isFence && _cpState.editorMode) ? `
         <div class="cp-editor-tools" aria-label="Orodja naprednega urejevalnika">
           <span class="cp-editor-tools-label">Orodja:</span>
@@ -3446,6 +3449,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <button type="button" class="cp-editor-tool cp-editor-tool-muted" data-cp-tool="reset">↺ Ponastavi</button>
           ${segKeys.length > 1 ? `<span class="cp-editor-seg-wrap" aria-label="Izbrana stranica"><span class="cp-editor-tools-label">Stranica:</span>${segKeys.map((k,i)=>`<button type="button" class="cp-editor-seg ${i===editorSeg?'active':''}" data-cp-editor-seg="${i}" aria-pressed="${i===editorSeg?'true':'false'}">${k}</button>`).join('')}</span>` : ''}
           ${step === 3 ? `<label class="cp-editor-quick-h" title="Višina izbrane stranice (mm)">Višina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input type="number" min="400" max="4000" step="50" value="${_edCurSegH}" data-cp-seg-height="${editorSeg}" aria-label="Višina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>` : ''}
+          ${step === 3 && _edTerrainIsSlope ? `<label class="cp-editor-quick-h" title="Naklon/stopnica za izbrano stranico (mm)">Δ ${segKeys.length>1 ? segKeys[editorSeg] : 'teren'} <input id="cp-editor-terrain-delta" type="number" min="0" max="5000" step="10" value="${_edCurDelta}" data-cp-editor-terrain-delta="${editorSeg}" aria-label="Naklon stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>` : ''}
         </div>
         <p class="cp-editor-hint">Namig: povleci ročice na predogledu za dolžino/segment. Klik na oznako stranice (A/B/C) na predogledu izbere segment.${segKeys.length > 1 ? ' Izberi stranico za urejanje.' : ''}</p>` : '';
 
@@ -4633,6 +4637,7 @@ function renderCustomerPortal() {
   el('cp-terrain-delta')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta'); });
   el('cp-terrain-delta-b')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaBMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta-b'); });
   el('cp-terrain-delta-c')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaCMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta-c'); });
+  el('cp-editor-terrain-delta')?.addEventListener('change', (e) => { cpUndoPush(); const idx = Math.max(0, Math.min(2, Math.round(+e.target.dataset.cpEditorTerrainDelta || 0))); const keys = ['terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm']; _cpState[keys[idx]] = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-editor-terrain-delta'); });
 
   el('cp-submit-inq')?.addEventListener('click', async () => {
     if (_cpState.submitting) return;
