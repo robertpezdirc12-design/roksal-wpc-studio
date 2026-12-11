@@ -100,6 +100,9 @@ export function setOfficeUnlockHandler(fn) { _onOfficeUnlockCb = fn; }
 let _ensureStudioCb = null;
 export function setStudioBootHandler(fn) { _ensureStudioCb = fn; }
 
+// Strežniška seja pisarne/monterja, zaznana na javni strani (ne vsili Studia). Uporabi jo gumb "← Pisarna".
+let _serverStaffSession = null;
+
 let _portalsInitialized = false;
 
 export function hasStaffPortalSession() {
@@ -109,6 +112,7 @@ export function hasStaffPortalSession() {
 
 export async function logoutPortalSession() {
   savePortalSession(null);
+  _serverStaffSession = null;
   _myItemsCache = { loaded: false, inquiries: [], quotes: [] };
   let serverRevoked = false;
   let revokeError = '';
@@ -3793,6 +3797,7 @@ function renderCustomerPortal() {
           <a href="/ponudba" class="cp-tab ${_cpState.tab === 'quote' ? 'active' : ''}" data-cp-tab="quote" ${_cpState.tab === 'quote' ? 'aria-current="page"' : ''}>Moja ponudba</a>
           <a href="/projekti" class="cp-tab ${_cpState.tab === 'my' ? 'active' : ''}" data-cp-tab="my" ${_cpState.tab === 'my' ? 'aria-current="page"' : ''}>Moji projekti${gIdent?.email ? ' ✓' : ''}</a>
           <a href="tel:+38664123020" class="cp-top-phone" aria-label="Pokličite svetovanje Roksal 064 123 020">📞 064 123 020</a>
+          ${(() => { const s = getPortalSession(); const staff = (s && (s.portal === 'pisarna' || s.portal === 'monter')) ? s : _serverStaffSession; return (staff && (staff.portal === 'pisarna' || staff.portal === 'monter' || staff.role === 'pisarna' || staff.role === 'monter')) ? `<button type="button" class="btn small" id="cp-open-staff" title="Odpri notranji portal">${(staff.portal === 'monter' || staff.role === 'monter') ? '← Monter' : '← Pisarna'}</button>` : ''; })()}
           ${gIdent?.email ? `
             <span class="google-verified-pill" id="cp-header-user" title="Prijavljeni z Googlom">✓ ${esc(gIdent.email)}</span>
             <button type="button" class="btn small" id="cp-logout-btn">Odjava</button>
@@ -4037,6 +4042,17 @@ function renderCustomerPortal() {
     renderCustomerPortal();
   });
   el('cp-logout-btn')?.addEventListener('click', () => logoutPortalSession());
+  el('cp-open-staff')?.addEventListener('click', async () => {
+    const s = getPortalSession();
+    const staff = (s && (s.portal === 'pisarna' || s.portal === 'monter' || s.role === 'pisarna' || s.role === 'monter')) ? s : _serverStaffSession;
+    if (staff?.portal === 'monter' || staff?.role === 'monter') {
+      _serverStaffSession = null;
+      await enterInstallerPortal({ name: staff.name || 'Monter', email: staff.email || '', sub: staff.sub || '', provider: staff.provider || 'pin' });
+      return;
+    }
+    _serverStaffSession = null;
+    await enterOfficePortal({ name: staff?.name || 'Pisarna Kranj', email: staff?.email || '', sub: staff?.sub || '', provider: staff?.provider || 'password' });
+  });
   el('cp-google-fill')?.addEventListener('click', () => startGoogleOAuth('stranka', '/izris/' + cat.slug));
   el('cp-my-google-btn')?.addEventListener('click', () => {
     _cpState.tab = 'my';
@@ -5035,13 +5051,25 @@ async function syncServerAccessSession({ oauthOk = '', oauthErr = '', oauthEmail
       return true;
     }
     if (srvSess.role === 'pisarna' && !/[?&]portal=stranka\b/i.test((typeof location !== 'undefined' && location.search) || '')) {
-      enterOfficePortal({
-        name: srvSess.name || 'Pisarna Kranj',
-        email: srvSess.email || '',
-        sub: srvSess.sub || '',
-        provider: srvSess.provider || 'password',
-      });
-      return true;
+      const explicitStudio = oauthOk === 'pisarna'
+        || resolvePortalIntent((typeof location !== 'undefined' && location.pathname) || '/', (typeof location !== 'undefined' && location.search) || '', (typeof location !== 'undefined' && location.hash) || '') === 'pisarna'
+        || /[?&]open=pisarna\b/i.test((typeof location !== 'undefined' && location.search) || '');
+      if (explicitStudio) {
+        _serverStaffSession = null;
+        enterOfficePortal({
+          name: srvSess.name || 'Pisarna Kranj',
+          email: srvSess.email || '',
+          sub: srvSess.sub || '',
+          provider: srvSess.provider || 'password',
+        });
+        return true;
+      }
+      // Seja pisarne obstaja, a uporabnik je odprl javno vstopno stran (npr. gumb Vercel "Odpri aplikacijo")
+      // — pokaži domačo stran in ne vsili Studia. Seja ostane na strežniku; gumb "← Pisarna" jo odpre namerno.
+      _serverStaffSession = { ...srvSess, role: 'pisarna', portal: 'pisarna' };
+      if (oauthOk) toast(`✓ Prijavljeni kot ${srvSess.email || srvSess.name || 'Pisarna Kranj'}`);
+      if (el('customer-portal') && !el('customer-portal').hidden) renderCustomerPortal();
+      return false;
     }
     if (srvSess.role === 'stranka') {
       dismissWelcomeOverlay();
