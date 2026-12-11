@@ -1381,6 +1381,9 @@ const CP_DEFAULT_STATE = {
 };
 let _cpState = { ...CP_DEFAULT_STATE };
 
+let _cp3dCam = { az: 35, el: 28, distMul: 1.0 };
+let _cp3dRenderToken = 0;
+
 const CP_DRAFT_LS_KEY = 'roksal-cp-draft-ls-v1';
 const CP_DRAFT_MAX_UNDO = 40;
 
@@ -3102,14 +3105,20 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
             </div>
           </div>
         </div>
-        ${_cpState.previewMode === '3d' ? `<div class="cp-3d-panel" style="border:1px solid #e2e8f0;border-radius:12px;background:#0f172a;color:#e2e8f0;padding:16px;min-height:220px;display:flex;flex-direction:column;justify-content:center;gap:10px">
-            <div style="font-size:14px;font-weight:700">3D predogled (hitri prikaz)</div>
-            <div style="font-size:13px;color:#cbd5e1;line-height:1.5">Za strankarski izris prikazujemo zanesljiv 2D tehnični predogled. 3D model in napredni izvozi (DXF/IFC/STEP) so na voljo v pisarniškem Roksal Studiju.</div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn small" id="cp-3d-to-2d">← Nazaj na 2D</button>
-              <a class="btn small" href="/portal" id="cp-open-studio-link">Odpri studio (pisarna)</a>
+        ${_cpState.previewMode === '3d' ? `<div class="cp-3d-panel" style="border:1px solid #e2e8f0;border-radius:12px;background:#0f172a;color:#e2e8f0;padding:12px;min-height:260px;display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+              <div style="font-size:14px;font-weight:700">3D predogled</div>
+              <div style="font-size:11px;color:#94a3b8">Povleci za vrtenje · kolesce za približanje</div>
             </div>
-            <div style="margin-top:6px;font-size:12px;color:#94a3b8">Konfiguracija: ${esc(cat.label)} · ${dimsOk ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(+_cpState.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'mere še niso vnešene'} · ${esc(col.name)} · ${esc(cpTerrainLabel(_cpState.terrain))}</div>
+            <div id="cp-3d-wrap" style="position:relative;width:100%;min-height:260px;border-radius:10px;overflow:hidden;background:linear-gradient(180deg,#dbe7f3 0%,#f4f6fa 100%)">
+              <canvas id="cp-3d-canvas" style="display:block;width:100%;height:280px;touch-action:none;cursor:grab"></canvas>
+              <div id="cp-3d-fallback" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;padding:16px;text-align:center;color:#334155;font-size:13px"></div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn small" id="cp-3d-to-2d">← Nazaj na 2D</button>
+              <span style="font-size:11px;color:#94a3b8">Orientacijski 3D prikaz konfiguracije (ne nadomesti tehničnega načrta).</span>
+            </div>
+            <div style="font-size:12px;color:#94a3b8">Konfiguracija: ${esc(cat.label)} · ${dimsOk ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(+_cpState.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'mere še niso vnešene'} · ${esc(col.name)} · ${esc(cpTerrainLabel(_cpState.terrain))}</div>
           </div>` : buildLiveWoodCoreSVG(_cpState)}
         <div class="cp-kpis" id="cp-kpis">
           <div><span>Površina / obseg</span><b>${dimsOk ? `${areaLabel}` : 'Vpišite mere'}</b></div>
@@ -3154,6 +3163,137 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       </div>
     </div>`;
 }
+async function renderCp3D() {
+  const token = ++_cp3dRenderToken;
+  const canvas = document.getElementById('cp-3d-canvas');
+  const fallback = document.getElementById('cp-3d-fallback');
+  if (!canvas) return;
+  try {
+    const { wpcFenceGeometry } = await import('./wpcfence.js');
+    const { renderModel, makeCamera, modelBBox } = await import('./model3d.js');
+    if (token !== _cp3dRenderToken) return;
+    const canvas2 = document.getElementById('cp-3d-canvas');
+    const fallback2 = document.getElementById('cp-3d-fallback');
+    if (!canvas2) return;
+    const st = _cpState;
+    const catIsFence = isFenceCategory(st.category);
+    if (!catIsFence) {
+      if (fallback2) { fallback2.style.display = 'flex'; fallback2.textContent = '3D predogled je trenutno na voljo za ograje. Za to kategorijo uporabite 2D predogled ali Studio.'; }
+      canvas2.style.display = 'none';
+      return;
+    }
+    const L = Math.max(500, +st.lengthMm || 5000);
+    const W = Math.max(400, +st.widthOrHeightMm || 1800);
+    const shape = String(st.shape || 'I').toUpperCase();
+    const sideB = Math.max(500, +st.sideBMm || 3600);
+    const sideC = Math.max(500, +st.sideCMm || L);
+    const terrainMode = (st.terrain === 'steps') ? 'step' : 'follow';
+    const slopePct = (deltaMm, segLen) => (segLen > 0 && (st.terrain === 'slope' || st.terrain === 'steps')) ? (Math.max(0, +deltaMm || 0) / segLen) * 100 : 0;
+    const dA = Math.max(0, +st.terrainDeltaMm || 0);
+    const dB = Math.max(0, +st.terrainDeltaBMm || 0);
+    const dC = Math.max(0, +st.terrainDeltaCMm || 0);
+    const segments = shape === 'U'
+      ? [
+          { length: L, angle: 90, slope: +slopePct(dA, L).toFixed(3), mode: terrainMode },
+          { length: sideB, angle: 90, slope: +slopePct(dB, sideB).toFixed(3), mode: terrainMode },
+          { length: sideC, angle: 0, slope: +slopePct(dC, sideC).toFixed(3), mode: terrainMode },
+        ]
+      : shape === 'L'
+        ? [
+            { length: L, angle: 90, slope: +slopePct(dA, L).toFixed(3), mode: terrainMode },
+            { length: sideB, angle: 0, slope: +slopePct(dB, sideB).toFixed(3), mode: terrainMode },
+          ]
+        : [{ length: L, angle: 0, slope: +slopePct(dA, L).toFixed(3), mode: terrainMode }];
+
+    const info = fenceSegmentsInfo(st);
+    const gateSeg = info.gateSeg;
+    const segLenForGate = Math.max(500, Number(segments[gateSeg]?.length) || L);
+    const gateW = Math.max(600, Math.min(segLenForGate - 200, Number(st.gateWidthMm) || 1000));
+    let gatePos = Math.max(100, Math.round((segLenForGate - gateW) / 2));
+    if (Number.isFinite(+st.gateBayIndex) && +st.gateBayIndex >= 0) {
+      const bayPos = Math.round((+st.gateBayIndex) * info.spacing);
+      gatePos = Math.max(100, Math.min(Math.max(100, segLenForGate - gateW - 100), bayPos));
+    }
+    const gates = st.hasGate && segLenForGate >= gateW + 200
+      ? [{ segment: gateSeg, pos: gatePos, width: gateW }]
+      : [];
+
+    const isVert = st.category === 'fence-vert' || st.profileId === 'wc-polna-100' || st.category === 'carport';
+    const mountMap = { concrete: 'ground', plate: 'slab', existing: 'ground' };
+    const mount = mountMap[String(st.mountType || '')] || 'ground';
+
+    const geom = wpcFenceGeometry({
+      name: 'Konfigurator 3D',
+      segments,
+      gates,
+      height: W,
+      existingPosts: !!st.existingPosts || String(st.mountType || '') === 'existing',
+      postProfile: 'wc-alu-steber-60',
+      postSpacingMax: info.spacing,
+      mount,
+      boardProfile: st.profileId || (isVert ? 'wc-polna-100' : 'wc-romb-67x26'),
+      wpcColor: st.wpcColor || 'amazon-wood',
+      boardDir: isVert ? 'vertical' : 'horizontal',
+      gap: st.category === 'carport' ? 12 : 5,
+      handrail: st.category !== 'carport',
+      handrailProfile: 'wc-rocaj-92x45',
+    });
+    const elements = (geom && geom.model) || [];
+    if (!elements.length) throw new Error('no model');
+
+    const box = modelBBox(elements);
+    const minx = box?.minx ?? 0, maxx = box?.maxx ?? L, miny = box?.miny ?? 0, maxy = box?.maxy ?? 200, minz = box?.minz ?? 0, maxz = box?.maxz ?? W;
+    const center = { x: (minx + maxx) / 2, y: (miny + maxy) / 2, z: (minz + maxz) / 2 };
+    const size = Math.max(maxx - minx, maxy - miny, maxz - minz, 1000);
+    const baseDist = Math.max(3000, Math.hypot((box?.w ?? (maxx-minx)), (box?.h ?? (maxy-miny)), (maxz - minz)) * 2.4);
+
+    const draw = (az, elv, distMul) => {
+      const c = document.getElementById('cp-3d-canvas');
+      if (!c) return;
+      const rect = c.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const cw = Math.max(320, Math.round((rect.width || 600) * dpr));
+      const ch = Math.max(260, Math.round((rect.height || 280) * dpr));
+      if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+      const ctx = c.getContext('2d');
+      if (!ctx) return;
+      const cam = makeCamera({ az, el: elv, dist: baseDist * distMul, target: center, f: 2200 });
+      ctx.clearRect(0, 0, cw, ch);
+      renderModel(ctx, cw, ch, { elements, cam, hidden: new Set(), selected: null, highlight: [], explode: 0, grid: true, sky: ['#dbe7f3', '#f4f6fa'], shadows: false, gridCenter: { x: center.x, y: center.y }, center });
+    };
+
+    const az0 = Number.isFinite(_cp3dCam.az) ? _cp3dCam.az : 35;
+    const el0 = Number.isFinite(_cp3dCam.el) ? _cp3dCam.el : 28;
+    const dm0 = Number.isFinite(_cp3dCam.distMul) ? _cp3dCam.distMul : 1.0;
+    let az = az0, elv = el0, distMul = dm0;
+    draw(az, elv, distMul);
+
+    let dragging = false, lastX = 0, lastY = 0;
+    canvas2.onpointerdown = (ev) => { dragging = true; lastX = ev.clientX; lastY = ev.clientY; canvas2.setPointerCapture?.(ev.pointerId); canvas2.style.cursor = 'grabbing'; };
+    canvas2.onpointermove = (ev) => {
+      if (!dragging) return;
+      const dx = ev.clientX - lastX;
+      const dy = ev.clientY - lastY;
+      lastX = ev.clientX; lastY = ev.clientY;
+      az += dx * 0.5;
+      elv = Math.max(5, Math.min(80, elv - dy * 0.3));
+      _cp3dCam = { az, el: elv, distMul };
+      draw(az, elv, distMul);
+    };
+    const stopDrag = (ev) => { dragging = false; canvas2.style.cursor = 'grab'; try { canvas2.releasePointerCapture?.(ev.pointerId); } catch {} };
+    canvas2.onpointerup = stopDrag;
+    canvas2.onpointerleave = stopDrag;
+    canvas2.onpointercancel = stopDrag;
+    canvas2.onwheel = (ev) => { ev.preventDefault(); distMul = Math.max(0.45, Math.min(4.5, distMul + (ev.deltaY > 0 ? 0.12 : -0.12))); _cp3dCam = { az, el: elv, distMul }; draw(az, elv, distMul); };
+  } catch (err) {
+    const fallback3 = document.getElementById('cp-3d-fallback');
+    const canvas3 = document.getElementById('cp-3d-canvas');
+    if (fallback3) { fallback3.style.display = 'flex'; fallback3.textContent = '3D predogled trenutno ni na voljo. Uporabite 2D predogled.'; }
+    if (canvas3) canvas3.style.display = 'none';
+    console.warn('cp3d:', err);
+  }
+}
+
 function renderCustomerPortal() {
   const host = el('customer-portal');
   if (!host) return;
@@ -3735,6 +3875,7 @@ function renderCustomerPortal() {
   el('cp-dismiss-resume')?.addEventListener('click', () => { _cpState._resumeDismissed = true; renderCustomerPortal(); });
   host.querySelectorAll('[data-cp-viewmode]').forEach((b) => b.addEventListener('click', () => { _cpState.previewMode = b.dataset.cpViewmode || '2d'; renderCustomerPortal(); }));
   el('cp-3d-to-2d')?.addEventListener('click', () => { _cpState.previewMode = '2d'; renderCustomerPortal(); });
+  if (_cpState.previewMode === '3d') { void renderCp3D(); }
   host.querySelectorAll('[data-cp-mount]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.mountType = b.dataset.cpMount; if (_cpState.mountType === 'existing') _cpState.existingPosts = true; saveCustomerDraft(); renderCustomerPortal(); }));
   host.querySelectorAll('[data-cp-posttype]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.postType = b.dataset.cpPosttype; saveCustomerDraft(); renderCustomerPortal(); }));
 
