@@ -1122,11 +1122,23 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
     const shape = String(inq.shape || 'I').toUpperCase();
     const sideB = Math.max(500, Number(inq.sideBMm) || 3200);
     const sideC = Math.max(500, Number(inq.sideCMm) || L);
+    const terrainMode = (inq.terrain === 'steps') ? 'step' : 'follow';
+    const slopePct = (deltaMm, segLen) => (segLen > 0 && (inq.terrain === 'slope' || inq.terrain === 'steps')) ? (Math.max(0, +deltaMm || 0) / segLen) * 100 : 0;
+    const dA = Math.max(0, +inq.terrainDeltaMm || 0);
+    const dB = Math.max(0, +inq.terrainDeltaBMm || 0);
+    const dC = Math.max(0, +inq.terrainDeltaCMm || 0);
     const segments = shape === 'U'
-      ? [{ length: L, angle: 90, slope: 0 }, { length: sideB, angle: 90, slope: 0 }, { length: sideC, angle: 0, slope: 0 }]
+      ? [
+          { length: L, angle: 90, slope: +slopePct(dA, L).toFixed(3), mode: terrainMode },
+          { length: sideB, angle: 90, slope: +slopePct(dB, sideB).toFixed(3), mode: terrainMode },
+          { length: sideC, angle: 0, slope: +slopePct(dC, sideC).toFixed(3), mode: terrainMode },
+        ]
       : shape === 'L'
-        ? [{ length: L, angle: 90, slope: 0 }, { length: sideB, angle: 0, slope: 0 }]
-        : [{ length: L, angle: 0, slope: 0 }];
+        ? [
+            { length: L, angle: 90, slope: +slopePct(dA, L).toFixed(3), mode: terrainMode },
+            { length: sideB, angle: 0, slope: +slopePct(dB, sideB).toFixed(3), mode: terrainMode },
+          ]
+        : [{ length: L, angle: 0, slope: +slopePct(dA, L).toFixed(3), mode: terrainMode }];
     const postSpacingMax = Math.max(1200, Math.min(2400, Math.round(+inq.postSpacingMm || 1800)));
     const gateSeg = Math.max(0, Math.min(segments.length - 1, Math.round(+inq.gateSegment || 0)));
     const segLenForGate = Math.max(500, Number(segments[gateSeg]?.length) || L);
@@ -1358,6 +1370,8 @@ const CP_DEFAULT_STATE = {
   postType: 'alu-antracit', // alu-antracit | alu-blank
   terrain: 'flat', // flat | slope | steps
   terrainDeltaMm: 0,
+  terrainDeltaBMm: 0,
+  terrainDeltaCMm: 0,
   showBom: false,
   previewMode: '2d', // 2d | 3d
   submitStep: 1, // 1=povzetek, 2=kontakt+pošlji
@@ -1371,7 +1385,7 @@ const CP_DRAFT_LS_KEY = 'roksal-cp-draft-ls-v1';
 const CP_DRAFT_MAX_UNDO = 40;
 
 function cpDraftSnapshot() {
-  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
+  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
   const o = {};
   keep.forEach((k) => { o[k] = _cpState[k]; });
   o.draftSavedAt = Date.now();
@@ -1403,7 +1417,7 @@ function cpLoadDraft() {
 
 function cpApplyDraft(d) {
   if (!d) return;
-  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
+  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
   keep.forEach((k) => { if (d[k] !== undefined) _cpState[k] = d[k]; });
   _cpState.draftSavedAt = d.draftSavedAt || Date.now();
   const cat = findCategoryByIdOrSlug(_cpState.category) || CP_CATEGORIES[0];
@@ -1636,6 +1650,8 @@ export function applySharedCustomerConfig(rawConfig = null) {
       if (cfg.post) _cpState.postType = cfg.post;
       if (cfg.terrain) _cpState.terrain = cfg.terrain;
       if (cfg.td != null) _cpState.terrainDeltaMm = bounded(cfg.td, 0, 5000) || 0;
+      if (cfg.tdb != null) _cpState.terrainDeltaBMm = bounded(cfg.tdb, 0, 5000) || 0;
+      if (cfg.tdc != null) _cpState.terrainDeltaCMm = bounded(cfg.tdc, 0, 5000) || 0;
       if (cfg.gb != null && Number.isFinite(+cfg.gb)) _cpState.gateBayIndex = Math.round(+cfg.gb);
       if (cfg.gs != null && Number.isFinite(+cfg.gs)) _cpState.gateSegment = Math.max(0, Math.min(2, Math.round(+cfg.gs)));
       if (cfg.ps != null && Number.isFinite(+cfg.ps)) _cpState.postSpacingMm = Math.max(1200, Math.min(2400, Math.round(+cfg.ps)));
@@ -1690,6 +1706,8 @@ export function buildCustomerConfigLink() {
     post: _cpState.postType || 'alu-antracit',
     terrain: _cpState.terrain || 'flat',
     td: _cpState.terrainDeltaMm || 0,
+    tdb: _cpState.terrainDeltaBMm || 0,
+    tdc: _cpState.terrainDeltaCMm || 0,
     gb: Number.isFinite(+_cpState.gateBayIndex) ? +_cpState.gateBayIndex : -1,
     gs: Math.max(0, Math.min(2, Math.round(+_cpState.gateSegment || 0))),
     ps: Math.max(1200, Math.min(2400, Math.round(+_cpState.postSpacingMm || 1800))),
@@ -2134,12 +2152,15 @@ function buildLiveWoodCoreSVG(st) {
       bayLabels += `<rect class="cp-bay-hit" data-cp-bay="${g.local}" data-cp-seg="${g.seg.idx}" x="${(g.x+2).toFixed(1)}" y="40" width="${Math.max(10,g.w-4).toFixed(1)}" height="150" fill="transparent" stroke="${isGate ? '#fde68a' : 'transparent'}" stroke-width="${isGate ? 1.2 : 0}" style="cursor:pointer"><title>Stranica ${g.seg.name} · polje P${g.local+1} (${g.seg.bayW} mm) – klikni za vrata</title></rect>`;
     }
   }
-  // terrain hint
+  // terrain hint (per-segment aware)
   let terrainSvg = '';
+  const _deltas = [Math.max(0,+st.terrainDeltaMm||0), Math.max(0,+st.terrainDeltaBMm||0), Math.max(0,+st.terrainDeltaCMm||0)];
+  const _deltaParts = info.segs.map((seg,i)=>_deltas[i]>0?`${seg.name} Δ${Math.round(_deltas[i])}mm`:'').filter(Boolean);
+  const _deltaLabel = _deltaParts.length ? _deltaParts.join(' · ') : (terrainDelta?`~${terrainDelta} mm`:'');
   if (terrain === 'slope') {
-    terrainSvg = `<path d="M18 190 L382 176" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="5,3" fill="none"/><text x="300" y="173" fill="#fbbf24" font-size="7" font-family="system-ui,sans-serif">naklon${terrainDelta?` ~${terrainDelta} mm`:''}</text>`;
+    terrainSvg = `<path d="M18 190 L382 176" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="5,3" fill="none"/><text x="250" y="173" fill="#fbbf24" font-size="7" font-family="system-ui,sans-serif">naklon ${esc(_deltaLabel)}</text>`;
   } else if (terrain === 'steps') {
-    terrainSvg = `<path d="M18 190 H140 V182 H260 V174 H382" stroke="#f59e0b" stroke-width="1.6" fill="none"/><text x="292" y="171" fill="#fbbf24" font-size="7" font-family="system-ui,sans-serif">stopnice${terrainDelta?` ~${terrainDelta} mm`:''}</text>`;
+    terrainSvg = `<path d="M18 190 H140 V182 H260 V174 H382" stroke="#f59e0b" stroke-width="1.6" fill="none"/><text x="250" y="171" fill="#fbbf24" font-size="7" font-family="system-ui,sans-serif">stopnice ${esc(_deltaLabel)}</text>`;
   }
 
   const shapeLabel = shape === 'U' ? 'U-oblika (A+B+C)' : (shape === 'L' ? 'L-oblika (A+B)' : 'Ravna linija');
@@ -2864,7 +2885,21 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         {id:'steps', label:'Stopnice / terase', sub:'Več nivojev – ograja sledi stopnjenju.'},
       ].map(o => `<button type="button" class="cp-choice-card ${_cpState.terrain===o.id?'active':''}" data-cp-terrain="${o.id}" aria-pressed="${_cpState.terrain===o.id?'true':'false'}"><b>${esc(o.label)}</b><small>${esc(o.sub)}</small></button>`).join('')}
     </div>
-    ${_cpState.terrain !== 'flat' ? `<label style="display:block;margin-top:10px;max-width:260px" for="cp-terrain-delta">Ocena višinske razlike (mm) <input id="cp-terrain-delta" type="number" min="0" max="5000" step="10" value="${esc(_cpState.terrainDeltaMm||'')}"></label><p class="cp-microcopy">Okvirna ocena pomaga svetovalcu; končno izmero potrdimo na ogledu/po merah.</p>` : ''}`;
+    ${_cpState.terrain !== 'flat' ? (() => {
+      const _shape = isFence ? String(_cpState.shape || 'I').toUpperCase() : 'I';
+      const segs = [{k:'A', id:'cp-terrain-delta', val:_cpState.terrainDeltaMm||'', show:true},
+                    {k:'B', id:'cp-terrain-delta-b', val:_cpState.terrainDeltaBMm||'', show:isFence && (_shape==='L'||_shape==='U')},
+                    {k:'C', id:'cp-terrain-delta-c', val:_cpState.terrainDeltaCMm||'', show:isFence && _shape==='U'}].filter(x=>x.show);
+      const label = _cpState.terrain === 'steps' ? 'Višinska razlika/stopnja (mm)' : 'Višinska razlika naklona (mm)';
+      const perSeg = isFence && segs.length > 1;
+      return `<div style="margin-top:10px">
+        <div class="cp-step-label" style="margin-top:0;font-size:12px">${perSeg ? 'Višinska razlika po segmentih' : label}</div>
+        <div class="row" style="gap:10px;flex-wrap:wrap">
+          ${segs.map(seg => `<label style="display:block;max-width:220px" for="${seg.id}">${perSeg ? `Stranica ${seg.k} (mm)` : label}<input id="${seg.id}" type="number" min="0" max="5000" step="10" value="${esc(seg.val)}"></label>`).join('')}
+        </div>
+        <p class="cp-microcopy">${_cpState.terrain === 'steps' ? 'Za stopnice vpiši višinsko razliko posamezne stranice (orientacijsko). ' : 'Za naklon vpiši višinsko razliko posamezne stranice (orientacijsko). '}${perSeg ? 'Vsaka stranica L/U je lahko drugačna. ' : ''}Končno izmero potrdimo na ogledu.</p>
+      </div>`;
+    })() : ''}`;
 
   const step3 = `
     <div class="cp-step-label">3. ${isFence ? 'Oblika in mere postavitve' : 'Mere konstrukcije'}</div>
@@ -2906,8 +2941,10 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           </button>`;
         }).join('');
         const segLabel = _info.segs.length > 1 ? `Stranica ${seg.name}` : 'Polja';
+        const _d = [Math.max(0,+_cpState.terrainDeltaMm||0), Math.max(0,+_cpState.terrainDeltaBMm||0), Math.max(0,+_cpState.terrainDeltaCMm||0)][seg.idx] || 0;
+        const _terrainNote = (_cpState.terrain && _cpState.terrain !== 'flat') ? ` · ${_cpState.terrain === 'steps' ? 'stopnja' : 'naklon'}${_d?` Δ${Math.round(_d)} mm`:''}` : '';
         return `<div class="cp-seg-block">
-          <div class="cp-seg-head"><b>${segLabel}</b><span>${(seg.len/1000).toFixed(2).replace('.',',')} m · ${seg.bays} polj · ~${seg.bayW} mm</span></div>
+          <div class="cp-seg-head"><b>${segLabel}</b><span>${(seg.len/1000).toFixed(2).replace('.',',')} m · ${seg.bays} polj · ~${seg.bayW} mm${_terrainNote}</span></div>
           <div class="cp-fields-grid" aria-label="Polja ${segLabel}">${chips}</div>
         </div>`;
       }).join('') : `<p class="cp-microcopy" style="margin:6px 0 0">Vnesite dolžino, da se prikažejo polja (P1, P2 …).</p>`;
@@ -3728,6 +3765,8 @@ function renderCustomerPortal() {
     renderCustomerPortal();
   }));
   el('cp-terrain-delta')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta'); });
+  el('cp-terrain-delta-b')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaBMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta-b'); });
+  el('cp-terrain-delta-c')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaCMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta-c'); });
 
   el('cp-submit-inq')?.addEventListener('click', async () => {
     if (_cpState.submitting) return;
@@ -3876,6 +3915,8 @@ function renderCustomerPortal() {
       postType: _cpState.postType || 'alu-antracit',
       terrain: _cpState.terrain || 'flat',
       terrainDeltaMm: Math.max(0, +_cpState.terrainDeltaMm || 0),
+      terrainDeltaBMm: Math.max(0, +_cpState.terrainDeltaBMm || 0),
+      terrainDeltaCMm: Math.max(0, +_cpState.terrainDeltaCMm || 0),
       gateBayIndex: Number.isFinite(+_cpState.gateBayIndex) ? Math.round(+_cpState.gateBayIndex) : -1,
       gateSegment: Math.max(0, Math.min(2, Math.round(+_cpState.gateSegment || 0))),
       postSpacingMm: Math.max(1200, Math.min(2400, Math.round(+_cpState.postSpacingMm || 1800))),

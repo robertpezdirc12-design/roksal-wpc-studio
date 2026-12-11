@@ -121,7 +121,7 @@ export const GEN_FORMS = {
 export function serializeField(type, v) {
   if (v == null) return '';
   switch (type) {
-    case 'segments': return (v || []).map(s => [s.length, s.angle ?? 0, s.slope ?? 0].join(',')).join('\n');
+    case 'segments': return (v || []).map(s => [s.length, s.angle ?? 0, s.slope ?? 0, s.mode || 'follow'].join(',')).join('\n');
     case 'gates': return (v || []).map(g => [(g.segment ?? 0) + 1, g.pos, g.width, g.type || 'walk'].join(',')).join('\n');
     case 'branches': return (v || []).map(b => [b.atSegment ?? b.segment ?? 1, b.atPos ?? b.pos ?? 0, b.length ?? 0, b.angle ?? 90, b.slope ?? 0, b.mode || 'follow'].join(',')).join('\n');
     case 'poly': return (v || []).map(p => `${p.x},${p.y}`).join('\n');
