@@ -1187,6 +1187,14 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
     setTimeout(() => document.getElementById('btn-photoview')?.click(), 60);
     toast(`Povpraševanje ${inq.id} preneseno v Fotomontažo na fotografiji stranke!`);
   } else {
+    // Preklopi v Studio/model, da uporabnik takoj vidi prenesen parametrični projekt
+    const modelTab = document.querySelector('.tab-btn[data-tab="model"]');
+    if (modelTab) {
+      modelTab.click();
+    } else {
+      // fallback: projektni zavihek
+      document.querySelector('.tab-btn[data-tab="project"]')?.click();
+    }
     toast(`Povpraševanje ${inq.id} (${inq.customerName}) preneseno v model in ponudbo!`);
   }
 }
@@ -2822,16 +2830,33 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       </label>
     </div>
 
-    ${isFence ? `
+    ${isFence ? (() => {
+      const _ps = Math.max(1200, Math.min(2400, +_cpState.postSpacingMm || 1800));
+      const _bays = Math.max(1, Math.min(8, Math.ceil((totalL || 0) / _ps)));
+      const _gateBay = (_cpState.hasGate && Number.isFinite(+_cpState.gateBayIndex) && +_cpState.gateBayIndex >= 0)
+        ? Math.max(0, Math.min(_bays - 1, Math.round(+_cpState.gateBayIndex)))
+        : (_cpState.hasGate ? Math.floor(_bays / 2) : -1);
+      const _bayW = _bays > 0 && totalL > 0 ? Math.round(totalL / _bays) : _ps;
+      const fieldsHtml = totalL >= 300 ? `<div class="cp-fields-grid" aria-label="Polja ograje">
+        ${Array.from({length:_bays}).map((_,i)=>{
+          const isGate = _cpState.hasGate && _gateBay === i;
+          return `<button type="button" class="cp-field-chip ${isGate ? 'is-gate' : ''}" data-cp-bay="${i}" aria-pressed="${isGate ? 'true':'false'}" title="${isGate ? 'Klikni za odstranitev vrat' : 'Klikni za postavitev vrat na to polje'}">
+            <b>P${i+1}</b><span>${_bayW} mm</span>${isGate ? '<em>🚪 vrata</em>' : '<em>polje</em>'}
+          </button>`;
+        }).join('')}
+      </div>` : `<p class="cp-microcopy" style="margin:6px 0 0">Vnesite dolžino, da se prikažejo polja (P1, P2 …).</p>`;
+      return `
     <div class="cp-field-editor" aria-label="Urejanje polj in vrat">
       <h3>Polja in vrata</h3>
       <div class="row">
         <label class="chk-inline" for="cp-has-gate" style="margin-top:6px"><input type="checkbox" id="cp-has-gate" ${_cpState.hasGate ? 'checked' : ''}> Vključi prehodna vrata</label>
         ${_cpState.hasGate ? `<label for="cp-gate-width">Širina vrat (mm)<input id="cp-gate-width" type="number" min="600" max="4000" step="50" value="${_cpState.gateWidthMm || 1000}" style="width:110px"></label>` : ''}
-        <span class="muted" style="font-size:12px">Polja so prikazana na predogledu (P1, P2 …). Vrata so označena posebej.</span>
+        <span class="muted" style="font-size:12px">Klikni polje (P1, P2 …) na predogledu ali tukaj za postavitev/odstranitev vrat.</span>
       </div>
-      <p class="cp-microcopy">Namig: za spremembo razporeda polj/vrat po posameznih segmentih nam pišite v opombo ali pripravimo načrt v pisarni (napredni CAD).</p>
-    </div>` : `<p class="cp-microcopy">Vnesite okvirne mere. Končni izračun in optimalni razrez pripravi Roksal.</p>`}
+      ${fieldsHtml}
+      <p class="cp-microcopy">Razpored polj je orientacijski (razmik ${_ps} mm). Končni razrez/pozicije stebrov potrdi Roksal po meri.</p>
+    </div>`;
+    })() : `<p class="cp-microcopy">Vnesite okvirne mere. Končni izračun in optimalni razrez pripravi Roksal.</p>`}
 
     <div class="row" style="gap:14px;margin-top:12px;flex-wrap:wrap">
       <label class="chk-inline" for="cp-want-montage"><input type="checkbox" id="cp-want-montage" ${_cpState.wantMontage ? 'checked' : ''}> Želim ponudbo z montažo Roksal</label>

@@ -2887,6 +2887,14 @@ body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{mi
 .cp-field-editor .row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
 .cp-field-editor label{font-size:12px;color:#334155;display:flex;flex-direction:column;gap:4px}
 .cp-field-editor input,.cp-field-editor select{padding:7px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px}
+.cp-fields-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.cp-field-chip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:92px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#0f172a;cursor:pointer;text-align:left}
+.cp-field-chip b{font-size:12px;line-height:1}
+.cp-field-chip span{font-size:11px;color:#475569}
+.cp-field-chip em{font-size:10px;color:#64748b;font-style:normal}
+.cp-field-chip:hover{border-color:#60a5fa;background:#eff6ff}
+.cp-field-chip.is-gate{border-color:#f59e0b;background:#fffbeb}
+.cp-field-chip.is-gate em{color:#b45309;font-weight:700}
 .cp-seg-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:#e2e8f0;font-size:11px;color:#334155;margin-right:4px}
 .cp-step-help{font-size:12px;color:#64748b;margin:-2px 0 10px;line-height:1.45}
 .cp-mount-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
