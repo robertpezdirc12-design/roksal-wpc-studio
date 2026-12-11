@@ -1,0 +1,54 @@
+{
+  "id": "mounting-posts",
+  "category": "mounting",
+  "title": "Stebri, podlaga in pritrditev",
+  "summary": "Kako izbrati način pritrditve in tip stebra glede na podlago.",
+  "updated": "2026-12-11",
+  "status": "available",
+  "audience": "all",
+  "modules": [
+    "portals.js",
+    "wpc.js"
+  ],
+  "ui": [
+    "cp-post-spacing",
+    "wf-mount",
+    "wf-post-profile"
+  ],
+  "sections": [
+    {
+      "title": "Načini pritrditve",
+      "body": [
+        "Na voljo so tipični načini: vbetoniranje, pritrditev na ploščo/podnožec, obstoječa podkonstrukcija/obstoječi stebri. Izbira vpliva na material in pripravo."
+      ],
+      "image": "/docs/help/sl/media/pritrditev.svg"
+    },
+    {
+      "title": "Razmik stebrov",
+      "body": [
+        "Razmik stebrov določa širino polj. Manjši razmik pomeni več stebrov in bolj trdno polje; večji razmik manj stebrov."
+      ],
+      "tips": [
+        "Če je teren ali veter zahtevnejši, uporabite manjši razmik – končno potrditev naredi Roksal."
+      ]
+    },
+    {
+      "title": "Podlaga",
+      "body": [
+        "Podlaga (beton, opeka, les, zemlja) vpliva na sidranje. Če podlage ne poznate natančno, dodajte fotografijo in opombo."
+      ]
+    },
+    {
+      "title": "Opozorilo",
+      "body": [
+        "Ne potrjujte nosilnosti podlage brez pregleda, če je stanje neznano."
+      ],
+      "warning": "Za končno pritrditev veljajo tehnična potrditev in pogoji na objektu."
+    }
+  ],
+  "related": [
+    "config-fence",
+    "measure-height-slope",
+    "portals-office"
+  ]
+}

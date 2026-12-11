@@ -1,0 +1,52 @@
+{
+  "id": "projects-archive",
+  "category": "projects",
+  "title": "Projekti, ponudbe in arhiv",
+  "summary": "Shranjevanje, odpiranje, deljenje in sledenje projektom/ponudbam.",
+  "updated": "2026-12-11",
+  "status": "available",
+  "audience": "all",
+  "modules": [
+    "main.js",
+    "portals.js",
+    "cloud.js"
+  ],
+  "ui": [
+    "btn-save",
+    "btn-open",
+    "cp-quote-input"
+  ],
+  "sections": [
+    {
+      "title": "Shranjevanje projekta",
+      "body": [
+        "Projekt lahko shranite lokalno v datoteko (JSON) ali uporabite funkcije portala/oblaka, kjer so na voljo. Ime projekta nastavite v glavi."
+      ],
+      "steps": [
+        "Preverite ime projekta.",
+        "Uporabite Shrani/Izvozi JSON za lokalno kopijo.",
+        "Za ponudbo/pošiljanje uporabite portalni tok."
+      ]
+    },
+    {
+      "title": "Moji projekti in ponudbe",
+      "body": [
+        "Stranka lahko v zavihku Moji projekti vidi shranjene zasnove v brskalniku in oddana povpraševanja. V Moja ponudba lahko odpre kodo ponudbe (`sh-...`) ali povpraševanja (`POV-...`)."
+      ]
+    },
+    {
+      "title": "Arhiviranje",
+      "body": [
+        "Za arhiv uporabljajte izvoženi JSON/PDF in jasna imena projektov (npr. datum + stranka + objekt)."
+      ],
+      "tips": [
+        "Pred večjo spremembo shranite kopijo projekta."
+      ]
+    }
+  ],
+  "related": [
+    "output-pdf-share",
+    "portals-overview",
+    "trouble-sync"
+  ]
+}

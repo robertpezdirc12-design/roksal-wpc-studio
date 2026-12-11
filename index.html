@@ -82,6 +82,7 @@
 
   <div class="tb-project">
     <input type="text" id="project-name" value="Nov projekt" size="16" aria-label="Ime projekta" title="Ime projekta">
+    <button type="button" class="help-q" id="help-project-q" data-help-id="projects-archive" aria-label="Pomoč: projekti in arhiv" title="Pomoč o projektih">?</button>
     <button type="button" id="btn-quick-tpl" class="btn tb-ghost tb-tpl-btn" data-more-label="Shrani kot predlogo" title="Shrani trenutni projekt kot predlogo za podobne projekte" aria-label="Shrani kot predlogo">★</button>
   </div>
 
@@ -192,13 +193,13 @@
       <div class="panel">
         <h3>Ročni vnos mere <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: ročni vnos mere" title="Pomoč">?</button></h3>
         <div class="form">
-          <label>Tip mere
+          <label>Tip mere <button type="button" class="help-q" data-help-id="measure-units" aria-label="Pomoč: enote in tip mere" title="Pomoč">?</button>
             <select id="meas-type"></select>
           </label>
           <label>Ime / oznaka <input type="text" id="meas-name" placeholder="npr. Dolžina ograje A"></label>
           <div class="row">
             <label class="grow" for="meas-value">Vrednost <input type="text" id="meas-value" aria-describedby="meas-error" placeholder="npr. 4500 ali 4,5"></label>
-            <label>Enota
+            <label>Enota <button type="button" class="help-q" data-help-id="measure-units" aria-label="Pomoč: enote" title="Pomoč">?</button>
               <select id="meas-unit"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option></select>
             </label>
           </div>
@@ -353,7 +354,7 @@
         </div>
       </div>
       <div class="panel">
-        <h3>Zadnja branja</h3>
+        <h3>Zadnja branja <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: laserski merilnik" title="Pomoč">?</button></h3>
         <div id="laser-history"></div>
       </div>
     </div>
@@ -395,7 +396,7 @@
           <button type="button" id="photo-finish" class="btn">Zaključi in shrani</button>
           <button type="button" id="photo-send" class="btn">Pošlji v risbo (≈)</button>
         </div>
-        <h3>Rezultati</h3>
+        <h3>Rezultati <button type="button" class="help-q" data-help-id="photo-calibration" aria-label="Pomoč: rezultati fotografije" title="Pomoč">?</button></h3>
         <div id="photo-readout"></div>
         <p class="hint">Postopek: 1) naložite fotografijo, 2) izberite način in vnesite znano referenčno mero, 3) kliknite »Kalibriraj« in označite referenčne točke na sliki, 4) klikajte merilne točke. Perspektivna kalibracija s štirimi točkami odpravi popačenje objektiva in nagiba.</p>
       </div>
@@ -602,7 +603,7 @@
                 <option value="wpc-profil-50x50">WPC profil 50×50</option>
               </select>
             </label>
-            <label class="grow">Način pritrditve <button type="button" class="help-q" data-help-id="config-fence" aria-label="Pomoč: pritrditev" title="Pomoč">?</button>
+            <label class="grow">Način pritrditve <button type="button" class="help-q" data-help-id="mounting-posts" aria-label="Pomoč: pritrditev" title="Pomoč">?</button>
               <select id="wf-mount">
                 <option value="ground">V tla (betoniranje)</option>
                 <option value="slab">Ob rob (podnožna plošča)</option>
@@ -1384,11 +1385,11 @@
         <button type="button" class="btn small" id="m3-view-top">Zgoraj</button>
         <button type="button" class="btn small" id="m3-view-front">Spredaj</button>
       </div>
-      <label class="m3-slider">Eksplozijski pogled <button type="button" class="help-q" data-help-id="drawing-2d-3d" aria-label="Pomoč: 3D pogled" title="Pomoč">?</button>
+      <label class="m3-slider">Eksplozijski pogled <button type="button" class="help-q" data-help-id="view-3d" aria-label="Pomoč: 3D pogled" title="Pomoč">?</button>
         <input type="range" id="m3-explode" min="0" max="100" value="0">
         <span id="m3-explode-val">0 %</span>
       </label>
-      <label class="m3-slider">Prerez / odreži 3D <button type="button" class="help-q" data-help-id="drawing-2d-3d" aria-label="Pomoč: prerez 3D" title="Pomoč">?</button>
+      <label class="m3-slider">Prerez / odreži 3D <button type="button" class="help-q" data-help-id="view-3d" aria-label="Pomoč: prerez 3D" title="Pomoč">?</button>
         <select id="m3-clip-axis" aria-label="Os prereza 3D">
           <option value="none">Brez prereza</option>
           <option value="x">Prerez vzdolž X</option>
@@ -1539,7 +1540,7 @@
 <!-- Modal: fotovizualizacija (postavitev na fotografijo) -->
 <div class="modal" role="dialog" aria-modal="true" id="modal-photoview">
   <div class="modal-box wide">
-    <h3>Pogled na fotografiji</h3>
+    <h3>Pogled na fotografiji <button type="button" class="help-q" data-help-id="photo-calibration" aria-label="Pomoč: pogled na fotografiji" title="Pomoč">?</button></h3>
     <p class="hint">Naložite fotografijo objekta in povlecite konstrukcijo na pravo mesto. Prikaz je informativen –
     merodajne so tehnične risbe. Za <b>postavitev v merilu</b> najprej kalibrirajte fotografijo v zavihku Meritve
     (najbolje z znano mero na ravnini, kjer bo stala konstrukcija – npr. širina vhoda ali vrat).</p>

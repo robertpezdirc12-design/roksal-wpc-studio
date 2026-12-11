@@ -1,0 +1,48 @@
+{
+  "id": "drawing-2d-basics",
+  "category": "drawing",
+  "title": "2D risba: osnovna orodja",
+  "summary": "Osnove risanja: črta, pravokotnik, premik, snap in razveljavi.",
+  "updated": "2026-12-11",
+  "status": "available",
+  "audience": "all",
+  "modules": [
+    "draw.js",
+    "index.html"
+  ],
+  "ui": [
+    "tool select",
+    "tool line",
+    "tool rect",
+    "tool move"
+  ],
+  "sections": [
+    {
+      "title": "Osnovni potek",
+      "steps": [
+        "Odprite zavihek 2D risalnik.",
+        "Izberite orodje (Izberi, Črta, Pravokotnik ...).",
+        "Klikajte v risalno površino za vnos točk.",
+        "Uporabite Esc za preklic in Ctrl+Z za razveljavitev."
+      ]
+    },
+    {
+      "title": "Pripenjanje (snap)",
+      "body": [
+        "Snap pomaga zadeti konce, sredine, presečišča in mrežo. Vklopite/izklopite ga v razdelku Pripenjanje (snap)."
+      ]
+    },
+    {
+      "title": "Pogoste težave",
+      "body": [
+        "Če se točka ne prime, preverite snap nastavitve in zoom.",
+        "Če ste v napačnem orodju, pritisnite V (Izberi) ali Esc."
+      ]
+    }
+  ],
+  "related": [
+    "drawing-dimensions",
+    "drawing-2d-3d",
+    "start-shortcuts"
+  ]
+}

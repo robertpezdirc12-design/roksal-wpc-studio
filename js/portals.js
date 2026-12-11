@@ -695,6 +695,7 @@ function renderMonterBar() {
         <button type="button" class="btn small" data-mpb-nav="ws">🪚 Razrez & QR</button>
         <button type="button" class="btn small" data-mpb-nav="qc">🛡 WoodCore kontrola</button>
         <button type="button" class="btn small mpb-handover-btn" id="mpb-open-handover" ${hasAssignedWorkOrder ? '' : 'disabled title="Najprej mora Pisarna dodeliti delovni nalog."'}>✅ Zaključi & podpiši prevzem</button>
+        <button type="button" class="help-q" data-help-id="install-handover" aria-label="Pomoč: prevzem" title="Pomoč o prevzemu">?</button>
         ${sess?.portal === 'monter' ? `<button type="button" class="btn small" id="mpb-switch-office" title="Zahteva geslo Pisarne">🔒 Preklop v Pisarno</button>` : ''}
       </div>
     </div>
@@ -3137,7 +3138,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     </div>
     <p class="cp-microcopy">To lahko kasneje spremeniš — predogled in povzetek se posodobita sproti.</p>
 
-    <div class="cp-step-label" style="margin-top:14px">Izbira WoodCore® profila in teksture <button type="button" class="help-q" data-help-id="config-fence" aria-label="Pomoč: profil in tekstura" title="Pomoč">?</button></div>
+    <div class="cp-step-label" style="margin-top:14px">Izbira WoodCore® profila in teksture <button type="button" class="help-q" data-help-id="systems-profiles" aria-label="Pomoč: profil in tekstura" title="Pomoč">?</button></div>
     <div class="cp-prof-cards" role="radiogroup" aria-label="Vizualna izbira WoodCore profila">
       ${cat.profiles.map((pid) => {
         const info = profileShortDesc(pid);
@@ -3163,7 +3164,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     </div>`;
 
   const step2 = `
-    <div class="cp-step-label">2. ${isFence ? 'Stebri in pritrditev' : 'Montaža in podlaga'} <button type="button" class="help-q" data-help-id="config-fence" aria-label="Pomoč: pritrditev" title="Pomoč">?</button></div>
+    <div class="cp-step-label">2. ${isFence ? 'Stebri in pritrditev' : 'Montaža in podlaga'} <button type="button" class="help-q" data-help-id="mounting-posts" aria-label="Pomoč: pritrditev" title="Pomoč">?</button></div>
     <p class="cp-step-help">Izberite način pritrditve. To vpliva na pripravo ponudbe in seznam materiala.</p>
     <div class="cp-mount-grid" role="radiogroup" aria-label="Način pritrditve">
       ${[

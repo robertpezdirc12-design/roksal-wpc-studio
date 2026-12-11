@@ -160,7 +160,8 @@
           "body": "Za oceno iz fotografije odprite podzavihek Meritve iz fotografije. Fotografija je uporabna za orientacijo, ne za končni razrez brez preverbe.",
           "selector": "[data-m='photo'], #photo-file",
           "placement": "bottom",
-          "action": "observe"
+          "action": "observe",
+          "msub": "photo"
         },
         {
           "id": "photo-calibrate",
@@ -168,7 +169,113 @@
           "body": "Naložite fotografijo, vnesite znano referenčno razdaljo in kliknite Kalibriraj. Brez reference mere iz fotografije niso zanesljive (≈).",
           "selector": "#cal-dist",
           "placement": "right",
+          "action": "input",
+          "msub": "photo"
+        }
+      ]
+    },
+    {
+      "id": "t-gates",
+      "title": "Vrata in polja (ograja)",
+      "summary": "Kako dodati vrata, izbrati polje in preveriti širino/odpiranje.",
+      "audience": "all",
+      "estMinutes": 3,
+      "entryTab": "build",
+      "entrySubtab": "fence",
+      "steps": [
+        {
+          "id": "g1",
+          "title": "Odprite ograjo",
+          "body": "Odprite modul WPC ograje v studiu (ali urejevalnik v konfiguratorju).",
+          "selector": "[data-b='fence'], #wf-height",
+          "placement": "bottom",
+          "action": "observe",
+          "tab": "build",
+          "subtab": "fence"
+        },
+        {
+          "id": "g2",
+          "title": "Nastavite odseke in razmik",
+          "body": "Pred vrati preverite dolžino odsekov in razmik stebrov, da bodo polja pravilna.",
+          "selector": "#wf-post-spacing",
+          "placement": "right",
           "action": "input"
+        },
+        {
+          "id": "g3",
+          "title": "Dodajte vrata",
+          "body": "V razdelku Vrata / prehodi kliknite + Peš vrata ali + Vozna vrata. Nato nastavite odsek, pozicijo in širino.",
+          "selector": "#wf-gate-add",
+          "placement": "top",
+          "action": "click"
+        },
+        {
+          "id": "g4",
+          "title": "Preverite širino in tip",
+          "body": "Preverite, da širina vrat ustreza polju in namenu (peš/vozna). Končno lego potrdi Roksal pri obdelavi.",
+          "selector": "#wf-gates-rows, #wf-gates",
+          "placement": "top",
+          "action": "observe"
+        },
+        {
+          "id": "g5",
+          "title": "Regenerirajte model",
+          "body": "Po spremembi vrat kliknite Generiraj ograjo v model, da se posodobijo risba, količine in izvoz.",
+          "selector": "#wf-generate",
+          "placement": "top",
+          "action": "click"
+        }
+      ]
+    },
+    {
+      "id": "t-export",
+      "title": "Izvoz PDF, BOM in deljenje",
+      "summary": "Kako pripraviti tehnične risbe, PDF, kosovnico in povezavo za deljenje.",
+      "audience": "all",
+      "estMinutes": 3,
+      "entryTab": "out",
+      "steps": [
+        {
+          "id": "e1",
+          "title": "Odprite Izhode",
+          "body": "Odprite zavihek Izhodi. Tukaj so tehnične risbe, kosovnica, razrez in izvozi.",
+          "selector": "[data-tab='out'], [data-o='sheets']",
+          "placement": "bottom",
+          "action": "observe",
+          "tab": "out"
+        },
+        {
+          "id": "e2",
+          "title": "Tehnične risbe / PDF",
+          "body": "V razdelku Tehnične risbe izberite format/merilo in uporabite Natisni/PDF ali PDF (arhivski).",
+          "selector": "#sheet-pdf, #sheet-print",
+          "placement": "bottom",
+          "action": "observe",
+          "osub": "sheets"
+        },
+        {
+          "id": "e3",
+          "title": "Kosovnica in razrez",
+          "body": "Preverite kosovnico in razrez pred izvozom. Ocenjene mere so privzeto izločene iz razreza.",
+          "selector": "#bom-export, #cut-run",
+          "placement": "bottom",
+          "action": "observe"
+        },
+        {
+          "id": "e4",
+          "title": "Paket za ponudbo",
+          "body": "Uporabite Paket za ponudbo (PDF + ZIP) ali posamezne izvoze (DXF/STEP/STL/JSON).",
+          "selector": "#ex-offer-pack, #ex-zip",
+          "placement": "top",
+          "action": "observe"
+        },
+        {
+          "id": "e5",
+          "title": "Deljenje s stranko",
+          "body": "Za deljenje uporabite kopiranje povezave ali pogled za stranko. Pred pošiljanjem preverite vsebino.",
+          "selector": "#ex-share-link, #ex-share",
+          "placement": "top",
+          "action": "observe"
         }
       ]
     }

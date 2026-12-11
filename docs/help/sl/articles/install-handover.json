@@ -1,0 +1,46 @@
+{
+  "id": "install-handover",
+  "category": "mounting",
+  "title": "Montaža, prevzem in delovni nalog",
+  "summary": "Kako poteka prenos od pisarne do monterja in zaključek prevzema.",
+  "updated": "2026-12-11",
+  "status": "available",
+  "audience": "all",
+  "modules": [
+    "pisarna.js",
+    "portals.js"
+  ],
+  "ui": [
+    "issue-work-order",
+    "handover"
+  ],
+  "sections": [
+    {
+      "title": "Potek",
+      "steps": [
+        "Pisarna pripravi ponudbo/projekt in izda delovni nalog.",
+        "Monter prejme tehnične podatke (brez cen).",
+        "Monter na terenu preveri mere in izvede montažo.",
+        "Ob zaključku se izpolni prevzem/podpis, kjer je nalog dodeljen."
+      ]
+    },
+    {
+      "title": "Kaj monter vidi",
+      "body": [
+        "Monter vidi tehnične podatke, naloge in dokumentacijo, ne cenikov/marž. To je namerno ločeno po vlogah."
+      ]
+    },
+    {
+      "title": "Pomembno",
+      "body": [
+        "Pred montažo preverite dejanske mere na objektu. Če se teren/podlaga razlikuje od predpostavke, uskladite spremembo s pisarno."
+      ],
+      "warning": "Ne izvajajte montaže na podlagi dvomljivih mer ali nepreverjene podlage."
+    }
+  ],
+  "related": [
+    "portals-installer",
+    "portals-office",
+    "output-pdf-share"
+  ]
+}

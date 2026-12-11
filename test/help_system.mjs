@@ -99,7 +99,11 @@ test('ROKSAL help system: manifest, articles, contextual ids, wiring', () => {
   const sw = read('sw.js');
   assert.match(sw, /docs\/help\/sl\/manifest\.json/);
   assert.match(sw, /docs\/help\/sl\/tutorials\.json/);
-  assert.match(sw, /roksal-wpc-v211/);
+  assert.match(sw, /roksal-wpc-v212/);
+  // all help articles should be precached for offline
+  for (const a of manifest.articles) {
+    assert.match(sw, new RegExp(`docs/help/sl/articles/${a.id}\\.json`), `SW missing precache for ${a.id}`);
+  }
 
   const build = read('scripts/build.mjs');
   assert.match(build, /'help'/);

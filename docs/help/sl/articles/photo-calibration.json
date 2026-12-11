@@ -1,0 +1,63 @@
+{
+  "id": "photo-calibration",
+  "category": "photo",
+  "title": "Fotografija: kalibracija in označevanje mer",
+  "summary": "Kako naložiti fotografijo, kalibrirati referenco in pravilno označiti mere.",
+  "updated": "2026-12-11",
+  "status": "available",
+  "audience": "all",
+  "modules": [
+    "meritve.js",
+    "index.html"
+  ],
+  "ui": [
+    "photo-file",
+    "cal-dist",
+    "cal-w",
+    "cal-h",
+    "photo-calibrate",
+    "photo-finish",
+    "photo-send"
+  ],
+  "sections": [
+    {
+      "title": "Kdaj uporabiti fotografijo",
+      "body": [
+        "Fotografijo uporabite za orientacijske mere in hitro zajemanje situacije. Za končni razrez uporabite preverjene mere na objektu."
+      ]
+    },
+    {
+      "title": "Kalibracija (2 točki)",
+      "steps": [
+        "Naložite fotografijo.",
+        "Izberite način 2 točki – znana razdalja.",
+        "Vnesite znano razdaljo (mm) med dvema točkama na fotografiji.",
+        "Kliknite Kalibriraj in označite referenčni točki.",
+        "Nato klikajte merilne točke za oceno razdalj."
+      ],
+      "image": "/docs/help/sl/media/merjenje-visina.svg"
+    },
+    {
+      "title": "Perspektivna kalibracija (4 točke)",
+      "body": [
+        "Za poševno fotografijo uporabite 4 točke in znano širino/višino ravnine. To zmanjša popačenje zaradi kota snemanja."
+      ],
+      "tips": [
+        "Referenca naj bo na isti ravnini kot merjeni objekt.",
+        "Uporabite čim bolj oster posnetek."
+      ]
+    },
+    {
+      "title": "Omejitve",
+      "body": [
+        "Mere iz fotografije so označene kot ocenjene (≈)."
+      ],
+      "warning": "Fotografija ni podlaga za natančen razrez. Pred naročilom/rezanjem mere preverite fizično."
+    }
+  ],
+  "related": [
+    "measure-basics",
+    "measure-units",
+    "trouble-preview"
+  ]
+}

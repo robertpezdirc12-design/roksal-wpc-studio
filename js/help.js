@@ -239,6 +239,16 @@ async function render() {
             <li>“prijava monter”</li>
           </ul>
         </div>
+        <div class="help-section" style="margin-top:18px">
+          <h4>Novosti in povratne informacije</h4>
+          <p>Program in navodila se posodabljajo po različicah. Če nekaj ne deluje ali manjka, nam to sporočite.</p>
+          <div class="help-related-links">
+            <button type="button" class="help-related-link" data-help-article="updates-feedback">Kaj je novega / različica</button>
+            <button type="button" class="help-related-link" data-help-article="faq">FAQ – pogosta vprašanja</button>
+            <a class="help-related-link" href="mailto:info@roksal.com?subject=ROKSAL%20Pomo%C4%8D%20-%20povratna%20informacija&body=Opi%C5%A1ite%20te%C5%BEavo%20ali%20predlog%3A%0A%0AKaj%20ste%20%C5%BEeleli%20narediti%3A%0AKje%20se%20je%20zgodilo%20(zaslon%2Fpolje)%3A%0AKoda%20projekta%2FPOV%20(%C4%8De%20obstaja)%3A%0A">Prijavi težavo / predlog</a>
+          </div>
+          <p class="muted" style="margin-top:10px;font-size:12px">Za tehnično podporo lahko priložite tudi “Poročilo o napakah” iz spodnjega gumba.</p>
+        </div>
       </div>`;
     renderTutorialCards();
   }

@@ -1,0 +1,53 @@
+{
+  "id": "measure-units",
+  "category": "measure",
+  "title": "Vnos mer v mm, cm ali m",
+  "summary": "Kako pravilno vnesti mere, enote in decimalke.",
+  "updated": "2026-12-11",
+  "status": "available",
+  "audience": "all",
+  "modules": [
+    "meritve.js",
+    "index.html"
+  ],
+  "ui": [
+    "meas-value",
+    "meas-unit"
+  ],
+  "sections": [
+    {
+      "title": "Podprte enote",
+      "body": [
+        "Program podpira milimetre (mm), centimetre (cm) in metre (m). Za natančno delo v WPC konstrukcijah uporabljajte mm."
+      ],
+      "steps": [
+        "V polje vrednosti vnesite številko (npr. 4500 ali 4,5).",
+        "Izberite enoto (mm/cm/m).",
+        "Program pretvori vrednost v notranjo enoto (mm)."
+      ]
+    },
+    {
+      "title": "Decimalke in ločila",
+      "body": [
+        "Uporabite decimalno vejico ali piko glede na vaš vnos (npr. 4,5 m). Izogibajte se tisočicam/ločilom, ki niso jasna."
+      ],
+      "tips": [
+        "Pri ograjah/terasah je priporočeno računati v mm.",
+        "Pred generiranjem preverite, da dolžina ni pomotoma 10× premajhna/prevelika (cm namesto mm)."
+      ]
+    },
+    {
+      "title": "Tipične napake",
+      "body": [
+        "Vnos 120 namesto 1200 mm (manjka ničla).",
+        "Zamenjava cm/mm."
+      ],
+      "warning": "Napačna enota povzroči napačne dimenzije, količine in razrez."
+    }
+  ],
+  "related": [
+    "measure-basics",
+    "measure-height-slope",
+    "config-fence"
+  ]
+}
