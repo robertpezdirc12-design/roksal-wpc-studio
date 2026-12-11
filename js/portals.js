@@ -2408,9 +2408,17 @@ function buildLiveWoodCoreSVG(st) {
     }
   }
   // B2: ročice za dolžino segmenta (konec vsake stranice)
+  let segHighlightSvg = '';
   for (let si = 0; si < segLayouts.length; si++) {
     const sl = segLayouts[si];
     const endX = sl.x + sl.w;
+    const isActiveSeg = !!(st.editorMode && segLayouts.length > 1 && Number(st._editorSeg || 0) === Number(sl.idx));
+    if (isActiveSeg) {
+      const sh = Math.max(400, Math.min(4000, +sl.heightMm || globalH || 1800));
+      const sTop = topYFor(sh);
+      segHighlightSvg += `<rect x="${(+sl.x+1).toFixed(1)}" y="${(sTop-4).toFixed(1)}" width="${Math.max(10, sl.w-2).toFixed(1)}" height="${(194 - sTop).toFixed(1)}" rx="4" fill="rgba(37,99,235,.05)" stroke="#60a5fa" stroke-width="1.2" stroke-dasharray="5,3" pointer-events="none"/>`;
+      segHighlightSvg += `<text x="${(+sl.x + sl.w/2).toFixed(1)}" y="${Math.max(18, sTop-8).toFixed(1)}" text-anchor="middle" fill="#2563eb" font-size="8" font-weight="700" font-family="system-ui,sans-serif">Urejate: stranica ${sl.name}</text>`;
+    }
     segEndHandles += `<g class="cp-seg-end-handle" data-cp-seg-end="${sl.idx}" data-cp-seg-end-x="${(+sl.x).toFixed(2)}" data-cp-seg-end-w="${(+sl.w).toFixed(2)}" data-cp-seg-end-len="${Math.round(sl.len)}" style="cursor:ew-resize">
       <line x1="${endX.toFixed(1)}" y1="30" x2="${endX.toFixed(1)}" y2="196" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,2" opacity="0.75"/>
       <rect x="${(endX-7).toFixed(1)}" y="36" width="14" height="154" fill="transparent"/>
@@ -2453,6 +2461,7 @@ function buildLiveWoodCoreSVG(st) {
     ${gateSvg}
     ${postsSvg}
     ${topRails}
+    ${segHighlightSvg}
     <!-- A2: mere -->
     <line x1="27" y1="24" x2="367" y2="24" stroke="#60a5fa" stroke-width="0.8"/>
     <line x1="27" y1="21" x2="27" y2="27" stroke="#60a5fa" stroke-width="0.8"/>
@@ -4221,11 +4230,16 @@ function renderCustomerPortal() {
   host.querySelectorAll('[data-cp-editor-seg]').forEach((btn) => btn.addEventListener('click', () => {
     const idx = Math.max(0, Number(btn.dataset.cpEditorSeg || 0));
     _cpState._editorSeg = idx;
-    host.querySelectorAll('[data-cp-editor-seg]').forEach((b) => { const on = Number(b.dataset.cpEditorSeg||0)===idx; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
-    // if already in editor mode on step 3, also open that segment's advanced panel
-    const segs = [...document.querySelectorAll('.cp-seg-advanced')];
-    const target = segs[idx];
-    if (target) { target.open = true; target.scrollIntoView?.({behavior:'smooth', block:'nearest'}); }
+    const scrollY = window.scrollY;
+    saveCustomerDraft();
+    renderCustomerPortal();
+    window.scrollTo(0, scrollY);
+    // po renderju odpri izbrani segment (če smo na koraku 3)
+    setTimeout(() => {
+      const segs = [...document.querySelectorAll('.cp-seg-advanced')];
+      const target = segs[idx];
+      if (target) { target.open = true; target.scrollIntoView?.({behavior:'smooth', block:'nearest'}); }
+    }, 40);
   }));
   host.querySelectorAll('[data-cp-tool]').forEach((btn) => btn.addEventListener('click', () => {
     const tool = btn.dataset.cpTool;
