@@ -3233,42 +3233,49 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           const w = (seg.bayWidths && seg.bayWidths[i]) ? seg.bayWidths[i] : seg.bayW;
           return `<label class="cp-bayw"><span>P${i+1}</span><input type="number" min="200" max="6000" step="10" value="${Math.round(w)}" data-cp-baywidth="${seg.idx}" data-cp-baywidth-idx="${i}" style="width:78px"></label>`;
         }).join('');
+        const _advOpen = bcIsCustom || hIsCustom || !!seg.customWidths;
         return `<div class="cp-seg-block">
           <div class="cp-seg-head">
             <b>${segLabel}</b>
             <span>${(seg.len/1000).toFixed(2).replace('.',',')} m · ${seg.bays} polj · ~${seg.bayW} mm${_terrainNote}${hIsCustom ? ` · višina ${Math.round(shownH)} mm` : ''}</span>
           </div>
-          <div class="cp-seg-controls" aria-label="Nastavitve ${segLabel}">
+          <div class="cp-seg-controls" aria-label="Nastavitve ${segLabel}" style="gap:10px;align-items:flex-end">
             <label class="cp-seg-ctrl">Dolžina (mm)
               <input type="number" min="300" max="100000" step="50" value="${Math.round(seg.len)}" data-cp-seg-len="${seg.idx}" data-cp-seg-key="${segLenKey}" style="width:110px">
             </label>
-            <label class="cp-seg-ctrl">Višina (mm)
-              <input type="number" min="400" max="4000" step="50" value="${Math.round(shownH)}" data-cp-seg-height="${seg.idx}" placeholder="${globalH}" style="width:100px">
-            </label>
-            <label class="cp-seg-ctrl">Št. polj
-              <div class="cp-seg-bays">
-                <button type="button" class="btn small" data-cp-baycount-delta="${seg.idx}" data-delta="-1" aria-label="Manj polj">−</button>
-                <input type="number" min="1" max="60" step="1" value="${seg.bays}" data-cp-baycount="${seg.idx}" style="width:68px;text-align:center">
-                <button type="button" class="btn small" data-cp-baycount-delta="${seg.idx}" data-delta="1" aria-label="Več polj">+</button>
-              </div>
-            </label>
-            ${bcIsCustom || hIsCustom || seg.customWidths ? `<button type="button" class="btn small" data-cp-seg-reset="${seg.idx}" title="Ponastavi višino/število polj/širine na samodejno">Ponastavi</button>` : `<span class="muted" style="font-size:11px">samodejno</span>`}
+            <span class="muted" style="font-size:12px;padding-bottom:8px">Višina/število polj: ${_advOpen ? 'prilagojeno' : 'samodejno'}.</span>
           </div>
           <div class="cp-fields-grid" aria-label="Polja ${segLabel}">${chips}</div>
-          <details class="cp-baywidths" ${seg.customWidths ? 'open' : ''}>
-            <summary>Širine polj · paneli (mm) ${seg.customWidths ? '<em>· ročno</em>' : '<span class="muted">(enakomerno)</span>'}</summary>
-            <div class="cp-baywidths-grid">${widthInputs}</div>
-            <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-              <button type="button" class="btn small" data-cp-baywidths-equal="${seg.idx}">Poravnaj enakomerno</button>
-              <span class="muted" style="font-size:11px">Zadnje polje prevzame preostanek ${(_cpState.hasGate && Math.round(+_cpState.gateSegment||0)===seg.idx) ? 'uporabne dolžine (brez odprtine za vrata)' : 'dolžine segmenta'}.</span>
+          <details class="cp-baywidths cp-seg-advanced" ${_advOpen ? 'open' : ''}>
+            <summary>Prilagodi polja / višino (napredno) ${_advOpen ? '<em>· prilagojeno</em>' : '<span class="muted">· samodejno</span>'}</summary>
+            <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+              <label class="cp-seg-ctrl">Višina (mm)
+                <input type="number" min="400" max="4000" step="50" value="${Math.round(shownH)}" data-cp-seg-height="${seg.idx}" placeholder="${globalH}" style="width:100px">
+              </label>
+              <label class="cp-seg-ctrl">Št. polj
+                <div class="cp-seg-bays">
+                  <button type="button" class="btn small" data-cp-baycount-delta="${seg.idx}" data-delta="-1" aria-label="Manj polj">−</button>
+                  <input type="number" min="1" max="60" step="1" value="${seg.bays}" data-cp-baycount="${seg.idx}" style="width:68px;text-align:center">
+                  <button type="button" class="btn small" data-cp-baycount-delta="${seg.idx}" data-delta="1" aria-label="Več polj">+</button>
+                </div>
+              </label>
+              ${bcIsCustom || hIsCustom || seg.customWidths ? `<button type="button" class="btn small" data-cp-seg-reset="${seg.idx}" title="Ponastavi višino/število polj/širine na samodejno">Ponastavi na samodejno</button>` : ''}
+            </div>
+            <div style="margin-top:10px">
+              <div style="font-size:12px;font-weight:600;margin-bottom:6px;color:#334155">Širine polj · paneli (mm) ${seg.customWidths ? '<em>· ročno</em>' : '<span class="muted">(enakomerno)</span>'}</div>
+              <div class="cp-baywidths-grid">${widthInputs}</div>
+              <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <button type="button" class="btn small" data-cp-baywidths-equal="${seg.idx}">Poravnaj enakomerno</button>
+                <span class="muted" style="font-size:11px">Zadnje polje prevzame preostanek ${(_cpState.hasGate && Math.round(+_cpState.gateSegment||0)===seg.idx) ? 'uporabne dolžine (brez odprtine za vrata)' : 'dolžine segmenta'}.</span>
+              </div>
             </div>
           </details>
         </div>`;
       }).join('') : `<p class="cp-microcopy" style="margin:6px 0 0">Vnesite dolžino, da se prikažejo polja (P1, P2 …).</p>`;
       return `
     <div class="cp-field-editor" aria-label="Urejanje polj in vrat">
-      <h3>Polja in vrata (po segmentih)</h3>
-      <div class="row">
+      <h3>Polja in vrata</h3>
+      <div class="row" style="align-items:flex-end">
         <label class="chk-inline" for="cp-has-gate" style="margin-top:6px"><input type="checkbox" id="cp-has-gate" ${_cpState.hasGate ? 'checked' : ''}> Vključi prehodna vrata</label>
         ${_cpState.hasGate ? `<label for="cp-gate-width">Širina vrat (mm)<input id="cp-gate-width" type="number" min="600" max="4000" step="50" value="${_cpState.gateWidthMm || 1000}" style="width:110px"></label>
         <label for="cp-gate-type">Tip vrat
@@ -3282,11 +3289,11 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
             <option value="left" ${(_cpState.gateHinge||'left')==='left'?'selected':''}>Levo</option>
             <option value="right" ${_cpState.gateHinge==='right'?'selected':''}>Desno</option>
           </select>
-        </label>` : ''}
-        <span class="muted" style="font-size:12px">Klikni polje za postavitev/odstranitev vrat (deluje tudi klik na predogled).</span>
+        </label>
+        <span class="muted" style="font-size:12px">Klikni polje za postavitev vrat.</span>` : '<span class="muted" style="font-size:12px">Po potrebi dodajte vrata – napredne nastavitve polj so spodaj.</span>'}
       </div>
       ${segmentsHtml}
-      <p class="cp-microcopy">Razpored je orientacijski (razmik ${_ps} mm). ${_info.segs.length>1 ? 'Za L/U so polja prikazana po posamezni stranici (A/B/C).' : ''} Končni razrez potrdi Roksal.</p>
+      <p class="cp-microcopy">Razpored je orientacijski (razmik ${_ps} mm). ${_info.segs.length>1 ? 'Polja so prikazana po stranicah (A/B/C).' : ''} Končni razrez potrdi Roksal.</p>
     </div>`;
     })() : `<p class="cp-microcopy">Vnesite okvirne mere. Končni izračun in optimalni razrez pripravi Roksal.</p>`}
 
@@ -3452,6 +3459,44 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <div><span>Št. desk/lamel (ocena)</span><b>${dimsOk ? `${est.boards} kos` : 'Po meri'}</b></div>
           <div><span>Sestava sistema</span><b>${esc(est.specLabel)}</b></div>
         </div>
+        ${step < 4 ? `
+        <div class="cp-quote-note" style="margin-top:10px">
+          <b>Brezplačna ponudba v 1–2 delovnih dneh.</b> Končni znesek potrdi svetovalec (teren, podlaga, optimalen razrez).
+        </div>
+        <details class="cp-bom-card" style="margin-top:10px">
+          <summary class="cp-bom-head"><b>Podrobnosti ponudbe in material</b><span class="muted">Prikaži</span></summary>
+          <div class="cp-bom-body">
+            <div class="cp-bom-card" style="margin:0 0 10px;border:none;padding:0">
+              <button type="button" class="cp-bom-head" id="cp-bom-toggle-preview" aria-expanded="${_cpState.showBom ? 'true' : 'false'}" style="padding:0 0 8px">
+                <b>Povzetek materiala</b>
+                <span class="muted">${_cpState.showBom ? 'Skrij' : 'Prikaži'}</span>
+              </button>
+              ${_cpState.showBom ? `<div class="cp-bom-body">
+                <table class="cp-bom-table"><thead><tr><th>Postavka</th><th>Količina</th></tr></thead><tbody>
+                  ${bom.map(r => `<tr><td>${esc(r.name)}<div class="muted" style="font-size:11px">${esc(r.note)}</div></td><td>${esc(r.qty)}</td></tr>`).join('')}
+                </tbody></table>
+                <div class="cp-bom-note">Orientacijsko. Končne količine in cena se potrdijo z Roksal ponudbo.</div>
+              </div>` : ''}
+            </div>
+            <fieldset class="cp-delivery" style="margin:0 0 10px">
+              <legend>Kako želite prejeti naročilo?</legend>
+              <label class="chk-inline" for="cp-del-drug"><input type="radio" id="cp-del-drug" name="cp-delivery" value="delivery" data-cp-delivery ${_cpState.delivery !== 'pickup' ? 'checked' : ''}> Dostava po Sloveniji</label>
+              <label class="chk-inline" for="cp-del-pickup"><input type="radio" id="cp-del-pickup" name="cp-delivery" value="pickup" data-cp-delivery ${_cpState.delivery === 'pickup' ? 'checked' : ''}> Osebni prevzem v salonu Kranj</label>
+            </fieldset>
+            <ul class="cp-perks" style="margin-top:0">
+              <li>✓ <b>15-letna garancija WoodCore®</b> (HDPE vezivo, brez barvanja)</li>
+              <li>✓ Optimalen izkoristek palic <b>4,0 m + 2,2 m</b> (terase) oz. <b>5,8 m</b> (ALU ojačitev)</li>
+              <li>✓ Ogled vzorcev: <b>Savska Loka 21, Kranj</b> · 064 123 020 / 030</li>
+            </ul>
+            <div class="cp-trust-badges" aria-label="Roksal zagotovila">
+              <span><b>20 let</b> na trgu</span>
+              <span><b>15 let</b> garancije</span>
+              <span><b>9.000+</b> strank</span>
+              <span><b>Salon Kranj</b></span>
+            </div>
+          </div>
+        </details>
+        ` : `
         <div class="cp-bom-card" style="margin-top:10px">
           <button type="button" class="cp-bom-head" id="cp-bom-toggle-preview" aria-expanded="${_cpState.showBom ? 'true' : 'false'}">
             <b>Povzetek materiala</b>
@@ -3486,6 +3531,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <div class="cp-reviews" aria-label="Mnenja naročnikov Roksal">
           ${ROKSAL_REVIEWS.map((rv) => ` <blockquote class="cp-review"> <p>»${esc(rv.quote)}«</p> <footer><b>${esc(rv.who)}</b> · <span>${esc(rv.where)}</span></footer> </blockquote> `).join('')}
         </div>
+        `}
       </div>
     </div>`;
 }

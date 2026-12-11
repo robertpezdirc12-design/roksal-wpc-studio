@@ -2942,3 +2942,21 @@ body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{mi
 /* C3 import focus highlight */
 .m3-import-focus{outline:2px solid #1e63d8 !important; outline-offset:3px; box-shadow:0 0 0 4px rgba(30,99,216,.12); transition:box-shadow .2s ease;}
 .m3-import-focus-input{outline:2px solid #1e63d8 !important; outline-offset:2px;}
+
+/* UX declutter: compact stepper + mobile */
+@media (max-width: 700px){
+  .cp-stepper{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 10px}
+  .cp-stepper-btn{padding:8px 6px;gap:6px;align-items:center;min-height:44px}
+  .cp-stepper-meta small{display:none}
+  .cp-stepper-meta b{font-size:11px;line-height:1.15}
+  .cp-stepper-num{flex-basis:22px;width:22px;height:22px;font-size:11px}
+  .cp-field-editor{padding:10px}
+  .cp-seg-advanced summary{font-size:12px}
+}
+@media (max-width: 420px){
+  .cp-stepper-meta b{font-size:10px}
+  .cp-stepper-btn{padding:7px 4px}
+}
+/* Fix: ensure closed configurator details hide content (UA rule can be overridden by layout styles) */
+details.cp-seg-advanced:not([open]) > :not(summary),
+details.cp-bom-card:not([open]) > :not(summary){display:none !important;}
