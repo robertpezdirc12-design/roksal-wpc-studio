@@ -3454,6 +3454,9 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <button type="button" class="cp-editor-tool ${et==='terrain'?'active':''}" data-cp-tool="terrain">⛰ Teren</button>
           <button type="button" class="cp-editor-tool ${et==='posts'?'active':''}" data-cp-tool="posts">🧱 Stebri</button>
           <button type="button" class="cp-editor-tool cp-editor-tool-muted" data-cp-tool="reset">↺ Ponastavi</button>
+          <span class="cp-editor-tools-divider" aria-hidden="true"></span>
+          <button type="button" class="cp-editor-tool cp-editor-tool-muted" id="cp-undo-toolbar" ${(_cpState._undo && _cpState._undo.length) ? '' : 'disabled'} title="Razveljavi (Ctrl+Z)" aria-label="Razveljavi">↶</button>
+          <button type="button" class="cp-editor-tool cp-editor-tool-muted" id="cp-redo-toolbar" ${(_cpState._redo && _cpState._redo.length) ? '' : 'disabled'} title="Uveljavi" aria-label="Uveljavi">↷</button>
           ${segKeys.length > 1 ? `<span class="cp-editor-seg-wrap" aria-label="Izbrana stranica"><span class="cp-editor-tools-label">Stranica:</span>${segKeys.map((k,i)=>{ const lv=+_cpState[_edLenKeys[i]]||0; const m = lv>=1000 ? (lv/1000).toFixed(lv%1000===0?0:1).replace('.',',')+'m' : (lv>0?Math.round(lv)+'mm':''); return `<button type="button" class="cp-editor-seg ${i===editorSeg?'active':''}" data-cp-editor-seg="${i}" aria-pressed="${i===editorSeg?'true':'false'}" title="Stranica ${k}${lv?` · ${Math.round(lv)} mm`:''}">${k}${m?` <span class="cp-editor-seg-dim">${m}</span>`:''}</button>`; }).join('')}</span>` : ''}
           ${step === 3 ? `<span class="cp-editor-quick-group">
             <label class="cp-editor-quick-h" title="Dolžina izbrane stranice (mm)">Dolžina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input id="cp-editor-seg-len" type="number" min="300" max="100000" step="10" value="${_edCurLen || ''}" data-cp-editor-seg-len="${editorSeg}" aria-label="Dolžina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>
@@ -4406,8 +4409,10 @@ function renderCustomerPortal() {
       renderCustomerPortal();
     }
   }));
-  el('cp-undo')?.addEventListener('click', () => { if (cpUndo()) { saveCustomerDraft(); renderCustomerPortal(); } });
-  el('cp-redo')?.addEventListener('click', () => { if (cpRedo()) { saveCustomerDraft(); renderCustomerPortal(); } });
+  el('cp-undo')?.addEventListener('click', () => { if (cpUndo()) { renderCustomerPortal(); saveCustomerDraft(); } });
+  el('cp-redo')?.addEventListener('click', () => { if (cpRedo()) { renderCustomerPortal(); saveCustomerDraft(); } });
+  el('cp-undo-toolbar')?.addEventListener('click', () => { if (cpUndo()) { renderCustomerPortal(); saveCustomerDraft(); } });
+  el('cp-redo-toolbar')?.addEventListener('click', () => { if (cpRedo()) { renderCustomerPortal(); saveCustomerDraft(); } });
   el('cp-bom-toggle')?.addEventListener('click', () => { _cpState.showBom = !_cpState.showBom; renderCustomerPortal(); });
   el('cp-bom-toggle-preview')?.addEventListener('click', () => { _cpState.showBom = !_cpState.showBom; renderCustomerPortal(); });
   el('cp-resume-draft')?.addEventListener('click', () => { const d = cpLoadDraft(); if (d) { cpApplyDraft(d); _cpState._resumeDismissed = true; _cpState.tab = 'config'; saveCustomerDraft(); renderCustomerPortal(); toast('Osnutek naložen.'); } });
