@@ -3443,6 +3443,8 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
   const _edCurDelta = Math.max(0, Math.round(+_cpState[_edTerrainDKeys[editorSeg]] || 0));
   const _edTerrainIsSlope = _cpState.terrain === 'slope' || _cpState.terrain === 'steps';
   const _edGateW = Math.max(600, Math.min(4000, Math.round(+_cpState.gateWidthMm || 1000)));
+  const _edLenKeys = ['lengthMm','sideBMm','sideCMm'];
+  const _edCurLen = Math.max(0, Math.round(+_cpState[_edLenKeys[editorSeg]] || 0));
   const editorTools = ((step === 2 || step === 3) && isFence && _cpState.editorMode) ? `
         <div class="cp-editor-tools" aria-label="Orodja naprednega urejevalnika">
           <span class="cp-editor-tools-label">Orodja:</span>
@@ -3454,6 +3456,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <button type="button" class="cp-editor-tool cp-editor-tool-muted" data-cp-tool="reset">↺ Ponastavi</button>
           ${segKeys.length > 1 ? `<span class="cp-editor-seg-wrap" aria-label="Izbrana stranica"><span class="cp-editor-tools-label">Stranica:</span>${segKeys.map((k,i)=>`<button type="button" class="cp-editor-seg ${i===editorSeg?'active':''}" data-cp-editor-seg="${i}" aria-pressed="${i===editorSeg?'true':'false'}">${k}</button>`).join('')}</span>` : ''}
           ${step === 3 ? `<span class="cp-editor-quick-group">
+            <label class="cp-editor-quick-h" title="Dolžina izbrane stranice (mm)">Dolžina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input id="cp-editor-seg-len" type="number" min="300" max="100000" step="10" value="${_edCurLen || ''}" data-cp-editor-seg-len="${editorSeg}" aria-label="Dolžina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>
             <label class="cp-editor-quick-h" title="Višina izbrane stranice (mm)">Višina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input type="number" min="400" max="4000" step="50" value="${_edCurSegH}" data-cp-seg-height="${editorSeg}" aria-label="Višina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>
             ${_edTerrainIsSlope ? `<label class="cp-editor-quick-h" title="Naklon/stopnica za izbrano stranico (mm)">Δ ${segKeys.length>1 ? segKeys[editorSeg] : 'teren'} <input id="cp-editor-terrain-delta" type="number" min="0" max="5000" step="10" value="${_edCurDelta}" data-cp-editor-terrain-delta="${editorSeg}" aria-label="Naklon stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>` : ''}
             ${et === 'gate' ? `<label class="cp-editor-quick-h" title="Vključi ali izključi vrata"><input id="cp-editor-gate-on" type="checkbox" ${_cpState.hasGate ? 'checked' : ''} aria-label="Vrata vključena"> Vrata vklop</label>${_cpState.hasGate ? `<label class="cp-editor-quick-h" title="Širina vrat (mm)">Širina <input id="cp-editor-gate-width" type="number" min="600" max="4000" step="50" value="${_edGateW}" aria-label="Širina vrat (mm)"><span>mm</span></label><label class="cp-editor-quick-h" title="Tip vrat">Tip <select id="cp-editor-gate-type" aria-label="Tip vrat"><option value="walk" ${(_cpState.gateType||'walk')==='walk'?'selected':''}>Enokrilna/peš</option><option value="drive" ${_cpState.gateType==='drive'?'selected':''}>Dvokrilna/vozna</option></select></label><label class="cp-editor-quick-h" title="Smer odpiranja vrat">Odpiranje <select id="cp-editor-gate-hinge" aria-label="Odpiranje vrat"><option value="left" ${(_cpState.gateHinge||'left')==='left'?'selected':''}>Levo</option><option value="right" ${_cpState.gateHinge==='right'?'selected':''}>Desno</option></select></label>` : ''}` : ''}
@@ -4290,7 +4293,7 @@ function renderCustomerPortal() {
     renderCustomerPortal();
     if (!stepChanged) window.scrollTo(0, scrollY);
     const afterRender = () => {
-      if (tool === 'dims') { if (!focusEl(dimId)) focusEl('cp-len'); return; }
+      if (tool === 'dims') { if (!focusEl('cp-editor-seg-len')) { if (!focusEl(dimId)) focusEl('cp-len'); } return; }
       if (tool === 'gate') { if (!focusEl('cp-editor-gate-width')) focusEl('cp-gate-width'); return; }
       if (tool === 'fields') {
         const segs = [...document.querySelectorAll('.cp-seg-advanced')];
@@ -4669,6 +4672,17 @@ function renderCustomerPortal() {
   el('cp-terrain-delta')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta'); });
   el('cp-terrain-delta-b')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaBMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta-b'); });
   el('cp-terrain-delta-c')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaCMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta-c'); });
+  el('cp-editor-seg-len')?.addEventListener('change', (e) => {
+    cpUndoPush();
+    const idx = Math.max(0, Math.min(2, Math.round(+e.target.dataset.cpEditorSegLen || 0)));
+    const keys = ['lengthMm','sideBMm','sideCMm'];
+    const ids = ['cp-len','cp-side-b','cp-side-c'];
+    const val = parseDimInput(e.target.value);
+    _cpState[keys[idx]] = val;
+    const mainEl = el(ids[idx]); if (mainEl) mainEl.value = val === '' ? '' : String(val);
+    saveCustomerDraft();
+    rerenderKeepFocus('cp-editor-seg-len');
+  });
   el('cp-editor-terrain-delta')?.addEventListener('change', (e) => { cpUndoPush(); const idx = Math.max(0, Math.min(2, Math.round(+e.target.dataset.cpEditorTerrainDelta || 0))); const keys = ['terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm']; _cpState[keys[idx]] = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-editor-terrain-delta'); });
 
   el('cp-submit-inq')?.addEventListener('click', async () => {
