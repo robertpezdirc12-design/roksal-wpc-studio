@@ -3010,6 +3010,7 @@ details.cp-more-actions:not([open]) > :not(summary){display:none !important;}
 .cp-editor-quick-h{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:11px;font-weight:700;color:#475569;white-space:nowrap}
 .cp-editor-quick-h input,.cp-editor-quick-h select{padding:6px 8px;border:1px solid #dbe3ee;border-radius:8px;font:inherit;font-size:12px;color:#0f172a;background:#fff}
 .cp-editor-quick-h input{width:84px}
+.cp-editor-quick-h input[type="checkbox"]{width:auto;padding:0;border-radius:4px}
 .cp-editor-quick-h select{max-width:150px}
 @media (max-width: 700px){
   .cp-editor-quick-group{margin-left:0;width:100%;justify-content:flex-start}
