@@ -3136,7 +3136,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     </div>
     <p class="cp-microcopy">To lahko kasneje spremeniš — predogled in povzetek se posodobita sproti.</p>
 
-    <div class="cp-step-label" style="margin-top:14px">Izbira WoodCore® profila in teksture</div>
+    <div class="cp-step-label" style="margin-top:14px">Izbira WoodCore® profila in teksture <button type="button" class="help-q" data-help-id="config-fence" aria-label="Pomoč: profil in tekstura" title="Pomoč">?</button></div>
     <div class="cp-prof-cards" role="radiogroup" aria-label="Vizualna izbira WoodCore profila">
       ${cat.profiles.map((pid) => {
         const info = profileShortDesc(pid);
@@ -3162,7 +3162,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     </div>`;
 
   const step2 = `
-    <div class="cp-step-label">2. ${isFence ? 'Stebri in pritrditev' : 'Montaža in podlaga'}</div>
+    <div class="cp-step-label">2. ${isFence ? 'Stebri in pritrditev' : 'Montaža in podlaga'} <button type="button" class="help-q" data-help-id="config-fence" aria-label="Pomoč: pritrditev" title="Pomoč">?</button></div>
     <p class="cp-step-help">Izberite način pritrditve. To vpliva na pripravo ponudbe in seznam materiala.</p>
     <div class="cp-mount-grid" role="radiogroup" aria-label="Način pritrditve">
       ${[
@@ -3184,14 +3184,14 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     <div class="row" style="gap:14px;margin-top:12px;flex-wrap:wrap">
       <label class="chk-inline" for="cp-existing-posts"><input type="checkbox" id="cp-existing-posts" ${_cpState.existingPosts ? 'checked' : ''}> Imam že obstoječe stebričke (samo menjava desk)</label>
     </div>
-    <label style="display:block;margin-top:10px;max-width:320px" for="cp-post-spacing">Razmak stebrov / širina polja (mm)
+    <label style="display:block;margin-top:10px;max-width:320px" for="cp-post-spacing">Razmak stebrov / širina polja (mm) <button type="button" class="help-q" data-help-id="config-fence" aria-label="Pomoč: razmik stebrov" title="Pomoč">?</button>
       <select id="cp-post-spacing">
         ${[1400,1500,1600,1800,2000,2200].map(v=>`<option value="${v}" ${(+_cpState.postSpacingMm||1800)===v?'selected':''}>${v} mm (${(v/1000).toFixed(2).replace('.',',')} m)</option>`).join('')}
       </select>
     </label>
     <p class="cp-microcopy">Vpliva na število polj in stebrov v predogledu ter povzetku materiala. Končno potrdimo po meri/ogledu.</p>` : ''}
 
-    <div class="cp-step-label" style="margin-top:14px">Teren</div>
+    <div class="cp-step-label" style="margin-top:14px">Teren <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: teren in naklon" title="Pomoč">?</button></div>
     <p class="cp-step-help">Za točno ponudbo upoštevamo teren. V predogledu označimo izbrano situacijo.</p>
     <div class="cp-mount-grid" role="radiogroup" aria-label="Teren">
       ${[
@@ -3217,7 +3217,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     })() : ''}`;
 
   const step3 = `
-    <div class="cp-step-label">3. ${isFence ? 'Oblika in mere postavitve' : 'Mere konstrukcije'}</div>
+    <div class="cp-step-label">3. ${isFence ? 'Oblika in mere postavitve' : 'Mere konstrukcije'} <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: merjenje" title="Pomoč">?</button></div>
     ${isFence ? `<div class="cp-shapes" role="radiogroup" aria-label="Oblika ograje">${CP_SHAPES.map((sh) => `<button type="button" class="cp-shape-btn ${(_cpState.shape || 'I') === sh.id ? 'active' : ''}" data-cp-shape="${sh.id}" aria-pressed="${(_cpState.shape || 'I') === sh.id ? 'true' : 'false'}">${sh.icon}<span><b>${esc(sh.label)}</b><small>${esc(sh.sub)}</small></span></button>`).join('')}</div>` : ''}
     <div class="cp-dim-presets">
       <span class="muted">Hitra izbira okvirnih mer:</span>
@@ -3237,7 +3237,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <input id="cp-side-c"${isFence && _cpState.shape === 'U' ? '' : ' hidden'} type="number" required min="300" max="100000" step="100" value="${esc(_cpState.sideCMm)}" placeholder="npr. 5000 (5,0 m)" aria-describedby="cp-err-side-c">
         <span class="cp-field-err" id="cp-err-side-c" role="alert" aria-live="polite"></span>
       </label>
-      <label class="grow" for="cp-dim2">${esc(cat.dim2)} * ${+_cpState.widthOrHeightMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.widthOrHeightMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
+      <label class="grow" for="cp-dim2">${esc(cat.dim2)} * ${+_cpState.widthOrHeightMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.widthOrHeightMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''} <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: višina" title="Pomoč">?</button>
         <input id="cp-dim2" type="number" required min="300" max="50000" step="50" value="${esc(_cpState.widthOrHeightMm)}" placeholder="npr. ${cat.defW} (${(cat.defW / 1000).toFixed(1).replace('.', ',')} m)" aria-describedby="cp-err-dim2">
         <span class="cp-field-err" id="cp-err-dim2" role="alert" aria-live="polite"></span>
       </label>
@@ -3831,6 +3831,7 @@ function renderCustomerPortal() {
           <a href="/izris/${esc(cat.slug)}" class="cp-tab ${_cpState.tab === 'config' ? 'active' : ''}" data-cp-tab="config" ${_cpState.tab === 'config' ? 'aria-current="page"' : ''}>Izris konstrukcije</a>
           <a href="/ponudba" class="cp-tab ${_cpState.tab === 'quote' ? 'active' : ''}" data-cp-tab="quote" ${_cpState.tab === 'quote' ? 'aria-current="page"' : ''}>Moja ponudba</a>
           <a href="/projekti" class="cp-tab ${_cpState.tab === 'my' ? 'active' : ''}" data-cp-tab="my" ${_cpState.tab === 'my' ? 'aria-current="page"' : ''}>Moji projekti${gIdent?.email ? ' ✓' : ''}</a>
+          <button type="button" class="cp-tab" id="cp-help-btn" aria-label="Odpri pomoč">? Pomoč</button>
           <a href="tel:+38664123020" class="cp-top-phone" aria-label="Pokličite svetovanje Roksal 064 123 020">📞 064 123 020</a>
           ${(() => { const s = getPortalSession(); const staff = (s && (s.portal === 'pisarna' || s.portal === 'monter')) ? s : _serverStaffSession; return (staff && (staff.portal === 'pisarna' || staff.portal === 'monter' || staff.role === 'pisarna' || staff.role === 'monter')) ? `<button type="button" class="btn small" id="cp-open-staff" title="Odpri notranji portal">${(staff.portal === 'monter' || staff.role === 'monter') ? '← Monter' : '← Pisarna'}</button>` : ''; })()}
           ${gIdent?.email ? `
@@ -4077,6 +4078,10 @@ function renderCustomerPortal() {
     renderCustomerPortal();
   });
   el('cp-logout-btn')?.addEventListener('click', () => logoutPortalSession());
+  el('cp-help-btn')?.addEventListener('click', () => {
+    if (typeof window !== 'undefined' && window.__ROKSAL_OPEN_HELP_CENTER__) window.__ROKSAL_OPEN_HELP_CENTER__();
+    else window.__ROKSAL_OPEN_HELP__?.('start-first-project');
+  });
   el('cp-open-staff')?.addEventListener('click', async () => {
     const s = getPortalSession();
     const staff = (s && (s.portal === 'pisarna' || s.portal === 'monter' || s.role === 'pisarna' || s.role === 'monter')) ? s : _serverStaffSession;

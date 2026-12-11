@@ -1,0 +1,44 @@
+{
+  "id": "start-shortcuts",
+  "category": "start",
+  "title": "Bližnjice in hiter pregled (studio)",
+  "summary": "Tipkovne bližnjice za 2D studio in hiter potek dela.",
+  "keywords": [
+    "bližnjice",
+    "shortcuts",
+    "tipkovnica",
+    "studio",
+    "2D"
+  ],
+  "modules": [
+    "studio",
+    "drawing"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "Bližnjice",
+      "body": [
+        "L črta · P polilinija · R pravokotnik · C krog · A lok",
+        "D vodoravna kota · T verižna kota · G kotna kota · E višinska kota · O oznaka",
+        "M premik · X kopija · F8 pravokotno · F7 mreža · F3 snap",
+        "Ctrl+Z razveljavi · Ctrl+Shift+Z uveljavi · Delete briši · Esc prekliči"
+      ]
+    },
+    {
+      "title": "Potek dela v studiu",
+      "steps": [
+        "Meritve: vnesite/uvozite mere.",
+        "Risanje: narišite konstrukcijo v ustreznem pogledu.",
+        "Kote: preverite in po potrebi uredite mere.",
+        "Modul: generirajte ograjo/teraso/stopnice/fasado.",
+        "Izhodi: PDF/BOM/razrez/izvoz."
+      ]
+    }
+  ],
+  "related": [
+    "drawing-2d-3d",
+    "output-bom-cut"
+  ]
+}

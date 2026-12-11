@@ -1,0 +1,51 @@
+{
+  "id": "start-first-project",
+  "category": "start",
+  "title": "Prvi koraki: od ideje do povpraševanja",
+  "summary": "Kako začnete nov izris, izberete sistem in pošljete povpraševanje.",
+  "keywords": [
+    "prvi koraki",
+    "nov projekt",
+    "izris",
+    "povpraševanje",
+    "začetek",
+    "stranka"
+  ],
+  "modules": [
+    "portal",
+    "config"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "Začni brez prijave (stranka)",
+      "steps": [
+        "Na domači strani kliknite \"Začni brezplačen izris\" ali odprite /izris.",
+        "V koraku **Sistem** izberite konstrukcijo (terasa, ograja, fasada, stopnice ...) ter profil/teksturo/barvo.",
+        "V koraku **Montaža** izberite način pritrditve in teren/podlago.",
+        "V koraku **Mere** vnesite dimenzije (mm) in po potrebi dodajte vrata/odseke. Predogled se posodobi sproti.",
+        "V koraku **Povzetek** preverite podatke in pošljite povpraševanje ali prenesite PDF."
+      ],
+      "tips": [
+        "Osnutek se samodejno shrani na napravi (localStorage), dokler ga ne pošljete ali izbrišete.",
+        "Gumb \"Nadaljuj zadnji izris\" se pokaže, če obstaja shranjen osnutek."
+      ]
+    },
+    {
+      "title": "Za pisarno / monterja",
+      "body": [
+        "Pisarniški in monterski vstop sta na /portal. Pisarniško uporablja geslo, Monter PIN. Po prijavi se odpre ustrezni portal."
+      ],
+      "tips": [
+        "Če imate shranjeno sejo, se na javni strani prikaže gumb za vrnitev v portal; studio se ne odpre samodejno brez namena."
+      ]
+    }
+  ],
+  "related": [
+    "config-fence",
+    "measure-basics",
+    "output-pdf-share",
+    "portals-overview"
+  ]
+}

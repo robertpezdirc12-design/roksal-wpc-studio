@@ -1,0 +1,60 @@
+{
+  "id": "measure-basics",
+  "category": "measure",
+  "title": "Merjenje in vnos mer (mm)",
+  "summary": "Kako pravilno izmeriti in vnesti mere. Privzeta enota je milimeter (mm).",
+  "keywords": [
+    "merjenje",
+    "mm",
+    "cm",
+    "m",
+    "dimenzije",
+    "dolžina",
+    "višina",
+    "širina"
+  ],
+  "modules": [
+    "measure",
+    "config"
+  ],
+  "ui": [
+    "#wf-height",
+    "#wf-len-a",
+    "#d-len",
+    "#d-wid"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "Osnovno pravilo",
+      "body": [
+        "Vse mere v ROKSAL vnašajte v **milimetrih (mm)**, razen kjer je polje izrecno označeno drugače."
+      ],
+      "tips": [
+        "1 m = 1000 mm",
+        "1 cm = 10 mm",
+        "Primer: 2,4 m = 2400 mm"
+      ]
+    },
+    {
+      "title": "Kaj izmeriti",
+      "steps": [
+        "Izmerite **skupno dolžino** ograje/terase na mestu montaže.",
+        "Izmerite **višino** od končne podlage do željenega zgornjega roba.",
+        "Pri ograji z več stranicami izmerite vsak odsek posebej (A, B, C ...).",
+        "Zabeležite ovire (stebri, jaški, stopnice) in lokacijo vrat."
+      ],
+      "image": "/docs/help/sl/media/merjenje-visina.svg"
+    },
+    {
+      "title": "Natančnost",
+      "warning": "Mere iz fotografije/ocen so informativne. Za naročilo in razrez uporabite fizično izmerjene mere (meter, laser)."
+    }
+  ],
+  "related": [
+    "measure-height-slope",
+    "config-fence",
+    "config-terrace"
+  ]
+}

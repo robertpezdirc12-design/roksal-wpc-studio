@@ -1,0 +1,47 @@
+{
+  "id": "config-terrace",
+  "category": "config",
+  "title": "Konfigurator terase",
+  "summary": "Izbira deske, širine/dolžine, nosilcev in podkonstrukcije za WPC teraso.",
+  "keywords": [
+    "terasa",
+    "deck",
+    "deske",
+    "podkonstrukcija",
+    "nosilci",
+    "površina"
+  ],
+  "modules": [
+    "config",
+    "deck"
+  ],
+  "ui": [
+    "#d-len",
+    "#d-wid",
+    "#d-board"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "Osnovni koraki",
+      "steps": [
+        "Izberite kategorijo Terasa in profil (KLASIK/RUSTIC) ter barvo.",
+        "Vnesite dolžino in širino terase v mm.",
+        "Izberite smer polaganja in razmik/podkonstrukcijo glede na podlago.",
+        "Preverite predogled in povzetek materiala (orientacijsko)."
+      ]
+    },
+    {
+      "title": "Oblike in izrezi",
+      "body": [
+        "V naprednejšem/studio načinu so podprte tudi posebne oblike in izrezi (ovire). Če izrez ni viden pravilno, preverite koordinate in uporabite preračun/generiranje."
+      ],
+      "warning": "Pred naročilom preverite dejanske mere na objektu in nosilnost podlage."
+    }
+  ],
+  "related": [
+    "measure-basics",
+    "output-pdf-share"
+  ]
+}

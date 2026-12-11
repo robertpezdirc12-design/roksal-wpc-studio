@@ -1,0 +1,40 @@
+{
+  "id": "trouble-preview",
+  "category": "trouble",
+  "title": "Predogled ali mere se ne posodobijo",
+  "summary": "Kaj preveriti, ko sprememba ni vidna takoj.",
+  "keywords": [
+    "predogled",
+    "ne posodobi",
+    "svg",
+    "3d",
+    "osveži",
+    "vnos"
+  ],
+  "modules": [
+    "config",
+    "drawing"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "Preverite",
+      "steps": [
+        "Preverite, ali je vrednost v pravem polju (mm) in brez napake validacije.",
+        "Kliknite iz polja ali pritisnite Enter, da se vnos potrdi.",
+        "Pri 2D/3D preklopu počakajte na osvežitev pogleda.",
+        "Če uporabljate napredni 2D urejevalnik ovir, po premiku uporabite preračun/generiranje, kjer je to potrebno."
+      ]
+    },
+    {
+      "tips": [
+        "Če osnutek dela čudno, preverite \"Nadaljuj zadnji izris\" ali začnite nov izris."
+      ]
+    }
+  ],
+  "related": [
+    "config-fence",
+    "drawing-2d-3d"
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "id": "portals-overview",
+  "category": "portals",
+  "title": "Portali: Stranka, Pisarniško, Monter",
+  "summary": "Kdo uporablja kateri portal in kako poteka pot od povpraševanja do montaže.",
+  "keywords": [
+    "portal",
+    "pisarniško",
+    "monter",
+    "stranka",
+    "prijava",
+    "PIN",
+    "geslo",
+    "vloga"
+  ],
+  "modules": [
+    "portals"
+  ],
+  "ui": [
+    "#btn-portal-menu",
+    "#portal-auth-form"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "Stranka",
+      "body": [
+        "Stranka uporablja izris/konfigurator brez prijave v pisarniški sistem. Pošlje povpraševanje in prejme povzetek/komunikacijo."
+      ]
+    },
+    {
+      "title": "Pisarniško",
+      "body": [
+        "Pisarniško upravlja povpraševanja (POV), jih prenese v projekt/model, pripravi ponudbo in delovne naloge. Dostop je zaščiten z geslom."
+      ]
+    },
+    {
+      "title": "Monter",
+      "body": [
+        "Monter vidi delovne naloge, dokumentacijo, meritve in predajo. Monter nima vpogleda v cene. Dostop je zaščiten s PIN."
+      ]
+    },
+    {
+      "tips": [
+        "Če se portal ne odpre, preverite pravilno vlogo (Stranka/Monter/Pisarna) in poverilnice."
+      ]
+    }
+  ],
+  "related": [
+    "portals-office",
+    "portals-installer",
+    "start-first-project"
+  ]
+}

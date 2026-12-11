@@ -1483,30 +1483,32 @@
   </div>
 </div>
 
-<!-- Modal: pomoč -->
+<!-- Modal: pomoč / Help Center -->
 <div class="modal" role="dialog" aria-modal="true" id="modal-help">
-  <div class="modal-box wide">
-    <h3>Roksal WPC Studio – potek dela</h3>
-    <div class="row" style="margin-bottom:8px">
-      <input type="text" id="help-search" class="grow" placeholder="Išči po navodilih, pravilih in bližnjicah (npr. kalibracija, razrez, kote) …" aria-label="Iskanje v pomoči">
+  <div class="modal-box wide help-modal-box">
+    <div class="help-header">
+      <div>
+        <div class="help-eyebrow">ROKSAL WPC Studio</div>
+        <h3>Center za pomoč</h3>
+        <p class="muted help-sub">Navodila, merjenje, konfigurator, izvozi in reševanje težav. Vsebina je v slovenščini in ločena od kode aplikacije.</p>
+      </div>
+      <button type="button" class="btn small" id="help-close" aria-label="Zapri pomoč">Zapri</button>
+    </div>
+
+    <div class="help-search-row">
+      <input type="text" id="help-search" class="grow" placeholder="Išči pomoč (npr. višina ograje, razmik stebrov, vrata, PDF, prijava monter) …" aria-label="Iskanje v pomoči">
       <span id="help-search-stat" class="muted"></span>
     </div>
-    <ol class="help-steps">
-      <li><b>Meritve</b> – vnesite mere objekta ročno (mm/cm/m), z laserskim merilnikom ali iz fotografije (kalibrirano, označeno kot ocenjeno). Podpira dolžine, diagonale, kote, naklone, višinske razlike, verige odsekov, površine/obsege in koordinatne točke.</li>
-      <li><b>Risanje in geometrija</b> – narišite konstrukcijo v tlorisu, pogledu, prerezu ali detajlu. Orodja za črte, polilinije, kroge, loke, izreze, vzporednice, razdelitev, zrcaljenje … Sloji po materialih, snap, undo/redo.</li>
-      <li><b>Kote</b> – vodoravne, navpične, poševne, verižne, kotne, radiji/premeri, višinske kote in oznake materialov/pritrditev. <b>Dvoklik na koto</b> spremeni vrednost in geometrija se prilagodi – risba, količine in kosovnica se posodobijo samodejno.</li>
-      <li><b>Konstrukcije WPC</b> – generator ograje in terase: parametri (dolžine iz meritev, profili, razmiki) → celotna geometrija s kotami, kosovnica, koraki montaže in normativna opozorila.</li>
-      <li><b>Izhodi</b> – tehnične risbe (tloris/pogled/prerez/detajl) z naslovno tabelo za tisk ali PDF, kosovnica (CSV), optimiziran razrez z vizualizacijo palic in odpadom, podatki za montažo.</li>
-    </ol>
-    <h4>Ključna pravila</h4>
-    <ul>
-      <li>Vse mere so vezane na geometrijo modela (asociativne kote).</li>
-      <li>Mere iz fotografije so vedno <b>ocenjene (≈)</b> in niso podlaga za natančen razrez – program jih privzeto izloči iz razreza.</li>
-      <li>Fotografija zahteva znano referenčno mero ali perspektivno kalibracijo s štirimi točkami.</li>
-    </ul>
-    <h4>Bližnjice</h4>
-    <p class="hint">L črta · P polilinija · R pravokotnik · C krog · A lok · D vodoravna kota · T verižna kota · G kotna kota · E višinska kota · O oznaka · M premik · X kopija · F8 pravokotno · F7 mreža · F3 snap · Ctrl+Z razveljavi · Ctrl+Shift+Z uveljavi · Delete briši · Esc prekliči</p>
-    <div class="row right">
+
+    <div class="help-layout">
+      <nav class="help-nav" id="help-nav" aria-label="Kategorije pomoči"></nav>
+      <div class="help-main">
+        <div class="help-list" id="help-list" aria-label="Seznam navodil"></div>
+        <div class="help-detail" id="help-detail" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <div class="help-footer row right">
       <button type="button" class="btn" id="btn-keys">Bližnjice (Shift+?)</button>
       <button type="button" class="btn" id="btn-tour">Voden ogled</button>
       <button type="button" class="btn" id="btn-welcome">Pozdravni zaslon</button>
@@ -1515,7 +1517,6 @@
         <select id="set-lang"><option value="sl">SL</option><option value="en">EN</option><option value="hr">HR</option><option value="de">DE</option></select>
       </label>
       <button type="button" class="btn" id="btn-errlog" title="Prenesi poročilo o napakah za podporo">Poročilo o napakah</button>
-      <button type="button" class="btn" id="help-close">Razumem</button>
     </div>
   </div>
 </div>

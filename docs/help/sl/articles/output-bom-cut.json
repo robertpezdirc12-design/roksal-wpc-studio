@@ -1,0 +1,40 @@
+{
+  "id": "output-bom-cut",
+  "category": "output",
+  "title": "Kosovnica (BOM) in razrez",
+  "summary": "Pregled količin, razreza in omejitev ocenjenih mer.",
+  "keywords": [
+    "BOM",
+    "kosovnica",
+    "razrez",
+    "cut",
+    "količine",
+    "odpadek"
+  ],
+  "modules": [
+    "output",
+    "cutplan",
+    "studio"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "Kosovnica",
+      "body": [
+        "Kosovnica prikaže orientacijske/izračunane količine glede na vnesene parametre. Pred naročilom količine preverite glede na realno stanje na objektu."
+      ]
+    },
+    {
+      "title": "Razrez",
+      "body": [
+        "Razrez optimira dolžine elementov. Mere, označene kot ocenjene (npr. iz fotografije), niso podlaga za končni razrez."
+      ],
+      "warning": "Rezultat je tehnična pomoč. Končno preverbo mer in količin opravi izvajalec."
+    }
+  ],
+  "related": [
+    "measure-basics",
+    "output-pdf-share"
+  ]
+}

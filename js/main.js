@@ -279,9 +279,9 @@ function boot() {
   }).catch(() => { /* tiho */ });
   // pravno obvestilo (pogoji uporabe, politika zasebnosti)
   document.getElementById('btn-pravno')?.addEventListener('click', () => document.getElementById('modal-pravno')?.classList.add('open'));
-  // zaščita pred dvojnimi kliki, varovalo ob zaprtju (beforeunload) in iskalnika v pomoči/dokumentaciji
+  // zaščita pred dvojnimi kliki, varovalo ob zaprtju (beforeunload)
   initActionGuardsAndSafety();
-  initHelpAndDocSearch();
+  import('./help.js').then(m => m.initHelp()).catch(() => { initHelpAndDocSearch(); });
   document.getElementById('pravno-close')?.addEventListener('click', () => document.getElementById('modal-pravno')?.classList.remove('open'));
   // aktivni pogled: prvi zapolnjeni (generatorji ustvarijo svoje poglede)
   const curView = state.views.find(v => v.id === state.activeView);
@@ -1600,8 +1600,10 @@ function wireModals() {
     document.querySelector('.tab-btn[data-tab="out"]')?.click();
     document.querySelector('.osub[data-o="qc"]')?.click();
   });
-  el('btn-help')?.addEventListener('click', () => el('modal-help').classList.add('open'));
-  el('help-close')?.addEventListener('click', () => el('modal-help').classList.remove('open'));
+  el('btn-help')?.addEventListener('click', () => {
+    import('./help.js').then(m => m.openHelpCenter()).catch(() => el('modal-help')?.classList.add('open'));
+  });
+  el('help-close')?.addEventListener('click', () => el('modal-help')?.classList.remove('open'));
   const syncQuoteMetaUI = () => {
     const set = (id, val) => { const n = el(id); if (n && document.activeElement !== n && n.value !== (val || '')) n.value = val || ''; };
     set('q-client', state.project.client || '');
@@ -2433,27 +2435,11 @@ function initActionGuardsAndSafety() {
   }
 }
 
-// ---- iskalnik v Pomoči in Dokumentaciji (#11) ----
+// ---- iskalnik v Dokumentaciji (pomoč ima lasten Help Center modul) ----
 function initHelpAndDocSearch() {
   el('doc-search')?.addEventListener('input', () => {
     import('./dokumentacija.js').then(m => m.renderDocSet && m.renderDocSet()).catch(() => {});
   });
-  const hs = el('help-search');
-  if (hs) {
-    hs.addEventListener('input', () => {
-      const q = (hs.value || '').trim().toLowerCase();
-      const box = el('modal-help');
-      if (!box) return;
-      let shown = 0;
-      box.querySelectorAll('.help-steps li, ul li, .help-searchable').forEach(node => {
-        const hit = !q || node.textContent.toLowerCase().includes(q);
-        node.style.display = hit ? '' : 'none';
-        if (hit) shown++;
-      });
-      const stat = el('help-search-stat');
-      if (stat) stat.textContent = q ? `Najdenih razdelkov: ${shown}` : '';
-    });
-  }
 }
 
 function parseDeckObstacleRows(text) {

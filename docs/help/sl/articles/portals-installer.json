@@ -1,0 +1,41 @@
+{
+  "id": "portals-installer",
+  "category": "portals",
+  "title": "Monter: delovni nalog in predaja",
+  "summary": "Kako monter odpre nalog, preveri dokumentacijo in izpolni predajo.",
+  "keywords": [
+    "monter",
+    "nalog",
+    "delovni nalog",
+    "montaža",
+    "predaja",
+    "kontrolni seznam"
+  ],
+  "modules": [
+    "portals",
+    "installer"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "Na terenu",
+      "steps": [
+        "Prijavite se v portal Monter.",
+        "Odprite dodeljeni delovni nalog.",
+        "Preverite naslov, meritve, dokumentacijo in opombe.",
+        "Po montaži izpolnite kontrolni seznam/predajo, če je nalog v tem stanju."
+      ]
+    },
+    {
+      "tips": [
+        "Če podatkov ne vidite ali so zastareli, osvežite pogled in preverite povezavo."
+      ],
+      "warning": "Monterski portal ne prikazuje cen. Za komercialne podatke je odgovorna pisarna."
+    }
+  ],
+  "related": [
+    "portals-overview",
+    "trouble-sync"
+  ]
+}

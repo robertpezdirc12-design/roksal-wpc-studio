@@ -1,0 +1,51 @@
+{
+  "id": "output-pdf-share",
+  "category": "output",
+  "title": "PDF, deljenje in povpraševanje",
+  "summary": "Kako ustvariti PDF/povzetek in poslati povpraševanje.",
+  "keywords": [
+    "PDF",
+    "izvoz",
+    "deli",
+    "share",
+    "povpraševanje",
+    "povzetek",
+    "tehnični list"
+  ],
+  "modules": [
+    "output",
+    "portal",
+    "pdf"
+  ],
+  "ui": [
+    "#cp-send",
+    "#btn-export"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "Strankarski izris",
+      "steps": [
+        "V povzetku preverite mere, sistem in opombe.",
+        "Prenesite PDF/povzetek ali uporabite deljenje, če je na voljo.",
+        "Izpolnite kontaktne podatke in pošljite povpraševanje."
+      ]
+    },
+    {
+      "title": "Studio izvozi",
+      "body": [
+        "V studiu so glede na kontekst na voljo izvozi (npr. PDF, DXF, IFC, STEP/STL/3MF, CSV/BOM). Uporabite format, ki ga potrebuje prejemnik (PDF za pregled, DXF/IFC/STEP za tehnično delo)."
+      ]
+    },
+    {
+      "tips": [
+        "Pred izvozom preverite, da so mere končne in da je izbran pravi modul/pogled."
+      ]
+    }
+  ],
+  "related": [
+    "output-bom-cut",
+    "portals-overview"
+  ]
+}

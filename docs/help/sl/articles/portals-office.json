@@ -1,0 +1,43 @@
+{
+  "id": "portals-office",
+  "category": "portals",
+  "title": "Pisarniško: povpraševanje v projekt (POV)",
+  "summary": "Kako pisarna odpre POV in ga prenese v model/projekt.",
+  "keywords": [
+    "pisarna",
+    "POV",
+    "povpraševanje",
+    "prenesi v projekt",
+    "model",
+    "ponudba"
+  ],
+  "modules": [
+    "pisarna",
+    "portals"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "Pregled POV",
+      "steps": [
+        "V Pisarniškem odprite Povpraševanja.",
+        "Odprite POV za ogled kontaktnih podatkov, mer in opombe.",
+        "Če je POV pripravljen za obdelavo, uporabite **Prenesi v projekt** (ali enakovreden ukaz)."
+      ]
+    },
+    {
+      "title": "Po prenosu",
+      "body": [
+        "Program odpre model/projekt in prikaže kontekst uvoza. Preverite mere, sistem in dodatne zahteve, nato nadaljujte s ponudbo/dokumentacijo."
+      ]
+    },
+    {
+      "warning": "Pred pošiljanjem ponudbe preverite, da so uvoženi podatki skladni z dejanskim željenim sistemom."
+    }
+  ],
+  "related": [
+    "portals-overview",
+    "output-pdf-share"
+  ]
+}
