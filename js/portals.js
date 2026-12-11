@@ -3442,6 +3442,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
   const _edTerrainDKeys = ['terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm'];
   const _edCurDelta = Math.max(0, Math.round(+_cpState[_edTerrainDKeys[editorSeg]] || 0));
   const _edTerrainIsSlope = _cpState.terrain === 'slope' || _cpState.terrain === 'steps';
+  const _edGateW = Math.max(600, Math.min(4000, Math.round(+_cpState.gateWidthMm || 1000)));
   const editorTools = ((step === 2 || step === 3) && isFence && _cpState.editorMode) ? `
         <div class="cp-editor-tools" aria-label="Orodja naprednega urejevalnika">
           <span class="cp-editor-tools-label">Orodja:</span>
@@ -3455,7 +3456,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           ${step === 3 ? `<span class="cp-editor-quick-group">
             <label class="cp-editor-quick-h" title="Višina izbrane stranice (mm)">Višina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input type="number" min="400" max="4000" step="50" value="${_edCurSegH}" data-cp-seg-height="${editorSeg}" aria-label="Višina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>
             ${_edTerrainIsSlope ? `<label class="cp-editor-quick-h" title="Naklon/stopnica za izbrano stranico (mm)">Δ ${segKeys.length>1 ? segKeys[editorSeg] : 'teren'} <input id="cp-editor-terrain-delta" type="number" min="0" max="5000" step="10" value="${_edCurDelta}" data-cp-editor-terrain-delta="${editorSeg}" aria-label="Naklon stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>` : ''}
-            ${et === 'gate' ? `<label class="cp-editor-quick-h" title="Tip vrat">Vrata <select id="cp-editor-gate-type" aria-label="Tip vrat"><option value="walk" ${(_cpState.gateType||'walk')==='walk'?'selected':''}>Enokrilna/peš</option><option value="drive" ${_cpState.gateType==='drive'?'selected':''}>Dvokrilna/vozna</option></select></label><label class="cp-editor-quick-h" title="Smer odpiranja vrat">Odpiranje <select id="cp-editor-gate-hinge" aria-label="Odpiranje vrat"><option value="left" ${(_cpState.gateHinge||'left')==='left'?'selected':''}>Levo</option><option value="right" ${_cpState.gateHinge==='right'?'selected':''}>Desno</option></select></label>` : ''}
+            ${et === 'gate' ? `<label class="cp-editor-quick-h" title="Širina vrat (mm)">Širina vrat <input id="cp-editor-gate-width" type="number" min="600" max="4000" step="50" value="${_edGateW}" aria-label="Širina vrat (mm)"><span>mm</span></label><label class="cp-editor-quick-h" title="Tip vrat">Tip <select id="cp-editor-gate-type" aria-label="Tip vrat"><option value="walk" ${(_cpState.gateType||'walk')==='walk'?'selected':''}>Enokrilna/peš</option><option value="drive" ${_cpState.gateType==='drive'?'selected':''}>Dvokrilna/vozna</option></select></label><label class="cp-editor-quick-h" title="Smer odpiranja vrat">Odpiranje <select id="cp-editor-gate-hinge" aria-label="Odpiranje vrat"><option value="left" ${(_cpState.gateHinge||'left')==='left'?'selected':''}>Levo</option><option value="right" ${_cpState.gateHinge==='right'?'selected':''}>Desno</option></select></label>` : ''}
           </span>` : ''}
         </div>
         <p class="cp-editor-hint">Namig: povleci ročice na predogledu za dolžino/segment. Klik na oznako strani izbere segment. ${_cpState._editorTool === 'gate' ? 'Orodje Vrata je aktivno — klik na polje postavi/premakne vrata.' : 'Za postavitev vrat izberi orodje Vrata, nato klikni polje.'}${segKeys.length > 1 ? ' Izberi stranico za urejanje.' : ''}</p>` : '';
@@ -4184,6 +4185,7 @@ function renderCustomerPortal() {
   el('cp-dim2')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.widthOrHeightMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-dim2'); });
   el('cp-has-gate')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.hasGate = !!e.target.checked; rerenderKeepFocus('cp-has-gate'); });
   el('cp-gate-width')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.gateWidthMm = Math.max(600, Math.min(4000, +e.target.value || 1000)); rerenderKeepFocus('cp-gate-width'); });
+  el('cp-editor-gate-width')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateWidthMm = Math.max(600, Math.min(4000, +e.target.value || 1000)); saveCustomerDraft(); rerenderKeepFocus('cp-editor-gate-width'); });
   el('cp-gate-type')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateType = e.target.value === 'drive' ? 'drive' : 'walk'; saveCustomerDraft(); rerenderKeepFocus('cp-gate-type'); });
   el('cp-gate-hinge')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateHinge = e.target.value === 'right' ? 'right' : 'left'; saveCustomerDraft(); rerenderKeepFocus('cp-gate-hinge'); });
   el('cp-editor-gate-type')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateType = e.target.value === 'drive' ? 'drive' : 'walk'; saveCustomerDraft(); rerenderKeepFocus('cp-editor-gate-type'); });
@@ -4288,7 +4290,7 @@ function renderCustomerPortal() {
     if (!stepChanged) window.scrollTo(0, scrollY);
     const afterRender = () => {
       if (tool === 'dims') { if (!focusEl(dimId)) focusEl('cp-len'); return; }
-      if (tool === 'gate') { focusEl('cp-gate-width'); return; }
+      if (tool === 'gate') { if (!focusEl('cp-editor-gate-width')) focusEl('cp-gate-width'); return; }
       if (tool === 'fields') {
         const segs = [...document.querySelectorAll('.cp-seg-advanced')];
         const target = segs[segIdx] || segs[0];
