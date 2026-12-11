@@ -2321,6 +2321,8 @@ function buildLiveWoodCoreSVG(st) {
       <line x1="${hingeX.toFixed(1)}" y1="${(gTopY+10).toFixed(1)}" x2="${hingeX.toFixed(1)}" y2="${(gBotY-10).toFixed(1)}" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.75"/>
       <circle cx="${hingeX.toFixed(1)}" cy="${(gTopY+16).toFixed(1)}" r="1.8" fill="#cbd5e1"/><circle cx="${hingeX.toFixed(1)}" cy="${(gBotY-16).toFixed(1)}" r="1.8" fill="#cbd5e1"/>
       <path d="M ${hingeX.toFixed(1)} ${midY.toFixed(1)} A ${swingR.toFixed(1)} ${swingR.toFixed(1)} 0 0 ${hingeLeft?0:1} ${(hingeX + swingDir*swingR).toFixed(1)} ${(midY - swingR*0.55).toFixed(1)}" fill="none" stroke="#7dd3fc" stroke-width="0.9" stroke-dasharray="3,2" opacity="0.7"/>
+      <line x1="${hingeX.toFixed(1)}" y1="${(gTopY+12).toFixed(1)}" x2="${(hingeX + swingDir*swingR).toFixed(1)}" y2="${(midY - swingR*0.55).toFixed(1)}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,2" opacity="0.55"/>
+      <line x1="${hingeX.toFixed(1)}" y1="${(gBotY-12).toFixed(1)}" x2="${(hingeX + swingDir*swingR).toFixed(1)}" y2="${(midY - swingR*0.55 + (gBotY-gTopY-24)*0.15).toFixed(1)}" stroke="#e2e8f0" stroke-width="0.8" stroke-dasharray="3,2" opacity="0.35"/>
       <circle cx="${knobX.toFixed(1)}" cy="${midY.toFixed(1)}" r="3.2" fill="#f8fafc"/>
       <rect x="${(knobX - 6).toFixed(1)}" y="${(midY-1.5).toFixed(1)}" width="7" height="3" rx="1" fill="#f8fafc"/>
       <text x="${(gx + gw/2).toFixed(1)}" y="${(midY+10).toFixed(1)}" text-anchor="middle" fill="#f8fafc" font-size="7.2" font-family="system-ui,sans-serif">VRATA</text>
