@@ -30,6 +30,7 @@ Parametrična spletna aplikacija za načrtovanje WPC teras, ograj, stopnic, fasa
 
 Aplikacija vključuje tokove za **Pisarno**, **Monterja** in **Stranko**. Strežniške funkcije v `api/` obravnavajo dostop, deljenje ponudb, povpraševanja, delovne naloge, naročnine na e-novice, AI-zahtevke in izbrane izvoze. Razpoložljivost funkcij je odvisna od nastavitev okolja in centralne hrambe.
 
+- Prijavljena strežniška seja Pisarne ali Monterja na javnem vstopu (`/`) ne vsili Studia; notranji portal se odpre le ob eksplicitnem namenu (npr. `/portal`, `/monter`, `?portal=...`, OAuth povratek) ali prek gumba na domači strani.
 - Povpraševanje (POV) se lahko prenese v Studio (**Prenesi v projekt**) z ohranjenim kontekstom (ID/stranka/kategorija) in fokusom na ustrezen generator/parametre.
 - Deljiva ponudba lahko vsebuje podpisni tok, stanje ponudbe in plačilne podatke; UPN QR se sestavi v `js/share.js`. Stripe je odvisen od konfigurirane povezave.
 - Strežniški API uporablja preverjanje izvora, vloge/seje in omejevanje zahtevkov. To ne pomeni, da je vsak način elektronskega podpisa kvalificiran ali pravno enakovreden lastnoročnemu podpisu.
