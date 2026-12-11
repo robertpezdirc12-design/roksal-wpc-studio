@@ -2321,8 +2321,7 @@ function buildLiveWoodCoreSVG(st) {
       <line x1="${hingeX.toFixed(1)}" y1="${(gTopY+10).toFixed(1)}" x2="${hingeX.toFixed(1)}" y2="${(gBotY-10).toFixed(1)}" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.75"/>
       <circle cx="${hingeX.toFixed(1)}" cy="${(gTopY+16).toFixed(1)}" r="1.8" fill="#cbd5e1"/><circle cx="${hingeX.toFixed(1)}" cy="${(gBotY-16).toFixed(1)}" r="1.8" fill="#cbd5e1"/>
       <path d="M ${hingeX.toFixed(1)} ${midY.toFixed(1)} A ${swingR.toFixed(1)} ${swingR.toFixed(1)} 0 0 ${hingeLeft?0:1} ${(hingeX + swingDir*swingR).toFixed(1)} ${(midY - swingR*0.55).toFixed(1)}" fill="none" stroke="#7dd3fc" stroke-width="0.9" stroke-dasharray="3,2" opacity="0.7"/>
-      <line x1="${hingeX.toFixed(1)}" y1="${(gTopY+12).toFixed(1)}" x2="${(hingeX + swingDir*swingR).toFixed(1)}" y2="${(midY - swingR*0.55).toFixed(1)}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,2" opacity="0.55"/>
-      <line x1="${hingeX.toFixed(1)}" y1="${(gBotY-12).toFixed(1)}" x2="${(hingeX + swingDir*swingR).toFixed(1)}" y2="${(midY - swingR*0.55 + (gBotY-gTopY-24)*0.15).toFixed(1)}" stroke="#e2e8f0" stroke-width="0.8" stroke-dasharray="3,2" opacity="0.35"/>
+      <polygon points="${hingeX.toFixed(1)},${(gTopY+12).toFixed(1)} ${(hingeX + swingDir*swingR).toFixed(1)},${(midY - swingR*0.55).toFixed(1)} ${(hingeX + swingDir*swingR*0.92).toFixed(1)},${(midY + swingR*0.18).toFixed(1)} ${hingeX.toFixed(1)},${(gBotY-12).toFixed(1)}" fill="#e2e8f0" fill-opacity="0.08" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,2" opacity="0.7"/>
       <circle cx="${knobX.toFixed(1)}" cy="${midY.toFixed(1)}" r="3.2" fill="#f8fafc"/>
       <rect x="${(knobX - 6).toFixed(1)}" y="${(midY-1.5).toFixed(1)}" width="7" height="3" rx="1" fill="#f8fafc"/>
       <text x="${(gx + gw/2).toFixed(1)}" y="${(midY+10).toFixed(1)}" text-anchor="middle" fill="#f8fafc" font-size="7.2" font-family="system-ui,sans-serif">VRATA</text>
@@ -3233,11 +3232,11 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           </div>
           <div class="cp-fields-grid" aria-label="Polja ${segLabel}">${chips}</div>
           <details class="cp-baywidths" ${seg.customWidths ? 'open' : ''}>
-            <summary>Širine polj (mm) ${seg.customWidths ? '<em>· ročno</em>' : '<span class="muted">(enakomerno)</span>'}</summary>
+            <summary>Širine polj · paneli (mm) ${seg.customWidths ? '<em>· ročno</em>' : '<span class="muted">(enakomerno)</span>'}</summary>
             <div class="cp-baywidths-grid">${widthInputs}</div>
             <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               <button type="button" class="btn small" data-cp-baywidths-equal="${seg.idx}">Poravnaj enakomerno</button>
-              <span class="muted" style="font-size:11px">Zadnje polje samodejno prevzame preostanek dolžine segmenta.</span>
+              <span class="muted" style="font-size:11px">Zadnje polje prevzame preostanek ${(_cpState.hasGate && Math.round(+_cpState.gateSegment||0)===seg.idx) ? 'uporabne dolžine (brez odprtine za vrata)' : 'dolžine segmenta'}.</span>
             </div>
           </details>
         </div>`;
