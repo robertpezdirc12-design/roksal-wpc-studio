@@ -2905,6 +2905,12 @@ body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{mi
 .cp-seg-ctrl input{font-size:12px;padding:6px 8px;border:1px solid #dbe3ee;border-radius:8px;background:#fff}
 .cp-seg-bays{display:flex;gap:4px;align-items:center}
 .cp-seg-bays .btn.small{min-width:30px;padding:6px 8px;line-height:1}
+.cp-baywidths{margin-top:8px;border:1px solid #e2e8f0;border-radius:10px;padding:6px 8px;background:#fbfdff}
+.cp-baywidths summary{cursor:pointer;font-size:12px;color:#334155;font-weight:600}
+.cp-baywidths summary em{color:#b45309;font-style:normal;font-weight:700}
+.cp-baywidths-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.cp-bayw{display:flex;flex-direction:column;gap:2px;font-size:11px;color:#64748b}
+.cp-bayw input{font-size:12px;padding:5px 7px;border:1px solid #dbe3ee;border-radius:8px;background:#fff}
 .cp-seg-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:#e2e8f0;font-size:11px;color:#334155;margin-right:4px}
 .cp-step-help{font-size:12px;color:#64748b;margin:-2px 0 10px;line-height:1.45}
 .cp-mount-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}

@@ -1129,10 +1129,12 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
     const dC = Math.max(0, +inq.terrainDeltaCMm || 0);
     const segH = [Math.max(0,+inq.segHeightMm||0), Math.max(0,+inq.segHeightBMm||0), Math.max(0,+inq.segHeightCMm||0)];
     const segBC = [Math.max(0,Math.round(+inq.segBayCountA||0)), Math.max(0,Math.round(+inq.segBayCountB||0)), Math.max(0,Math.round(+inq.segBayCountC||0))];
+    const segBW = [inq.segBayWidthsA, inq.segBayWidthsB, inq.segBayWidthsC];
     const segBase = (len, idx, angle) => {
       const o = { length: len, angle, slope: +slopePct([dA,dB,dC][idx] || 0, len).toFixed(3), mode: terrainMode };
       if (segH[idx] >= 400) o.height = Math.round(segH[idx]);
-      if (segBC[idx] >= 1) o.bayCount = segBC[idx];
+      if (Array.isArray(segBW[idx]) && segBW[idx].length) o.bayWidths = segBW[idx].map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60);
+      else if (segBC[idx] >= 1) o.bayCount = segBC[idx];
       return o;
     };
     const segments = shape === 'U'
@@ -1146,7 +1148,24 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
     const gateW = Math.max(600, Math.min(segLenForGate - 200, Number(inq.gateWidthMm) || 1000));
     let gatePos = Math.max(100, Math.round((segLenForGate - gateW) / 2));
     if (Number.isFinite(+inq.gateBayIndex) && +inq.gateBayIndex >= 0) {
-      const bayPos = Math.round((+inq.gateBayIndex) * postSpacingMax);
+      const nBays = Math.max(1, (Array.isArray(segBW[gateSeg]) && segBW[gateSeg].length) ? segBW[gateSeg].length : (segBC[gateSeg] >= 1 ? segBC[gateSeg] : Math.ceil(Math.max(1, segLenForGate - gateW) / postSpacingMax)));
+      const widths = (Array.isArray(segBW[gateSeg]) && segBW[gateSeg].length === nBays)
+        ? segBW[gateSeg].map(v=>Math.max(100,+v||0))
+        : Array.from({length:nBays}, () => segLenForGate / nBays);
+      const usable = Math.max(1, segLenForGate - gateW);
+      const fixed = widths.slice(0,-1).reduce((a,b)=>a+b,0);
+      const last = usable - fixed;
+      let scaled;
+      if (last >= 100 || widths.length === 1) {
+        scaled = widths.length === 1 ? [usable] : [...widths.slice(0,-1), last];
+      } else {
+        const sumW = widths.reduce((a,b)=>a+b,0) || 1;
+        scaled = widths.map(w => (w/sumW) * usable);
+        scaled[scaled.length-1] += (usable - scaled.reduce((a,b)=>a+b,0));
+      }
+      const boundaries = [0]; for (let k=0;k<nBays;k++) boundaries.push(boundaries[k] + scaled[k]);
+      const k = Math.max(0, Math.min(nBays, Math.round(+inq.gateBayIndex)));
+      const bayPos = Math.round(boundaries[k] || 0);
       gatePos = Math.max(100, Math.min(Math.max(100, segLenForGate - gateW - 100), bayPos));
     }
     const gates = inq.hasGate && segLenForGate >= gateW + 200
@@ -1395,6 +1414,9 @@ const CP_DEFAULT_STATE = {
   segBayCountA: 0,
   segBayCountB: 0,
   segBayCountC: 0,
+  segBayWidthsA: null,
+  segBayWidthsB: null,
+  segBayWidthsC: null,
   showBom: false,
   previewMode: '2d', // 2d | 3d
   submitStep: 1, // 1=povzetek, 2=kontakt+pošlji
@@ -1411,7 +1433,7 @@ const CP_DRAFT_LS_KEY = 'roksal-cp-draft-ls-v1';
 const CP_DRAFT_MAX_UNDO = 40;
 
 function cpDraftSnapshot() {
-  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
+  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','segBayWidthsA','segBayWidthsB','segBayWidthsC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
   const o = {};
   keep.forEach((k) => { o[k] = _cpState[k]; });
   o.draftSavedAt = Date.now();
@@ -1443,7 +1465,7 @@ function cpLoadDraft() {
 
 function cpApplyDraft(d) {
   if (!d) return;
-  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
+  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','segBayWidthsA','segBayWidthsB','segBayWidthsC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
   keep.forEach((k) => { if (d[k] !== undefined) _cpState[k] = d[k]; });
   _cpState.draftSavedAt = d.draftSavedAt || Date.now();
   const cat = findCategoryByIdOrSlug(_cpState.category) || CP_CATEGORIES[0];
@@ -1684,6 +1706,9 @@ export function applySharedCustomerConfig(rawConfig = null) {
       if (cfg.bcA != null) _cpState.segBayCountA = bounded(cfg.bcA, 0, 60) || 0;
       if (cfg.bcB != null) _cpState.segBayCountB = bounded(cfg.bcB, 0, 60) || 0;
       if (cfg.bcC != null) _cpState.segBayCountC = bounded(cfg.bcC, 0, 60) || 0;
+      if (Array.isArray(cfg.bwA)) _cpState.segBayWidthsA = cfg.bwA.map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60);
+      if (Array.isArray(cfg.bwB)) _cpState.segBayWidthsB = cfg.bwB.map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60);
+      if (Array.isArray(cfg.bwC)) _cpState.segBayWidthsC = cfg.bwC.map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60);
       if (cfg.gb != null && Number.isFinite(+cfg.gb)) _cpState.gateBayIndex = Math.round(+cfg.gb);
       if (cfg.gs != null && Number.isFinite(+cfg.gs)) _cpState.gateSegment = Math.max(0, Math.min(2, Math.round(+cfg.gs)));
       if (cfg.ps != null && Number.isFinite(+cfg.ps)) _cpState.postSpacingMm = Math.max(1200, Math.min(2400, Math.round(+cfg.ps)));
@@ -1746,6 +1771,9 @@ export function buildCustomerConfigLink() {
     bcA: _cpState.segBayCountA || 0,
     bcB: _cpState.segBayCountB || 0,
     bcC: _cpState.segBayCountC || 0,
+    bwA: Array.isArray(_cpState.segBayWidthsA) && _cpState.segBayWidthsA.length ? _cpState.segBayWidthsA : null,
+    bwB: Array.isArray(_cpState.segBayWidthsB) && _cpState.segBayWidthsB.length ? _cpState.segBayWidthsB : null,
+    bwC: Array.isArray(_cpState.segBayWidthsC) && _cpState.segBayWidthsC.length ? _cpState.segBayWidthsC : null,
     gb: Number.isFinite(+_cpState.gateBayIndex) ? +_cpState.gateBayIndex : -1,
     gs: Math.max(0, Math.min(2, Math.round(+_cpState.gateSegment || 0))),
     ps: Math.max(1200, Math.min(2400, Math.round(+_cpState.postSpacingMm || 1800))),
@@ -2012,12 +2040,34 @@ function fenceSegmentsInfo(st) {
   const spacing = Math.max(1200, Math.min(2400, +st.postSpacingMm || 1800));
   const segHeights = [Math.max(0,+st.segHeightMm||0), Math.max(0,+st.segHeightBMm||0), Math.max(0,+st.segHeightCMm||0)];
   const segBayCounts = [Math.max(0,Math.round(+st.segBayCountA||0)), Math.max(0,Math.round(+st.segBayCountB||0)), Math.max(0,Math.round(+st.segBayCountC||0))];
+  const segBayWidthsArr = [st.segBayWidthsA, st.segBayWidthsB, st.segBayWidthsC];
   let globalBay = 0;
   for (const seg of segs) {
     const forced = segBayCounts[seg.idx] || 0;
-    seg.bays = forced >= 1 ? Math.max(1, Math.min(60, forced)) : Math.max(1, Math.ceil(seg.len / spacing));
+    const custom = Array.isArray(segBayWidthsArr[seg.idx]) ? segBayWidthsArr[seg.idx].map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0) : null;
+    if (custom && custom.length >= 1) {
+      seg.bays = Math.max(1, Math.min(60, custom.length));
+      const slice = custom.slice(0, seg.bays).map(w => Math.max(100, w));
+      const fixed = slice.slice(0, -1).reduce((a,b)=>a+b,0);
+      const last = seg.len - fixed;
+      if (last >= 100 || slice.length === 1) {
+        seg.bayWidths = slice.length === 1 ? [seg.len] : [...slice.slice(0,-1), last];
+      } else {
+        const sum = slice.reduce((a,b)=>a+b,0) || 1;
+        seg.bayWidths = slice.map(w => Math.round((w / sum) * seg.len));
+        seg.bayWidths[seg.bayWidths.length-1] += (seg.len - seg.bayWidths.reduce((a,b)=>a+b,0));
+      }
+      seg.bayW = Math.round(seg.len / seg.bays);
+      seg.customWidths = true;
+    } else {
+      seg.bays = forced >= 1 ? Math.max(1, Math.min(60, forced)) : Math.max(1, Math.ceil(seg.len / spacing));
+      seg.bayW = Math.round(seg.len / seg.bays);
+      seg.bayWidths = Array.from({ length: seg.bays }, () => seg.bayW);
+      const sum2 = seg.bayWidths.reduce((a,b)=>a+b,0);
+      seg.bayWidths[seg.bayWidths.length-1] += (seg.len - sum2);
+      seg.customWidths = false;
+    }
     seg.bayStart = globalBay;
-    seg.bayW = Math.round(seg.len / seg.bays);
     seg.heightMm = segHeights[seg.idx] >= 400 ? Math.round(segHeights[seg.idx]) : 0;
     seg.bayCountOverride = forced >= 1 ? seg.bays : 0;
     globalBay += seg.bays;
@@ -2132,12 +2182,17 @@ function buildLiveWoodCoreSVG(st) {
     for (const sl of segLayouts) {
       const local = globalIdx - sl.bayStart;
       if (local >= 0 && local < sl.bays) {
-        const bw = sl.w / sl.bays;
-        return { x: sl.x + local * bw, w: bw, seg: sl, local };
+        const widths = (Array.isArray(sl.bayWidths) && sl.bayWidths.length === sl.bays) ? sl.bayWidths : Array.from({length: sl.bays}, () => sl.len / Math.max(1, sl.bays));
+        const total = widths.reduce((a,b)=>a+b,0) || sl.len || 1;
+        let xOff = 0;
+        for (let i=0;i<local;i++) xOff += (widths[i] / total) * sl.w;
+        const bw = (widths[local] / total) * sl.w;
+        const actualMm = Math.round(widths[local]);
+        return { x: sl.x + xOff, w: bw, seg: sl, local, actualMm };
       }
     }
     const bw = drawW / Math.max(1,bays);
-    return { x: drawX0 + globalIdx * bw, w: bw, seg: segLayouts[0], local: globalIdx };
+    return { x: drawX0 + globalIdx * bw, w: bw, seg: segLayouts[0], local: globalIdx, actualMm: Math.round((segLayouts[0]?.len || totalL) / Math.max(1,bays)) };
   };
 
   let slats = '';
@@ -2187,12 +2242,12 @@ function buildLiveWoodCoreSVG(st) {
       const bx = g.x + g.w / 2;
       const isGate = b === gateBayIdx;
       bayLabels += `<text x="${bx.toFixed(1)}" y="206" text-anchor="middle" fill="${isGate ? '#fde68a' : '#94a3b8'}" font-size="7" font-family="system-ui,sans-serif">${isGate ? 'P'+(g.local+1)+' (vrata)' : 'P'+(g.local+1)}</text>`;
-      bayLabels += `<text x="${bx.toFixed(1)}" y="214" text-anchor="middle" fill="#64748b" font-size="6.3" font-family="system-ui,sans-serif">${g.seg.bayW} mm</text>`;
+      bayLabels += `<text x="${bx.toFixed(1)}" y="214" text-anchor="middle" fill="#64748b" font-size="6.3" font-family="system-ui,sans-serif">${g.actualMm || g.seg.bayW} mm</text>`;
       if (shape !== 'I' && g.local === 0) {
         bayLabels += `<text x="${(g.x + 3).toFixed(1)}" y="52" fill="#7dd3fc" font-size="8" font-weight="700" font-family="system-ui,sans-serif">${g.seg.name}</text>`;
       }
       // B2: klikljivo polje (segment + bay-in-segment)
-      bayLabels += `<rect class="cp-bay-hit" data-cp-bay="${g.local}" data-cp-seg="${g.seg.idx}" x="${(g.x+2).toFixed(1)}" y="40" width="${Math.max(10,g.w-4).toFixed(1)}" height="150" fill="transparent" stroke="${isGate ? '#fde68a' : 'transparent'}" stroke-width="${isGate ? 1.2 : 0}" style="cursor:pointer"><title>Stranica ${g.seg.name} · polje P${g.local+1} (${g.seg.bayW} mm) – klikni za vrata</title></rect>`;
+      bayLabels += `<rect class="cp-bay-hit" data-cp-bay="${g.local}" data-cp-seg="${g.seg.idx}" x="${(g.x+2).toFixed(1)}" y="40" width="${Math.max(10,g.w-4).toFixed(1)}" height="150" fill="transparent" stroke="${isGate ? '#fde68a' : 'transparent'}" stroke-width="${isGate ? 1.2 : 0}" style="cursor:pointer"><title>Stranica ${g.seg.name} · polje P${g.local+1} (${g.actualMm || g.seg.bayW} mm) – klikni za vrata</title></rect>`;
     }
   }
   // terrain hint (per-segment aware)
@@ -2980,7 +3035,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         const chips = Array.from({length: seg.bays}).map((_, i) => {
           const isGate = _cpState.hasGate && _gateSeg === seg.idx && _gateBay === i;
           return `<button type="button" class="cp-field-chip ${isGate ? 'is-gate' : ''}" data-cp-bay="${i}" data-cp-seg="${seg.idx}" aria-pressed="${isGate ? 'true':'false'}" title="${isGate ? 'Klikni za odstranitev vrat' : 'Klikni za postavitev vrat na to polje'}">
-            <b>P${i+1}</b><span>${seg.bayW} mm</span>${isGate ? '<em>🚪 vrata</em>' : '<em>polje</em>'}
+            <b>P${i+1}</b><span>${(seg.bayWidths && seg.bayWidths[i]) ? seg.bayWidths[i] : seg.bayW} mm</span>${isGate ? '<em>🚪 vrata</em>' : '<em>polje</em>'}
           </button>`;
         }).join('');
         const segLabel = _info.segs.length > 1 ? `Stranica ${seg.name}` : 'Polja';
@@ -2995,6 +3050,10 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         const shownH = segHVal >= 400 ? segHVal : globalH;
         const hIsCustom = segHVal >= 400;
         const bcIsCustom = segBCVal >= 1;
+        const widthInputs = Array.from({length: seg.bays}).map((_, i) => {
+          const w = (seg.bayWidths && seg.bayWidths[i]) ? seg.bayWidths[i] : seg.bayW;
+          return `<label class="cp-bayw"><span>P${i+1}</span><input type="number" min="200" max="6000" step="10" value="${Math.round(w)}" data-cp-baywidth="${seg.idx}" data-cp-baywidth-idx="${i}" style="width:78px"></label>`;
+        }).join('');
         return `<div class="cp-seg-block">
           <div class="cp-seg-head">
             <b>${segLabel}</b>
@@ -3014,9 +3073,17 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
                 <button type="button" class="btn small" data-cp-baycount-delta="${seg.idx}" data-delta="1" aria-label="Več polj">+</button>
               </div>
             </label>
-            ${bcIsCustom || hIsCustom ? `<button type="button" class="btn small" data-cp-seg-reset="${seg.idx}" title="Ponastavi višino/število polj na samodejno">Ponastavi</button>` : `<span class="muted" style="font-size:11px">samodejno</span>`}
+            ${bcIsCustom || hIsCustom || seg.customWidths ? `<button type="button" class="btn small" data-cp-seg-reset="${seg.idx}" title="Ponastavi višino/število polj/širine na samodejno">Ponastavi</button>` : `<span class="muted" style="font-size:11px">samodejno</span>`}
           </div>
           <div class="cp-fields-grid" aria-label="Polja ${segLabel}">${chips}</div>
+          <details class="cp-baywidths" ${seg.customWidths ? 'open' : ''}>
+            <summary>Širine polj (mm) ${seg.customWidths ? '<em>· ročno</em>' : '<span class="muted">(enakomerno)</span>'}</summary>
+            <div class="cp-baywidths-grid">${widthInputs}</div>
+            <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn small" data-cp-baywidths-equal="${seg.idx}">Poravnaj enakomerno</button>
+              <span class="muted" style="font-size:11px">Zadnje polje samodejno prevzame preostanek dolžine segmenta.</span>
+            </div>
+          </details>
         </div>`;
       }).join('') : `<p class="cp-microcopy" style="margin:6px 0 0">Vnesite dolžino, da se prikažejo polja (P1, P2 …).</p>`;
       return `
@@ -3262,10 +3329,12 @@ async function renderCp3D() {
     const dC = Math.max(0, +st.terrainDeltaCMm || 0);
     const segH = [Math.max(0,+st.segHeightMm||0), Math.max(0,+st.segHeightBMm||0), Math.max(0,+st.segHeightCMm||0)];
     const segBC = [Math.max(0,Math.round(+st.segBayCountA||0)), Math.max(0,Math.round(+st.segBayCountB||0)), Math.max(0,Math.round(+st.segBayCountC||0))];
+    const segBW = [st.segBayWidthsA, st.segBayWidthsB, st.segBayWidthsC];
     const segBase = (len, idx, angle) => {
       const o = { length: len, angle, slope: +slopePct([dA,dB,dC][idx] || 0, len).toFixed(3), mode: terrainMode };
       if (segH[idx] >= 400) o.height = Math.round(segH[idx]);
-      if (segBC[idx] >= 1) o.bayCount = segBC[idx];
+      if (Array.isArray(segBW[idx]) && segBW[idx].length) o.bayWidths = segBW[idx].map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60);
+      else if (segBC[idx] >= 1) o.bayCount = segBC[idx];
       return o;
     };
     const segments = shape === 'U'
@@ -3278,13 +3347,28 @@ async function renderCp3D() {
     const gateSeg = info.gateSeg;
     const segLenForGate = Math.max(500, Number(segments[gateSeg]?.length) || L);
     const gateW = Math.max(600, Math.min(segLenForGate - 200, Number(st.gateWidthMm) || 1000));
-    const segInfoForGate = info.segs[gateSeg] || info.segs[0] || { bays: 1, bayW: info.spacing };
+    const segInfoForGate = info.segs[gateSeg] || info.segs[0] || { bays: 1, bayW: info.spacing, len: segLenForGate };
     const nBaysForGate = Math.max(1, segInfoForGate.bays || 1);
-    const fieldWForGate = Math.max(1, (segLenForGate - gateW) / nBaysForGate);
+    const widthsForGate = (Array.isArray(segInfoForGate.bayWidths) && segInfoForGate.bayWidths.length === nBaysForGate)
+      ? segInfoForGate.bayWidths.slice()
+      : Array.from({ length: nBaysForGate }, () => segLenForGate / nBaysForGate);
+    const usableForGate = Math.max(1, segLenForGate - gateW);
+    const fixedForGate = widthsForGate.slice(0,-1).reduce((a,b)=>a+b,0);
+    const lastForGate = usableForGate - fixedForGate;
+    let scaledForGate;
+    if (lastForGate >= 100 || widthsForGate.length === 1) {
+      scaledForGate = widthsForGate.length === 1 ? [usableForGate] : [...widthsForGate.slice(0,-1), lastForGate];
+    } else {
+      const sumWForGate = widthsForGate.reduce((a,b)=>a+b,0) || 1;
+      scaledForGate = widthsForGate.map(w => (w / sumWForGate) * usableForGate);
+      scaledForGate[scaledForGate.length - 1] += (usableForGate - scaledForGate.reduce((a,b)=>a+b,0));
+    }
+    const boundariesForGate = [0];
+    for (let k=0;k<nBaysForGate;k++) boundariesForGate.push(boundariesForGate[k] + scaledForGate[k]);
     let gatePos = Math.max(100, Math.round((segLenForGate - gateW) / 2));
     if (Number.isFinite(+st.gateBayIndex) && +st.gateBayIndex >= 0) {
       const k = Math.max(0, Math.min(nBaysForGate, Math.round(+st.gateBayIndex)));
-      const bayPos = Math.round(k * fieldWForGate);
+      const bayPos = Math.round(boundariesForGate[k] || 0);
       gatePos = Math.max(100, Math.min(Math.max(100, segLenForGate - gateW - 100), bayPos));
     }
     const gates = st.hasGate && segLenForGate >= gateW + 200
@@ -3713,6 +3797,8 @@ function renderCustomerPortal() {
     _cpState.shape = b.dataset.cpShape || 'I';
     const maxSeg = _cpState.shape === 'U' ? 2 : (_cpState.shape === 'L' ? 1 : 0);
     if ((+_cpState.gateSegment || 0) > maxSeg) { _cpState.gateSegment = 0; _cpState.gateBayIndex = -1; _cpState.hasGate = false; }
+    if (maxSeg < 2) { _cpState.segBayWidthsC = null; _cpState.segBayCountC = 0; _cpState.segHeightCMm = 0; _cpState.terrainDeltaCMm = 0; }
+    if (maxSeg < 1) { _cpState.segBayWidthsB = null; _cpState.segBayCountB = 0; _cpState.segHeightBMm = 0; _cpState.terrainDeltaBMm = 0; }
     saveCustomerDraft();
     renderCustomerPortal();
   }));
@@ -4004,6 +4090,8 @@ function renderCustomerPortal() {
     const idx = Math.max(0, Math.min(2, Math.round(+inp.dataset.cpBaycount || 0)));
     const k = segBCKeys[idx];
     _cpState[k] = Math.max(1, Math.min(60, Math.round(+e.target.value || 1)));
+    const bwKeys2 = ['segBayWidthsA','segBayWidthsB','segBayWidthsC'];
+    _cpState[bwKeys2[idx]] = null; // reset custom widths when count changes
     saveCustomerDraft(); renderCustomerPortal();
   }));
   host.querySelectorAll('[data-cp-baycount-delta]').forEach((btn) => btn.addEventListener('click', () => {
@@ -4015,6 +4103,8 @@ function renderCustomerPortal() {
     const seg = infoSeg.segs[idx];
     const cur = Math.max(1, seg ? seg.bays : (+_cpState[k] || 1));
     _cpState[k] = Math.max(1, Math.min(60, cur + delta));
+    const bwKeys2 = ['segBayWidthsA','segBayWidthsB','segBayWidthsC'];
+    _cpState[bwKeys2[idx]] = null; // reset custom widths when count changes
     saveCustomerDraft(); renderCustomerPortal();
   }));
   host.querySelectorAll('[data-cp-seg-reset]').forEach((btn) => btn.addEventListener('click', () => {
@@ -4022,6 +4112,29 @@ function renderCustomerPortal() {
     const idx = Math.max(0, Math.min(2, Math.round(+btn.dataset.cpSegReset || 0)));
     _cpState[segHKeys[idx]] = 0;
     _cpState[segBCKeys[idx]] = 0;
+    const bwKeys = ['segBayWidthsA','segBayWidthsB','segBayWidthsC'];
+    _cpState[bwKeys[idx]] = null;
+    saveCustomerDraft(); renderCustomerPortal();
+  }));
+
+  const bwKeys = ['segBayWidthsA','segBayWidthsB','segBayWidthsC'];
+  host.querySelectorAll('[data-cp-baywidth]').forEach((inp) => inp.addEventListener('change', (e) => {
+    cpUndoPush();
+    const segIdx = Math.max(0, Math.min(2, Math.round(+inp.dataset.cpBaywidth || 0)));
+    const bayIdx = Math.max(0, Math.min(59, Math.round(+inp.dataset.cpBaywidthIdx || 0)));
+    const infoSeg = fenceSegmentsInfo(_cpState);
+    const seg = infoSeg.segs[segIdx];
+    if (!seg) return;
+    const widths = Array.from({length: seg.bays}, (_, i) => (seg.bayWidths && seg.bayWidths[i]) ? Math.round(seg.bayWidths[i]) : Math.round(seg.bayW));
+    widths[bayIdx] = Math.max(200, Math.min(10000, Math.round(+e.target.value || widths[bayIdx] || 1000)));
+    _cpState[bwKeys[segIdx]] = widths;
+    _cpState[segBCKeys[segIdx]] = widths.length;
+    saveCustomerDraft(); renderCustomerPortal();
+  }));
+  host.querySelectorAll('[data-cp-baywidths-equal]').forEach((btn) => btn.addEventListener('click', () => {
+    cpUndoPush();
+    const segIdx = Math.max(0, Math.min(2, Math.round(+btn.dataset.cpBaywidthsEqual || 0)));
+    _cpState[bwKeys[segIdx]] = null;
     saveCustomerDraft(); renderCustomerPortal();
   }));
   el('cp-terrain-delta')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta'); });
@@ -4180,6 +4293,15 @@ function renderCustomerPortal() {
       gateBayIndex: Number.isFinite(+_cpState.gateBayIndex) ? Math.round(+_cpState.gateBayIndex) : -1,
       gateSegment: Math.max(0, Math.min(2, Math.round(+_cpState.gateSegment || 0))),
       postSpacingMm: Math.max(1200, Math.min(2400, Math.round(+_cpState.postSpacingMm || 1800))),
+      segHeightMm: Math.max(0, Math.round(+_cpState.segHeightMm || 0)),
+      segHeightBMm: Math.max(0, Math.round(+_cpState.segHeightBMm || 0)),
+      segHeightCMm: Math.max(0, Math.round(+_cpState.segHeightCMm || 0)),
+      segBayCountA: Math.max(0, Math.round(+_cpState.segBayCountA || 0)),
+      segBayCountB: Math.max(0, Math.round(+_cpState.segBayCountB || 0)),
+      segBayCountC: Math.max(0, Math.round(+_cpState.segBayCountC || 0)),
+      segBayWidthsA: Array.isArray(_cpState.segBayWidthsA) ? _cpState.segBayWidthsA.slice(0,60).map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0) : null,
+      segBayWidthsB: Array.isArray(_cpState.segBayWidthsB) ? _cpState.segBayWidthsB.slice(0,60).map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0) : null,
+      segBayWidthsC: Array.isArray(_cpState.segBayWidthsC) ? _cpState.segBayWidthsC.slice(0,60).map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0) : null,
     };
 
     try {

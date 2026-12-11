@@ -103,12 +103,38 @@ export function layoutFencePosts(segments, spacingMax, gates = []) {
     const gateTotal = segGates.reduce((s, g) => s + g.width, 0);
     const usable = Math.max(1, len - gateTotal);
     const requestedBayCount = Number.isFinite(+segments[i]?.bayCount) && +segments[i].bayCount >= 1 ? Math.round(+segments[i].bayCount) : null;
-    const n = requestedBayCount ? clamp(requestedBayCount, 1, 60) : Math.max(1, Math.ceil(usable / segSpacingMax));
-    const field = usable / n;
+    const customWidths = Array.isArray(segments[i]?.bayWidths) ? segments[i].bayWidths.map(v => Math.max(100, +v || 0)).filter(v => v > 0) : null;
+    let n;
+    let fieldWidths;
+    if (customWidths && customWidths.length >= 1) {
+      n = clamp(customWidths.length, 1, 60);
+      const slice = customWidths.slice(0, n).map(w => Math.max(100, w));
+      const fixed = slice.slice(0, -1).reduce((a, b) => a + b, 0);
+      const last = usable - fixed;
+      if (last >= 100 || slice.length === 1) {
+        fieldWidths = slice.length === 1 ? [usable] : [...slice.slice(0, -1), last];
+      } else {
+        const sum = slice.reduce((a, b) => a + b, 0) || 1;
+        fieldWidths = slice.map(w => (w / sum) * usable);
+        fieldWidths[fieldWidths.length - 1] += (usable - fieldWidths.reduce((a, b) => a + b, 0));
+      }
+    } else {
+      n = requestedBayCount ? clamp(requestedBayCount, 1, 60) : Math.max(1, Math.ceil(usable / segSpacingMax));
+      const uniform = usable / n;
+      fieldWidths = Array.from({ length: n }, () => uniform);
+    }
+    // kumulativne meje polj (v prostoru brez vrat)
+    const boundaries = [0];
+    for (let k = 0; k < n; k++) boundaries.push(boundaries[k] + fieldWidths[k]);
     // vsaka vrata na svojo najbližjo mejo polja (vsaj eno polje ob vsaki strani)
     const taken = new Set();
     const placed = segGates.map(g => {
-      let k = Math.round(g.pos / field);
+      let bestK = 0; let bestDist = Infinity;
+      for (let k = 0; k <= n; k++) {
+        const d = Math.abs(g.pos - boundaries[k]);
+        if (d < bestDist) { bestDist = d; bestK = k; }
+      }
+      let k = bestK;
       const lo = n > 1 ? 1 : 0, hi = n > 1 ? n - 1 : 0;
       k = clamp(k, lo, hi);
       while (taken.has(k) && k < hi) k++;
@@ -132,11 +158,12 @@ export function layoutFencePosts(segments, spacingMax, gates = []) {
         gi++;
       }
       if (f === n) break;
+      const fw = fieldWidths[f];
       const from = cur;
-      bays.push({ seg: i, from, to: from + field, len: field });
+      bays.push({ seg: i, from, to: from + fw, len: fw });
       pushPost(from, from < 1 ? 'end' : 'mid');
-      pushPost(from + field, Math.abs(from + field - len) < 1 ? 'end' : 'mid');
-      cur = from + field;
+      pushPost(from + fw, Math.abs(from + fw - len) < 1 ? 'end' : 'mid');
+      cur = from + fw;
     }
   }
   // deduplikacija: vogalni stebri so skupni dvema odsekoma -> štejejo se ENKRAT
@@ -172,6 +199,7 @@ export function wpcFenceGeometry(o) {
     if (Number.isFinite(+s.height) && +s.height >= 400) out.height = clamp(+s.height, 400, 4000);
     if (Number.isFinite(+s.bayCount) && +s.bayCount >= 1) out.bayCount = Math.max(1, Math.min(60, Math.round(+s.bayCount)));
     if (Number.isFinite(+s.postSpacingMax) && +s.postSpacingMax >= 400) out.postSpacingMax = clamp(+s.postSpacingMax, 400, 5000);
+    if (Array.isArray(s.bayWidths) && s.bayWidths.length) out.bayWidths = s.bayWidths.map(v => Math.max(100, +v || 0)).filter(v => v > 0).slice(0, 60);
     return out;
   }).filter(s => s.length > 200);
   if (segments.length > 100) { clampNotes.push(`Upoštevanih prvih 100 odsekov (skupno podanih ${segments.length}).`); segments = segments.slice(0, 100); }
