@@ -1198,19 +1198,35 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
   if (projectNameInput) projectNameInput.value = state.project.name || '';
   const projectClientInput = document.getElementById('proj-client');
   if (projectClientInput) projectClientInput.value = state.project.client || '';
+
+  const onOtherPortal = typeof location !== 'undefined' && /\/(pisarna|stranka|monter)\/?$/i.test((location.pathname || '').replace(/\/+$/, '') || '/');
   if (openPhotoview) {
+    if (onOtherPortal) {
+      try { sessionStorage.setItem('roksal-open-tab', 'model'); sessionStorage.setItem('roksal-open-photoview', '1'); } catch {}
+      location.assign('/portal');
+      return;
+    }
     setTimeout(() => document.getElementById('btn-photoview')?.click(), 60);
     toast(`Povpraševanje ${inq.id} preneseno v Fotomontažo na fotografiji stranke!`);
   } else {
+    if (onOtherPortal) {
+      try { sessionStorage.setItem('roksal-open-tab', 'model'); } catch {}
+      location.assign('/portal');
+      return;
+    }
     // Preklopi v Studio/model, da uporabnik takoj vidi prenesen parametrični projekt
     const modelTab = document.querySelector('.tab-btn[data-tab="model"]');
     if (modelTab) {
       modelTab.click();
     } else {
-      // fallback: projektni zavihek
       document.querySelector('.tab-btn[data-tab="project"]')?.click();
     }
-    toast(`Povpraševanje ${inq.id} (${inq.customerName}) preneseno v model in ponudbo!`);
+    // C3 deeper: poleg model taba osveži/fokusiraj 3D kontekst
+    setTimeout(() => {
+      try { document.getElementById('m3-fit')?.click(); } catch {}
+      try { document.getElementById('m3-reset')?.click(); } catch {}
+    }, 120);
+    toast(`Povpraševanje ${inq.id} (${inq.customerName}) preneseno v studio: parametrični model + BOM pripravljena.`);
   }
 }
 

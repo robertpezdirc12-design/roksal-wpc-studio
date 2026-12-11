@@ -2519,3 +2519,23 @@ export function bootStudio() {
 export { openCustomerView };
 
 bootStudio();
+// C3: focus tab / photoview after "Prenesi v projekt" navigation from pisarna
+try {
+  const focusTab = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('roksal-open-tab') : null;
+  const openPhoto = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('roksal-open-photoview') : null;
+  if (focusTab) {
+    sessionStorage.removeItem('roksal-open-tab');
+    setTimeout(() => {
+      const btn = document.querySelector(`.tab-btn[data-tab="${focusTab}"]`);
+      if (btn) btn.click();
+      if (focusTab === 'model') {
+        const fit = document.getElementById('m3-fit');
+        if (fit) fit.click();
+      }
+    }, 180);
+  }
+  if (openPhoto) {
+    sessionStorage.removeItem('roksal-open-photoview');
+    setTimeout(() => { try { document.getElementById('btn-photoview')?.click(); } catch {} }, 320);
+  }
+} catch {}
