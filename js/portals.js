@@ -2083,6 +2083,22 @@ function profileShortDesc(pid) {
   return { badge: 'KLASIK 150×25', sub: 'Komorni profil · droben / širok utor' };
 }
 
+function profileThumbPhoto(pid, colorId) {
+  // Real product photos (docs/photos/odtenki) — used instead of SVG illustrations for a realistic feel.
+  // Falls back to SVG thumb when no photo is mapped.
+  const rusticColors = new Set(['rustic-oak', 'rustic-walnut']);
+  const klasikColors = new Set(['amazon-wood', 'ash-wood', 'burma-teak', 'golden-teak', 'oak-wood', 'white']);
+  if (pid.includes('rustic')) {
+    const c = rusticColors.has(colorId) ? colorId : 'rustic-oak';
+    return `/docs/photos/odtenki/${c}.webp`;
+  }
+  if (pid.includes('klasik')) {
+    const c = klasikColors.has(colorId) ? colorId : 'oak-wood';
+    return `/docs/photos/odtenki/${c}.webp`;
+  }
+  return null;
+}
+
 function isFenceCategory(catId) {
   return catId === 'fence-horiz' || catId === 'fence-vert' || catId === 'carport' || catId === 'partition';
 }
@@ -3122,7 +3138,15 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
 
     <div class="cp-step-label" style="margin-top:14px">Izbira WoodCore® profila in teksture</div>
     <div class="cp-prof-cards" role="radiogroup" aria-label="Vizualna izbira WoodCore profila">
-      ${cat.profiles.map((pid) => { const info = profileShortDesc(pid); return `<button type="button" class="cp-prof-card ${pid === _cpState.profileId ? 'active' : ''}" data-cp-prof="${esc(pid)}" aria-pressed="${pid === _cpState.profileId ? 'true' : 'false'}"><div class="cp-prof-svg">${buildProfileThumbSVG(pid, col)}</div><div class="cp-prof-meta"><b>${esc(info.badge)}</b><span>${esc(info.sub)}</span></div></button>`; }).join('')}
+      ${cat.profiles.map((pid) => {
+        const info = profileShortDesc(pid);
+        const photo = profileThumbPhoto(pid, _cpState.wpcColor);
+        const svg = buildProfileThumbSVG(pid, col);
+        const thumb = photo
+          ? `<div class="cp-prof-thumb has-photo"><img class="cp-prof-photo" src="${esc(photo)}" alt="${esc(info.badge)} – pravi WoodCore profil" loading="lazy" decoding="async" onerror="this.style.display='none';var f=this.nextElementSibling;if(f){f.style.display='flex';}this.parentNode.classList.remove('has-photo');this.parentNode.classList.add('has-svg');"><div class="cp-prof-svg cp-prof-svg-fallback" style="display:none" aria-hidden="true">${svg}</div></div>`
+          : `<div class="cp-prof-thumb has-svg"><div class="cp-prof-svg" aria-hidden="true">${svg}</div></div>`;
+        return `<button type="button" class="cp-prof-card ${pid === _cpState.profileId ? 'active' : ''}" data-cp-prof="${esc(pid)}" aria-pressed="${pid === _cpState.profileId ? 'true' : 'false'}">${thumb}<div class="cp-prof-meta"><b>${esc(info.badge)}</b><span>${esc(info.sub)}</span></div></button>`;
+      }).join('')}
     </div>
     ${_cpState.category === 'deck' ? `
       <div class="cp-step-label" style="margin-top:12px">Površina deske WoodCore® <small class="muted" style="font-weight:400;font-size:12px">— izberite, katera stran deske 150 × 25 mm bo vidna</small></div>
