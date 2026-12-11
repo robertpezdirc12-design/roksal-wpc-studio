@@ -1127,15 +1127,17 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
       : shape === 'L'
         ? [{ length: L, angle: 90, slope: 0 }, { length: sideB, angle: 0, slope: 0 }]
         : [{ length: L, angle: 0, slope: 0 }];
-    const gateW = Math.max(600, Math.min(L - 200, Number(inq.gateWidthMm) || 1000));
     const postSpacingMax = Math.max(1200, Math.min(2400, Math.round(+inq.postSpacingMm || 1800)));
-    let gatePos = Math.max(100, Math.round((L - gateW) / 2));
+    const gateSeg = Math.max(0, Math.min(segments.length - 1, Math.round(+inq.gateSegment || 0)));
+    const segLenForGate = Math.max(500, Number(segments[gateSeg]?.length) || L);
+    const gateW = Math.max(600, Math.min(segLenForGate - 200, Number(inq.gateWidthMm) || 1000));
+    let gatePos = Math.max(100, Math.round((segLenForGate - gateW) / 2));
     if (Number.isFinite(+inq.gateBayIndex) && +inq.gateBayIndex >= 0) {
       const bayPos = Math.round((+inq.gateBayIndex) * postSpacingMax);
-      gatePos = Math.max(100, Math.min(Math.max(100, L - gateW - 100), bayPos));
+      gatePos = Math.max(100, Math.min(Math.max(100, segLenForGate - gateW - 100), bayPos));
     }
-    const gates = inq.hasGate && L >= gateW + 200
-      ? [{ segment: 0, pos: gatePos, width: gateW }]
+    const gates = inq.hasGate && segLenForGate >= gateW + 200
+      ? [{ segment: gateSeg, pos: gatePos, width: gateW }]
       : [];
     const mountMap = { concrete: 'ground', plate: 'slab', existing: 'ground' };
     const mount = mountMap[String(inq.mountType || '')] || 'ground';
@@ -1329,6 +1331,7 @@ const CP_DEFAULT_STATE = {
   hasGate: false,
   gateWidthMm: 1000,
   gateBayIndex: -1,
+  gateSegment: 0,
   postSpacingMm: 1800,
   existingPosts: false,
   wantMontage: true,
@@ -1368,7 +1371,7 @@ const CP_DRAFT_LS_KEY = 'roksal-cp-draft-ls-v1';
 const CP_DRAFT_MAX_UNDO = 40;
 
 function cpDraftSnapshot() {
-  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
+  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
   const o = {};
   keep.forEach((k) => { o[k] = _cpState[k]; });
   o.draftSavedAt = Date.now();
@@ -1400,7 +1403,7 @@ function cpLoadDraft() {
 
 function cpApplyDraft(d) {
   if (!d) return;
-  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
+  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
   keep.forEach((k) => { if (d[k] !== undefined) _cpState[k] = d[k]; });
   _cpState.draftSavedAt = d.draftSavedAt || Date.now();
   const cat = findCategoryByIdOrSlug(_cpState.category) || CP_CATEGORIES[0];
@@ -1634,6 +1637,7 @@ export function applySharedCustomerConfig(rawConfig = null) {
       if (cfg.terrain) _cpState.terrain = cfg.terrain;
       if (cfg.td != null) _cpState.terrainDeltaMm = bounded(cfg.td, 0, 5000) || 0;
       if (cfg.gb != null && Number.isFinite(+cfg.gb)) _cpState.gateBayIndex = Math.round(+cfg.gb);
+      if (cfg.gs != null && Number.isFinite(+cfg.gs)) _cpState.gateSegment = Math.max(0, Math.min(2, Math.round(+cfg.gs)));
       if (cfg.ps != null && Number.isFinite(+cfg.ps)) _cpState.postSpacingMm = Math.max(1200, Math.min(2400, Math.round(+cfg.ps)));
       _cpState.tab = 'config';
       _cpState.wizardStep = 3;
@@ -1687,6 +1691,7 @@ export function buildCustomerConfigLink() {
     terrain: _cpState.terrain || 'flat',
     td: _cpState.terrainDeltaMm || 0,
     gb: Number.isFinite(+_cpState.gateBayIndex) ? +_cpState.gateBayIndex : -1,
+    gs: Math.max(0, Math.min(2, Math.round(+_cpState.gateSegment || 0))),
     ps: Math.max(1200, Math.min(2400, Math.round(+_cpState.postSpacingMm || 1800))),
   };
   const query = new URLSearchParams({ cfg: JSON.stringify(cfg) });
@@ -1939,6 +1944,38 @@ function totalFenceLengthMm(st) {
   return a + b + c;
 }
 
+function fenceSegmentsInfo(st) {
+  const isFence = isFenceCategory(st.category);
+  const shape = isFence ? String(st.shape || 'I').toUpperCase() : 'I';
+  const a = Math.max(500, +st.lengthMm || 5000);
+  const b = (shape === 'L' || shape === 'U') ? Math.max(500, +st.sideBMm || 3600) : 0;
+  const c = shape === 'U' ? Math.max(500, +st.sideCMm || a) : 0;
+  const segs = [{ idx:0, name:'A', len:a }];
+  if (shape === 'L' || shape === 'U') segs.push({ idx:1, name:'B', len:b });
+  if (shape === 'U') segs.push({ idx:2, name:'C', len:c });
+  const spacing = Math.max(1200, Math.min(2400, +st.postSpacingMm || 1800));
+  let globalBay = 0;
+  for (const seg of segs) {
+    seg.bays = Math.max(1, Math.ceil(seg.len / spacing));
+    seg.bayStart = globalBay;
+    seg.bayW = Math.round(seg.len / seg.bays);
+    globalBay += seg.bays;
+  }
+  const totalBays = Math.max(1, globalBay);
+  // gate resolution (per-segment)
+  const gateSeg = (st.hasGate && Number.isFinite(+st.gateSegment)) ? Math.max(0, Math.min(segs.length - 1, Math.round(+st.gateSegment))) : 0;
+  let gateBayInSeg = -1;
+  if (st.hasGate) {
+    if (Number.isFinite(+st.gateBayIndex) && +st.gateBayIndex >= 0) {
+      gateBayInSeg = Math.max(0, Math.min(segs[gateSeg].bays - 1, Math.round(+st.gateBayIndex)));
+    } else {
+      gateBayInSeg = Math.floor(segs[gateSeg].bays / 2);
+    }
+  }
+  const gateGlobalBay = gateBayInSeg >= 0 ? segs[gateSeg].bayStart + gateBayInSeg : -1;
+  return { shape, segs, spacing, totalBays, totalL: segs.reduce((s,x)=>s+x.len,0), gateSeg, gateBayInSeg, gateGlobalBay };
+}
+
 function buildLiveWoodCoreSVG(st) {
   const col = woodcoreColorById(st.wpcColor);
   const L = Math.max(500, +st.lengthMm || 5000);
@@ -2004,30 +2041,43 @@ function buildLiveWoodCoreSVG(st) {
       <text x="30" y="217" fill="#cbd5e1" font-size="10.6" font-family="system-ui,sans-serif">${+st.lengthMm >= 300 && +st.widthOrHeightMm >= 300 ? `${(L / 1000).toFixed(2).replace('.', ',')} m × ${(W / 1000).toFixed(2).replace('.', ',')} m` : 'Vzorčni prikaz · vpišite mere'} · ${esc(col.name)} · 15 let garancije</text>
     </svg>`;
   }
-  const totalL = totalFenceLengthMm(st);
-  const shape = isFenceCategory(st.category) ? String(st.shape || 'I').toUpperCase() : 'I';
+  const info = fenceSegmentsInfo(st);
+  const totalL = info.totalL;
+  const shape = info.shape;
   const isVert = st.category === 'fence-vert' || st.category === 'carport' || st.profileId === 'wc-polna-100';
-  const postSpacingMm = Math.max(1200, Math.min(2400, +st.postSpacingMm || 1800));
-  const bays = Math.max(1, Math.min(8, Math.ceil(totalL / postSpacingMm)));
-  const bayPx = 340 / bays;
+  const postSpacingMm = info.spacing;
+  const bays = info.totalBays;
   const hasGate = isFenceCategory(st.category) && !!st.hasGate;
-  let gateBayIdx = hasGate ? Math.floor(bays / 2) : -1;
-  if (hasGate && Number.isFinite(+st.gateBayIndex) && +st.gateBayIndex >= 0) gateBayIdx = Math.max(0, Math.min(bays - 1, Math.round(+st.gateBayIndex)));
+  const gateBayIdx = hasGate ? info.gateGlobalBay : -1;
   const terrain = st.terrain || 'flat';
   const terrainDelta = Math.max(0, +st.terrainDeltaMm || 0);
   const dimsKnown = +st.lengthMm >= 300 && +st.widthOrHeightMm >= 300;
   const mm = (n) => `${Math.round(n)} mm`;
   const m = (n) => `${(n/1000).toFixed(2).replace('.', ',')} m`;
 
-  // A2: segmentne dolžine (za L/U prikaz oznak)
-  const segLens = [];
-  if (isFenceCategory(st.category) && shape === 'L') {
-    segLens.push(Math.max(500, +st.lengthMm || 0)); segLens.push(Math.max(500, +st.sideBMm || 0));
-  } else if (isFenceCategory(st.category) && shape === 'U') {
-    segLens.push(Math.max(500, +st.lengthMm || 0)); segLens.push(Math.max(500, +st.sideBMm || 0)); segLens.push(Math.max(500, +st.sideCMm || 0));
-  } else {
-    segLens.push(Math.max(500, +st.lengthMm || totalL));
-  }
+  // Per-segment layout (proportional to segment lengths)
+  const segLens = info.segs.map(s => s.len);
+  const drawX0 = 31;
+  const drawW = 340;
+  const segLayouts = [];
+  let accX = drawX0;
+  info.segs.forEach((seg, si) => {
+    const wPx = (seg.len / Math.max(1, totalL)) * drawW;
+    segLayouts.push({ ...seg, x: accX, w: wPx });
+    accX += wPx;
+  });
+  // helper: global bay -> pixel x/width
+  const bayGeom = (globalIdx) => {
+    for (const sl of segLayouts) {
+      const local = globalIdx - sl.bayStart;
+      if (local >= 0 && local < sl.bays) {
+        const bw = sl.w / sl.bays;
+        return { x: sl.x + local * bw, w: bw, seg: sl, local };
+      }
+    }
+    const bw = drawW / Math.max(1,bays);
+    return { x: drawX0 + globalIdx * bw, w: bw, seg: segLayouts[0], local: globalIdx };
+  };
 
   let slats = '';
   if (isVert) {
@@ -2048,8 +2098,9 @@ function buildLiveWoodCoreSVG(st) {
   }
   let gateSvg = '';
   if (gateBayIdx >= 0) {
-    const gx = 31 + gateBayIdx * bayPx;
-    const gw = Math.max(38, bayPx - 8);
+    const gg = bayGeom(gateBayIdx);
+    const gx = gg.x + 2;
+    const gw = Math.max(38, gg.w - 6);
     gateSvg = `<g aria-label="Prehodna vrata">
       <rect x="${gx.toFixed(1)}" y="41" width="${gw.toFixed(1)}" height="145" rx="2" fill="#0f172a" opacity="0.32"/>
       <rect x="${(gx + 2).toFixed(1)}" y="43" width="${(gw - 4).toFixed(1)}" height="141" rx="2" fill="none" stroke="#e2e8f0" stroke-width="1.8"/>
@@ -2061,17 +2112,26 @@ function buildLiveWoodCoreSVG(st) {
   }
   let postsSvg = '';
   let bayLabels = '';
+  let segDividers = '';
   for (let b = 0; b <= bays; b++) {
-    const px = 27 + b * bayPx;
-    const isCorner = (shape === 'L' && b === Math.max(1, Math.round(bays * 0.6))) || (shape === 'U' && (b === 1 || b === bays - 1));
+    const g = b < bays ? bayGeom(b) : null;
+    const px = b < bays ? (g.x - 4) : (drawX0 + drawW - 4);
+    const isSegStart = segLayouts.some(sl => sl.bayStart === b && b !== 0);
+    const isCorner = isSegStart;
     postsSvg += `<rect x="${px.toFixed(1)}" y="36" width="${isCorner ? 10 : 8}" height="154" rx="1.5" fill="${st.existingPosts ? '#64748b' : (isCorner ? '#1e293b' : '#334155')}" stroke="${isCorner ? '#38bdf8' : '#94a3b8'}" stroke-dasharray="${st.existingPosts ? '3,2' : 'none'}"/>`;
+    if (isSegStart && g) {
+      segDividers += `<line x1="${g.x.toFixed(1)}" y1="34" x2="${g.x.toFixed(1)}" y2="192" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.7"/>`;
+    }
     if (b < bays) {
-      const bx = px + 4 + bayPx/2;
+      const bx = g.x + g.w / 2;
       const isGate = b === gateBayIdx;
-      bayLabels += `<text x="${bx.toFixed(1)}" y="206" text-anchor="middle" fill="${isGate ? '#fde68a' : '#94a3b8'}" font-size="7" font-family="system-ui,sans-serif">${isGate ? 'P'+(b+1)+' (vrata)' : 'P'+(b+1)}</text>`;
-      bayLabels += `<text x="${bx.toFixed(1)}" y="214" text-anchor="middle" fill="#64748b" font-size="6.3" font-family="system-ui,sans-serif">${Math.round(totalL/bays)} mm</text>`;
-      // B2: klikljivo polje (izbira/vrata)
-      bayLabels += `<rect class="cp-bay-hit" data-cp-bay="${b}" x="${(px+4).toFixed(1)}" y="40" width="${Math.max(10,bayPx-8).toFixed(1)}" height="150" fill="transparent" stroke="${isGate ? '#fde68a' : 'transparent'}" stroke-width="${isGate ? 1.2 : 0}" style="cursor:pointer"/>`;
+      bayLabels += `<text x="${bx.toFixed(1)}" y="206" text-anchor="middle" fill="${isGate ? '#fde68a' : '#94a3b8'}" font-size="7" font-family="system-ui,sans-serif">${isGate ? 'P'+(g.local+1)+' (vrata)' : 'P'+(g.local+1)}</text>`;
+      bayLabels += `<text x="${bx.toFixed(1)}" y="214" text-anchor="middle" fill="#64748b" font-size="6.3" font-family="system-ui,sans-serif">${g.seg.bayW} mm</text>`;
+      if (shape !== 'I' && g.local === 0) {
+        bayLabels += `<text x="${(g.x + 3).toFixed(1)}" y="52" fill="#7dd3fc" font-size="8" font-weight="700" font-family="system-ui,sans-serif">${g.seg.name}</text>`;
+      }
+      // B2: klikljivo polje (segment + bay-in-segment)
+      bayLabels += `<rect class="cp-bay-hit" data-cp-bay="${g.local}" data-cp-seg="${g.seg.idx}" x="${(g.x+2).toFixed(1)}" y="40" width="${Math.max(10,g.w-4).toFixed(1)}" height="150" fill="transparent" stroke="${isGate ? '#fde68a' : 'transparent'}" stroke-width="${isGate ? 1.2 : 0}" style="cursor:pointer"><title>Stranica ${g.seg.name} · polje P${g.local+1} (${g.seg.bayW} mm) – klikni za vrata</title></rect>`;
     }
   }
   // terrain hint
@@ -2093,6 +2153,7 @@ function buildLiveWoodCoreSVG(st) {
     <rect x="18" y="188" width="364" height="14" rx="3" fill="#334155"/>
     ${terrainSvg}
     ${slats}
+    ${segDividers}
     ${gateSvg}
     ${postsSvg}
     <rect x="25" y="32" width="350" height="7" rx="2" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.4" stroke-opacity="0.5"/>
@@ -2106,7 +2167,7 @@ function buildLiveWoodCoreSVG(st) {
     <line x1="15" y1="186" x2="21" y2="186" stroke="#60a5fa" stroke-width="0.8"/>
     <text x="12" y="116" transform="rotate(-90 12 116)" text-anchor="middle" fill="#93c5fd" font-size="8" font-family="system-ui,sans-serif">${dimsKnown ? m(W) : 'višina'}</text>
     ${bayLabels}
-    <text x="26" y="227" fill="#cbd5e1" font-size="10" font-family="system-ui,sans-serif">${totalLabel} · ${esc(shapeLabel)}${segLabel}${hasGate ? ' · vrata '+Math.round(+st.gateWidthMm||1000)+' mm' : ''} · ${esc(col.name)} · ${esc(mountLabel)}</text>
+    <text x="26" y="227" fill="#cbd5e1" font-size="10" font-family="system-ui,sans-serif">${totalLabel} · ${esc(shapeLabel)}${segLabel}${hasGate ? ' · vrata '+Math.round(+st.gateWidthMm||1000)+' mm'+(shape!=='I' && info.gateBayInSeg>=0 ? ' ('+info.segs[info.gateSeg]?.name+' P'+(info.gateBayInSeg+1)+')' : (info.gateBayInSeg>=0 ? ' (P'+(info.gateBayInSeg+1)+')' : '')) : ''} · ${esc(col.name)} · ${esc(mountLabel)}</text>
   </svg>`;
 }
 
@@ -2138,10 +2199,11 @@ function estimateCustomerPreview(st) {
       };
     }
     const totalL = totalFenceLengthMm(st);
+    const _fi = fenceSegmentsInfo(st);
     const isVert = st.category === 'fence-vert' || st.category === 'carport' || st.profileId === 'wc-polna-100';
     const gap = st.category === 'carport' ? 12 : 5;
-    const postSpacingMm = Math.max(1200, Math.min(2400, +st.postSpacingMm || 1800));
-    const bays = Math.max(1, Math.ceil(totalL / postSpacingMm));
+    const postSpacingMm = _fi.spacing;
+    const bays = _fi.totalBays;
     const posts = bays + 1;
     const boards = isVert
       ? Math.max(1, Math.ceil(totalL / (bW + gap)))
@@ -2693,8 +2755,9 @@ function cpBuildBom(st, est) {
     rows.push({ name: `${prof.name || 'WoodCore profil'} – ${col.name}`, note: isFence ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(W/1000).toFixed(2).replace('.',',')} m` : `${(L/1000).toFixed(2).replace('.',',')} m × ${(W/1000).toFixed(2).replace('.',',')} m`, qty: est.boards ? `${est.boards} kos` : 'po meri' });
   }
   if (isFence) {
-    const postSpacingMm = Math.max(1200, Math.min(2400, +st.postSpacingMm || 1800));
-    const bays = Math.max(1, Math.ceil(totalL / postSpacingMm));
+    const _fi = fenceSegmentsInfo(st);
+    const postSpacingMm = _fi.spacing;
+    const bays = _fi.totalBays;
     const posts = st.existingPosts ? 0 : (bays + 1);
     if (st.existingPosts) rows.push({ name: 'Obstoječi stebri/podkonstrukcija', note: 'Ponovna uporaba obstoječih stebrov', qty: 'po ogledu' });
     else rows.push({ name: 'ALU/WPC stebri (sistem)', note: `Razmik cca ${postSpacingMm} mm · ${cpMountLabel(st.mountType)}`, qty: `${posts} kos` });
@@ -2831,30 +2894,33 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     </div>
 
     ${isFence ? (() => {
-      const _ps = Math.max(1200, Math.min(2400, +_cpState.postSpacingMm || 1800));
-      const _bays = Math.max(1, Math.min(8, Math.ceil((totalL || 0) / _ps)));
-      const _gateBay = (_cpState.hasGate && Number.isFinite(+_cpState.gateBayIndex) && +_cpState.gateBayIndex >= 0)
-        ? Math.max(0, Math.min(_bays - 1, Math.round(+_cpState.gateBayIndex)))
-        : (_cpState.hasGate ? Math.floor(_bays / 2) : -1);
-      const _bayW = _bays > 0 && totalL > 0 ? Math.round(totalL / _bays) : _ps;
-      const fieldsHtml = totalL >= 300 ? `<div class="cp-fields-grid" aria-label="Polja ograje">
-        ${Array.from({length:_bays}).map((_,i)=>{
-          const isGate = _cpState.hasGate && _gateBay === i;
-          return `<button type="button" class="cp-field-chip ${isGate ? 'is-gate' : ''}" data-cp-bay="${i}" aria-pressed="${isGate ? 'true':'false'}" title="${isGate ? 'Klikni za odstranitev vrat' : 'Klikni za postavitev vrat na to polje'}">
-            <b>P${i+1}</b><span>${_bayW} mm</span>${isGate ? '<em>🚪 vrata</em>' : '<em>polje</em>'}
+      const _info = fenceSegmentsInfo(_cpState);
+      const _ps = _info.spacing;
+      const _gateSeg = _info.gateSeg;
+      const _gateBay = _info.gateBayInSeg;
+      const segmentsHtml = totalL >= 300 ? _info.segs.map((seg) => {
+        const chips = Array.from({length: seg.bays}).map((_, i) => {
+          const isGate = _cpState.hasGate && _gateSeg === seg.idx && _gateBay === i;
+          return `<button type="button" class="cp-field-chip ${isGate ? 'is-gate' : ''}" data-cp-bay="${i}" data-cp-seg="${seg.idx}" aria-pressed="${isGate ? 'true':'false'}" title="${isGate ? 'Klikni za odstranitev vrat' : 'Klikni za postavitev vrat na to polje'}">
+            <b>P${i+1}</b><span>${seg.bayW} mm</span>${isGate ? '<em>🚪 vrata</em>' : '<em>polje</em>'}
           </button>`;
-        }).join('')}
-      </div>` : `<p class="cp-microcopy" style="margin:6px 0 0">Vnesite dolžino, da se prikažejo polja (P1, P2 …).</p>`;
+        }).join('');
+        const segLabel = _info.segs.length > 1 ? `Stranica ${seg.name}` : 'Polja';
+        return `<div class="cp-seg-block">
+          <div class="cp-seg-head"><b>${segLabel}</b><span>${(seg.len/1000).toFixed(2).replace('.',',')} m · ${seg.bays} polj · ~${seg.bayW} mm</span></div>
+          <div class="cp-fields-grid" aria-label="Polja ${segLabel}">${chips}</div>
+        </div>`;
+      }).join('') : `<p class="cp-microcopy" style="margin:6px 0 0">Vnesite dolžino, da se prikažejo polja (P1, P2 …).</p>`;
       return `
     <div class="cp-field-editor" aria-label="Urejanje polj in vrat">
-      <h3>Polja in vrata</h3>
+      <h3>Polja in vrata (po segmentih)</h3>
       <div class="row">
         <label class="chk-inline" for="cp-has-gate" style="margin-top:6px"><input type="checkbox" id="cp-has-gate" ${_cpState.hasGate ? 'checked' : ''}> Vključi prehodna vrata</label>
         ${_cpState.hasGate ? `<label for="cp-gate-width">Širina vrat (mm)<input id="cp-gate-width" type="number" min="600" max="4000" step="50" value="${_cpState.gateWidthMm || 1000}" style="width:110px"></label>` : ''}
-        <span class="muted" style="font-size:12px">Klikni polje (P1, P2 …) na predogledu ali tukaj za postavitev/odstranitev vrat.</span>
+        <span class="muted" style="font-size:12px">Klikni polje za postavitev/odstranitev vrat (deluje tudi klik na predogled).</span>
       </div>
-      ${fieldsHtml}
-      <p class="cp-microcopy">Razpored polj je orientacijski (razmik ${_ps} mm). Končni razrez/pozicije stebrov potrdi Roksal po meri.</p>
+      ${segmentsHtml}
+      <p class="cp-microcopy">Razpored je orientacijski (razmik ${_ps} mm). ${_info.segs.length>1 ? 'Za L/U so polja prikazana po posamezni stranici (A/B/C).' : ''} Končni razrez potrdi Roksal.</p>
     </div>`;
     })() : `<p class="cp-microcopy">Vnesite okvirne mere. Končni izračun in optimalni razrez pripravi Roksal.</p>`}
 
@@ -2875,7 +2941,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <div><span>Površina / obseg</span><b>${areaLabel}</b></div>
         <div><span>Oblika / teren</span><b>${isFence ? esc((CP_SHAPES.find(s=>s.id===_cpState.shape)||{}).label || _cpState.shape) : '—'} · ${esc(cpTerrainLabel(_cpState.terrain))}</b></div>
         <div><span>Pritrditev</span><b>${esc(cpMountLabel(_cpState.mountType))}${isFence ? ` · ${esc(_cpState.postType||'steber')}` : ''}</b></div>
-        <div><span>Vrata</span><b>${_cpState.hasGate ? `Da, ${Math.round(+_cpState.gateWidthMm||1000)} mm` : 'Ne'}</b></div>
+        <div><span>Vrata</span><b>${_cpState.hasGate ? `Da, ${Math.round(+_cpState.gateWidthMm||1000)} mm${(isFence && String(_cpState.shape||'I')!=='I') ? ` · stranica ${String.fromCharCode(65+Math.max(0,Math.min(2,Math.round(+_cpState.gateSegment||0))))}, P${Math.max(1,Math.round((+_cpState.gateBayIndex||0))+1)}` : (Number.isFinite(+_cpState.gateBayIndex)&&+_cpState.gateBayIndex>=0 ? ` · P${Math.round(+_cpState.gateBayIndex)+1}` : '')}` : 'Ne'}</b></div>
         <div><span>Storitev</span><b>${_cpState.wantMontage ? 'Z montažo Roksal' : 'Samo dobava/ponudba'}${_cpState.wantSample ? ' · vzorec po pošti' : ''}</b></div>
       </div>
       <p class="cp-microcopy">To lahko kasneje spremeniš. Za točno ponudbo preverimo mere, podlago in optimalni razrez.</p>
@@ -3395,6 +3461,8 @@ function renderCustomerPortal() {
   host.querySelectorAll('[data-cp-shape]').forEach((b) => b.addEventListener('click', () => {
     cpUndoPush();
     _cpState.shape = b.dataset.cpShape || 'I';
+    const maxSeg = _cpState.shape === 'U' ? 2 : (_cpState.shape === 'L' ? 1 : 0);
+    if ((+_cpState.gateSegment || 0) > maxSeg) { _cpState.gateSegment = 0; _cpState.gateBayIndex = -1; _cpState.hasGate = false; }
     saveCustomerDraft();
     renderCustomerPortal();
   }));
@@ -3644,12 +3712,16 @@ function renderCustomerPortal() {
   host.querySelectorAll('[data-cp-bay]').forEach((b) => b.addEventListener('click', () => {
     cpUndoPush();
     const idx = Number(b.getAttribute('data-cp-bay'));
+    const seg = Number(b.getAttribute('data-cp-seg') || 0);
     if (!Number.isFinite(idx)) return;
-    if (!_cpState.hasGate || Math.round(+_cpState.gateBayIndex) !== idx) {
-      _cpState.hasGate = true; _cpState.gateBayIndex = idx; _cpState.wizardStep = Math.max(_cpState.wizardStep||1, 3);
-      toast(`Vrata postavljena na polje P${idx+1}.`);
+    const same = _cpState.hasGate && Math.round(+_cpState.gateBayIndex) === idx && Math.round(+_cpState.gateSegment || 0) === seg;
+    if (!same) {
+      _cpState.hasGate = true; _cpState.gateBayIndex = idx; _cpState.gateSegment = Math.max(0, Math.min(2, seg));
+      _cpState.wizardStep = Math.max(_cpState.wizardStep||1, 3);
+      const segName = String.fromCharCode(65 + Math.max(0, Math.min(2, seg)));
+      toast((String(_cpState.shape || 'I') === 'I') ? `Vrata postavljena na polje P${idx+1}.` : `Vrata: stranica ${segName}, polje P${idx+1}.`);
     } else {
-      _cpState.hasGate = false; _cpState.gateBayIndex = -1;
+      _cpState.hasGate = false; _cpState.gateBayIndex = -1; _cpState.gateSegment = 0;
       toast('Vrata odstranjena.');
     }
     saveCustomerDraft();
@@ -3805,6 +3877,7 @@ function renderCustomerPortal() {
       terrain: _cpState.terrain || 'flat',
       terrainDeltaMm: Math.max(0, +_cpState.terrainDeltaMm || 0),
       gateBayIndex: Number.isFinite(+_cpState.gateBayIndex) ? Math.round(+_cpState.gateBayIndex) : -1,
+      gateSegment: Math.max(0, Math.min(2, Math.round(+_cpState.gateSegment || 0))),
       postSpacingMm: Math.max(1200, Math.min(2400, Math.round(+_cpState.postSpacingMm || 1800))),
     };
 
