@@ -2259,20 +2259,44 @@ function buildLiveWoodCoreSVG(st) {
   };
 
   let slats = '';
+  const globalH = Math.max(400, W);
+  const maxSegH = Math.max(globalH, ...segLayouts.map(sl => (sl.heightMm >= 400 ? sl.heightMm : globalH)));
+  const refH = Math.max(400, maxSegH);
+  const baseY = 188;
+  const drawHpx = 152;
+  const hPx = (mm) => drawHpx * (Math.max(400, mm) / refH);
+  const topYFor = (mm) => baseY - hPx(mm);
   if (isVert) {
-    const count = 24;
-    for (let i = 0; i < count; i++) {
-      const x = 32 + i * (336 / count);
-      const sw = Math.max(5, 336 / count - 3).toFixed(1);
-      slats += `<rect x="${x.toFixed(1)}" y="42" width="${sw}" height="140" rx="1.5" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.5" stroke-opacity="0.5"/>`;
-      slats += `<rect x="${x.toFixed(1)}" y="42" width="${sw}" height="140" rx="1.5" fill="url(#cpSlatShade)" stroke="none"/>`;
+    for (const sl of segLayouts) {
+      const segH = sl.heightMm >= 400 ? sl.heightMm : globalH;
+      const yTop = topYFor(segH);
+      const h = baseY - yTop;
+      const count = Math.max(6, Math.round(sl.w / 14));
+      for (let i = 0; i < count; i++) {
+        const x = sl.x + i * (sl.w / count);
+        const sw = Math.max(4, sl.w / count - 3).toFixed(1);
+        slats += `<rect x="${x.toFixed(1)}" y="${yTop.toFixed(1)}" width="${sw}" height="${h.toFixed(1)}" rx="1.5" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.5" stroke-opacity="0.5"/>`;
+        slats += `<rect x="${x.toFixed(1)}" y="${yTop.toFixed(1)}" width="${sw}" height="${h.toFixed(1)}" rx="1.5" fill="url(#cpSlatShade)" stroke="none"/>`;
+      }
     }
   } else {
-    const rows = 8;
-    for (let r = 0; r < rows; r++) {
-      const y = 44 + r * 16;
-      slats += `<rect x="30" y="${y}" width="340" height="12.5" rx="1.5" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.5" stroke-opacity="0.5"/>`;
-      slats += `<rect x="30" y="${y}" width="340" height="12.5" rx="1.5" fill="url(#cpSlatShade)" stroke="none"/>`;
+    for (const sl of segLayouts) {
+      const segH = sl.heightMm >= 400 ? sl.heightMm : globalH;
+      const yTop = topYFor(segH);
+      const h = baseY - yTop;
+      const rows = Math.max(4, Math.round(h / 16));
+      const rowH = Math.max(8, (h / rows) - 3.5);
+      for (let r = 0; r < rows; r++) {
+        const y = yTop + 2 + r * (h / rows);
+        const rh = Math.min(rowH, baseY - y - 2);
+        if (rh < 4) continue;
+        slats += `<rect x="${(sl.x + 2).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(4, sl.w - 4).toFixed(1)}" height="${rh.toFixed(1)}" rx="1.5" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.5" stroke-opacity="0.5"/>`;
+        slats += `<rect x="${(sl.x + 2).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(4, sl.w - 4).toFixed(1)}" height="${rh.toFixed(1)}" rx="1.5" fill="url(#cpSlatShade)" stroke="none"/>`;
+      }
+      // per-segment height label if different
+      if (sl.heightMm >= 400 && Math.abs(sl.heightMm - globalH) > 5) {
+        slats += `<text x="${(sl.x + sl.w/2).toFixed(1)}" y="${Math.max(10, yTop - 4).toFixed(1)}" text-anchor="middle" fill="#fbbf24" font-size="6.5" font-family="system-ui,sans-serif">${(sl.heightMm/1000).toFixed(2).replace('.',',')} m</text>`;
+      }
     }
   }
   let gateSvg = '';
@@ -2281,21 +2305,26 @@ function buildLiveWoodCoreSVG(st) {
     const gg = gap || bayGeom(gateBayIdx);
     const gx = gg.x + 2;
     const gw = Math.max(38, gg.w - 4);
+    const gateSegH = (gg.seg && gg.seg.heightMm >= 400) ? gg.seg.heightMm : globalH;
+    const gTopY = topYFor(gateSegH);
+    const gBotY = 186;
+    const gH2 = Math.max(60, gBotY - gTopY);
     const hingeLeft = (st.gateHinge !== 'right');
     const hingeX = hingeLeft ? (gx + 5) : (gx + gw - 5);
     const knobX = hingeLeft ? (gx + gw - 10) : (gx + 10);
-    const swingX = hingeLeft ? (gx + gw - 2) : (gx + 2);
     const swingDir = hingeLeft ? -1 : 1;
+    const midY = gTopY + gH2 * 0.52;
+    const swingR = Math.max(16, Math.min(gw * 0.55, gH2 * 0.35));
     gateSvg = `<g aria-label="Prehodna vrata">
-      <rect x="${gx.toFixed(1)}" y="41" width="${gw.toFixed(1)}" height="145" rx="2" fill="#0f172a" opacity="0.32"/>
-      <rect x="${(gx + 2).toFixed(1)}" y="43" width="${(gw - 4).toFixed(1)}" height="141" rx="2" fill="none" stroke="#e2e8f0" stroke-width="1.8"/>
-      <line x1="${hingeX.toFixed(1)}" y1="50" x2="${hingeX.toFixed(1)}" y2="176" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.75"/>
-      <circle cx="${hingeX.toFixed(1)}" cy="58" r="1.8" fill="#cbd5e1"/><circle cx="${hingeX.toFixed(1)}" cy="168" r="1.8" fill="#cbd5e1"/>
-      <path d="M ${hingeX.toFixed(1)} 114 A ${(Math.max(18, gw*0.55)).toFixed(1)} ${(Math.max(18, gw*0.55)).toFixed(1)} 0 0 ${hingeLeft?0:1} ${(hingeX + swingDir*Math.max(18, gw*0.55)).toFixed(1)} ${(114 - Math.max(18, gw*0.35)).toFixed(1)}" fill="none" stroke="#7dd3fc" stroke-width="0.9" stroke-dasharray="3,2" opacity="0.7"/>
-      <circle cx="${knobX.toFixed(1)}" cy="114" r="3.2" fill="#f8fafc"/>
-      <rect x="${(knobX - 6).toFixed(1)}" y="112.5" width="7" height="3" rx="1" fill="#f8fafc"/>
-      <text x="${(gx + gw/2).toFixed(1)}" y="126" text-anchor="middle" fill="#f8fafc" font-size="7.2" font-family="system-ui,sans-serif">VRATA</text>
-      <text x="${(gx + gw/2).toFixed(1)}" y="136" text-anchor="middle" fill="#cbd5e1" font-size="6.2" font-family="system-ui,sans-serif">${Math.round(+(gg.gateWmm||st.gateWidthMm)||1000)} mm · ${st.gateType==='drive'?'dvokrilna':'enokrilna'} · ${hingeLeft?'L':'D'}</text>
+      <rect x="${gx.toFixed(1)}" y="${(gTopY+1).toFixed(1)}" width="${gw.toFixed(1)}" height="${(gH2-1).toFixed(1)}" rx="2" fill="#0f172a" opacity="0.32"/>
+      <rect x="${(gx + 2).toFixed(1)}" y="${(gTopY+3).toFixed(1)}" width="${(gw - 4).toFixed(1)}" height="${(gH2-5).toFixed(1)}" rx="2" fill="none" stroke="#e2e8f0" stroke-width="1.8"/>
+      <line x1="${hingeX.toFixed(1)}" y1="${(gTopY+10).toFixed(1)}" x2="${hingeX.toFixed(1)}" y2="${(gBotY-10).toFixed(1)}" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.75"/>
+      <circle cx="${hingeX.toFixed(1)}" cy="${(gTopY+16).toFixed(1)}" r="1.8" fill="#cbd5e1"/><circle cx="${hingeX.toFixed(1)}" cy="${(gBotY-16).toFixed(1)}" r="1.8" fill="#cbd5e1"/>
+      <path d="M ${hingeX.toFixed(1)} ${midY.toFixed(1)} A ${swingR.toFixed(1)} ${swingR.toFixed(1)} 0 0 ${hingeLeft?0:1} ${(hingeX + swingDir*swingR).toFixed(1)} ${(midY - swingR*0.55).toFixed(1)}" fill="none" stroke="#7dd3fc" stroke-width="0.9" stroke-dasharray="3,2" opacity="0.7"/>
+      <circle cx="${knobX.toFixed(1)}" cy="${midY.toFixed(1)}" r="3.2" fill="#f8fafc"/>
+      <rect x="${(knobX - 6).toFixed(1)}" y="${(midY-1.5).toFixed(1)}" width="7" height="3" rx="1" fill="#f8fafc"/>
+      <text x="${(gx + gw/2).toFixed(1)}" y="${(midY+10).toFixed(1)}" text-anchor="middle" fill="#f8fafc" font-size="7.2" font-family="system-ui,sans-serif">VRATA</text>
+      <text x="${(gx + gw/2).toFixed(1)}" y="${(midY+20).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" font-size="6.2" font-family="system-ui,sans-serif">${Math.round(+(gg.gateWmm||st.gateWidthMm)||1000)} mm · ${st.gateType==='drive'?'dvokrilna':'enokrilna'} · ${hingeLeft?'L':'D'}</text>
     </g>`;
   }
   let postsSvg = '';
@@ -2308,9 +2337,22 @@ function buildLiveWoodCoreSVG(st) {
     const px = b < bays ? (g.x - 4) : (drawX0 + drawW - 4);
     const isSegStart = segLayouts.some(sl => sl.bayStart === b && b !== 0);
     const isCorner = isSegStart;
-    postsSvg += `<rect x="${px.toFixed(1)}" y="36" width="${isCorner ? 10 : 8}" height="154" rx="1.5" fill="${st.existingPosts ? '#64748b' : (isCorner ? '#1e293b' : '#334155')}" stroke="${isCorner ? '#38bdf8' : '#94a3b8'}" stroke-dasharray="${st.existingPosts ? '3,2' : 'none'}"/>`;
+    const slForPost = b < bays ? g.seg : (segLayouts[segLayouts.length - 1] || { heightMm: 0 });
+    let postSegH = (slForPost && slForPost.heightMm >= 400) ? slForPost.heightMm : globalH;
+    if (isSegStart && b < bays) {
+      const prevSl = segLayouts.find(sl => (sl.bayStart + sl.bays) === b) || slForPost;
+      const prevH = (prevSl && prevSl.heightMm >= 400) ? prevSl.heightMm : globalH;
+      postSegH = Math.max(postSegH, prevH);
+    }
+    const postTopY = topYFor(postSegH);
+    const postH = Math.max(20, 190 - postTopY);
+    postsSvg += `<rect x="${px.toFixed(1)}" y="${postTopY.toFixed(1)}" width="${isCorner ? 10 : 8}" height="${postH.toFixed(1)}" rx="1.5" fill="${st.existingPosts ? '#64748b' : (isCorner ? '#1e293b' : '#334155')}" stroke="${isCorner ? '#38bdf8' : '#94a3b8'}" stroke-dasharray="${st.existingPosts ? '3,2' : 'none'}"/>`;
     if (isSegStart && g) {
-      segDividers += `<line x1="${g.x.toFixed(1)}" y1="34" x2="${g.x.toFixed(1)}" y2="192" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.7"/>`;
+      const divPrev = segLayouts.find(sl => (sl.bayStart + sl.bays) === b) || g.seg;
+      const divH1 = (g.seg && g.seg.heightMm >= 400) ? g.seg.heightMm : globalH;
+      const divH2 = (divPrev && divPrev.heightMm >= 400) ? divPrev.heightMm : globalH;
+      const divTopY = topYFor(Math.max(divH1, divH2));
+      segDividers += `<line x1="${g.x.toFixed(1)}" y1="${(divTopY-2).toFixed(1)}" x2="${g.x.toFixed(1)}" y2="192" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.7"/>`;
     }
     // B2: draggable post boundary (internal within segment)
     if (b > 0 && b < bays && !isSegStart) {
@@ -2335,7 +2377,9 @@ function buildLiveWoodCoreSVG(st) {
         bayLabels += `<text x="${(g.x + 3).toFixed(1)}" y="52" fill="#7dd3fc" font-size="8" font-weight="700" font-family="system-ui,sans-serif">${g.seg.name}</text>`;
       }
       // B2: klikljivo polje (segment + bay-in-segment)
-      bayLabels += `<rect class="cp-bay-hit" data-cp-bay="${g.local}" data-cp-seg="${g.seg.idx}" x="${(g.x+2).toFixed(1)}" y="40" width="${Math.max(10,g.w-4).toFixed(1)}" height="150" fill="transparent" stroke="${isGate ? '#fde68a' : 'transparent'}" stroke-width="${isGate ? 1.2 : 0}" style="cursor:pointer"><title>Stranica ${g.seg.name} · polje P${g.local+1} (${g.actualMm || g.seg.bayW} mm)${isGate ? ' – vrata pred tem poljem' : ' – klikni za postavitev vrat'}</title></rect>`;
+      const hitTopY = topYFor((g.seg && g.seg.heightMm >= 400) ? g.seg.heightMm : globalH);
+      const hitH = Math.max(20, 190 - hitTopY);
+      bayLabels += `<rect class="cp-bay-hit" data-cp-bay="${g.local}" data-cp-seg="${g.seg.idx}" x="${(g.x+2).toFixed(1)}" y="${hitTopY.toFixed(1)}" width="${Math.max(10,g.w-4).toFixed(1)}" height="${hitH.toFixed(1)}" fill="transparent" stroke="${isGate ? '#fde68a' : 'transparent'}" stroke-width="${isGate ? 1.2 : 0}" style="cursor:pointer"><title>Stranica ${g.seg.name} · polje P${g.local+1} (${g.actualMm || g.seg.bayW} mm)${isGate ? ' – vrata pred tem poljem' : ' – klikni za postavitev vrat'}</title></rect>`;
     }
   }
   // B2: ročice za dolžino segmenta (konec vsake stranice)
@@ -2366,6 +2410,14 @@ function buildLiveWoodCoreSVG(st) {
   const totalLabel = dimsKnown ? `${m(totalL)} × ${m(W)}` : 'Vzorčni prikaz · vpišite mere';
   const mountLabel = st.mountType === 'plate' ? 'plošča' : (st.mountType === 'existing' ? 'obstoječe' : 'vbetoniranje');
 
+  // top rail per segment (follows segment height)
+  let topRails = '';
+  for (const sl of segLayouts) {
+    const segH = sl.heightMm >= 400 ? sl.heightMm : globalH;
+    const yTop = topYFor(segH) - 4;
+    topRails += `<rect x="${(sl.x - 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${(sl.w + 4).toFixed(1)}" height="7" rx="2" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.4" stroke-opacity="0.5"/>`;
+  }
+
   return `<svg viewBox="0 0 400 232" width="100%" height="232" role="img" aria-label="Predogled WoodCore ograje ali fasade" style="touch-action:none">
     ${grainDefs}
     <rect width="400" height="232" rx="12" fill="#0f172a"/>
@@ -2375,7 +2427,7 @@ function buildLiveWoodCoreSVG(st) {
     ${segDividers}
     ${gateSvg}
     ${postsSvg}
-    <rect x="25" y="32" width="350" height="7" rx="2" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.4" stroke-opacity="0.5"/>
+    ${topRails}
     <!-- A2: mere -->
     <line x1="27" y1="24" x2="367" y2="24" stroke="#60a5fa" stroke-width="0.8"/>
     <line x1="27" y1="21" x2="27" y2="27" stroke="#60a5fa" stroke-width="0.8"/>
