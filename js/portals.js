@@ -1128,17 +1128,26 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
         ? [{ length: L, angle: 90, slope: 0 }, { length: sideB, angle: 0, slope: 0 }]
         : [{ length: L, angle: 0, slope: 0 }];
     const gateW = Math.max(600, Math.min(L - 200, Number(inq.gateWidthMm) || 1000));
+    const postSpacingMax = Math.max(1200, Math.min(2400, Math.round(+inq.postSpacingMm || 1800)));
+    let gatePos = Math.max(100, Math.round((L - gateW) / 2));
+    if (Number.isFinite(+inq.gateBayIndex) && +inq.gateBayIndex >= 0) {
+      const bayPos = Math.round((+inq.gateBayIndex) * postSpacingMax);
+      gatePos = Math.max(100, Math.min(Math.max(100, L - gateW - 100), bayPos));
+    }
     const gates = inq.hasGate && L >= gateW + 200
-      ? [{ segment: 0, pos: Math.max(100, Math.round((L - gateW) / 2)), width: gateW }]
+      ? [{ segment: 0, pos: gatePos, width: gateW }]
       : [];
+    const mountMap = { concrete: 'ground', plate: 'slab', existing: 'ground' };
+    const mount = mountMap[String(inq.mountType || '')] || 'ground';
     applyParamsToForm('wpcfence', {
       name: `${inq.categoryLabel || 'Ograja'} – ${inq.customerName}`,
       segments,
       gates,
       height: W,
-      existingPosts: !!inq.existingPosts,
+      existingPosts: !!inq.existingPosts || String(inq.mountType || '') === 'existing',
       postProfile: 'wc-alu-steber-60',
-      postSpacingMax: 1800,
+      postSpacingMax,
+      mount,
       boardProfile: inq.profileId || (isVert ? 'wc-polna-100' : 'wc-romb-67x26'),
       wpcColor: col,
       boardDir: isVert ? 'vertical' : 'horizontal',
@@ -1312,6 +1321,7 @@ const CP_DEFAULT_STATE = {
   hasGate: false,
   gateWidthMm: 1000,
   gateBayIndex: -1,
+  postSpacingMm: 1800,
   existingPosts: false,
   wantMontage: true,
   wantSample: false,
@@ -1350,7 +1360,7 @@ const CP_DRAFT_LS_KEY = 'roksal-cp-draft-ls-v1';
 const CP_DRAFT_MAX_UNDO = 40;
 
 function cpDraftSnapshot() {
-  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
+  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
   const o = {};
   keep.forEach((k) => { o[k] = _cpState[k]; });
   o.draftSavedAt = Date.now();
@@ -1382,7 +1392,7 @@ function cpLoadDraft() {
 
 function cpApplyDraft(d) {
   if (!d) return;
-  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
+  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
   keep.forEach((k) => { if (d[k] !== undefined) _cpState[k] = d[k]; });
   _cpState.draftSavedAt = d.draftSavedAt || Date.now();
   const cat = findCategoryByIdOrSlug(_cpState.category) || CP_CATEGORIES[0];
@@ -1616,6 +1626,7 @@ export function applySharedCustomerConfig(rawConfig = null) {
       if (cfg.terrain) _cpState.terrain = cfg.terrain;
       if (cfg.td != null) _cpState.terrainDeltaMm = bounded(cfg.td, 0, 5000) || 0;
       if (cfg.gb != null && Number.isFinite(+cfg.gb)) _cpState.gateBayIndex = Math.round(+cfg.gb);
+      if (cfg.ps != null && Number.isFinite(+cfg.ps)) _cpState.postSpacingMm = Math.max(1200, Math.min(2400, Math.round(+cfg.ps)));
       _cpState.tab = 'config';
       _cpState.wizardStep = 3;
       return true;
@@ -1668,6 +1679,7 @@ export function buildCustomerConfigLink() {
     terrain: _cpState.terrain || 'flat',
     td: _cpState.terrainDeltaMm || 0,
     gb: Number.isFinite(+_cpState.gateBayIndex) ? +_cpState.gateBayIndex : -1,
+    ps: Math.max(1200, Math.min(2400, Math.round(+_cpState.postSpacingMm || 1800))),
   };
   const query = new URLSearchParams({ cfg: JSON.stringify(cfg) });
   const origin = typeof location !== 'undefined' ? location.origin : '';
@@ -1987,7 +1999,8 @@ function buildLiveWoodCoreSVG(st) {
   const totalL = totalFenceLengthMm(st);
   const shape = isFenceCategory(st.category) ? String(st.shape || 'I').toUpperCase() : 'I';
   const isVert = st.category === 'fence-vert' || st.category === 'carport' || st.profileId === 'wc-polna-100';
-  const bays = Math.max(1, Math.min(6, Math.ceil(totalL / 1800)));
+  const postSpacingMm = Math.max(1200, Math.min(2400, +st.postSpacingMm || 1800));
+  const bays = Math.max(1, Math.min(8, Math.ceil(totalL / postSpacingMm)));
   const bayPx = 340 / bays;
   const hasGate = isFenceCategory(st.category) && !!st.hasGate;
   let gateBayIdx = hasGate ? Math.floor(bays / 2) : -1;
@@ -2119,7 +2132,8 @@ function estimateCustomerPreview(st) {
     const totalL = totalFenceLengthMm(st);
     const isVert = st.category === 'fence-vert' || st.category === 'carport' || st.profileId === 'wc-polna-100';
     const gap = st.category === 'carport' ? 12 : 5;
-    const bays = Math.max(1, Math.ceil(totalL / 1800));
+    const postSpacingMm = Math.max(1200, Math.min(2400, +st.postSpacingMm || 1800));
+    const bays = Math.max(1, Math.ceil(totalL / postSpacingMm));
     const posts = bays + 1;
     const boards = isVert
       ? Math.max(1, Math.ceil(totalL / (bW + gap)))
@@ -2671,10 +2685,11 @@ function cpBuildBom(st, est) {
     rows.push({ name: `${prof.name || 'WoodCore profil'} – ${col.name}`, note: isFence ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(W/1000).toFixed(2).replace('.',',')} m` : `${(L/1000).toFixed(2).replace('.',',')} m × ${(W/1000).toFixed(2).replace('.',',')} m`, qty: est.boards ? `${est.boards} kos` : 'po meri' });
   }
   if (isFence) {
-    const bays = Math.max(1, Math.ceil(totalL / 1800));
+    const postSpacingMm = Math.max(1200, Math.min(2400, +st.postSpacingMm || 1800));
+    const bays = Math.max(1, Math.ceil(totalL / postSpacingMm));
     const posts = st.existingPosts ? 0 : (bays + 1);
     if (st.existingPosts) rows.push({ name: 'Obstoječi stebri/podkonstrukcija', note: 'Ponovna uporaba obstoječih stebrov', qty: 'po ogledu' });
-    else rows.push({ name: 'ALU/WPC stebri (sistem)', note: `Razmik cca 1800 mm · ${cpMountLabel(st.mountType)}`, qty: `${posts} kos` });
+    else rows.push({ name: 'ALU/WPC stebri (sistem)', note: `Razmik cca ${postSpacingMm} mm · ${cpMountLabel(st.mountType)}`, qty: `${posts} kos` });
     if (!st.existingPosts) {
       rows.push({ name: st.mountType === 'plate' ? 'Podstavki/plošče za privijačenje' : (st.mountType === 'existing' ? 'Pritrdilni material' : 'Sidra/temeljenje stebrov'), note: cpMountLabel(st.mountType), qty: `${posts} kompletov` });
     }
@@ -2761,7 +2776,13 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     </div>
     <div class="row" style="gap:14px;margin-top:12px;flex-wrap:wrap">
       <label class="chk-inline" for="cp-existing-posts"><input type="checkbox" id="cp-existing-posts" ${_cpState.existingPosts ? 'checked' : ''}> Imam že obstoječe stebričke (samo menjava desk)</label>
-    </div>` : ''}
+    </div>
+    <label style="display:block;margin-top:10px;max-width:320px" for="cp-post-spacing">Razmak stebrov / širina polja (mm)
+      <select id="cp-post-spacing">
+        ${[1400,1500,1600,1800,2000,2200].map(v=>`<option value="${v}" ${(+_cpState.postSpacingMm||1800)===v?'selected':''}>${v} mm (${(v/1000).toFixed(2).replace('.',',')} m)</option>`).join('')}
+      </select>
+    </label>
+    <p class="cp-microcopy">Vpliva na število polj in stebrov v predogledu ter povzetku materiala. Končno potrdimo po meri/ogledu.</p>` : ''}
 
     <div class="cp-step-label" style="margin-top:14px">Teren</div>
     <p class="cp-step-help">Za točno ponudbo upoštevamo teren. V predogledu označimo izbrano situacijo.</p>
@@ -3586,6 +3607,13 @@ function renderCustomerPortal() {
   el('cp-3d-to-2d')?.addEventListener('click', () => { _cpState.previewMode = '2d'; renderCustomerPortal(); });
   host.querySelectorAll('[data-cp-mount]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.mountType = b.dataset.cpMount; if (_cpState.mountType === 'existing') _cpState.existingPosts = true; saveCustomerDraft(); renderCustomerPortal(); }));
   host.querySelectorAll('[data-cp-posttype]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.postType = b.dataset.cpPosttype; saveCustomerDraft(); renderCustomerPortal(); }));
+
+  el('cp-post-spacing')?.addEventListener('change', (e) => {
+    cpUndoPush();
+    _cpState.postSpacingMm = Math.max(1200, Math.min(2400, Math.round(+e.target.value || 1800)));
+    saveCustomerDraft();
+    renderCustomerPortal();
+  });
   host.querySelectorAll('[data-cp-terrain]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.terrain = b.dataset.cpTerrain; if (_cpState.terrain === 'flat') _cpState.terrainDeltaMm = 0; saveCustomerDraft(); renderCustomerPortal(); }));
 
   host.querySelectorAll('[data-cp-bay]').forEach((b) => b.addEventListener('click', () => {
@@ -3752,6 +3780,7 @@ function renderCustomerPortal() {
       terrain: _cpState.terrain || 'flat',
       terrainDeltaMm: Math.max(0, +_cpState.terrainDeltaMm || 0),
       gateBayIndex: Number.isFinite(+_cpState.gateBayIndex) ? Math.round(+_cpState.gateBayIndex) : -1,
+      postSpacingMm: Math.max(1200, Math.min(2400, Math.round(+_cpState.postSpacingMm || 1800))),
     };
 
     try {
