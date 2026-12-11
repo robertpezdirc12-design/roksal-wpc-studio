@@ -1127,18 +1127,19 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
     const dA = Math.max(0, +inq.terrainDeltaMm || 0);
     const dB = Math.max(0, +inq.terrainDeltaBMm || 0);
     const dC = Math.max(0, +inq.terrainDeltaCMm || 0);
+    const segH = [Math.max(0,+inq.segHeightMm||0), Math.max(0,+inq.segHeightBMm||0), Math.max(0,+inq.segHeightCMm||0)];
+    const segBC = [Math.max(0,Math.round(+inq.segBayCountA||0)), Math.max(0,Math.round(+inq.segBayCountB||0)), Math.max(0,Math.round(+inq.segBayCountC||0))];
+    const segBase = (len, idx, angle) => {
+      const o = { length: len, angle, slope: +slopePct([dA,dB,dC][idx] || 0, len).toFixed(3), mode: terrainMode };
+      if (segH[idx] >= 400) o.height = Math.round(segH[idx]);
+      if (segBC[idx] >= 1) o.bayCount = segBC[idx];
+      return o;
+    };
     const segments = shape === 'U'
-      ? [
-          { length: L, angle: 90, slope: +slopePct(dA, L).toFixed(3), mode: terrainMode },
-          { length: sideB, angle: 90, slope: +slopePct(dB, sideB).toFixed(3), mode: terrainMode },
-          { length: sideC, angle: 0, slope: +slopePct(dC, sideC).toFixed(3), mode: terrainMode },
-        ]
+      ? [segBase(L, 0, 90), segBase(sideB, 1, 90), segBase(sideC, 2, 0)]
       : shape === 'L'
-        ? [
-            { length: L, angle: 90, slope: +slopePct(dA, L).toFixed(3), mode: terrainMode },
-            { length: sideB, angle: 0, slope: +slopePct(dB, sideB).toFixed(3), mode: terrainMode },
-          ]
-        : [{ length: L, angle: 0, slope: +slopePct(dA, L).toFixed(3), mode: terrainMode }];
+        ? [segBase(L, 0, 90), segBase(sideB, 1, 0)]
+        : [segBase(L, 0, 0)];
     const postSpacingMax = Math.max(1200, Math.min(2400, Math.round(+inq.postSpacingMm || 1800)));
     const gateSeg = Math.max(0, Math.min(segments.length - 1, Math.round(+inq.gateSegment || 0)));
     const segLenForGate = Math.max(500, Number(segments[gateSeg]?.length) || L);
@@ -1372,6 +1373,12 @@ const CP_DEFAULT_STATE = {
   terrainDeltaMm: 0,
   terrainDeltaBMm: 0,
   terrainDeltaCMm: 0,
+  segHeightMm: 0,
+  segHeightBMm: 0,
+  segHeightCMm: 0,
+  segBayCountA: 0,
+  segBayCountB: 0,
+  segBayCountC: 0,
   showBom: false,
   previewMode: '2d', // 2d | 3d
   submitStep: 1, // 1=povzetek, 2=kontakt+pošlji
@@ -1388,7 +1395,7 @@ const CP_DRAFT_LS_KEY = 'roksal-cp-draft-ls-v1';
 const CP_DRAFT_MAX_UNDO = 40;
 
 function cpDraftSnapshot() {
-  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
+  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
   const o = {};
   keep.forEach((k) => { o[k] = _cpState[k]; });
   o.draftSavedAt = Date.now();
@@ -1420,7 +1427,7 @@ function cpLoadDraft() {
 
 function cpApplyDraft(d) {
   if (!d) return;
-  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
+  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
   keep.forEach((k) => { if (d[k] !== undefined) _cpState[k] = d[k]; });
   _cpState.draftSavedAt = d.draftSavedAt || Date.now();
   const cat = findCategoryByIdOrSlug(_cpState.category) || CP_CATEGORIES[0];
@@ -1655,6 +1662,12 @@ export function applySharedCustomerConfig(rawConfig = null) {
       if (cfg.td != null) _cpState.terrainDeltaMm = bounded(cfg.td, 0, 5000) || 0;
       if (cfg.tdb != null) _cpState.terrainDeltaBMm = bounded(cfg.tdb, 0, 5000) || 0;
       if (cfg.tdc != null) _cpState.terrainDeltaCMm = bounded(cfg.tdc, 0, 5000) || 0;
+      if (cfg.shA != null) _cpState.segHeightMm = bounded(cfg.shA, 0, 4000) || 0;
+      if (cfg.shB != null) _cpState.segHeightBMm = bounded(cfg.shB, 0, 4000) || 0;
+      if (cfg.shC != null) _cpState.segHeightCMm = bounded(cfg.shC, 0, 4000) || 0;
+      if (cfg.bcA != null) _cpState.segBayCountA = bounded(cfg.bcA, 0, 60) || 0;
+      if (cfg.bcB != null) _cpState.segBayCountB = bounded(cfg.bcB, 0, 60) || 0;
+      if (cfg.bcC != null) _cpState.segBayCountC = bounded(cfg.bcC, 0, 60) || 0;
       if (cfg.gb != null && Number.isFinite(+cfg.gb)) _cpState.gateBayIndex = Math.round(+cfg.gb);
       if (cfg.gs != null && Number.isFinite(+cfg.gs)) _cpState.gateSegment = Math.max(0, Math.min(2, Math.round(+cfg.gs)));
       if (cfg.ps != null && Number.isFinite(+cfg.ps)) _cpState.postSpacingMm = Math.max(1200, Math.min(2400, Math.round(+cfg.ps)));
@@ -1711,6 +1724,12 @@ export function buildCustomerConfigLink() {
     td: _cpState.terrainDeltaMm || 0,
     tdb: _cpState.terrainDeltaBMm || 0,
     tdc: _cpState.terrainDeltaCMm || 0,
+    shA: _cpState.segHeightMm || 0,
+    shB: _cpState.segHeightBMm || 0,
+    shC: _cpState.segHeightCMm || 0,
+    bcA: _cpState.segBayCountA || 0,
+    bcB: _cpState.segBayCountB || 0,
+    bcC: _cpState.segBayCountC || 0,
     gb: Number.isFinite(+_cpState.gateBayIndex) ? +_cpState.gateBayIndex : -1,
     gs: Math.max(0, Math.min(2, Math.round(+_cpState.gateSegment || 0))),
     ps: Math.max(1200, Math.min(2400, Math.round(+_cpState.postSpacingMm || 1800))),
@@ -1975,11 +1994,16 @@ function fenceSegmentsInfo(st) {
   if (shape === 'L' || shape === 'U') segs.push({ idx:1, name:'B', len:b });
   if (shape === 'U') segs.push({ idx:2, name:'C', len:c });
   const spacing = Math.max(1200, Math.min(2400, +st.postSpacingMm || 1800));
+  const segHeights = [Math.max(0,+st.segHeightMm||0), Math.max(0,+st.segHeightBMm||0), Math.max(0,+st.segHeightCMm||0)];
+  const segBayCounts = [Math.max(0,Math.round(+st.segBayCountA||0)), Math.max(0,Math.round(+st.segBayCountB||0)), Math.max(0,Math.round(+st.segBayCountC||0))];
   let globalBay = 0;
   for (const seg of segs) {
-    seg.bays = Math.max(1, Math.ceil(seg.len / spacing));
+    const forced = segBayCounts[seg.idx] || 0;
+    seg.bays = forced >= 1 ? Math.max(1, Math.min(60, forced)) : Math.max(1, Math.ceil(seg.len / spacing));
     seg.bayStart = globalBay;
     seg.bayW = Math.round(seg.len / seg.bays);
+    seg.heightMm = segHeights[seg.idx] >= 400 ? Math.round(segHeights[seg.idx]) : 0;
+    seg.bayCountOverride = forced >= 1 ? seg.bays : 0;
     globalBay += seg.bays;
   }
   const totalBays = Math.max(1, globalBay);
@@ -2946,8 +2970,36 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         const segLabel = _info.segs.length > 1 ? `Stranica ${seg.name}` : 'Polja';
         const _d = [Math.max(0,+_cpState.terrainDeltaMm||0), Math.max(0,+_cpState.terrainDeltaBMm||0), Math.max(0,+_cpState.terrainDeltaCMm||0)][seg.idx] || 0;
         const _terrainNote = (_cpState.terrain && _cpState.terrain !== 'flat') ? ` · ${_cpState.terrain === 'steps' ? 'stopnja' : 'naklon'}${_d?` Δ${Math.round(_d)} mm`:''}` : '';
+        const segHKey = ['segHeightMm','segHeightBMm','segHeightCMm'][seg.idx] || 'segHeightMm';
+        const segBCKey = ['segBayCountA','segBayCountB','segBayCountC'][seg.idx] || 'segBayCountA';
+        const segLenKey = ['lengthMm','sideBMm','sideCMm'][seg.idx] || 'lengthMm';
+        const segHVal = Math.max(0, +_cpState[segHKey] || 0);
+        const segBCVal = Math.max(0, Math.round(+_cpState[segBCKey] || 0));
+        const globalH = Math.max(300, +_cpState.widthOrHeightMm || 1800);
+        const shownH = segHVal >= 400 ? segHVal : globalH;
+        const hIsCustom = segHVal >= 400;
+        const bcIsCustom = segBCVal >= 1;
         return `<div class="cp-seg-block">
-          <div class="cp-seg-head"><b>${segLabel}</b><span>${(seg.len/1000).toFixed(2).replace('.',',')} m · ${seg.bays} polj · ~${seg.bayW} mm${_terrainNote}</span></div>
+          <div class="cp-seg-head">
+            <b>${segLabel}</b>
+            <span>${(seg.len/1000).toFixed(2).replace('.',',')} m · ${seg.bays} polj · ~${seg.bayW} mm${_terrainNote}${hIsCustom ? ` · višina ${Math.round(shownH)} mm` : ''}</span>
+          </div>
+          <div class="cp-seg-controls" aria-label="Nastavitve ${segLabel}">
+            <label class="cp-seg-ctrl">Dolžina (mm)
+              <input type="number" min="300" max="100000" step="50" value="${Math.round(seg.len)}" data-cp-seg-len="${seg.idx}" data-cp-seg-key="${segLenKey}" style="width:110px">
+            </label>
+            <label class="cp-seg-ctrl">Višina (mm)
+              <input type="number" min="400" max="4000" step="50" value="${Math.round(shownH)}" data-cp-seg-height="${seg.idx}" placeholder="${globalH}" style="width:100px">
+            </label>
+            <label class="cp-seg-ctrl">Št. polj
+              <div class="cp-seg-bays">
+                <button type="button" class="btn small" data-cp-baycount-delta="${seg.idx}" data-delta="-1" aria-label="Manj polj">−</button>
+                <input type="number" min="1" max="60" step="1" value="${seg.bays}" data-cp-baycount="${seg.idx}" style="width:68px;text-align:center">
+                <button type="button" class="btn small" data-cp-baycount-delta="${seg.idx}" data-delta="1" aria-label="Več polj">+</button>
+              </div>
+            </label>
+            ${bcIsCustom || hIsCustom ? `<button type="button" class="btn small" data-cp-seg-reset="${seg.idx}" title="Ponastavi višino/število polj na samodejno">Ponastavi</button>` : `<span class="muted" style="font-size:11px">samodejno</span>`}
+          </div>
           <div class="cp-fields-grid" aria-label="Polja ${segLabel}">${chips}</div>
         </div>`;
       }).join('') : `<p class="cp-microcopy" style="margin:6px 0 0">Vnesite dolžino, da se prikažejo polja (P1, P2 …).</p>`;
@@ -3192,26 +3244,31 @@ async function renderCp3D() {
     const dA = Math.max(0, +st.terrainDeltaMm || 0);
     const dB = Math.max(0, +st.terrainDeltaBMm || 0);
     const dC = Math.max(0, +st.terrainDeltaCMm || 0);
+    const segH = [Math.max(0,+st.segHeightMm||0), Math.max(0,+st.segHeightBMm||0), Math.max(0,+st.segHeightCMm||0)];
+    const segBC = [Math.max(0,Math.round(+st.segBayCountA||0)), Math.max(0,Math.round(+st.segBayCountB||0)), Math.max(0,Math.round(+st.segBayCountC||0))];
+    const segBase = (len, idx, angle) => {
+      const o = { length: len, angle, slope: +slopePct([dA,dB,dC][idx] || 0, len).toFixed(3), mode: terrainMode };
+      if (segH[idx] >= 400) o.height = Math.round(segH[idx]);
+      if (segBC[idx] >= 1) o.bayCount = segBC[idx];
+      return o;
+    };
     const segments = shape === 'U'
-      ? [
-          { length: L, angle: 90, slope: +slopePct(dA, L).toFixed(3), mode: terrainMode },
-          { length: sideB, angle: 90, slope: +slopePct(dB, sideB).toFixed(3), mode: terrainMode },
-          { length: sideC, angle: 0, slope: +slopePct(dC, sideC).toFixed(3), mode: terrainMode },
-        ]
+      ? [segBase(L, 0, 90), segBase(sideB, 1, 90), segBase(sideC, 2, 0)]
       : shape === 'L'
-        ? [
-            { length: L, angle: 90, slope: +slopePct(dA, L).toFixed(3), mode: terrainMode },
-            { length: sideB, angle: 0, slope: +slopePct(dB, sideB).toFixed(3), mode: terrainMode },
-          ]
-        : [{ length: L, angle: 0, slope: +slopePct(dA, L).toFixed(3), mode: terrainMode }];
+        ? [segBase(L, 0, 90), segBase(sideB, 1, 0)]
+        : [segBase(L, 0, 0)];
 
     const info = fenceSegmentsInfo(st);
     const gateSeg = info.gateSeg;
     const segLenForGate = Math.max(500, Number(segments[gateSeg]?.length) || L);
     const gateW = Math.max(600, Math.min(segLenForGate - 200, Number(st.gateWidthMm) || 1000));
+    const segInfoForGate = info.segs[gateSeg] || info.segs[0] || { bays: 1, bayW: info.spacing };
+    const nBaysForGate = Math.max(1, segInfoForGate.bays || 1);
+    const fieldWForGate = Math.max(1, (segLenForGate - gateW) / nBaysForGate);
     let gatePos = Math.max(100, Math.round((segLenForGate - gateW) / 2));
     if (Number.isFinite(+st.gateBayIndex) && +st.gateBayIndex >= 0) {
-      const bayPos = Math.round((+st.gateBayIndex) * info.spacing);
+      const k = Math.max(0, Math.min(nBaysForGate, Math.round(+st.gateBayIndex)));
+      const bayPos = Math.round(k * fieldWForGate);
       gatePos = Math.max(100, Math.min(Math.max(100, segLenForGate - gateW - 100), bayPos));
     }
     const gates = st.hasGate && segLenForGate >= gateW + 200
@@ -3904,6 +3961,52 @@ function renderCustomerPortal() {
     }
     saveCustomerDraft();
     renderCustomerPortal();
+  }));
+
+  const segLenKeys = ['lengthMm','sideBMm','sideCMm'];
+  const segHKeys = ['segHeightMm','segHeightBMm','segHeightCMm'];
+  const segBCKeys = ['segBayCountA','segBayCountB','segBayCountC'];
+  host.querySelectorAll('[data-cp-seg-len]').forEach((inp) => inp.addEventListener('change', (e) => {
+    cpUndoPush();
+    const idx = Math.max(0, Math.min(2, Math.round(+inp.dataset.cpSegLen || 0)));
+    const k = segLenKeys[idx];
+    const v = Math.max(300, Math.min(100000, Math.round(+e.target.value || 0)));
+    _cpState[k] = v;
+    saveCustomerDraft(); renderCustomerPortal();
+  }));
+  host.querySelectorAll('[data-cp-seg-height]').forEach((inp) => inp.addEventListener('change', (e) => {
+    cpUndoPush();
+    const idx = Math.max(0, Math.min(2, Math.round(+inp.dataset.cpSegHeight || 0)));
+    const k = segHKeys[idx];
+    const raw = Math.round(+e.target.value || 0);
+    const globalH = Math.max(300, +_cpState.widthOrHeightMm || 1800);
+    _cpState[k] = (raw >= 400 && Math.abs(raw - globalH) > 1) ? Math.max(400, Math.min(4000, raw)) : 0;
+    saveCustomerDraft(); renderCustomerPortal();
+  }));
+  host.querySelectorAll('[data-cp-baycount]').forEach((inp) => inp.addEventListener('change', (e) => {
+    cpUndoPush();
+    const idx = Math.max(0, Math.min(2, Math.round(+inp.dataset.cpBaycount || 0)));
+    const k = segBCKeys[idx];
+    _cpState[k] = Math.max(1, Math.min(60, Math.round(+e.target.value || 1)));
+    saveCustomerDraft(); renderCustomerPortal();
+  }));
+  host.querySelectorAll('[data-cp-baycount-delta]').forEach((btn) => btn.addEventListener('click', () => {
+    cpUndoPush();
+    const idx = Math.max(0, Math.min(2, Math.round(+btn.dataset.cpBaycountDelta || 0)));
+    const delta = Math.round(+btn.dataset.delta || 0);
+    const k = segBCKeys[idx];
+    const infoSeg = fenceSegmentsInfo(_cpState);
+    const seg = infoSeg.segs[idx];
+    const cur = Math.max(1, seg ? seg.bays : (+_cpState[k] || 1));
+    _cpState[k] = Math.max(1, Math.min(60, cur + delta));
+    saveCustomerDraft(); renderCustomerPortal();
+  }));
+  host.querySelectorAll('[data-cp-seg-reset]').forEach((btn) => btn.addEventListener('click', () => {
+    cpUndoPush();
+    const idx = Math.max(0, Math.min(2, Math.round(+btn.dataset.cpSegReset || 0)));
+    _cpState[segHKeys[idx]] = 0;
+    _cpState[segBCKeys[idx]] = 0;
+    saveCustomerDraft(); renderCustomerPortal();
   }));
   el('cp-terrain-delta')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta'); });
   el('cp-terrain-delta-b')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaBMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta-b'); });

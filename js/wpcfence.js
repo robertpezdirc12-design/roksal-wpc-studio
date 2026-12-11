@@ -73,6 +73,7 @@ export function layoutFencePosts(segments, spacingMax, gates = []) {
   }
   for (let i = 0; i < segments.length; i++) {
     const len = lens[i];
+    const segSpacingMax = clamp(+segments[i]?.postSpacingMax || +segments[i]?.spacingMax || +spacingMax || 1800, 400, 5000);
     const segGatesRaw = gates.filter(g => (+g.segment || 0) === i && +g.width > 200);
     const segGates = segGatesRaw
       .map(g => ({
@@ -101,7 +102,8 @@ export function layoutFencePosts(segments, spacingMax, gates = []) {
     // (npr. 8400 − 1000 vrat = 4 × 1850; 5200 = 3 × 1733,33 -> 1733 + 1733 + 1734).
     const gateTotal = segGates.reduce((s, g) => s + g.width, 0);
     const usable = Math.max(1, len - gateTotal);
-    const n = Math.max(1, Math.ceil(usable / spacingMax));
+    const requestedBayCount = Number.isFinite(+segments[i]?.bayCount) && +segments[i].bayCount >= 1 ? Math.round(+segments[i].bayCount) : null;
+    const n = requestedBayCount ? clamp(requestedBayCount, 1, 60) : Math.max(1, Math.ceil(usable / segSpacingMax));
     const field = usable / n;
     // vsaka vrata na svojo najbližjo mejo polja (vsaj eno polje ob vsaki strani)
     const taken = new Set();
@@ -166,7 +168,11 @@ export function wpcFenceGeometry(o) {
     let len = num(s.length, 5000);
     if (len > 200000) { clampNotes.push(`Dolžina odseka ${round(len)} mm je omejena na 200000 mm (200 m).`); len = 200000; }
     const mode = s.mode === 'step' ? 'step' : 'follow';
-    return { length: len, angle: num(s.angle, 0), slope: num(s.slope, 0), mode };
+    const out = { length: len, angle: num(s.angle, 0), slope: num(s.slope, 0), mode };
+    if (Number.isFinite(+s.height) && +s.height >= 400) out.height = clamp(+s.height, 400, 4000);
+    if (Number.isFinite(+s.bayCount) && +s.bayCount >= 1) out.bayCount = Math.max(1, Math.min(60, Math.round(+s.bayCount)));
+    if (Number.isFinite(+s.postSpacingMax) && +s.postSpacingMax >= 400) out.postSpacingMax = clamp(+s.postSpacingMax, 400, 5000);
+    return out;
   }).filter(s => s.length > 200);
   if (segments.length > 100) { clampNotes.push(`Upoštevanih prvih 100 odsekov (skupno podanih ${segments.length}).`); segments = segments.slice(0, 100); }
   if (!segments.length) segments = [{ length: clamp(num(o.length, 8000), 300, 200000), angle: 0, slope: 0 }];
@@ -248,6 +254,9 @@ export function wpcFenceGeometry(o) {
   const edge = 40;
   const fillH = Math.max(0, HH - baseH - 2 * edge);
   const rows = vertical ? 0 : Math.max(1, Math.floor(fillH / (boardW + gap)));
+  const segHH = (i) => clamp(num(segments[i]?.height, HH), 400, 4000);
+  const segFillH = (i) => Math.max(0, segHH(i) - baseH - 2 * edge);
+  const segRows = (i) => vertical ? 0 : Math.max(1, Math.floor(segFillH(i) / (boardW + gap)));
   const stiffenerLimit = boardProfile === 'wc-polna-128' ? 1200 : 1500;
   const wideBays = existingPosts && !vertical ? bays.filter(b => b.len > stiffenerLimit).length : 0;
 
@@ -393,7 +402,7 @@ export function wpcFenceGeometry(o) {
     // stebri
     const tvals = [...new Set(segBays.flatMap(b => [b.from, b.to]))].sort((a, b) => a - b);
     for (const t of tvals) {
-      elev.entities.push(R(x0 + t - postW / 2, 0, x0 + t + postW / 2, HH, 'l-stebri', null, 'post', genKey));
+      elev.entities.push(R(x0 + t - postW / 2, 0, x0 + t + postW / 2, segHH(i), 'l-stebri', null, 'post', genKey));
     }
     // deske po razponih
     for (const b of segBays) {
@@ -415,21 +424,23 @@ export function wpcFenceGeometry(o) {
           const nBoards = Math.max(1, Math.floor((b.len - 2 * edge) / (boardW + gap)));
           const stepW = (b.len - 2 * edge) / nBoards;
           for (let k = 0; k < nBoards; k++) {
-            elev.entities.push(R(x0 + b.from + edge + k * stepW, baseH + edge, x0 + b.from + edge + k * stepW + stepW - gap, HH - edge, 'l-deske', boardComp.id, 'board', genKey));
+            const _sFillH = segFillH(i);
+            elev.entities.push(R(x0 + b.from + edge + k * stepW, baseH + edge, x0 + b.from + edge + k * stepW + stepW - gap, segHH(i) - edge, 'l-deske', boardComp.id, 'board', genKey));
             boardPieces.push(stepW - gap);
             const tBoard = b.from + edge + k * stepW + (stepW - gap) / 2;
             const tOff = tBoard - tMid;
             const dBoard = groundDropAt(i, tBoard);
             model.push(elBox({
               genKey, compId: boardComp.id, name: 'WPC deska (navpična)', profileId: boardProfile,
-              profile: `21×${boardW}×${round(fillH)}`, L: stepW - gap, W: 21, H: fillH,
-              pieceLen: fillH,
-              pos: { x: gx + Math.cos(dirs[i]) * tOff, y: gy + Math.sin(dirs[i]) * tOff, z: baseH + edge + fillH / 2 - dBoard },
+              profile: `21×${boardW}×${round(_sFillH)}`, L: stepW - gap, W: 21, H: _sFillH,
+              pieceLen: _sFillH,
+              pos: { x: gx + Math.cos(dirs[i]) * tOff, y: gy + Math.sin(dirs[i]) * tOff, z: baseH + edge + _sFillH / 2 - dBoard },
               rot: { z: rotZ }, fixing: 'vijak 5×60 v nosilec', role: 'board',
             }));
           }
         } else {
-          for (let r = 0; r < rows; r++) {
+          const _sRows = segRows(i);
+          for (let r = 0; r < _sRows; r++) {
             const y0 = baseH + edge + r * (boardW + gap);
             elev.entities.push(R(x0 + b.from, y0, x0 + b.to, y0 + boardW, 'l-deske', boardComp.id, 'board', genKey));
             boardPieces.push(b.len);
@@ -443,8 +454,9 @@ export function wpcFenceGeometry(o) {
           }
         }
         if (carriers) {
+          const _sFillHc = segFillH(i);
           for (let c = 0; c < carrierCount; c++) {
-            const cz = baseH + edge + fillH * ((c + 0.5) / carrierCount);
+            const cz = baseH + edge + _sFillHc * ((c + 0.5) / carrierCount);
             model.push(elBox({
               genKey, compId: railComp ? railComp.id : null, name: `Alu nosilec ${c + 1}`, profileId: 'al-40x40',
               profile: `40×40×${round(b.len)}`, L: b.len, W: 40, H: 40,
@@ -457,11 +469,12 @@ export function wpcFenceGeometry(o) {
     // ročaj (čelni pogled + 3D)
     const dHandMid = groundDropAt(i, segLen / 2);
     if (handrail && handrailPos === 'zgoraj') {
-      elev.entities.push(R(x0, HH - 60, x0 + segLen, HH, 'l-letve', handrailComp ? handrailComp.id : null, 'handrail', genKey));
+      const _sHHh = segHH(i);
+      elev.entities.push(R(x0, _sHHh - 60, x0 + segLen, _sHHh, 'l-letve', handrailComp ? handrailComp.id : null, 'handrail', genKey));
       model.push(elBox({
         genKey, compId: handrailComp ? handrailComp.id : null, name: `Ročaj (odsek ${i + 1})`, profileId: handrailProfile,
         profile: `40×40×${Math.round(segLen)}`, L: segLen, W: 40, H: 60,
-        pos: { x: pts[i].x + Math.cos(dirs[i]) * segLen / 2, y: pts[i].y + Math.sin(dirs[i]) * segLen / 2, z: HH - 30 - dHandMid },
+        pos: { x: pts[i].x + Math.cos(dirs[i]) * segLen / 2, y: pts[i].y + Math.sin(dirs[i]) * segLen / 2, z: _sHHh - 30 - dHandMid },
         rot: { z: dirs[i] * 180 / Math.PI }, fixing: 'vijak 5×60 skozi ročaj v stebro', role: 'handrail',
       }));
     } else if (handrail) {
@@ -477,23 +490,24 @@ export function wpcFenceGeometry(o) {
     for (const g of effGates.filter(g => g.segment === i)) {
       const gx = x0 + clamp(+g.pos || 0, 0, segLen);
       const gateTypeLabel = g.type === 'drive' ? 'DVOKRILNA/VOZNA' : 'ENOKRILNA/PEŠ';
-      elev.entities.push(R(gx, 20, gx + (+g.width), HH - 40, 'l-stebri', gateComps[0] ? gateComps[0].id : null, 'gate', genKey));
+      const _gHH = segHH(i);
+      elev.entities.push(R(gx, 20, gx + (+g.width), _gHH - 40, 'l-stebri', gateComps[0] ? gateComps[0].id : null, 'gate', genKey));
       // shematsko krilo vrata (diagonalna opora)
-      elev.entities.push(L({ x: gx + 40, y: 60 }, { x: gx + (+g.width) - 40, y: HH - 80 }, 'l-stebri', null, 'gate-leaf', genKey));
-      elev.entities.push(L({ x: gx + 40, y: HH - 80 }, { x: gx + (+g.width) - 40, y: 60 }, 'l-stebri', null, 'gate-leaf', genKey));
-      elev.entities.push(T({ x: gx + 60, y: HH + 150 }, `VRATA ${Math.round(+g.width)} mm · ${gateTypeLabel}`, 120));
-      elev.entities.push(L({ x: gx + 55, y: HH + 120 }, { x: gx + (+g.width) / 2, y: HH - 40 }, 'l-oznake', null, 'leader', genKey));
+      elev.entities.push(L({ x: gx + 40, y: 60 }, { x: gx + (+g.width) - 40, y: _gHH - 80 }, 'l-stebri', null, 'gate-leaf', genKey));
+      elev.entities.push(L({ x: gx + 40, y: _gHH - 80 }, { x: gx + (+g.width) - 40, y: 60 }, 'l-stebri', null, 'gate-leaf', genKey));
+      elev.entities.push(T({ x: gx + 60, y: _gHH + 150 }, `VRATA ${Math.round(+g.width)} mm · ${gateTypeLabel}`, 120));
+      elev.entities.push(L({ x: gx + 55, y: _gHH + 120 }, { x: gx + (+g.width) / 2, y: _gHH - 40 }, 'l-oznake', null, 'leader', genKey));
       elev.dims.push(dim('h', [P(gx, -500), P(gx + (+g.width), -500)], { off: 0, side: -1, genKey, text: String(Math.round(+g.width)) }));
       const gt = g.pos + g.width / 2;
       const dGate = groundDropAt(i, gt);
       const dGatePost = groundDropAt(i, g.pos);
       model.push(elBox({
         genKey, compId: gateComps[0] ? gateComps[0].id : null, name: `Vrata – krilo (${g.type === 'drive' ? 'vozna' : 'peš'})`, profileId: 'jeklo-40x40',
-        profile: `40×40×${Math.round(g.width)}`, L: +g.width, W: 40, H: HH - 60,
-        pos: { x: pts[i].x + Math.cos(dirs[i]) * gt, y: pts[i].y + Math.sin(dirs[i]) * gt, z: (HH - 60) / 2 + 20 - dGate },
+        profile: `40×40×${Math.round(g.width)}`, L: +g.width, W: 40, H: segHH(i) - 60,
+        pos: { x: pts[i].x + Math.cos(dirs[i]) * gt, y: pts[i].y + Math.sin(dirs[i]) * gt, z: (segHH(i) - 60) / 2 + 20 - dGate },
         rot: { z: dirs[i] * 180 / Math.PI }, fixing: 'tečaji 2× par, ključavnica', role: 'gate',
       }));
-      for (const [hz, hn] of [[HH * 0.75, 'Tečaj zgornji'], [HH * 0.25, 'Tečaj spodnji']]) {
+      for (const [hz, hn] of [[segHH(i) * 0.75, 'Tečaj zgornji'], [segHH(i) * 0.25, 'Tečaj spodnji']]) {
         model.push(elBox({
           genKey, compId: gateComps[1] ? gateComps[1].id : null, name: hn, profileId: 'tecaj',
           profile: 'nastavljiv', L: 80, W: 40, H: 80,
@@ -504,14 +518,15 @@ export function wpcFenceGeometry(o) {
     }
     // kote odseka
     const modeTxt = s.slope ? ` · ${s.mode === 'step' ? 'stopnica' : 'sledi terenu'}` : '';
-    elev.entities.push(T({ x: x0 + 60, y: HH + 500 }, `ODSEK ${i + 1} · ${Math.round(segLen)} mm${s.slope ? ` · naklon ${dn(s.slope, 1)} %${modeTxt}` : ''}`, 160));
+    const _sHHe = segHH(i);
+    elev.entities.push(T({ x: x0 + 60, y: _sHHe + 500 }, `ODSEK ${i + 1} · ${Math.round(segLen)} mm${s.slope ? ` · naklon ${dn(s.slope, 1)} %${modeTxt}` : ''}${_sHHe !== HH ? ` · H ${Math.round(_sHHe)} mm` : ''}`, 160));
     const dHseg = (segStartDrop[i + 1] || 0) - (segStartDrop[i] || 0);
     const parts = [];
     if (s.slope || Math.abs(dHseg) > 0.1) parts.push(`ΔH odsek ${dn(dHseg, 1)} mm`);
-    if (s.slope || Math.abs(dHseg) > 0.1) parts.push(`H konec ${dn(HH - (segStartDrop[i + 1] || 0), 1)} mm`);
+    if (s.slope || Math.abs(dHseg) > 0.1) parts.push(`H konec ${dn(_sHHe - (segStartDrop[i + 1] || 0), 1)} mm`);
     if (baseH > 0) parts.push(`sokl ${dn(baseH)} mm`);
-    if (parts.length) elev.entities.push(T({ x: x0 + 60, y: HH + 320 }, parts.join(' · '), 110));
-    elev.dims.push(dim('chain', tvals.map(t => P(x0 + t, HH + 1600)), { off: 0, side: 1, genKey, showTotal: true }));
+    if (parts.length) elev.entities.push(T({ x: x0 + 60, y: _sHHe + 320 }, parts.join(' · '), 110));
+    elev.dims.push(dim('chain', tvals.map(t => P(x0 + t, _sHHe + 1600)), { off: 0, side: 1, genKey, showTotal: true }));
     elev.dims.push(dim('h', [P(x0, -1100), P(x0 + segLen, -1100)], { off: 0, side: -1, genKey, tol: true }));
     x0 += segLen + 800;
   });
