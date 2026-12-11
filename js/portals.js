@@ -1696,26 +1696,26 @@ export function applySharedCustomerConfig(rawConfig = null) {
       _cpState.gateWidthMm = bounded(cfg.q, 600, 4000) || 1000;
       _cpState.existingPosts = !!cfg.e;
       _cpState.wantMontage = cfg.m !== false;
-      if (cfg.mount) _cpState.mountType = cfg.mount;
-      if (cfg.post) _cpState.postType = cfg.post;
-      if (cfg.terrain) _cpState.terrain = cfg.terrain;
-      if (cfg.td != null) _cpState.terrainDeltaMm = bounded(cfg.td, 0, 5000) || 0;
-      if (cfg.tdb != null) _cpState.terrainDeltaBMm = bounded(cfg.tdb, 0, 5000) || 0;
-      if (cfg.tdc != null) _cpState.terrainDeltaCMm = bounded(cfg.tdc, 0, 5000) || 0;
-      if (cfg.shA != null) _cpState.segHeightMm = bounded(cfg.shA, 0, 4000) || 0;
-      if (cfg.shB != null) _cpState.segHeightBMm = bounded(cfg.shB, 0, 4000) || 0;
-      if (cfg.shC != null) _cpState.segHeightCMm = bounded(cfg.shC, 0, 4000) || 0;
-      if (cfg.bcA != null) _cpState.segBayCountA = bounded(cfg.bcA, 0, 60) || 0;
-      if (cfg.bcB != null) _cpState.segBayCountB = bounded(cfg.bcB, 0, 60) || 0;
-      if (cfg.bcC != null) _cpState.segBayCountC = bounded(cfg.bcC, 0, 60) || 0;
-      if (Array.isArray(cfg.bwA)) _cpState.segBayWidthsA = cfg.bwA.map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60);
-      if (Array.isArray(cfg.bwB)) _cpState.segBayWidthsB = cfg.bwB.map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60);
-      if (Array.isArray(cfg.bwC)) _cpState.segBayWidthsC = cfg.bwC.map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60);
-      if (cfg.gb != null && Number.isFinite(+cfg.gb)) _cpState.gateBayIndex = Math.round(+cfg.gb);
-      if (cfg.gs != null && Number.isFinite(+cfg.gs)) _cpState.gateSegment = Math.max(0, Math.min(2, Math.round(+cfg.gs)));
-      if (cfg.gt === 'drive' || cfg.gt === 'walk') _cpState.gateType = cfg.gt;
-      if (cfg.gh === 'left' || cfg.gh === 'right') _cpState.gateHinge = cfg.gh;
-      if (cfg.ps != null && Number.isFinite(+cfg.ps)) _cpState.postSpacingMm = Math.max(1200, Math.min(2400, Math.round(+cfg.ps)));
+      _cpState.mountType = (cfg.mount && ['concrete','plate','existing'].includes(cfg.mount)) ? cfg.mount : 'concrete';
+      _cpState.postType = (cfg.post && ['alu-antracit','alu-blank'].includes(cfg.post)) ? cfg.post : 'alu-antracit';
+      _cpState.terrain = (cfg.terrain && ['flat','slope','steps'].includes(cfg.terrain)) ? cfg.terrain : 'flat';
+      _cpState.terrainDeltaMm = cfg.td != null ? (bounded(cfg.td, 0, 5000) || 0) : 0;
+      _cpState.terrainDeltaBMm = cfg.tdb != null ? (bounded(cfg.tdb, 0, 5000) || 0) : 0;
+      _cpState.terrainDeltaCMm = cfg.tdc != null ? (bounded(cfg.tdc, 0, 5000) || 0) : 0;
+      _cpState.segHeightMm = cfg.shA != null ? (bounded(cfg.shA, 0, 4000) || 0) : 0;
+      _cpState.segHeightBMm = cfg.shB != null ? (bounded(cfg.shB, 0, 4000) || 0) : 0;
+      _cpState.segHeightCMm = cfg.shC != null ? (bounded(cfg.shC, 0, 4000) || 0) : 0;
+      _cpState.segBayCountA = cfg.bcA != null ? (bounded(cfg.bcA, 0, 60) || 0) : 0;
+      _cpState.segBayCountB = cfg.bcB != null ? (bounded(cfg.bcB, 0, 60) || 0) : 0;
+      _cpState.segBayCountC = cfg.bcC != null ? (bounded(cfg.bcC, 0, 60) || 0) : 0;
+      _cpState.segBayWidthsA = Array.isArray(cfg.bwA) && cfg.bwA.length ? cfg.bwA.map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60) : null;
+      _cpState.segBayWidthsB = Array.isArray(cfg.bwB) && cfg.bwB.length ? cfg.bwB.map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60) : null;
+      _cpState.segBayWidthsC = Array.isArray(cfg.bwC) && cfg.bwC.length ? cfg.bwC.map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60) : null;
+      _cpState.gateBayIndex = (cfg.gb != null && Number.isFinite(+cfg.gb)) ? Math.round(+cfg.gb) : -1;
+      _cpState.gateSegment = (cfg.gs != null && Number.isFinite(+cfg.gs)) ? Math.max(0, Math.min(2, Math.round(+cfg.gs))) : 0;
+      _cpState.gateType = (cfg.gt === 'drive' || cfg.gt === 'walk') ? cfg.gt : 'walk';
+      _cpState.gateHinge = (cfg.gh === 'left' || cfg.gh === 'right') ? cfg.gh : 'left';
+      _cpState.postSpacingMm = (cfg.ps != null && Number.isFinite(+cfg.ps)) ? Math.max(1200, Math.min(2400, Math.round(+cfg.ps))) : 1800;
       _cpState.tab = 'config';
       _cpState.wizardStep = 3;
       return true;
@@ -2047,30 +2047,38 @@ function fenceSegmentsInfo(st) {
   const segHeights = [Math.max(0,+st.segHeightMm||0), Math.max(0,+st.segHeightBMm||0), Math.max(0,+st.segHeightCMm||0)];
   const segBayCounts = [Math.max(0,Math.round(+st.segBayCountA||0)), Math.max(0,Math.round(+st.segBayCountB||0)), Math.max(0,Math.round(+st.segBayCountC||0))];
   const segBayWidthsArr = [st.segBayWidthsA, st.segBayWidthsB, st.segBayWidthsC];
+  // gate resolution (per-segment) — needed before width distribution so usable length is correct
+  const gateSeg = (st.hasGate && Number.isFinite(+st.gateSegment)) ? Math.max(0, Math.min(segs.length - 1, Math.round(+st.gateSegment))) : 0;
+  const gateWRaw = Math.max(600, Math.round(+st.gateWidthMm || 1000));
   let globalBay = 0;
   for (const seg of segs) {
+    const gateActiveOnSeg = !!st.hasGate && seg.idx === gateSeg && seg.len >= gateWRaw + 200;
+    const gateW = gateActiveOnSeg ? Math.max(600, Math.min(seg.len - 200, gateWRaw)) : 0;
+    const usable = Math.max(1, seg.len - gateW);
+    seg.gateWidthMmOnSeg = gateW;
+    seg.usableLen = usable;
     const forced = segBayCounts[seg.idx] || 0;
     const custom = Array.isArray(segBayWidthsArr[seg.idx]) ? segBayWidthsArr[seg.idx].map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0) : null;
     if (custom && custom.length >= 1) {
       seg.bays = Math.max(1, Math.min(60, custom.length));
       const slice = custom.slice(0, seg.bays).map(w => Math.max(100, w));
       const fixed = slice.slice(0, -1).reduce((a,b)=>a+b,0);
-      const last = seg.len - fixed;
+      const last = usable - fixed;
       if (last >= 100 || slice.length === 1) {
-        seg.bayWidths = slice.length === 1 ? [seg.len] : [...slice.slice(0,-1), last];
+        seg.bayWidths = slice.length === 1 ? [usable] : [...slice.slice(0,-1), last];
       } else {
         const sum = slice.reduce((a,b)=>a+b,0) || 1;
-        seg.bayWidths = slice.map(w => Math.round((w / sum) * seg.len));
-        seg.bayWidths[seg.bayWidths.length-1] += (seg.len - seg.bayWidths.reduce((a,b)=>a+b,0));
+        seg.bayWidths = slice.map(w => Math.round((w / sum) * usable));
+        seg.bayWidths[seg.bayWidths.length-1] += (usable - seg.bayWidths.reduce((a,b)=>a+b,0));
       }
-      seg.bayW = Math.round(seg.len / seg.bays);
+      seg.bayW = Math.round(usable / seg.bays);
       seg.customWidths = true;
     } else {
-      seg.bays = forced >= 1 ? Math.max(1, Math.min(60, forced)) : Math.max(1, Math.ceil(seg.len / spacing));
-      seg.bayW = Math.round(seg.len / seg.bays);
+      seg.bays = forced >= 1 ? Math.max(1, Math.min(60, forced)) : Math.max(1, Math.ceil(usable / spacing));
+      seg.bayW = Math.round(usable / seg.bays);
       seg.bayWidths = Array.from({ length: seg.bays }, () => seg.bayW);
       const sum2 = seg.bayWidths.reduce((a,b)=>a+b,0);
-      seg.bayWidths[seg.bayWidths.length-1] += (seg.len - sum2);
+      seg.bayWidths[seg.bayWidths.length-1] += (usable - sum2);
       seg.customWidths = false;
     }
     seg.bayStart = globalBay;
@@ -2079,8 +2087,6 @@ function fenceSegmentsInfo(st) {
     globalBay += seg.bays;
   }
   const totalBays = Math.max(1, globalBay);
-  // gate resolution (per-segment)
-  const gateSeg = (st.hasGate && Number.isFinite(+st.gateSegment)) ? Math.max(0, Math.min(segs.length - 1, Math.round(+st.gateSegment))) : 0;
   let gateBayInSeg = -1;
   if (st.hasGate) {
     if (Number.isFinite(+st.gateBayIndex) && +st.gateBayIndex >= 0) {
@@ -2183,22 +2189,39 @@ function buildLiveWoodCoreSVG(st) {
     segLayouts.push({ ...seg, x: accX, w: wPx });
     accX += wPx;
   });
-  // helper: global bay -> pixel x/width
+  // helper: global bay -> pixel x/width (gate-aware: gate is a real gap at boundary)
   const bayGeom = (globalIdx) => {
     for (const sl of segLayouts) {
       const local = globalIdx - sl.bayStart;
       if (local >= 0 && local < sl.bays) {
-        const widths = (Array.isArray(sl.bayWidths) && sl.bayWidths.length === sl.bays) ? sl.bayWidths : Array.from({length: sl.bays}, () => sl.len / Math.max(1, sl.bays));
-        const total = widths.reduce((a,b)=>a+b,0) || sl.len || 1;
+        const widths = (Array.isArray(sl.bayWidths) && sl.bayWidths.length === sl.bays) ? sl.bayWidths : Array.from({length: sl.bays}, () => (sl.usableLen || sl.len) / Math.max(1, sl.bays));
+        const gateActive = !!(hasGate && sl.idx === info.gateSeg && (sl.gateWidthMmOnSeg || 0) > 0);
+        const gateWpx = gateActive ? sl.w * ((sl.gateWidthMmOnSeg || 0) / Math.max(1, sl.len)) : 0;
+        const gateBoundary = gateActive ? Math.max(0, Math.min(sl.bays, info.gateBayInSeg)) : -1;
         let xOff = 0;
-        for (let i=0;i<local;i++) xOff += (widths[i] / total) * sl.w;
-        const bw = (widths[local] / total) * sl.w;
-        const actualMm = Math.round(widths[local]);
-        return { x: sl.x + xOff, w: bw, seg: sl, local, actualMm };
+        for (let i = 0; i < local; i++) {
+          if (gateActive && i === gateBoundary) xOff += gateWpx;
+          xOff += sl.w * ((widths[i] || 0) / Math.max(1, sl.len));
+        }
+        if (gateActive && local === gateBoundary) xOff += gateWpx;
+        const bw = sl.w * ((widths[local] || 0) / Math.max(1, sl.len));
+        const actualMm = Math.round(widths[local] || 0);
+        return { x: sl.x + xOff, w: bw, seg: sl, local, actualMm, gateActive, gateWpx, gateBoundary };
       }
     }
     const bw = drawW / Math.max(1,bays);
     return { x: drawX0 + globalIdx * bw, w: bw, seg: segLayouts[0], local: globalIdx, actualMm: Math.round((segLayouts[0]?.len || totalL) / Math.max(1,bays)) };
+  };
+  const gateGapGeom = () => {
+    if (!hasGate || info.gateBayInSeg < 0) return null;
+    const sl = segLayouts.find(s => s.idx === info.gateSeg);
+    if (!sl || !(sl.gateWidthMmOnSeg > 0)) return null;
+    const widths = (Array.isArray(sl.bayWidths) && sl.bayWidths.length === sl.bays) ? sl.bayWidths : Array.from({length: sl.bays}, () => (sl.usableLen || sl.len) / Math.max(1, sl.bays));
+    const gateWpx = sl.w * ((sl.gateWidthMmOnSeg || 0) / Math.max(1, sl.len));
+    const k = Math.max(0, Math.min(sl.bays, info.gateBayInSeg));
+    let xOff = 0;
+    for (let i = 0; i < k; i++) xOff += sl.w * ((widths[i] || 0) / Math.max(1, sl.len));
+    return { x: sl.x + xOff, w: gateWpx, seg: sl, gateWmm: sl.gateWidthMmOnSeg };
   };
 
   let slats = '';
@@ -2220,16 +2243,25 @@ function buildLiveWoodCoreSVG(st) {
   }
   let gateSvg = '';
   if (gateBayIdx >= 0) {
-    const gg = bayGeom(gateBayIdx);
+    const gap = gateGapGeom();
+    const gg = gap || bayGeom(gateBayIdx);
     const gx = gg.x + 2;
-    const gw = Math.max(38, gg.w - 6);
+    const gw = Math.max(38, gg.w - 4);
+    const hingeLeft = (st.gateHinge !== 'right');
+    const hingeX = hingeLeft ? (gx + 5) : (gx + gw - 5);
+    const knobX = hingeLeft ? (gx + gw - 10) : (gx + 10);
+    const swingX = hingeLeft ? (gx + gw - 2) : (gx + 2);
+    const swingDir = hingeLeft ? -1 : 1;
     gateSvg = `<g aria-label="Prehodna vrata">
       <rect x="${gx.toFixed(1)}" y="41" width="${gw.toFixed(1)}" height="145" rx="2" fill="#0f172a" opacity="0.32"/>
       <rect x="${(gx + 2).toFixed(1)}" y="43" width="${(gw - 4).toFixed(1)}" height="141" rx="2" fill="none" stroke="#e2e8f0" stroke-width="1.8"/>
-      <circle cx="${(gx + gw - 9).toFixed(1)}" cy="114" r="3.2" fill="#f8fafc"/>
-      <rect x="${(gx + gw - 14).toFixed(1)}" y="112.5" width="7" height="3" rx="1" fill="#f8fafc"/>
-      <text x="${(gx + gw/2).toFixed(1)}" y="118" text-anchor="middle" fill="#f8fafc" font-size="7.5" font-family="system-ui,sans-serif">VRATA</text>
-      <text x="${(gx + gw/2).toFixed(1)}" y="128" text-anchor="middle" fill="#cbd5e1" font-size="6.5" font-family="system-ui,sans-serif">${Math.round(+st.gateWidthMm||1000)} mm · ${st.gateType==='drive'?'dvokrilna':'enokrilna'}</text>
+      <line x1="${hingeX.toFixed(1)}" y1="50" x2="${hingeX.toFixed(1)}" y2="176" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.75"/>
+      <circle cx="${hingeX.toFixed(1)}" cy="58" r="1.8" fill="#cbd5e1"/><circle cx="${hingeX.toFixed(1)}" cy="168" r="1.8" fill="#cbd5e1"/>
+      <path d="M ${hingeX.toFixed(1)} 114 A ${(Math.max(18, gw*0.55)).toFixed(1)} ${(Math.max(18, gw*0.55)).toFixed(1)} 0 0 ${hingeLeft?0:1} ${(hingeX + swingDir*Math.max(18, gw*0.55)).toFixed(1)} ${(114 - Math.max(18, gw*0.35)).toFixed(1)}" fill="none" stroke="#7dd3fc" stroke-width="0.9" stroke-dasharray="3,2" opacity="0.7"/>
+      <circle cx="${knobX.toFixed(1)}" cy="114" r="3.2" fill="#f8fafc"/>
+      <rect x="${(knobX - 6).toFixed(1)}" y="112.5" width="7" height="3" rx="1" fill="#f8fafc"/>
+      <text x="${(gx + gw/2).toFixed(1)}" y="126" text-anchor="middle" fill="#f8fafc" font-size="7.2" font-family="system-ui,sans-serif">VRATA</text>
+      <text x="${(gx + gw/2).toFixed(1)}" y="136" text-anchor="middle" fill="#cbd5e1" font-size="6.2" font-family="system-ui,sans-serif">${Math.round(+(gg.gateWmm||st.gateWidthMm)||1000)} mm · ${st.gateType==='drive'?'dvokrilna':'enokrilna'} · ${hingeLeft?'L':'D'}</text>
     </g>`;
   }
   let postsSvg = '';
@@ -2268,7 +2300,7 @@ function buildLiveWoodCoreSVG(st) {
         bayLabels += `<text x="${(g.x + 3).toFixed(1)}" y="52" fill="#7dd3fc" font-size="8" font-weight="700" font-family="system-ui,sans-serif">${g.seg.name}</text>`;
       }
       // B2: klikljivo polje (segment + bay-in-segment)
-      bayLabels += `<rect class="cp-bay-hit" data-cp-bay="${g.local}" data-cp-seg="${g.seg.idx}" x="${(g.x+2).toFixed(1)}" y="40" width="${Math.max(10,g.w-4).toFixed(1)}" height="150" fill="transparent" stroke="${isGate ? '#fde68a' : 'transparent'}" stroke-width="${isGate ? 1.2 : 0}" style="cursor:pointer"><title>Stranica ${g.seg.name} · polje P${g.local+1} (${g.actualMm || g.seg.bayW} mm) – klikni za vrata</title></rect>`;
+      bayLabels += `<rect class="cp-bay-hit" data-cp-bay="${g.local}" data-cp-seg="${g.seg.idx}" x="${(g.x+2).toFixed(1)}" y="40" width="${Math.max(10,g.w-4).toFixed(1)}" height="150" fill="transparent" stroke="${isGate ? '#fde68a' : 'transparent'}" stroke-width="${isGate ? 1.2 : 0}" style="cursor:pointer"><title>Stranica ${g.seg.name} · polje P${g.local+1} (${g.actualMm || g.seg.bayW} mm)${isGate ? ' – vrata pred tem poljem' : ' – klikni za postavitev vrat'}</title></rect>`;
     }
   }
   // terrain hint (per-segment aware)
@@ -3383,22 +3415,12 @@ async function renderCp3D() {
     const gateW = Math.max(600, Math.min(segLenForGate - 200, Number(st.gateWidthMm) || 1000));
     const segInfoForGate = info.segs[gateSeg] || info.segs[0] || { bays: 1, bayW: info.spacing, len: segLenForGate };
     const nBaysForGate = Math.max(1, segInfoForGate.bays || 1);
+    // widths from fenceSegmentsInfo already sum to usable (gate-aware)
     const widthsForGate = (Array.isArray(segInfoForGate.bayWidths) && segInfoForGate.bayWidths.length === nBaysForGate)
       ? segInfoForGate.bayWidths.slice()
-      : Array.from({ length: nBaysForGate }, () => segLenForGate / nBaysForGate);
-    const usableForGate = Math.max(1, segLenForGate - gateW);
-    const fixedForGate = widthsForGate.slice(0,-1).reduce((a,b)=>a+b,0);
-    const lastForGate = usableForGate - fixedForGate;
-    let scaledForGate;
-    if (lastForGate >= 100 || widthsForGate.length === 1) {
-      scaledForGate = widthsForGate.length === 1 ? [usableForGate] : [...widthsForGate.slice(0,-1), lastForGate];
-    } else {
-      const sumWForGate = widthsForGate.reduce((a,b)=>a+b,0) || 1;
-      scaledForGate = widthsForGate.map(w => (w / sumWForGate) * usableForGate);
-      scaledForGate[scaledForGate.length - 1] += (usableForGate - scaledForGate.reduce((a,b)=>a+b,0));
-    }
+      : Array.from({ length: nBaysForGate }, () => Math.max(1, (segInfoForGate.usableLen || (segLenForGate - gateW))) / nBaysForGate);
     const boundariesForGate = [0];
-    for (let k=0;k<nBaysForGate;k++) boundariesForGate.push(boundariesForGate[k] + scaledForGate[k]);
+    for (let k=0;k<nBaysForGate;k++) boundariesForGate.push(boundariesForGate[k] + (widthsForGate[k] || 0));
     let gatePos = Math.max(100, Math.round((segLenForGate - gateW) / 2));
     if (Number.isFinite(+st.gateBayIndex) && +st.gateBayIndex >= 0) {
       const k = Math.max(0, Math.min(nBaysForGate, Math.round(+st.gateBayIndex)));
