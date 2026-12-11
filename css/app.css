@@ -3002,6 +3002,7 @@ details.cp-more-actions:not([open]) > :not(summary){display:none !important;}
 .cp-editor-seg{appearance:none;border:1px solid #dbe3ee;background:#fff;color:#475569;border-radius:8px;min-width:32px;height:32px;padding:0 8px;font-size:12px;font-weight:800;cursor:pointer}
 .cp-editor-seg:hover{border-color:#93c5fd;color:#1d4ed8;background:#eff6ff}
 .cp-editor-seg.active{border-color:#2563eb;color:#1d4ed8;background:#dbeafe}
+.cp-editor-seg-dim{font-weight:500;opacity:.75;font-size:10px;margin-left:2px}
 @media (max-width: 700px){
   .cp-editor-seg-wrap{margin-left:0;padding-left:0;border-left:none;width:100%}
 }
