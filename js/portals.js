@@ -3451,7 +3451,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           ${step === 3 ? `<label class="cp-editor-quick-h" title="Višina izbrane stranice (mm)">Višina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input type="number" min="400" max="4000" step="50" value="${_edCurSegH}" data-cp-seg-height="${editorSeg}" aria-label="Višina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>` : ''}
           ${step === 3 && _edTerrainIsSlope ? `<label class="cp-editor-quick-h" title="Naklon/stopnica za izbrano stranico (mm)">Δ ${segKeys.length>1 ? segKeys[editorSeg] : 'teren'} <input id="cp-editor-terrain-delta" type="number" min="0" max="5000" step="10" value="${_edCurDelta}" data-cp-editor-terrain-delta="${editorSeg}" aria-label="Naklon stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>` : ''}
         </div>
-        <p class="cp-editor-hint">Namig: povleci ročice na predogledu za dolžino/segment. Klik na oznako stranice (A/B/C) na predogledu izbere segment.${segKeys.length > 1 ? ' Izberi stranico za urejanje.' : ''}</p>` : '';
+        <p class="cp-editor-hint">Namig: povleci ročice na predogledu za dolžino/segment. Klik na oznako strani izbere segment. ${_cpState._editorTool === 'gate' ? 'Orodje Vrata je aktivno — klik na polje postavi/premakne vrata.' : 'Za postavitev vrat izberi orodje Vrata, nato klikni polje.'}${segKeys.length > 1 ? ' Izberi stranico za urejanje.' : ''}</p>` : '';
 
   return `
     <div class="cp-grid ${(step === 2 || step === 3) && isFence && _cpState.editorMode ? 'cp-editor-mode' : ''}">
@@ -4429,12 +4429,31 @@ function renderCustomerPortal() {
     }
   }));
   host.querySelectorAll('[data-cp-bay]').forEach((b) => b.addEventListener('click', () => {
-    cpUndoPush();
     const idx = Number(b.getAttribute('data-cp-bay'));
     const seg = Number(b.getAttribute('data-cp-seg') || 0);
     if (!Number.isFinite(idx)) return;
+    const inEditor = !!_cpState.editorMode;
+    const tool = _cpState._editorTool || '';
+    // V editor načinu: samo orodje "Vrata" postavlja/premika vrata; druga orodja izberejo segment/polje.
+    if (inEditor && tool !== 'gate') {
+      _cpState._editorSeg = Math.max(0, Math.min(2, seg));
+      if (!tool) _cpState._editorTool = 'fields';
+      const scrollY = window.scrollY;
+      saveCustomerDraft();
+      renderCustomerPortal();
+      window.scrollTo(0, scrollY);
+      setTimeout(() => {
+        const segs = [...document.querySelectorAll('.cp-seg-advanced')];
+        const target = segs[Math.max(0, Math.min(2, seg))];
+        if (target) { target.open = true; target.scrollIntoView?.({behavior:'smooth', block:'nearest'}); }
+      }, 40);
+      const segName = String.fromCharCode(65 + Math.max(0, Math.min(2, seg)));
+      toast(`Izbrano: stranica ${segName}, P${idx+1}. Za vrata izberi orodje Vrata.`);
+      return;
+    }
+    cpUndoPush();
     _cpState._editorSeg = Math.max(0, Math.min(2, seg));
-    if (_cpState.editorMode) _cpState._editorTool = 'gate';
+    if (inEditor) _cpState._editorTool = 'gate';
     const same = _cpState.hasGate && Math.round(+_cpState.gateBayIndex) === idx && Math.round(+_cpState.gateSegment || 0) === seg;
     if (!same) {
       _cpState.hasGate = true; _cpState.gateBayIndex = idx; _cpState.gateSegment = Math.max(0, Math.min(2, seg));
