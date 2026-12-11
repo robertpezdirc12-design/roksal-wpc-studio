@@ -1169,7 +1169,7 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
       gatePos = Math.max(100, Math.min(Math.max(100, segLenForGate - gateW - 100), bayPos));
     }
     const gates = inq.hasGate && segLenForGate >= gateW + 200
-      ? [{ segment: gateSeg, pos: gatePos, width: gateW }]
+      ? [{ segment: gateSeg, pos: gatePos, width: gateW, type: inq.gateType === 'drive' ? 'drive' : 'walk' }]
       : [];
     const mountMap = { concrete: 'ground', plate: 'slab', existing: 'ground' };
     const mount = mountMap[String(inq.mountType || '')] || 'ground';
@@ -1378,6 +1378,8 @@ const CP_DEFAULT_STATE = {
   widthOrHeightMm: '',
   hasGate: false,
   gateWidthMm: 1000,
+  gateType: 'walk',
+  gateHinge: 'left',
   gateBayIndex: -1,
   gateSegment: 0,
   postSpacingMm: 1800,
@@ -1433,7 +1435,7 @@ const CP_DRAFT_LS_KEY = 'roksal-cp-draft-ls-v1';
 const CP_DRAFT_MAX_UNDO = 40;
 
 function cpDraftSnapshot() {
-  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','segBayWidthsA','segBayWidthsB','segBayWidthsC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
+  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateType','gateHinge','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','segBayWidthsA','segBayWidthsB','segBayWidthsC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
   const o = {};
   keep.forEach((k) => { o[k] = _cpState[k]; });
   o.draftSavedAt = Date.now();
@@ -1465,7 +1467,7 @@ function cpLoadDraft() {
 
 function cpApplyDraft(d) {
   if (!d) return;
-  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','segBayWidthsA','segBayWidthsB','segBayWidthsC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
+  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateType','gateHinge','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','segBayWidthsA','segBayWidthsB','segBayWidthsC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
   keep.forEach((k) => { if (d[k] !== undefined) _cpState[k] = d[k]; });
   _cpState.draftSavedAt = d.draftSavedAt || Date.now();
   const cat = findCategoryByIdOrSlug(_cpState.category) || CP_CATEGORIES[0];
@@ -1711,6 +1713,8 @@ export function applySharedCustomerConfig(rawConfig = null) {
       if (Array.isArray(cfg.bwC)) _cpState.segBayWidthsC = cfg.bwC.map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60);
       if (cfg.gb != null && Number.isFinite(+cfg.gb)) _cpState.gateBayIndex = Math.round(+cfg.gb);
       if (cfg.gs != null && Number.isFinite(+cfg.gs)) _cpState.gateSegment = Math.max(0, Math.min(2, Math.round(+cfg.gs)));
+      if (cfg.gt === 'drive' || cfg.gt === 'walk') _cpState.gateType = cfg.gt;
+      if (cfg.gh === 'left' || cfg.gh === 'right') _cpState.gateHinge = cfg.gh;
       if (cfg.ps != null && Number.isFinite(+cfg.ps)) _cpState.postSpacingMm = Math.max(1200, Math.min(2400, Math.round(+cfg.ps)));
       _cpState.tab = 'config';
       _cpState.wizardStep = 3;
@@ -1776,6 +1780,8 @@ export function buildCustomerConfigLink() {
     bwC: Array.isArray(_cpState.segBayWidthsC) && _cpState.segBayWidthsC.length ? _cpState.segBayWidthsC : null,
     gb: Number.isFinite(+_cpState.gateBayIndex) ? +_cpState.gateBayIndex : -1,
     gs: Math.max(0, Math.min(2, Math.round(+_cpState.gateSegment || 0))),
+    gt: (_cpState.gateType === 'drive' ? 'drive' : 'walk'),
+    gh: (_cpState.gateHinge === 'right' ? 'right' : 'left'),
     ps: Math.max(1200, Math.min(2400, Math.round(+_cpState.postSpacingMm || 1800))),
   };
   const query = new URLSearchParams({ cfg: JSON.stringify(cfg) });
@@ -2223,7 +2229,7 @@ function buildLiveWoodCoreSVG(st) {
       <circle cx="${(gx + gw - 9).toFixed(1)}" cy="114" r="3.2" fill="#f8fafc"/>
       <rect x="${(gx + gw - 14).toFixed(1)}" y="112.5" width="7" height="3" rx="1" fill="#f8fafc"/>
       <text x="${(gx + gw/2).toFixed(1)}" y="118" text-anchor="middle" fill="#f8fafc" font-size="7.5" font-family="system-ui,sans-serif">VRATA</text>
-      <text x="${(gx + gw/2).toFixed(1)}" y="128" text-anchor="middle" fill="#cbd5e1" font-size="6.5" font-family="system-ui,sans-serif">${Math.round(+st.gateWidthMm||1000)} mm</text>
+      <text x="${(gx + gw/2).toFixed(1)}" y="128" text-anchor="middle" fill="#cbd5e1" font-size="6.5" font-family="system-ui,sans-serif">${Math.round(+st.gateWidthMm||1000)} mm · ${st.gateType==='drive'?'dvokrilna':'enokrilna'}</text>
     </g>`;
   }
   let postsSvg = '';
@@ -3091,7 +3097,19 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       <h3>Polja in vrata (po segmentih)</h3>
       <div class="row">
         <label class="chk-inline" for="cp-has-gate" style="margin-top:6px"><input type="checkbox" id="cp-has-gate" ${_cpState.hasGate ? 'checked' : ''}> Vključi prehodna vrata</label>
-        ${_cpState.hasGate ? `<label for="cp-gate-width">Širina vrat (mm)<input id="cp-gate-width" type="number" min="600" max="4000" step="50" value="${_cpState.gateWidthMm || 1000}" style="width:110px"></label>` : ''}
+        ${_cpState.hasGate ? `<label for="cp-gate-width">Širina vrat (mm)<input id="cp-gate-width" type="number" min="600" max="4000" step="50" value="${_cpState.gateWidthMm || 1000}" style="width:110px"></label>
+        <label for="cp-gate-type">Tip vrat
+          <select id="cp-gate-type" style="min-width:150px">
+            <option value="walk" ${(_cpState.gateType||'walk')==='walk'?'selected':''}>Enokrilna / peš</option>
+            <option value="drive" ${_cpState.gateType==='drive'?'selected':''}>Dvokrilna / vozna</option>
+          </select>
+        </label>
+        <label for="cp-gate-hinge">Odpiranje
+          <select id="cp-gate-hinge" style="min-width:120px">
+            <option value="left" ${(_cpState.gateHinge||'left')==='left'?'selected':''}>Levo</option>
+            <option value="right" ${_cpState.gateHinge==='right'?'selected':''}>Desno</option>
+          </select>
+        </label>` : ''}
         <span class="muted" style="font-size:12px">Klikni polje za postavitev/odstranitev vrat (deluje tudi klik na predogled).</span>
       </div>
       ${segmentsHtml}
@@ -3116,7 +3134,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <div><span>Površina / obseg</span><b>${areaLabel}</b></div>
         <div><span>Oblika / teren</span><b>${isFence ? esc((CP_SHAPES.find(s=>s.id===_cpState.shape)||{}).label || _cpState.shape) : '—'} · ${esc(cpTerrainLabel(_cpState.terrain))}</b></div>
         <div><span>Pritrditev</span><b>${esc(cpMountLabel(_cpState.mountType))}${isFence ? ` · ${esc(_cpState.postType||'steber')}` : ''}</b></div>
-        <div><span>Vrata</span><b>${_cpState.hasGate ? `Da, ${Math.round(+_cpState.gateWidthMm||1000)} mm${(isFence && String(_cpState.shape||'I')!=='I') ? ` · stranica ${String.fromCharCode(65+Math.max(0,Math.min(2,Math.round(+_cpState.gateSegment||0))))}, P${Math.max(1,Math.round((+_cpState.gateBayIndex||0))+1)}` : (Number.isFinite(+_cpState.gateBayIndex)&&+_cpState.gateBayIndex>=0 ? ` · P${Math.round(+_cpState.gateBayIndex)+1}` : '')}` : 'Ne'}</b></div>
+        <div><span>Vrata</span><b>${_cpState.hasGate ? `Da, ${Math.round(+_cpState.gateWidthMm||1000)} mm · ${_cpState.gateType==='drive'?'dvokrilna/vozna':'enokrilna/peš'} · odpiranje ${_cpState.gateHinge==='right'?'desno':'levo'}${(isFence && String(_cpState.shape||'I')!=='I') ? ` · stranica ${String.fromCharCode(65+Math.max(0,Math.min(2,Math.round(+_cpState.gateSegment||0))))}, P${Math.max(1,Math.round((+_cpState.gateBayIndex||0))+1)}` : (Number.isFinite(+_cpState.gateBayIndex)&&+_cpState.gateBayIndex>=0 ? ` · P${Math.round(+_cpState.gateBayIndex)+1}` : '')}` : 'Ne'}</b></div>
         <div><span>Storitev</span><b>${_cpState.wantMontage ? 'Z montažo Roksal' : 'Samo dobava/ponudba'}${_cpState.wantSample ? ' · vzorec po pošti' : ''}</b></div>
       </div>
       <p class="cp-microcopy">To lahko kasneje spremeniš. Za točno ponudbo preverimo mere, podlago in optimalni razrez.</p>
@@ -3372,7 +3390,7 @@ async function renderCp3D() {
       gatePos = Math.max(100, Math.min(Math.max(100, segLenForGate - gateW - 100), bayPos));
     }
     const gates = st.hasGate && segLenForGate >= gateW + 200
-      ? [{ segment: gateSeg, pos: gatePos, width: gateW }]
+      ? [{ segment: gateSeg, pos: gatePos, width: gateW, type: st.gateType === 'drive' ? 'drive' : 'walk' }]
       : [];
 
     const isVert = st.category === 'fence-vert' || st.profileId === 'wc-polna-100' || st.category === 'carport';
@@ -3868,6 +3886,8 @@ function renderCustomerPortal() {
   el('cp-dim2')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.widthOrHeightMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-dim2'); });
   el('cp-has-gate')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.hasGate = !!e.target.checked; rerenderKeepFocus('cp-has-gate'); });
   el('cp-gate-width')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.gateWidthMm = Math.max(600, Math.min(4000, +e.target.value || 1000)); rerenderKeepFocus('cp-gate-width'); });
+  el('cp-gate-type')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateType = e.target.value === 'drive' ? 'drive' : 'walk'; saveCustomerDraft(); renderCustomerPortal(); });
+  el('cp-gate-hinge')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateHinge = e.target.value === 'right' ? 'right' : 'left'; saveCustomerDraft(); renderCustomerPortal(); });
   el('cp-profile')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.profileId = e.target.value; rerenderKeepFocus('cp-profile'); });
   el('cp-existing-posts')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.existingPosts = !!e.target.checked; rerenderKeepFocus('cp-existing-posts'); });
   el('cp-want-montage')?.addEventListener('change', (e) => { _cpState.wantMontage = !!e.target.checked; saveCustomerDraft(); });
@@ -4292,6 +4312,8 @@ function renderCustomerPortal() {
       terrainDeltaCMm: Math.max(0, +_cpState.terrainDeltaCMm || 0),
       gateBayIndex: Number.isFinite(+_cpState.gateBayIndex) ? Math.round(+_cpState.gateBayIndex) : -1,
       gateSegment: Math.max(0, Math.min(2, Math.round(+_cpState.gateSegment || 0))),
+      gateType: _cpState.gateType === 'drive' ? 'drive' : 'walk',
+      gateHinge: _cpState.gateHinge === 'right' ? 'right' : 'left',
       postSpacingMm: Math.max(1200, Math.min(2400, Math.round(+_cpState.postSpacingMm || 1800))),
       segHeightMm: Math.max(0, Math.round(+_cpState.segHeightMm || 0)),
       segHeightBMm: Math.max(0, Math.round(+_cpState.segHeightBMm || 0)),

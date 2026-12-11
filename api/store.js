@@ -675,6 +675,8 @@ module.exports = async function handler(req, res) {
           terrainDeltaCMm: Math.max(0, Math.min(5000, Number(inqIn.terrainDeltaCMm) || 0)),
           gateBayIndex: Number.isFinite(+inqIn.gateBayIndex) ? Math.round(+inqIn.gateBayIndex) : -1,
           gateSegment: Math.max(0, Math.min(2, Math.round(+inqIn.gateSegment || 0))),
+          gateType: inqIn.gateType === 'drive' ? 'drive' : 'walk',
+          gateHinge: inqIn.gateHinge === 'right' ? 'right' : 'left',
           postSpacingMm: Math.max(1200, Math.min(2400, Math.round(+inqIn.postSpacingMm || 1800))),
           segHeightMm: Math.max(0, Math.min(4000, Math.round(+inqIn.segHeightMm || 0))),
           segHeightBMm: Math.max(0, Math.min(4000, Math.round(+inqIn.segHeightBMm || 0))),
