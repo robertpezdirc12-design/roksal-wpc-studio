@@ -1,0 +1,176 @@
+{
+  "version": "2026-12-11",
+  "language": "sl",
+  "tutorials": [
+    {
+      "id": "t-first-fence",
+      "title": "Prva ograja (korak za korakom)",
+      "summary": "Vodeni izris ograje v konfiguratorju: vrsta, mere, pritrditev, teren in pošiljanje povpraševanja.",
+      "audience": "stranka",
+      "estMinutes": 4,
+      "entryRoute": "/izris",
+      "steps": [
+        {
+          "id": "fence-open",
+          "title": "Odprite izris ograje",
+          "body": "Za začetek odprite konfigurator. Če ste že na strani izrisa, nadaljujte.",
+          "selector": "#cp-hero-start, .cp-tab[data-cp-tab='config'], #cp-canvas-2d",
+          "placement": "bottom",
+          "action": "observe"
+        },
+        {
+          "id": "fence-category",
+          "title": "Izberite vrsto ograje",
+          "body": "V koraku 1 izberite sistem (npr. Prečna ali Pokončna ograja). Izbira vpliva na profile in privzete mere.",
+          "selector": "[data-cp-cat], .cp-cat-card",
+          "placement": "bottom",
+          "action": "observe"
+        },
+        {
+          "id": "fence-length",
+          "title": "Vnesite dolžino",
+          "body": "Vpišite skupno dolžino ograje v milimetrih (mm). Primer: 7200 mm = 7,2 m. Če imate več stran ic, uporabite obliko L/U in posamezne stranice.",
+          "selector": "#cp-len",
+          "placement": "right",
+          "action": "input"
+        },
+        {
+          "id": "fence-height",
+          "title": "Vnesite višino ograje",
+          "body": "Višina se meri od končne talne površine do vrha ograje. Vnesite vrednost v mm (npr. 1200 ali 1500).",
+          "selector": "#cp-dim2",
+          "placement": "right",
+          "action": "input"
+        },
+        {
+          "id": "fence-mount",
+          "title": "Izberite pritrditev in teren",
+          "body": "V koraku 2 izberite način pritrditve (vbetoniranje/plošča/obstoječa podkonstrukcija) in teren. Pri naklonu/stopnicah vnesite višinsko razliko.",
+          "selector": "[data-cp-mount], #cp-post-spacing",
+          "placement": "top",
+          "action": "observe"
+        },
+        {
+          "id": "fence-next",
+          "title": "Napredujte po korakih",
+          "body": "Z gumbom Naprej preglejte obliko/mere in nato povzetek. Pred oddajo lahko dodate še fotografijo, opombo ali želen datum ogleda.",
+          "selector": "#cp-step-next, #cp-step-next-mobile",
+          "placement": "top",
+          "action": "observe"
+        },
+        {
+          "id": "fence-send",
+          "title": "Oddajte povpraševanje",
+          "body": "V koraku 4 vnesite kontaktne podatke in pošljite povpraševanje. Roksal prejme izris in pripravi tehnično ponudbo. Cene se potrjujejo pisarniško.",
+          "selector": "#cp-submit-inq, #cp-step-next",
+          "placement": "top",
+          "action": "observe"
+        }
+      ]
+    },
+    {
+      "id": "t-first-terrace",
+      "title": "Prva terasa (studio)",
+      "summary": "Vodeni vnos terase v studiu: mere, oblika, podkonstrukcija in generiranje modela.",
+      "audience": "pisarna",
+      "estMinutes": 4,
+      "entryTab": "build",
+      "entrySubtab": "deck",
+      "steps": [
+        {
+          "id": "terrace-open",
+          "title": "Odprite modul Terasa",
+          "body": "V studiu odprite zavihek Konfigurator/WPC in podzavihek Terasa. Ta vodič vas popelje po glavnih poljih.",
+          "selector": "[data-b='deck'], #d-name",
+          "placement": "bottom",
+          "action": "observe",
+          "tab": "build",
+          "subtab": "deck"
+        },
+        {
+          "id": "terrace-size",
+          "title": "Vnesite dolžino in širino",
+          "body": "Vnesite dolžino in širino terase v mm. Mere so podlaga za razpored desk in podkonstrukcije.",
+          "selector": "#d-l",
+          "placement": "right",
+          "action": "input"
+        },
+        {
+          "id": "terrace-shape",
+          "title": "Izberite obliko",
+          "body": "Za pravokotno teraso pustite Pravokotna. Za L/T/U/O ali po meri izberite Poligon in vnesite točke/izberite predlogo.",
+          "selector": "#d-shape, #d-shape-presets",
+          "placement": "bottom",
+          "action": "observe"
+        },
+        {
+          "id": "terrace-height",
+          "title": "Nastavite višino in razmik letev",
+          "body": "Višina terase in razmik nosilcev vplivata na podkonstrukcijo. Uporabite privzete vrednosti, če nimate drugačnih zahtev.",
+          "selector": "#d-height",
+          "placement": "right",
+          "action": "input"
+        },
+        {
+          "id": "terrace-generate",
+          "title": "Generirajte teraso",
+          "body": "Kliknite Generiraj teraso v model. Program ustvari model, ki ga lahko pregledate v 2D/3D in uporabite za kosovnico/razrez/izvoz.",
+          "selector": "#d-generate",
+          "placement": "top",
+          "action": "click"
+        }
+      ]
+    },
+    {
+      "id": "t-measure-photo",
+      "title": "Merjenje in foto kalibracija",
+      "summary": "Vnos mer, uporaba fotografije in pravilna kalibracija (ocene ≈).",
+      "audience": "all",
+      "estMinutes": 4,
+      "entryTab": "measure",
+      "steps": [
+        {
+          "id": "measure-open",
+          "title": "Odprite Meritve",
+          "body": "Odprite zavihek Meritve in geometrija. Tukaj vnašate ročne mere, verige, koordinate, laser ali fotografijo.",
+          "selector": "[data-tab='measure'], #meas-type",
+          "placement": "bottom",
+          "action": "observe",
+          "tab": "measure"
+        },
+        {
+          "id": "measure-manual",
+          "title": "Vnesite ročno mero",
+          "body": "Izberite tip mere, vpišite ime in vrednost. Enoto izberite (mm/cm/m). Ročne/laserske meritve so primerne za tehnično uporabo.",
+          "selector": "#meas-value",
+          "placement": "right",
+          "action": "input"
+        },
+        {
+          "id": "measure-save",
+          "title": "Dodajte meritev",
+          "body": "Kliknite Dodaj meritev. Meritev se shrani v seznam in jo lahko kasneje uporabite pri načrtovanju.",
+          "selector": "#meas-add",
+          "placement": "top",
+          "action": "click"
+        },
+        {
+          "id": "photo-open",
+          "title": "Odprite fotografijo",
+          "body": "Za oceno iz fotografije odprite podzavihek Meritve iz fotografije. Fotografija je uporabna za orientacijo, ne za končni razrez brez preverbe.",
+          "selector": "[data-m='photo'], #photo-file",
+          "placement": "bottom",
+          "action": "observe"
+        },
+        {
+          "id": "photo-calibrate",
+          "title": "Kalibrirajte fotografijo",
+          "body": "Naložite fotografijo, vnesite znano referenčno razdaljo in kliknite Kalibriraj. Brez reference mere iz fotografije niso zanesljive (≈).",
+          "selector": "#cal-dist",
+          "placement": "right",
+          "action": "input"
+        }
+      ]
+    }
+  ]
+}

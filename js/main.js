@@ -282,6 +282,7 @@ function boot() {
   // zaščita pred dvojnimi kliki, varovalo ob zaprtju (beforeunload)
   initActionGuardsAndSafety();
   import('./help.js').then(m => m.initHelp()).catch(() => { initHelpAndDocSearch(); });
+  import('./tutorials.js').then(m => m.initTutorials()).catch(() => { /* tiho */ });
   document.getElementById('pravno-close')?.addEventListener('click', () => document.getElementById('modal-pravno')?.classList.remove('open'));
   // aktivni pogled: prvi zapolnjeni (generatorji ustvarijo svoje poglede)
   const curView = state.views.find(v => v.id === state.activeView);

@@ -59,6 +59,7 @@ if (needsImmediateStudio()) {
   wirePublicPWA();
   initPortals();
   import('./help.js').then(m => m.initHelp()).catch(() => { /* tiho */ });
+  import('./tutorials.js').then(m => m.initTutorials()).catch(() => { /* tiho */ });
   if (typeof document !== 'undefined') {
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {

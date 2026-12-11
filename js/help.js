@@ -224,6 +224,11 @@ async function render() {
               <span>${esc(c.desc||'')}</span>
             </button>`).join('')}
         </div>
+        <div class="help-section" style="margin-top:18px">
+          <h4>Vodeni vodiči (korak za korakom)</h4>
+          <p>Interaktivni vodiči te vodijo po pravih kontrolah v aplikaciji. Lahko jih preskočiš, ustaviš ali znova zaženeš.</p>
+          <div id="help-tutorials" class="help-tutorials"><p class="muted">Nalaganje vodičev ...</p></div>
+        </div>
         <div class="help-callout tip" style="margin-top:14px">
           <b>Hitri primeri iskanja</b>
           <ul>
@@ -235,6 +240,7 @@ async function render() {
           </ul>
         </div>
       </div>`;
+    renderTutorialCards();
   }
 }
 
@@ -262,6 +268,36 @@ export async function openHelp(articleId) {
   await openHelpCenter({ articleId });
 }
 
+async function renderTutorialCards(){
+  const host = document.getElementById('help-tutorials');
+  if (!host) return;
+  try {
+    const res = await fetch('/docs/help/sl/tutorials.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error('tutorials ' + res.status);
+    const data = await res.json();
+    const items = data.tutorials || [];
+    host.innerHTML = items.map(t => {
+      let prog = null;
+      try { prog = (JSON.parse(localStorage.getItem('roksal:tutorial:v1')||'{}')||{})[t.id] || null; } catch {}
+      const status = prog?.status === 'completed' ? 'Zaključeno' : (prog?.status === 'paused' || prog?.status === 'in_progress' ? 'Nadaljuj' : 'Začni');
+      return `
+        <div class="help-tutorial-card">
+          <div class="help-tutorial-card-main">
+            <strong>${esc(t.title)}</strong>
+            <p>${esc(t.summary || '')}</p>
+            <span class="help-article-meta">${esc(t.estMinutes ? `~${t.estMinutes} min` : '')}${t.audience ? ` · ${esc(t.audience)}` : ''}</span>
+          </div>
+          <div class="help-tutorial-actions">
+            <button type="button" class="btn small primary" data-start-tutorial="${esc(t.id)}">${status}</button>
+            <button type="button" class="btn small" data-restart-tutorial="${esc(t.id)}">Znova</button>
+          </div>
+        </div>`;
+    }).join('') || '<p class="muted">Vodiči še niso na voljo.</p>';
+  } catch (err) {
+    host.innerHTML = `<p class="muted">Vodičev ni bilo mogoče naložiti (${esc(err?.message || err)}).</p>`;
+  }
+}
+
 function closeHelp() {
   const modal = document.getElementById('modal-help');
   if (modal) modal.classList.remove('open');
@@ -274,25 +310,48 @@ function bindHelpUI() {
 
   modal.addEventListener('click', (e) => {
     const t = e.target;
-    if (!(t instanceof Element)) return;
-    const catBtn = t.closest('[data-help-cat]');
+    const el = (t && t.nodeType === 1) ? t : (t && t.parentElement ? t.parentElement : null);
+    if (!el || typeof el.closest !== 'function') return;
+    const catBtn = el.closest('[data-help-cat]');
     if (catBtn) {
       _activeCategory = catBtn.getAttribute('data-help-cat') || 'all';
       _activeId = null;
       render();
       return;
     }
-    const artBtn = t.closest('[data-help-article]');
+    const artBtn = el.closest('[data-help-article]');
     if (artBtn) {
       _activeId = artBtn.getAttribute('data-help-article') || null;
       render();
       return;
     }
-    const back = t.closest('#help-back-to-list');
+    const startTut = el.closest('[data-start-tutorial]');
+    if (startTut) {
+      const id = startTut.getAttribute('data-start-tutorial');
+      if (id) {
+        closeHelp();
+        const run = () => window.__ROKSAL_START_TUTORIAL__ && window.__ROKSAL_START_TUTORIAL__(id);
+        if (window.__ROKSAL_START_TUTORIAL__) run();
+        else import('./tutorials.js').then(m => { m.initTutorials(); run(); }).catch(console.warn);
+      }
+      return;
+    }
+    const restartTut = el.closest('[data-restart-tutorial]');
+    if (restartTut) {
+      const id = restartTut.getAttribute('data-restart-tutorial');
+      if (id) {
+        closeHelp();
+        const run = () => window.__ROKSAL_START_TUTORIAL__ && window.__ROKSAL_START_TUTORIAL__(id, { restart: true });
+        if (window.__ROKSAL_START_TUTORIAL__) run();
+        else import('./tutorials.js').then(m => { m.initTutorials(); run(); }).catch(console.warn);
+      }
+      return;
+    }
+    const back = el.closest('#help-back-to-list');
     if (back) { _activeId = null; render(); return; }
-    const retry = t.closest('#help-retry-article');
+    const retry = el.closest('#help-retry-article');
     if (retry) { _activeId = retry.getAttribute('data-help-article') || _activeId; _articleCache.delete(_activeId); render(); return; }
-    if (t.closest('#help-close') || t === modal) { closeHelp(); return; }
+    if (el.closest('#help-close') || t === modal) { closeHelp(); return; }
   });
 
   const search = document.getElementById('help-search');

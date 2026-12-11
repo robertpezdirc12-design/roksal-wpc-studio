@@ -98,12 +98,39 @@ test('ROKSAL help system: manifest, articles, contextual ids, wiring', () => {
 
   const sw = read('sw.js');
   assert.match(sw, /docs\/help\/sl\/manifest\.json/);
-  assert.match(sw, /roksal-wpc-v210/);
+  assert.match(sw, /docs\/help\/sl\/tutorials\.json/);
+  assert.match(sw, /roksal-wpc-v211/);
 
   const build = read('scripts/build.mjs');
   assert.match(build, /'help'/);
 
+  // Tutorials (H3)
+  assert.ok(exists('docs/help/sl/tutorials.json'), 'missing tutorials.json');
+  const tutorials = JSON.parse(read('docs/help/sl/tutorials.json'));
+  assert.ok(Array.isArray(tutorials.tutorials) && tutorials.tutorials.length >= 3, 'expected >=3 tutorials');
+  const tutIds = new Set();
+  for (const t of tutorials.tutorials) {
+    assert.ok(t.id, 'tutorial missing id');
+    assert.ok(!tutIds.has(t.id), `duplicate tutorial ${t.id}`);
+    tutIds.add(t.id);
+    assert.ok(t.title && t.summary, `tutorial ${t.id} missing title/summary`);
+    assert.ok(Array.isArray(t.steps) && t.steps.length >= 3, `tutorial ${t.id} needs >=3 steps`);
+    for (const step of t.steps) {
+      assert.ok(step.title && step.body, `tutorial ${t.id} step missing title/body`);
+      assert.ok(step.selector, `tutorial ${t.id} step missing selector`);
+    }
+  }
+  const tutSrc = read('js/tutorials.js');
+  assert.match(tutSrc, /startTutorial/);
+  assert.match(tutSrc, /__ROKSAL_START_TUTORIAL__/);
+  assert.match(tutSrc, /tutorials\.json/);
+  const mainSrc = read('js/main.js');
+  assert.match(mainSrc, /initTutorials/);
+  const entrySrc = read('js/entry.js');
+  assert.match(entrySrc, /initTutorials/);
+
   // Public build contains help (after build)
   assert.ok(exists('public/docs/help/sl/manifest.json'), 'public help manifest missing');
   assert.ok(exists('public/docs/help/sl/media/merjenje-visina.svg'), 'public help media missing');
+  assert.ok(exists('public/docs/help/sl/tutorials.json'), 'public tutorials.json missing');
 });

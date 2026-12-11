@@ -3094,3 +3094,20 @@ details.cp-more-actions:not([open]) > :not(summary){display:none !important;}
   .help-list{max-height:28vh;margin-bottom:10px}
   .help-detail{max-height:none}
 }
+
+/* ===== TUTORIALS / GUIDED WALKTHROUGH (H3) ===== */
+#tutorial-root{display:none;position:fixed;inset:0;z-index:12000;pointer-events:none}
+#tutorial-root.open{display:block}
+.tut-highlight{position:fixed;border:2px solid #22c55e;border-radius:10px;box-shadow:0 0 0 9999px rgba(15,23,42,.35);pointer-events:none;transition:all .18s ease}
+.tut-card{position:fixed;width:min(360px,calc(100vw - 24px));background:#ffffff;border:1px solid #cfe3da;border-radius:16px;box-shadow:0 18px 44px rgba(0,0,0,.22);padding:14px 14px 12px;pointer-events:auto}
+.tut-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.tut-eyebrow{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#2f6b5d}
+.tut-x{border:0;background:transparent;color:#64748b;font-size:22px;line-height:1;cursor:pointer;padding:0 2px}
+.tut-progress{display:flex;align-items:center;gap:8px;font-size:12px;color:#64748b;margin-bottom:6px}
+.tut-paused{background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700}
+.tut-card h4{margin:0 0 6px;font-size:18px;line-height:1.25;color:#15332c}
+.tut-card p{margin:0;font-size:13px;line-height:1.55;color:#3f5a54}
+.tut-missing{margin-top:10px;padding:9px 10px;border-radius:10px;background:#fffaf0;border:1px solid #f1dfbf;color:#7a5a1a;font-size:12px;line-height:1.45}
+.tut-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.tut-actions .btn{flex:1 1 auto}
+@media (max-width:700px){.tut-card{left:12px !important;right:12px !important;bottom:12px !important;top:auto !important;width:auto}}
