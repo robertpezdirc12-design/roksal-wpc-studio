@@ -3420,17 +3420,21 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       ${step === 4 ? `<button type="button" class="btn primary big" id="cp-submit-inq" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''} style="${submitStep===1 ? 'display:none' : ''}">${_cpState.submitting ? 'Pošiljanje v Pisarno Kranj …' : (_cpState.submittedInquiry ? 'Povpraševanje je že oddano ✓' : (_cpState.submitFailed ? 'Poskusi znova →' : 'Pošlji povpraševanje za brezplačno ponudbo →'))}</button>` : ''}
     </div>`;
 
+  const segKeys = (_cpState.shape === 'U') ? ['A','B','C'] : (_cpState.shape === 'L' ? ['A','B'] : ['A']);
+  const editorSeg = Math.min(segKeys.length - 1, Math.max(0, Number(_cpState._editorSeg || 0)));
+  const et = _cpState._editorTool || '';
   const editorTools = ((step === 2 || step === 3) && isFence && _cpState.editorMode) ? `
         <div class="cp-editor-tools" aria-label="Orodja naprednega urejevalnika">
           <span class="cp-editor-tools-label">Orodja:</span>
-          <button type="button" class="cp-editor-tool ${step===3?'':'cp-editor-tool-dim'}" data-cp-tool="dims">📏 Mere</button>
-          <button type="button" class="cp-editor-tool" data-cp-tool="gate">🚪 Vrata</button>
-          <button type="button" class="cp-editor-tool" data-cp-tool="fields">📐 Polja</button>
-          <button type="button" class="cp-editor-tool" data-cp-tool="terrain">⛰ Teren</button>
-          <button type="button" class="cp-editor-tool" data-cp-tool="posts">🧱 Stebri</button>
+          <button type="button" class="cp-editor-tool ${et==='dims'?'active':''}" data-cp-tool="dims">📏 Mere</button>
+          <button type="button" class="cp-editor-tool ${et==='gate'?'active':''}" data-cp-tool="gate">🚪 Vrata</button>
+          <button type="button" class="cp-editor-tool ${et==='fields'?'active':''}" data-cp-tool="fields">📐 Polja</button>
+          <button type="button" class="cp-editor-tool ${et==='terrain'?'active':''}" data-cp-tool="terrain">⛰ Teren</button>
+          <button type="button" class="cp-editor-tool ${et==='posts'?'active':''}" data-cp-tool="posts">🧱 Stebri</button>
           <button type="button" class="cp-editor-tool cp-editor-tool-muted" data-cp-tool="reset">↺ Ponastavi</button>
+          ${segKeys.length > 1 ? `<span class="cp-editor-seg-wrap" aria-label="Izbrana stranica"><span class="cp-editor-tools-label">Stranica:</span>${segKeys.map((k,i)=>`<button type="button" class="cp-editor-seg ${i===editorSeg?'active':''}" data-cp-editor-seg="${i}" aria-pressed="${i===editorSeg?'true':'false'}">${k}</button>`).join('')}</span>` : ''}
         </div>
-        <p class="cp-editor-hint">Namig: na predogledu lahko povlečeš ročice za dolžino/segment. Orodja odprejo ustrezen del nastavitev.</p>` : '';
+        <p class="cp-editor-hint">Namig: povleci ročice na predogledu za dolžino/segment. Orodja odprejo ustrezen del nastavitev.${segKeys.length > 1 ? ' Izberi stranico (A/B/C) za urejanje.' : ''}</p>` : '';
 
   return `
     <div class="cp-grid ${(step === 2 || step === 3) && isFence && _cpState.editorMode ? 'cp-editor-mode' : ''}">
@@ -4211,10 +4215,22 @@ function renderCustomerPortal() {
   el('cp-editor-toggle')?.addEventListener('click', () => {
     saveCustomerDraft();
     _cpState.editorMode = !_cpState.editorMode;
+    if (!_cpState.editorMode) _cpState._editorTool = '';
     renderCustomerPortal();
   });
+  host.querySelectorAll('[data-cp-editor-seg]').forEach((btn) => btn.addEventListener('click', () => {
+    const idx = Math.max(0, Number(btn.dataset.cpEditorSeg || 0));
+    _cpState._editorSeg = idx;
+    host.querySelectorAll('[data-cp-editor-seg]').forEach((b) => { const on = Number(b.dataset.cpEditorSeg||0)===idx; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    // if already in editor mode on step 3, also open that segment's advanced panel
+    const segs = [...document.querySelectorAll('.cp-seg-advanced')];
+    const target = segs[idx];
+    if (target) { target.open = true; target.scrollIntoView?.({behavior:'smooth', block:'nearest'}); }
+  }));
   host.querySelectorAll('[data-cp-tool]').forEach((btn) => btn.addEventListener('click', () => {
     const tool = btn.dataset.cpTool;
+    const segIdx = Math.min(2, Math.max(0, Number(_cpState._editorSeg || 0)));
+    const dimId = segIdx === 2 ? 'cp-side-c' : (segIdx === 1 ? 'cp-side-b' : 'cp-len');
     const focusEl = (id) => { const n = el(id); if (n) { n.scrollIntoView?.({behavior:'smooth', block:'center'}); n.focus?.({preventScroll:true}); return true; } return false; };
     const scrollTo = (sel) => { const n = document.querySelector(sel); if (n) { n.scrollIntoView?.({behavior:'smooth', block:'center'}); const inp = n.matches('input,select,textarea,button') ? n : n.querySelector('input,select,textarea,button'); inp?.focus?.({preventScroll:true}); return true; } return false; };
     const goStep = (step, afterRender) => {
@@ -4224,8 +4240,10 @@ function renderCustomerPortal() {
       renderCustomerPortal();
       setTimeout(afterRender, 60);
     };
+    _cpState._editorTool = (tool === 'reset') ? '' : tool;
+    host.querySelectorAll('[data-cp-tool]').forEach((b)=>b.classList.toggle('active', b.dataset.cpTool === _cpState._editorTool));
     if (tool === 'reset') { el('cp-reset-config')?.click(); return; }
-    if (tool === 'dims') { goStep(3, () => focusEl('cp-len')); return; }
+    if (tool === 'dims') { goStep(3, () => { if (!focusEl(dimId)) focusEl('cp-len'); }); return; }
     if (tool === 'gate') {
       goStep(3, () => {
         if (!_cpState.hasGate) {
@@ -4241,8 +4259,9 @@ function renderCustomerPortal() {
     }
     if (tool === 'fields') {
       goStep(3, () => {
-        const first = document.querySelector('.cp-seg-advanced');
-        if (first) { first.open = true; first.scrollIntoView?.({behavior:'smooth', block:'center'}); const inp = first.querySelector('input,select,button'); if (inp) inp.focus?.({preventScroll:true}); }
+        const segs = [...document.querySelectorAll('.cp-seg-advanced')];
+        const target = segs[segIdx] || segs[0];
+        if (target) { target.open = true; target.scrollIntoView?.({behavior:'smooth', block:'center'}); const inp = target.querySelector('input,select,button'); if (inp) inp.focus?.({preventScroll:true}); }
       });
       return;
     }
