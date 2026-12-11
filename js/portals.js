@@ -2421,7 +2421,8 @@ function buildLiveWoodCoreSVG(st) {
       const sh = Math.max(400, Math.min(4000, +sl.heightMm || globalH || 1800));
       const sTop = topYFor(sh);
       segHighlightSvg += `<rect x="${(+sl.x+1).toFixed(1)}" y="${(sTop-4).toFixed(1)}" width="${Math.max(10, sl.w-2).toFixed(1)}" height="${(194 - sTop).toFixed(1)}" rx="4" fill="rgba(37,99,235,.05)" stroke="#60a5fa" stroke-width="1.2" stroke-dasharray="5,3" pointer-events="none"/>`;
-      segHighlightSvg += `<text x="${(+sl.x + sl.w/2).toFixed(1)}" y="${Math.max(18, sTop-8).toFixed(1)}" text-anchor="middle" fill="#2563eb" font-size="8" font-weight="700" font-family="system-ui,sans-serif">Urejate: stranica ${sl.name}</text>`;
+      const _edLen = Math.round(+sl.len || 0);
+      segHighlightSvg += `<text x="${(+sl.x + sl.w/2).toFixed(1)}" y="${Math.max(18, sTop-8).toFixed(1)}" text-anchor="middle" fill="#2563eb" font-size="8.5" font-weight="700" font-family="system-ui,sans-serif">Urejate: ${sl.name}${_edLen ? ` · ${_edLen} mm` : ''}</text>`;
     }
     segEndHandles += `<g class="cp-seg-end-handle" data-cp-seg-end="${sl.idx}" data-cp-seg-end-x="${(+sl.x).toFixed(2)}" data-cp-seg-end-w="${(+sl.w).toFixed(2)}" data-cp-seg-end-len="${Math.round(sl.len)}" style="cursor:ew-resize">
       <line x1="${endX.toFixed(1)}" y1="30" x2="${endX.toFixed(1)}" y2="196" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,2" opacity="0.75"/>
