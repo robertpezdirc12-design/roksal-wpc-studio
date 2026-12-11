@@ -3420,17 +3420,20 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       ${step === 4 ? `<button type="button" class="btn primary big" id="cp-submit-inq" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''} style="${submitStep===1 ? 'display:none' : ''}">${_cpState.submitting ? 'Pošiljanje v Pisarno Kranj …' : (_cpState.submittedInquiry ? 'Povpraševanje je že oddano ✓' : (_cpState.submitFailed ? 'Poskusi znova →' : 'Pošlji povpraševanje za brezplačno ponudbo →'))}</button>` : ''}
     </div>`;
 
-  const editorTools = (step === 3 && isFence && _cpState.editorMode) ? `
+  const editorTools = ((step === 2 || step === 3) && isFence && _cpState.editorMode) ? `
         <div class="cp-editor-tools" aria-label="Orodja naprednega urejevalnika">
-          <button type="button" class="cp-editor-tool" data-cp-tool="dims">📏 Mere</button>
+          <span class="cp-editor-tools-label">Orodja:</span>
+          <button type="button" class="cp-editor-tool ${step===3?'':'cp-editor-tool-dim'}" data-cp-tool="dims">📏 Mere</button>
           <button type="button" class="cp-editor-tool" data-cp-tool="gate">🚪 Vrata</button>
           <button type="button" class="cp-editor-tool" data-cp-tool="fields">📐 Polja</button>
           <button type="button" class="cp-editor-tool" data-cp-tool="terrain">⛰ Teren</button>
+          <button type="button" class="cp-editor-tool" data-cp-tool="posts">🧱 Stebri</button>
           <button type="button" class="cp-editor-tool cp-editor-tool-muted" data-cp-tool="reset">↺ Ponastavi</button>
-        </div>` : '';
+        </div>
+        <p class="cp-editor-hint">Namig: na predogledu lahko povlečeš ročice za dolžino/segment. Orodja odprejo ustrezen del nastavitev.</p>` : '';
 
   return `
-    <div class="cp-grid ${step === 3 && isFence && _cpState.editorMode ? 'cp-editor-mode' : ''}">
+    <div class="cp-grid ${(step === 2 || step === 3) && isFence && _cpState.editorMode ? 'cp-editor-mode' : ''}">
       <div class="cp-form-card">
         <h1 style="margin:0 0 6px;font-size:21px">Hitri izris konstrukcije WoodCore® — ponudba v 1–2 delovnih dneh</h1>
         <p class="muted" style="margin-top:0">Načrtujte v 4 korakih: sistem, pritrditev, mere in pošiljanje. Predogled in povzetek se posodabljata sproti. ${isFence ? 'Za ograje lahko nastavite tudi obliko, teren in vrata.' : ''}</p>
@@ -3446,7 +3449,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <div class="cp-preview-toolbar">
           <h2 style="margin:0">Živi predogled konstrukcije</h2>
           <div class="right" style="gap:8px;flex-wrap:wrap">
-            ${step === 3 && isFence ? `<button type="button" class="btn small ${_cpState.editorMode ? 'primary' : ''}" id="cp-editor-toggle" aria-pressed="${_cpState.editorMode ? 'true' : 'false'}" title="Večji predogled in hitra orodja za polja, vrata, teren in stebre">${_cpState.editorMode ? '🛠 Zapri urejevalnik' : '🛠 Napredni urejevalnik'}</button>` : ''}
+            ${(step === 2 || step === 3) && isFence ? `<button type="button" class="btn small ${_cpState.editorMode ? 'primary' : ''}" id="cp-editor-toggle" aria-pressed="${_cpState.editorMode ? 'true' : 'false'}" title="Večji predogled in hitra orodja za mere, vrata, polja, teren in stebre">${_cpState.editorMode ? '🛠 Zapri urejevalnik' : '🛠 Napredni urejevalnik'}</button>` : ''}
             <div class="cp-view-toggle" aria-label="Pogled predogleda">
               <button type="button" class="${_cpState.previewMode!=='3d'?'active':''}" data-cp-viewmode="2d">2D</button>
               <button type="button" class="${_cpState.previewMode==='3d'?'active':''}" data-cp-viewmode="3d">3D</button>
@@ -4212,27 +4215,39 @@ function renderCustomerPortal() {
   });
   host.querySelectorAll('[data-cp-tool]').forEach((btn) => btn.addEventListener('click', () => {
     const tool = btn.dataset.cpTool;
-    const focusEl = (id) => { const n = el(id); if (n) { n.scrollIntoView?.({behavior:'smooth', block:'center'}); n.focus?.({preventScroll:true}); } };
-    const scrollTo = (sel) => { const n = document.querySelector(sel); if (n) { n.scrollIntoView?.({behavior:'smooth', block:'center'}); const inp = n.matches('input,select,textarea') ? n : n.querySelector('input,select,textarea,button'); inp?.focus?.({preventScroll:true}); } };
+    const focusEl = (id) => { const n = el(id); if (n) { n.scrollIntoView?.({behavior:'smooth', block:'center'}); n.focus?.({preventScroll:true}); return true; } return false; };
+    const scrollTo = (sel) => { const n = document.querySelector(sel); if (n) { n.scrollIntoView?.({behavior:'smooth', block:'center'}); const inp = n.matches('input,select,textarea,button') ? n : n.querySelector('input,select,textarea,button'); inp?.focus?.({preventScroll:true}); return true; } return false; };
+    const goStep = (step, afterRender) => {
+      if ((_cpState.wizardStep || 1) === step) { afterRender(); return; }
+      saveCustomerDraft();
+      _cpState.wizardStep = step;
+      renderCustomerPortal();
+      setTimeout(afterRender, 60);
+    };
     if (tool === 'reset') { el('cp-reset-config')?.click(); return; }
-    if (tool === 'dims') { focusEl('cp-len'); return; }
+    if (tool === 'dims') { goStep(3, () => focusEl('cp-len')); return; }
     if (tool === 'gate') {
-      if (!_cpState.hasGate) {
-        _cpState.hasGate = true;
-        saveCustomerDraft();
-        renderCustomerPortal();
-        setTimeout(() => { const n = document.getElementById('cp-gate-width'); if (n) { n.scrollIntoView({behavior:'smooth',block:'center'}); n.focus({preventScroll:true}); } }, 60);
-        return;
-      }
-      focusEl('cp-gate-width');
+      goStep(3, () => {
+        if (!_cpState.hasGate) {
+          _cpState.hasGate = true;
+          saveCustomerDraft();
+          renderCustomerPortal();
+          setTimeout(() => { const n = document.getElementById('cp-gate-width'); if (n) { n.scrollIntoView({behavior:'smooth',block:'center'}); n.focus({preventScroll:true}); } }, 60);
+          return;
+        }
+        focusEl('cp-gate-width');
+      });
       return;
     }
     if (tool === 'fields') {
-      const first = document.querySelector('.cp-seg-advanced');
-      if (first) { first.open = true; first.scrollIntoView?.({behavior:'smooth', block:'center'}); const inp = first.querySelector('input'); if (inp) inp.focus?.({preventScroll:true}); }
+      goStep(3, () => {
+        const first = document.querySelector('.cp-seg-advanced');
+        if (first) { first.open = true; first.scrollIntoView?.({behavior:'smooth', block:'center'}); const inp = first.querySelector('input,select,button'); if (inp) inp.focus?.({preventScroll:true}); }
+      });
       return;
     }
-    if (tool === 'terrain') { scrollTo('[data-cp-terrain]'); return; }
+    if (tool === 'terrain') { goStep(2, () => { if (!scrollTo('[data-cp-terrain]')) scrollTo('#cp-terrain-delta'); }); return; }
+    if (tool === 'posts') { goStep(2, () => { if (!focusEl('cp-post-spacing')) scrollTo('[data-cp-mount]'); }); return; }
   }));
   el('cp-step-next')?.addEventListener('click', () => {
     saveCustomerDraft();
