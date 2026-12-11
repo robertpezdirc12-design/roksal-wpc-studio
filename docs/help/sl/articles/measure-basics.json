@@ -55,6 +55,7 @@
   "related": [
     "measure-height-slope",
     "config-fence",
-    "config-terrace"
+    "config-terrace",
+    "drawing-dimensions"
   ]
 }

@@ -1,0 +1,55 @@
+{
+  "id": "drawing-dimensions",
+  "category": "drawing",
+  "title": "Kote, dimenzije in oznake v risbi",
+  "summary": "Kako dodati in urejati mere/kote na risbi ter kaj pomenijo.",
+  "updated": "2026-12-11",
+  "status": "available",
+  "audience": "all",
+  "modules": [
+    "draw.js",
+    "index.html"
+  ],
+  "ui": [
+    "tool dim-h",
+    "tool dim-chain",
+    "tool dim-angle",
+    "tool dim-height",
+    "tool label"
+  ],
+  "sections": [
+    {
+      "title": "Vrste kot/dimenzij",
+      "body": [
+        "V risalniku so na voljo orodja za vodoravno koto, verižno koto, kotno koto, višinsko koto in oznake. Uporabite jih za označevanje dolžin, kotov in višinskih razlik na tlorisu/pogledu/prerezu."
+      ],
+      "steps": [
+        "Izberite orodje kote (npr. ↔ Kota ali verižno/kotno/višinsko).",
+        "Kliknite referenčne točke/elemente po navodilu orodja.",
+        "Oznako premaknite, da je berljiva."
+      ]
+    },
+    {
+      "title": "Urejanje mere",
+      "body": [
+        "Kote so vezane na geometrijo. Če je mera urejiva, jo lahko prilagodite; geometrija in izračuni se morajo ujemati z modelom."
+      ],
+      "tips": [
+        "Pri ročni spremembi mere preverite, ali se je posodobila prava geometrija.",
+        "Za končni razrez uporabljajte merjene/ preverjene mere, ne ocenjenih iz fotografije."
+      ]
+    },
+    {
+      "title": "Oznake in tehnični simboli",
+      "body": [
+        "Z orodjem Oznaka dodate besedilo. V naprednih orodjih so na voljo tudi simboli (varjenje, hrapavost, sidra, prerezi itd.), kadar so relevantni za izris."
+      ],
+      "warning": "Če oznaka opisuje funkcijo, ki v vašem projektu ni uporabljena, jo odstranite, da risba ostane jasna."
+    }
+  ],
+  "related": [
+    "measure-basics",
+    "drawing-2d-3d",
+    "output-pdf-share"
+  ]
+}

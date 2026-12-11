@@ -63,9 +63,17 @@ test('ROKSAL help system: manifest, articles, contextual ids, wiring', () => {
     let m;
     while ((m = re.exec(txt))) used.add(m[1]);
   }
-  assert.ok(used.size >= 8, `expected >=8 contextual help ids, got ${used.size}: ${[...used].join(',')}`);
+  assert.ok(used.size >= 18, `expected >=18 contextual help ids, got ${used.size}: ${[...used].join(',')}`);
   for (const id of used) {
     assert.ok(ids.has(id), `data-help-id "${id}" does not exist in manifest`);
+  }
+  // Key contexts must remain covered (regression guard)
+  for (const required of [
+    'measure-basics','measure-height-slope','config-fence','config-terrace','config-stairs-facade',
+    'drawing-2d-3d','output-pdf-share','output-bom-cut','portals-overview','portals-office','portals-installer',
+    'settings-language-units','trouble-preview'
+  ]) {
+    assert.ok(used.has(required), `missing required contextual help coverage for ${required}`);
   }
 
   // Wiring exists

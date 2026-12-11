@@ -3476,7 +3476,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <span class="cp-editor-tools-label">Orodja:</span>
           <button type="button" class="cp-editor-tool ${et==='dims'?'active':''}" data-cp-tool="dims">📏 Mere</button>
           <button type="button" class="cp-editor-tool ${et==='gate'?'active':''}" data-cp-tool="gate">🚪 Vrata</button>
-          <button type="button" class="help-q" data-help-id="config-fence" aria-label="Pomoč: vrata" title="Pomoč o vratih">?</button>
+          <button type="button" class="help-q" data-help-id="config-gates" aria-label="Pomoč: vrata" title="Pomoč o vratih">?</button>
           <button type="button" class="cp-editor-tool ${et==='fields'?'active':''}" data-cp-tool="fields">📐 Polja</button>
           <button type="button" class="cp-editor-tool ${et==='terrain'?'active':''}" data-cp-tool="terrain">⛰ Teren</button>
           <button type="button" class="cp-editor-tool ${et==='posts'?'active':''}" data-cp-tool="posts">🧱 Stebri</button>
@@ -3855,8 +3855,8 @@ function renderCustomerPortal() {
           const step4 = tr && (tr.hasWorkOrder || ['v izvedbi', 'zaključeno'].includes(stLower));
           return `
           <div class="cp-quote-box">
-            <h1 style="margin:0 0 8px;font-size:22px">Odprite osebno ponudbo ali preverite status povpraševanja</h1>
-            <p class="muted">Vpišite kodo ponudbe (<code>sh-...</code> / povezavo <code>#share=...</code>) za ogled ponudbe, njeno potrditev in podatke za plačilo are — ali kodo povpraševanja (<code>POV-...</code>) za sledenje statusu.</p>
+            <h1 style="margin:0 0 8px;font-size:22px">Odprite osebno ponudbo ali preverite status povpraševanja <button type="button" class="help-q" data-help-id="portals-overview" aria-label="Pomoč: ponudba in sledenje" title="Pomoč">?</button></h1>
+            <p class="muted">Vpišite kodo ponudbe (<code>sh-...</code> / povezavo <code>#share=...</code>) za ogled ponudbe, njeno potrditev in podatke za plačilo are — ali kodo povpraševanja (<code>POV-...</code>) za sledenje statusu. <button type="button" class="help-q" data-help-id="trouble-sync" aria-label="Pomoč: sledenje in sinhronizacija" title="Pomoč">?</button></p>
             <div class="row" style="gap:8px;max-width:600px;margin-top:12px">
               <label for="cp-quote-input" class="sr-only">Koda ponudbe ali povpraševanja</label>
               <input id="cp-quote-input" class="grow" value="${esc(_cpState.quoteCode)}" placeholder="Koda ponudbe (sh-...) ali povpraševanja (POV-...)">
@@ -3896,7 +3896,7 @@ function renderCustomerPortal() {
         })() : ''}
         ${_cpState.tab === 'my' ? `
           <div class="cp-quote-box" id="cp-my-box">
-            <h1 style="margin:0 0 8px;font-size:22px">Moji projekti, povpraševanja in ponudbe</h1>
+            <h1 style="margin:0 0 8px;font-size:22px">Moji projekti, povpraševanja in ponudbe <button type="button" class="help-q" data-help-id="portals-overview" aria-label="Pomoč: moji projekti" title="Pomoč">?</button></h1>
             ${(() => { const saved = getSavedCustomerDesigns(); return `<section class="cp-saved-designs" aria-labelledby="cp-saved-designs-title"><h2 id="cp-saved-designs-title" style="font-size:17px">Moje shranjene zasnove (${saved.length})</h2>${saved.length ? saved.map((item) => `<div class="office-inq-row" style="margin:8px 0"><div><b>${esc(item.name || 'WPC zasnova')}</b><div class="muted">Shranjeno v tem brskalniku · brez osebnih podatkov</div></div><div class="row" style="gap:6px"><a class="btn small" href="${esc(item.url)}">Odpri</a><button type="button" class="btn small" data-share-saved-design="${esc(item.id)}">Deli</button><button type="button" class="btn small danger" data-delete-saved-design="${esc(item.id)}">Izbriši</button></div></div>`).join('') : '<p class="muted">Zasnovo lahko shranite tukaj in jo odprete tudi po zaprtju zavihka. Shrani se samo konfiguracija, ne osebni podatki.</p>'}</section>`; })()}
             ${!gIdent?.email ? `
               ${_googleConfigured ? `

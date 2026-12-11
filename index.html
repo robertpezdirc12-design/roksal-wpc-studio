@@ -419,7 +419,7 @@
       </div>
       <details class="ed-more-tools" id="ed-more-tools">
         <summary class="ed-more-summary" id="ed-more-summary">Več orodij (18)</summary>
-        <div class="tool-group"><div class="tg-title">GeometGeometrija</div>
+        <div class="tool-group"><div class="tg-title">Geometrija <button type="button" class="help-q" data-help-id="drawing-2d-3d" aria-label="Pomoč: geometrija" title="Pomoč">?</button></div>
           <button type="button" class="tool" data-tool="polygon">⬡ Poligon</button>
           <button type="button" class="tool" data-tool="circle">◯ Krog <kbd>C</kbd></button>
           <button type="button" class="tool" data-tool="arc">◠ Lok <kbd>A</kbd></button>
@@ -432,7 +432,7 @@
           <button type="button" class="tool" data-tool="divide">⋮ Razdeli črto</button>
           <button type="button" class="tool" data-tool="offset">≣ Vzporednica</button>
         </div>
-        <div class="tool-group"><div class="tg-title">Dodatne kote</div>
+        <div class="tool-group"><div class="tg-title">Dodatne kote <button type="button" class="help-q" data-help-id="drawing-dimensions" aria-label="Pomoč: kote" title="Pomoč">?</button></div>
           <button type="button" class="tool" data-tool="dim-v">↕ Navpična <kbd>⇧V</kbd></button>
           <button type="button" class="tool" data-tool="dim-aligned">⤢ Poševna <kbd>Q</kbd></button>
           <button type="button" class="tool" data-tool="dim-chain">⇔ Verižna <kbd>T</kbd></button>
@@ -441,7 +441,7 @@
           <button type="button" class="tool" data-tool="dim-dia">⊘ Premer</button>
           <button type="button" class="tool" data-tool="dim-elev">▽ Višinska <kbd>E</kbd></button>
         </div>
-        <div class="tool-group"><div class="tg-title">Tehnične oznake</div>
+        <div class="tool-group"><div class="tg-title">Tehnične oznake <button type="button" class="help-q" data-help-id="drawing-2d-3d" aria-label="Pomoč: tehnične oznake" title="Pomoč">?</button></div>
           <button type="button" class="tool" data-tool="section">✂ Oznaka prereza</button>
           <button type="button" class="tool" data-tool="detail">🔍 Oznaka detajla</button>
         </div>
@@ -498,7 +498,7 @@
           <div id="layer-list"></div>
           <button type="button" id="layer-add" class="btn small" aria-label="Dodaj nov sloj">＋ nov sloj</button>
         </details>
-        <details open><summary>Pripenjanje (snap)</summary>
+        <details open><summary>Pripenjanje (snap) <button type="button" class="help-q" data-help-id="drawing-2d-3d" aria-label="Pomoč: pripenjanje" title="Pomoč">?</button></summary>
           <label class="chk"><input type="checkbox" id="snap-end" checked> Oglišča / konce</label>
           <label class="chk"><input type="checkbox" id="snap-mid" checked> Središča odsekov</label>
           <label class="chk"><input type="checkbox" id="snap-center" checked> Središča krogov</label>
@@ -506,7 +506,7 @@
           <label class="chk"><input type="checkbox" id="snap-perp" checked> Pravokotnice</label>
           <label class="chk"><input type="checkbox" id="snap-grid" checked> Mreža</label>
         </details>
-        <details><summary>Kote in oznake <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: kote in oznake" title="Pomoč">?</button></summary>
+        <details><summary>Kote in oznake <button type="button" class="help-q" data-help-id="drawing-dimensions" aria-label="Pomoč: kote in oznake" title="Pomoč">?</button></summary>
           <div id="dim-list"></div>
         </details>
         <details><summary>Simboli (varjenje, hrapavost, sidra)</summary>
@@ -675,7 +675,7 @@
               </div>
               <div class="wf-seg-editor">
                 <div class="wf-seg-head">
-                  <label>Vrata / prehodi (strukturirano)</label>
+                  <label>Vrata / prehodi (strukturirano) <button type="button" class="help-q" data-help-id="config-gates" aria-label="Pomoč: vrata in prehodi" title="Pomoč">?</button></label>
                   <div class="wf-seg-actions">
                     <button type="button" class="btn small" id="wf-gate-add">+ Peš vrata (1000)</button>
                     <button type="button" class="btn small" id="wf-gate-add-drive">+ Vozna vrata (3000)</button>
@@ -698,7 +698,7 @@
               </div>
               <div class="wf-seg-editor">
                 <div class="wf-seg-head">
-                  <label>Odcepi / kraki (T/X, informativno)</label>
+                  <label>Odcepi / kraki (T/X, informativno) <button type="button" class="help-q" data-help-id="config-fence" aria-label="Pomoč: odcepi" title="Pomoč">?</button></label>
                   <div class="wf-seg-actions">
                     <button type="button" class="btn small" id="wf-branch-add">+ Dodaj krak</button>
                   </div>
@@ -937,21 +937,21 @@
             </label>
           </div>
           <div class="row">
-            <label class="grow">Reža med deskami (mm) <input type="text" id="s-gap" value="5"></label>
-            <label class="grow">Prednji previs pohoda (mm) <input type="text" id="s-overhang" value="30"></label>
+            <label class="grow">Reža med deskami (mm) <button type="button" class="help-q" data-help-id="config-stairs-facade" aria-label="Pomoč: reža med deskami" title="Pomoč">?</button> <input type="text" id="s-gap" value="5"></label>
+            <label class="grow">Prednji previs pohoda (mm) <button type="button" class="help-q" data-help-id="config-stairs-facade" aria-label="Pomoč: previs pohoda" title="Pomoč">?</button> <input type="text" id="s-overhang" value="30"></label>
           </div>
           <details class="adv-params" id="s-advanced">
-            <summary class="adv-summary">⚙ Napredni parametri (oprijemalo, naklon, odprtina v stropu, odmiki)</summary>
+            <summary class="adv-summary">⚙ Napredni parametri (oprijemalo, naklon, odprtina v stropu, odmiki) <button type="button" class="help-q" data-help-id="config-stairs-facade" aria-label="Pomoč: napredni parametri stopnic" title="Pomoč">?</button></summary>
             <div class="adv-body">
               <div class="row">
                 <label class="grow chk-inline"><input type="checkbox" id="s-rail" checked> Ograja / oprijemalo</label>
                 <label class="grow">Strani oprijemala
                   <select id="s-rail-sides"><option value="1">1 stran</option><option value="2">2 strani</option></select>
                 </label>
-                <label class="grow">Naklon stopnišča (°, 0 = samodejno) <input type="text" id="s-slope" value="0"></label>
+                <label class="grow">Naklon stopnišča (°, 0 = samodejno) <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: naklon stopnišča" title="Pomoč">?</button> <input type="text" id="s-slope" value="0"></label>
               </div>
               <div class="row">
-                <label class="grow">Dolžina odprtine v stropu (mm, 0 = ni podatka) <input type="text" id="s-opening" value="0"></label>
+                <label class="grow">Dolžina odprtine v stropu (mm, 0 = ni podatka) <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: odprtina v stropu" title="Pomoč">?</button> <input type="text" id="s-opening" value="0"></label>
                 <label class="grow">Debelina etažne plošče (mm) <input type="text" id="s-floor" value="200"></label>
               </div>
               <div class="row">
@@ -1039,7 +1039,7 @@
             <label class="grow">Razmik prečnih letev (mm) <input type="text" id="fa-counter-spacing" value="600"></label>
           </div>
           <div class="row">
-            <label class="grow">Prezračevalni prostor (mm) <input type="text" id="fa-vent" data-min="20" data-max="60" value="30"></label>
+            <label class="grow">Prezračevalni prostor (mm) <button type="button" class="help-q" data-help-id="config-stairs-facade" aria-label="Pomoč: prezračevalni prostor" title="Pomoč">?</button> <input type="text" id="fa-vent" data-min="20" data-max="60" value="30"></label>
             <label class="grow">Vrsta nosilne podlage
               <select id="fa-substrate">
                 <option value="beton">Beton</option>
@@ -1048,10 +1048,10 @@
                 <option value="panel">Panel / sandwich</option>
               </select>
             </label>
-            <label class="grow">Razmik sidranja (mm) <input type="text" id="fa-anchor-spacing" data-min="150" data-max="1200" value="500"></label>
+            <label class="grow">Razmik sidranja (mm) <button type="button" class="help-q" data-help-id="config-stairs-facade" aria-label="Pomoč: razmik sidranja" title="Pomoč">?</button> <input type="text" id="fa-anchor-spacing" data-min="150" data-max="1200" value="500"></label>
           </div>
           <details class="adv-params" id="fa-advanced">
-            <summary class="adv-summary">⚙ Napredni parametri (vogalni zaključki, okna / vrata, ovire)</summary>
+            <summary class="adv-summary">⚙ Napredni parametri (vogalni zaključki, okna / vrata, ovire) <button type="button" class="help-q" data-help-id="config-stairs-facade" aria-label="Pomoč: napredni parametri fasade" title="Pomoč">?</button></summary>
             <div class="adv-body">
               <div class="row">
                 <label class="grow chk-inline"><input type="checkbox" id="fa-corner"> Vogalni ovitek</label>
@@ -1060,7 +1060,7 @@
                 <label class="grow chk-inline"><input type="checkbox" id="fa-finish" checked> Zaključni profil</label>
                 <label class="grow chk-inline"><input type="checkbox" id="fa-mesh" checked> Mrežica proti žuželkam</label>
               </div>
-              <label>Okna in vrata (ena na vrstico: <code>x,y,širina,višina,vrsta</code> – vrsta: okno/vrata)
+              <label>Okna in vrata (ena na vrstico: <code>x,y,širina,višina,vrsta</code> – vrsta: okno/vrata) <button type="button" class="help-q" data-help-id="config-stairs-facade" aria-label="Pomoč: okna in vrata na fasadi" title="Pomoč">?</button>
                 <textarea id="fa-openings" rows="3" placeholder="1200,900,1200,1200,okno&#10;5200,900,1200,1200,okno&#10;3400,0,1000,2100,vrata"></textarea>
               </label>
               <label>Ovire – žlebovi, cevi, klima (ena na vrstico: <code>x,y,širina,višina,ime</code>)
@@ -1625,7 +1625,7 @@
 <!-- Modal: bližnjice -->
 <div class="modal" role="dialog" aria-modal="true" id="modal-keys">
   <div class="modal-box">
-    <h3>Bližnjice</h3>
+    <h3>Bližnjice <button type="button" class="help-q" data-help-id="start-shortcuts" aria-label="Pomoč: bližnjice" title="Pomoč">?</button></h3>
     <table class="data">
       <thead><tr><th>Bližnjica</th><th>Ukaz</th></tr></thead>
       <tbody>
@@ -1649,7 +1649,7 @@
 <!-- Modal: nastavitve izkušnje -->
 <div class="modal" role="dialog" aria-modal="true" id="modal-settings">
   <div class="modal-box">
-    <h3>Nastavitve</h3>
+    <h3>Nastavitve <button type="button" class="help-q" data-help-id="settings-language-units" aria-label="Pomoč: nastavitve" title="Pomoč">?</button></h3>
     <div id="settings-body"></div>
     <div class="row right"><button type="button" class="btn" id="set-close">Zapri</button></div>
   </div>
@@ -1658,7 +1658,7 @@
 <!-- Modal: hitra zgodovina sprememb in vpliv na ceno (Δ €) -->
 <div class="modal" role="dialog" aria-modal="true" id="modal-history" aria-label="Zgodovina sprememb in vpliv na ceno">
   <div class="modal-box wide" style="max-width:720px">
-    <h3>Zgodovina sprememb in vpliv na ceno (Δ €)</h3>
+    <h3>Zgodovina sprememb in vpliv na ceno (Δ €) <button type="button" class="help-q" data-help-id="output-bom-cut" aria-label="Pomoč: zgodovina in vpliv na ceno" title="Pomoč">?</button></h3>
     <div id="hist-body"></div>
     <div class="row right" style="margin-top:10px"><button type="button" class="btn" id="hist-close">Zapri</button></div>
   </div>
@@ -1668,7 +1668,7 @@
 <div class="modal" role="dialog" aria-modal="true" id="modal-catalog" aria-label="Knjižnica materialov in cenik">
   <div class="modal-box wide">
     <div class="row bar">
-      <h3 class="grow" style="margin:0">Knjižnica materialov, profilov in cenik</h3>
+      <h3 class="grow" style="margin:0">Knjižnica materialov, profilov in cenik <button type="button" class="help-q" data-help-id="portals-office" aria-label="Pomoč: cenik in materiali" title="Pomoč">?</button></h3>
       <button type="button" class="btn" id="cat-export-csv">Izvozi cenik (CSV)</button>
       <label class="btn file-btn">Uvozi CSV / JSON<input type="file" id="cat-import-file" accept=".csv,.json,.txt" hidden></label>
       <button type="button" class="btn" id="cat-reset-all" title="Povrni tovarniške cene in profile">Ponastavi cenik</button>

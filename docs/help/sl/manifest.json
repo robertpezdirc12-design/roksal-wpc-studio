@@ -404,7 +404,50 @@
       ],
       "status": "available",
       "ui": []
+    },
+    {
+      "id": "config-gates",
+      "category": "config",
+      "title": "Vrata, prehodi in polja na ograji",
+      "summary": "Kako dodati peš/vozna vrata, izbrati polje in razumeti vpliv na stebre.",
+      "keywords": [
+        "vrata",
+        "prehodi",
+        "polje",
+        "enokrilna",
+        "dvokrilna",
+        "vožnja",
+        "walk",
+        "drive",
+        "gate"
+      ],
+      "modules": [
+        "portals.js",
+        "wpc.js"
+      ],
+      "status": "available",
+      "updated": "2026-12-11"
+    },
+    {
+      "id": "drawing-dimensions",
+      "category": "drawing",
+      "title": "Kote, dimenzije in oznake v risbi",
+      "summary": "Kako dodati in urejati mere/kote na risbi ter kaj pomenijo.",
+      "keywords": [
+        "kota",
+        "dimenzija",
+        "kotna mera",
+        "verižna kota",
+        "višinska kota",
+        "oznaka",
+        "merilna črta"
+      ],
+      "modules": [
+        "draw.js"
+      ],
+      "status": "available",
+      "updated": "2026-12-11"
     }
   ],
-  "articles_count": 16
+  "articles_count": 18
 }

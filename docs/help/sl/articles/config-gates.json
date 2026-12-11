@@ -1,0 +1,69 @@
+{
+  "id": "config-gates",
+  "category": "config",
+  "title": "Vrata, prehodi in polja na ograji",
+  "summary": "Kako dodati peš/vozna vrata, izbrati polje in razumeti vpliv na stebre.",
+  "updated": "2026-12-11",
+  "status": "available",
+  "audience": "all",
+  "modules": [
+    "portals.js",
+    "wpc.js",
+    "index.html"
+  ],
+  "ui": [
+    "cp-editor-gate-on",
+    "cp-editor-gate-width",
+    "cp-editor-gate-type",
+    "cp-editor-gate-hinge",
+    "wf-gate-add",
+    "wf-gate-add-drive"
+  ],
+  "sections": [
+    {
+      "title": "Vrata v konfiguratorju (stranka)",
+      "body": [
+        "V koraku 3 konfiguratorja lahko v urejevalniku izberete orodje **Vrata** in kliknete polje, kamor sodijo vrata. Polje se označi z ikono vrat."
+      ],
+      "steps": [
+        "V urejevalniku izberite **Vrata**.",
+        "Kliknite polje (P1, P2 …) na izbrani stranici.",
+        "Vklopite **Vrata vklop** in nastavite širino, tip (enokrilna/peš ali dvokrilna/vozna) ter smer odpiranja.",
+        "Za odstranitev kliknite isto polje ali izklopite vrata."
+      ]
+    },
+    {
+      "title": "Vrata v studiu (generator ograje)",
+      "body": [
+        "V generatorju ograje uporabite razdelek **Vrata / prehodi**."
+      ],
+      "steps": [
+        "Kliknite **+ Peš vrata (1000)** ali **+ Vozna vrata (3000)**.",
+        "Nastavite odsek, pozicijo in širino.",
+        "Po potrebi uredite vrstico v tabeli ali ročnem vnosu (`odsek,pozicija,širina,tip`)."
+      ]
+    },
+    {
+      "title": "Kako vrata vplivajo na izračun",
+      "body": [
+        "Vrata zmanjšajo dolžino polnila v izbranem polju. Stebri in razpored polj ostanejo vezani na razmik stebrov/segmente. Končno lego vrat in podboj potrdi Roksal pri tehnični obdelavi/ogledu."
+      ]
+    },
+    {
+      "title": "Tipične napake",
+      "body": [
+        "Vrata postavljena na napačno stranico pri L/U obliki.",
+        "Širina vrat večja od polja."
+      ],
+      "tips": [
+        "Pri L/U najprej izberite pravo stranico (A/B/C), nato polje.",
+        "Če vrata ne želite, jih izklopite ali odstranite."
+      ]
+    }
+  ],
+  "related": [
+    "config-fence",
+    "measure-basics",
+    "output-pdf-share"
+  ]
+}

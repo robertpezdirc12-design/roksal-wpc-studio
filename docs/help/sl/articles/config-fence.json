@@ -69,6 +69,7 @@
     "measure-basics",
     "measure-height-slope",
     "output-pdf-share",
-    "trouble-preview"
+    "trouble-preview",
+    "config-gates"
   ]
 }
