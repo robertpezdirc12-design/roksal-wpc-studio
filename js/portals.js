@@ -3452,8 +3452,11 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <button type="button" class="cp-editor-tool ${et==='posts'?'active':''}" data-cp-tool="posts">🧱 Stebri</button>
           <button type="button" class="cp-editor-tool cp-editor-tool-muted" data-cp-tool="reset">↺ Ponastavi</button>
           ${segKeys.length > 1 ? `<span class="cp-editor-seg-wrap" aria-label="Izbrana stranica"><span class="cp-editor-tools-label">Stranica:</span>${segKeys.map((k,i)=>`<button type="button" class="cp-editor-seg ${i===editorSeg?'active':''}" data-cp-editor-seg="${i}" aria-pressed="${i===editorSeg?'true':'false'}">${k}</button>`).join('')}</span>` : ''}
-          ${step === 3 ? `<label class="cp-editor-quick-h" title="Višina izbrane stranice (mm)">Višina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input type="number" min="400" max="4000" step="50" value="${_edCurSegH}" data-cp-seg-height="${editorSeg}" aria-label="Višina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>` : ''}
-          ${step === 3 && _edTerrainIsSlope ? `<label class="cp-editor-quick-h" title="Naklon/stopnica za izbrano stranico (mm)">Δ ${segKeys.length>1 ? segKeys[editorSeg] : 'teren'} <input id="cp-editor-terrain-delta" type="number" min="0" max="5000" step="10" value="${_edCurDelta}" data-cp-editor-terrain-delta="${editorSeg}" aria-label="Naklon stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>` : ''}
+          ${step === 3 ? `<span class="cp-editor-quick-group">
+            <label class="cp-editor-quick-h" title="Višina izbrane stranice (mm)">Višina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input type="number" min="400" max="4000" step="50" value="${_edCurSegH}" data-cp-seg-height="${editorSeg}" aria-label="Višina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>
+            ${_edTerrainIsSlope ? `<label class="cp-editor-quick-h" title="Naklon/stopnica za izbrano stranico (mm)">Δ ${segKeys.length>1 ? segKeys[editorSeg] : 'teren'} <input id="cp-editor-terrain-delta" type="number" min="0" max="5000" step="10" value="${_edCurDelta}" data-cp-editor-terrain-delta="${editorSeg}" aria-label="Naklon stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>` : ''}
+            ${et === 'gate' ? `<label class="cp-editor-quick-h" title="Tip vrat">Vrata <select id="cp-editor-gate-type" aria-label="Tip vrat"><option value="walk" ${(_cpState.gateType||'walk')==='walk'?'selected':''}>Enokrilna/peš</option><option value="drive" ${_cpState.gateType==='drive'?'selected':''}>Dvokrilna/vozna</option></select></label><label class="cp-editor-quick-h" title="Smer odpiranja vrat">Odpiranje <select id="cp-editor-gate-hinge" aria-label="Odpiranje vrat"><option value="left" ${(_cpState.gateHinge||'left')==='left'?'selected':''}>Levo</option><option value="right" ${_cpState.gateHinge==='right'?'selected':''}>Desno</option></select></label>` : ''}
+          </span>` : ''}
         </div>
         <p class="cp-editor-hint">Namig: povleci ročice na predogledu za dolžino/segment. Klik na oznako strani izbere segment. ${_cpState._editorTool === 'gate' ? 'Orodje Vrata je aktivno — klik na polje postavi/premakne vrata.' : 'Za postavitev vrat izberi orodje Vrata, nato klikni polje.'}${segKeys.length > 1 ? ' Izberi stranico za urejanje.' : ''}</p>` : '';
 
@@ -4181,8 +4184,10 @@ function renderCustomerPortal() {
   el('cp-dim2')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.widthOrHeightMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-dim2'); });
   el('cp-has-gate')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.hasGate = !!e.target.checked; rerenderKeepFocus('cp-has-gate'); });
   el('cp-gate-width')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.gateWidthMm = Math.max(600, Math.min(4000, +e.target.value || 1000)); rerenderKeepFocus('cp-gate-width'); });
-  el('cp-gate-type')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateType = e.target.value === 'drive' ? 'drive' : 'walk'; saveCustomerDraft(); renderCustomerPortal(); });
-  el('cp-gate-hinge')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateHinge = e.target.value === 'right' ? 'right' : 'left'; saveCustomerDraft(); renderCustomerPortal(); });
+  el('cp-gate-type')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateType = e.target.value === 'drive' ? 'drive' : 'walk'; saveCustomerDraft(); rerenderKeepFocus('cp-gate-type'); });
+  el('cp-gate-hinge')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateHinge = e.target.value === 'right' ? 'right' : 'left'; saveCustomerDraft(); rerenderKeepFocus('cp-gate-hinge'); });
+  el('cp-editor-gate-type')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateType = e.target.value === 'drive' ? 'drive' : 'walk'; saveCustomerDraft(); rerenderKeepFocus('cp-editor-gate-type'); });
+  el('cp-editor-gate-hinge')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateHinge = e.target.value === 'right' ? 'right' : 'left'; saveCustomerDraft(); rerenderKeepFocus('cp-editor-gate-hinge'); });
   el('cp-profile')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.profileId = e.target.value; rerenderKeepFocus('cp-profile'); });
   el('cp-existing-posts')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.existingPosts = !!e.target.checked; rerenderKeepFocus('cp-existing-posts'); });
   el('cp-want-montage')?.addEventListener('change', (e) => { _cpState.wantMontage = !!e.target.checked; saveCustomerDraft(); });
@@ -4271,40 +4276,29 @@ function renderCustomerPortal() {
     const dimId = segIdx === 2 ? 'cp-side-c' : (segIdx === 1 ? 'cp-side-b' : 'cp-len');
     const focusEl = (id) => { const n = el(id); if (n) { n.scrollIntoView?.({behavior:'smooth', block:'center'}); n.focus?.({preventScroll:true}); return true; } return false; };
     const scrollTo = (sel) => { const n = document.querySelector(sel); if (n) { n.scrollIntoView?.({behavior:'smooth', block:'center'}); const inp = n.matches('input,select,textarea,button') ? n : n.querySelector('input,select,textarea,button'); inp?.focus?.({preventScroll:true}); return true; } return false; };
-    const goStep = (step, afterRender) => {
-      if ((_cpState.wizardStep || 1) === step) { afterRender(); return; }
-      saveCustomerDraft();
-      _cpState.wizardStep = step;
-      renderCustomerPortal();
-      setTimeout(afterRender, 60);
-    };
     _cpState._editorTool = (tool === 'reset') ? '' : tool;
-    host.querySelectorAll('[data-cp-tool]').forEach((b)=>b.classList.toggle('active', b.dataset.cpTool === _cpState._editorTool));
     if (tool === 'reset') { el('cp-reset-config')?.click(); return; }
-    if (tool === 'dims') { goStep(3, () => { if (!focusEl(dimId)) focusEl('cp-len'); }); return; }
-    if (tool === 'gate') {
-      goStep(3, () => {
-        if (!_cpState.hasGate) {
-          _cpState.hasGate = true;
-          saveCustomerDraft();
-          renderCustomerPortal();
-          setTimeout(() => { const n = document.getElementById('cp-gate-width'); if (n) { n.scrollIntoView({behavior:'smooth',block:'center'}); n.focus({preventScroll:true}); } }, 60);
-          return;
-        }
-        focusEl('cp-gate-width');
-      });
-      return;
-    }
-    if (tool === 'fields') {
-      goStep(3, () => {
+    const targetStep = (tool === 'terrain' || tool === 'posts') ? 2 : 3;
+    const stepChanged = (_cpState.wizardStep || 1) !== targetStep;
+    if (stepChanged) _cpState.wizardStep = targetStep;
+    if (tool === 'gate' && !_cpState.hasGate) _cpState.hasGate = true;
+    const scrollY = window.scrollY;
+    saveCustomerDraft();
+    renderCustomerPortal();
+    if (!stepChanged) window.scrollTo(0, scrollY);
+    const afterRender = () => {
+      if (tool === 'dims') { if (!focusEl(dimId)) focusEl('cp-len'); return; }
+      if (tool === 'gate') { focusEl('cp-gate-width'); return; }
+      if (tool === 'fields') {
         const segs = [...document.querySelectorAll('.cp-seg-advanced')];
         const target = segs[segIdx] || segs[0];
         if (target) { target.open = true; target.scrollIntoView?.({behavior:'smooth', block:'center'}); const inp = target.querySelector('input,select,button'); if (inp) inp.focus?.({preventScroll:true}); }
-      });
-      return;
-    }
-    if (tool === 'terrain') { goStep(2, () => { if (!scrollTo('[data-cp-terrain]')) scrollTo('#cp-terrain-delta'); }); return; }
-    if (tool === 'posts') { goStep(2, () => { if (!focusEl('cp-post-spacing')) scrollTo('[data-cp-mount]'); }); return; }
+        return;
+      }
+      if (tool === 'terrain') { if (!scrollTo('[data-cp-terrain]')) scrollTo('#cp-terrain-delta'); return; }
+      if (tool === 'posts') { if (!focusEl('cp-post-spacing')) scrollTo('[data-cp-mount]'); return; }
+    };
+    setTimeout(afterRender, 60);
   }));
   el('cp-step-next')?.addEventListener('click', () => {
     saveCustomerDraft();
