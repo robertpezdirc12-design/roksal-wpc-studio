@@ -4393,6 +4393,8 @@ function renderCustomerPortal() {
     const idx = Number(b.getAttribute('data-cp-bay'));
     const seg = Number(b.getAttribute('data-cp-seg') || 0);
     if (!Number.isFinite(idx)) return;
+    _cpState._editorSeg = Math.max(0, Math.min(2, seg));
+    if (_cpState.editorMode) _cpState._editorTool = 'gate';
     const same = _cpState.hasGate && Math.round(+_cpState.gateBayIndex) === idx && Math.round(+_cpState.gateSegment || 0) === seg;
     if (!same) {
       _cpState.hasGate = true; _cpState.gateBayIndex = idx; _cpState.gateSegment = Math.max(0, Math.min(2, seg));
