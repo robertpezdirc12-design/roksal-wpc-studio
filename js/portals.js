@@ -2302,6 +2302,7 @@ function buildLiveWoodCoreSVG(st) {
   let bayLabels = '';
   let segDividers = '';
   let handlesSvg = '';
+  let segEndHandles = '';
   for (let b = 0; b <= bays; b++) {
     const g = b < bays ? bayGeom(b) : null;
     const px = b < bays ? (g.x - 4) : (drawX0 + drawW - 4);
@@ -2337,6 +2338,18 @@ function buildLiveWoodCoreSVG(st) {
       bayLabels += `<rect class="cp-bay-hit" data-cp-bay="${g.local}" data-cp-seg="${g.seg.idx}" x="${(g.x+2).toFixed(1)}" y="40" width="${Math.max(10,g.w-4).toFixed(1)}" height="150" fill="transparent" stroke="${isGate ? '#fde68a' : 'transparent'}" stroke-width="${isGate ? 1.2 : 0}" style="cursor:pointer"><title>Stranica ${g.seg.name} · polje P${g.local+1} (${g.actualMm || g.seg.bayW} mm)${isGate ? ' – vrata pred tem poljem' : ' – klikni za postavitev vrat'}</title></rect>`;
     }
   }
+  // B2: ročice za dolžino segmenta (konec vsake stranice)
+  for (let si = 0; si < segLayouts.length; si++) {
+    const sl = segLayouts[si];
+    const endX = sl.x + sl.w;
+    segEndHandles += `<g class="cp-seg-end-handle" data-cp-seg-end="${sl.idx}" data-cp-seg-end-x="${(+sl.x).toFixed(2)}" data-cp-seg-end-w="${(+sl.w).toFixed(2)}" data-cp-seg-end-len="${Math.round(sl.len)}" style="cursor:ew-resize">
+      <line x1="${endX.toFixed(1)}" y1="30" x2="${endX.toFixed(1)}" y2="196" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,2" opacity="0.75"/>
+      <rect x="${(endX-7).toFixed(1)}" y="36" width="14" height="154" fill="transparent"/>
+      <polygon points="${(endX-5).toFixed(1)},24 ${(endX+5).toFixed(1)},28 ${(endX-5).toFixed(1)},32" fill="#f59e0b" stroke="#fff" stroke-width="0.8" opacity="0.95"><title>Povleci za spremembo dolžine stranice ${sl.name} (${Math.round(sl.len)} mm)</title></polygon>
+      <polygon points="${(endX-5).toFixed(1)},198 ${(endX+5).toFixed(1)},202 ${(endX-5).toFixed(1)},206" fill="#f59e0b" stroke="#fff" stroke-width="0.8" opacity="0.95"/>
+    </g>`;
+  }
+
   // terrain hint (per-segment aware)
   let terrainSvg = '';
   const _deltas = [Math.max(0,+st.terrainDeltaMm||0), Math.max(0,+st.terrainDeltaBMm||0), Math.max(0,+st.terrainDeltaCMm||0)];
@@ -2374,6 +2387,7 @@ function buildLiveWoodCoreSVG(st) {
     <text x="12" y="116" transform="rotate(-90 12 116)" text-anchor="middle" fill="#93c5fd" font-size="8" font-family="system-ui,sans-serif">${dimsKnown ? m(W) : 'višina'}</text>
     ${bayLabels}
     ${handlesSvg}
+    ${segEndHandles}
     <text x="26" y="227" fill="#cbd5e1" font-size="10" font-family="system-ui,sans-serif">${totalLabel} · ${esc(shapeLabel)}${segLabel}${hasGate ? ' · vrata '+Math.round(+st.gateWidthMm||1000)+' mm'+(shape!=='I' && info.gateBayInSeg>=0 ? ' ('+info.segs[info.gateSeg]?.name+' P'+(info.gateBayInSeg+1)+')' : (info.gateBayInSeg>=0 ? ' (P'+(info.gateBayInSeg+1)+')' : '')) : ''} · ${esc(col.name)} · ${esc(mountLabel)}</text>
   </svg>`;
 }
@@ -4280,6 +4294,57 @@ function renderCustomerPortal() {
         handle.querySelectorAll('line').forEach(line => { line.setAttribute('x1', newHx.toFixed(1)); line.setAttribute('x2', newHx.toFixed(1)); });
         handle.querySelectorAll('circle').forEach(c => c.setAttribute('cx', newHx.toFixed(1)));
         handle.querySelectorAll('rect').forEach(r => r.setAttribute('x', (newHx-7).toFixed(1)));
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        saveCustomerDraft();
+        renderCustomerPortal();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+  });
+
+  // B2: drag segment end handle to resize segment length
+  host.querySelectorAll('[data-cp-seg-end]').forEach((handle) => {
+    handle.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      cpUndoPush();
+      const segIdx = Math.max(0, Math.min(2, Math.round(+handle.dataset.cpSegEnd || 0)));
+      const segWpx = +handle.dataset.cpSegEndW || 1;
+      const segLenMm = +handle.dataset.cpSegEndLen || 1;
+      const lenKeys = ['lengthMm', 'sideBMm', 'sideCMm'];
+      const key = lenKeys[segIdx] || 'lengthMm';
+      const startX = ev.clientX;
+      const startLen = Math.max(500, +_cpState[key] || segLenMm || 5000);
+      const pxPerMm = segWpx / Math.max(1, segLenMm);
+      const svg = handle.closest('svg');
+      const svgRect = svg ? svg.getBoundingClientRect() : null;
+      const svgScale = svgRect ? (400 / Math.max(1, svgRect.width)) : 1;
+      const onMove = (mv) => {
+        const dxPx = (mv.clientX - startX) * svgScale;
+        const dMm = dxPx / Math.max(0.001, pxPerMm);
+        const newLen = Math.max(500, Math.min(100000, Math.round(startLen + dMm)));
+        _cpState[key] = newLen;
+        // live length input
+        const inpId = segIdx === 0 ? 'cp-length' : (segIdx === 1 ? 'cp-sideb' : 'cp-sidec');
+        const inp = host.querySelector('#' + inpId);
+        if (inp) inp.value = String(newLen);
+        // live handle position (approximate: scale within original segment box)
+        const newWpx = segWpx * (newLen / Math.max(1, segLenMm));
+        const endX = (+handle.dataset.cpSegEndX || 0) + newWpx;
+        handle.querySelectorAll('line').forEach(line => { line.setAttribute('x1', endX.toFixed(1)); line.setAttribute('x2', endX.toFixed(1)); });
+        handle.querySelectorAll('rect').forEach(r => r.setAttribute('x', (endX-7).toFixed(1)));
+        handle.querySelectorAll('polygon').forEach((p, i) => {
+          const tip = endX + 5;
+          const base = endX - 5;
+          const y0 = i === 0 ? 24 : 198;
+          const y1 = i === 0 ? 28 : 202;
+          const y2 = i === 0 ? 32 : 206;
+          p.setAttribute('points', `${base.toFixed(1)},${y0} ${tip.toFixed(1)},${y1} ${base.toFixed(1)},${y2}`);
+        });
       };
       const onUp = () => {
         window.removeEventListener('pointermove', onMove);
