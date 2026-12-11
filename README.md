@@ -13,7 +13,8 @@ Parametrična spletna aplikacija za načrtovanje WPC teras, ograj, stopnic, fasa
 ### Projektiranje
 
 - Parametrične konfiguratorje za terase, ograje, stopnice in fasade; v javnem portalu so na voljo tudi konfiguracije za nadstreške, napušče in pregrade.
-- WPC ograje: lomljeni odseki, vrata/prehodi (tip walk/drive), naklon terena po segmentih z načinom `follow` (sledi terenu) ali `step` (stopničasto), vnos višinskih točk (H0/H konec → samodejni naklon), preračun padca v 2D/3D/profilnem prikazu in opozorila.
+- Javni WPC konfigurator (`/izris`): oblika I/L/U, mere po segmentih (dolžina/višina/število polj), ročni vnos širine posameznega polja in **povleci-za-spremembo** (drag) notranjih mej polj v SVG predogledu, vrata (walk/drive, levo/desno odpiranje, pozicija na polju/segmentu), montaža/teren/razmik stebrov, 2D + realni 3D predogled.
+- WPC ograje v Studiu: lomljeni odseki, vrata/prehodi, naklon terena po segmentih z načinom `follow` (sledi terenu) ali `step` (stopničasto), vnos višinskih točk (H0/H konec → samodejni naklon), preračun padca v 2D/3D/profilnem prikazu in opozorila.
 - 2D-risalnik z osnovnimi geometrijskimi orodji, sloji, snapom, kotiranjem in uvozom DXF.
 - 3D-predogled konstrukcije ter prikaz postavitve na fotografiji; slikovne meritve in vizualizacije so informativne.
 - Urejanje mer, profilov, odtenkov in izbranih konstrukcijskih možnosti z izračunom količin.
@@ -29,6 +30,7 @@ Parametrična spletna aplikacija za načrtovanje WPC teras, ograj, stopnic, fasa
 
 Aplikacija vključuje tokove za **Pisarno**, **Monterja** in **Stranko**. Strežniške funkcije v `api/` obravnavajo dostop, deljenje ponudb, povpraševanja, delovne naloge, naročnine na e-novice, AI-zahtevke in izbrane izvoze. Razpoložljivost funkcij je odvisna od nastavitev okolja in centralne hrambe.
 
+- Povpraševanje (POV) se lahko prenese v Studio (**Prenesi v projekt**) z ohranjenim kontekstom (ID/stranka/kategorija) in fokusom na ustrezen generator/parametre.
 - Deljiva ponudba lahko vsebuje podpisni tok, stanje ponudbe in plačilne podatke; UPN QR se sestavi v `js/share.js`. Stripe je odvisen od konfigurirane povezave.
 - Strežniški API uporablja preverjanje izvora, vloge/seje in omejevanje zahtevkov. To ne pomeni, da je vsak način elektronskega podpisa kvalificiran ali pravno enakovreden lastnoročnemu podpisu.
 - Podatki v lokalnem brskalniku niso zamenjava za konfigurirano produkcijsko centralno hrambo.
@@ -42,7 +44,7 @@ SOMA pomočnik in strežniški AI-posrednik nudita izbrane ukaze, pojasnila, pre
 ```text
 index.html, css/            aplikacijski vstop, slogi in osnovni metapodatki
 js/                         izvorni ES-moduli za UI, geometrijo, konfiguratorje in izvoze
-js/portals.js               portal za stranke, konfigurator in SEO metapodatki javnih poti
+js/portals.js               portal za stranke, /izris konfigurator, handoff POV→Studio in SEO metapodatki
 js/share.js                 deljive povezave, ponudbe in UPN QR
 api/                        Vercel funkcije: dostop, hramba, AI, PDF/A in zdravje/modeli
 server.cjs, server.py        lokalni strežnik za aplikacijo in API
@@ -114,10 +116,8 @@ PLAYWRIGHT_BROWSERS_PATH=/path/to/playwright-browsers node scripts/e2e-smoke.mjs
 
 Javni metapodatki za indeksabilne konfiguracijske poti se nastavljajo v `syncPublicSeo()` v `js/portals.js`; seznam prijavljenih javnih URL-jev je v `sitemap.xml`. Osebne poti ponudb/projektov niso vključene v sitemap in so označene kot neindeksabilne. `/salon` je trenutno navigacijska bližnjica do vsebine domače strani, ne samostojna stran, zato ni v sitemapu.
 
+Ključne poti: `/` (domača), `/izris` (konfigurator izrisa/ponudbe), `/portal`, `/stranka`, `/pisarna`, `/monter` (portalni tokovi; delno za prijavljene uporabnike).
+
 ## Prispevanje in varnost
 
 To je zaseben, lastniški repozitorij. Pred spremembami zaženite ustrezne teste ter `git diff --check`. V poročilih o ranljivostih ne objavljajte osebnih podatkov, poverilnic, deljivih povezav ali produkcijskih zapisov; prijavite jih skrbniku repozitorija po dogovorjenem zasebnem kanalu.
-
----
-
-Vzdržuje se za Roksal d.o.o. · Vse pravice pridržane.
