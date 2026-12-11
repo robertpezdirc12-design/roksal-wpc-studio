@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const exists = (p) => fs.existsSync(path.join(root, p));
+
+test('ROKSAL help system: manifest, articles, contextual ids, wiring', () => {
+  // Manifest exists and is valid
+  const manifest = JSON.parse(read('docs/help/sl/manifest.json'));
+  assert.equal(manifest.language, 'sl');
+  assert.ok(Array.isArray(manifest.categories) && manifest.categories.length >= 8);
+  assert.ok(Array.isArray(manifest.articles) && manifest.articles.length >= 10);
+
+  const ids = new Set();
+  for (const a of manifest.articles) {
+    assert.ok(a.id, 'article id missing');
+    assert.ok(!ids.has(a.id), `duplicate article id ${a.id}`);
+    ids.add(a.id);
+    assert.ok(a.title, `missing title ${a.id}`);
+    assert.ok(a.summary, `missing summary ${a.id}`);
+    assert.ok(a.category, `missing category ${a.id}`);
+    assert.ok(manifest.categories.find(c => c.id === a.category), `unknown category ${a.category} for ${a.id}`);
+    assert.ok(['available','planned','changed'].includes(a.status), `bad status ${a.status} for ${a.id}`);
+    const articlePath = `docs/help/sl/articles/${a.id}.json`;
+    assert.ok(exists(articlePath), `missing article file ${articlePath}`);
+    const art = JSON.parse(read(articlePath));
+    assert.equal(art.id, a.id);
+    assert.equal(art.title, a.title);
+    assert.ok(Array.isArray(art.sections) && art.sections.length > 0, `no sections ${a.id}`);
+    // no invented-feature claims: status available only (we keep this as policy marker)
+    assert.equal(art.status, 'available');
+  }
+
+  // Media referenced by articles exists
+  for (const file of fs.readdirSync(path.join(root, 'docs/help/sl/articles'))) {
+    const art = JSON.parse(read(`docs/help/sl/articles/${file}`));
+    for (const sec of (art.sections || [])) {
+      if (sec.image) {
+        const imgPath = sec.image.replace(/^\//, '');
+        assert.ok(exists(imgPath) || exists(path.join('public', imgPath)), `missing image ${sec.image} in ${file}`);
+      }
+    }
+    for (const rel of (art.related || [])) {
+      assert.ok(ids.has(rel), `related id ${rel} missing in ${file}`);
+    }
+  }
+
+  // Key media exist
+  for (const img of ['docs/help/sl/media/merjenje-visina.svg','docs/help/sl/media/razmik-stebrov.svg','docs/help/sl/media/pritrditev.svg']) {
+    assert.ok(exists(img), `missing ${img}`);
+  }
+
+  // Contextual help ids in source resolve to manifest
+  const sourceFiles = ['index.html','js/portals.js','js/pisarna.js','js/main.js','js/entry.js'];
+  const used = new Set();
+  const re = /data-help-id="([^"]+)"/g;
+  for (const sf of sourceFiles) {
+    if (!exists(sf)) continue;
+    const txt = read(sf);
+    let m;
+    while ((m = re.exec(txt))) used.add(m[1]);
+  }
+  assert.ok(used.size >= 8, `expected >=8 contextual help ids, got ${used.size}: ${[...used].join(',')}`);
+  for (const id of used) {
+    assert.ok(ids.has(id), `data-help-id "${id}" does not exist in manifest`);
+  }
+
+  // Wiring exists
+  const index = read('index.html');
+  assert.match(index, /id="modal-help"/);
+  assert.match(index, /id="help-search"/);
+  assert.match(index, /id="help-nav"/);
+  assert.match(index, /id="help-list"/);
+  assert.match(index, /id="help-detail"/);
+
+  const main = read('js/main.js');
+  assert.match(main, /openHelpCenter/);
+  assert.match(main, /initHelp/);
+
+  const entry = read('js/entry.js');
+  assert.match(entry, /initHelp/);
+
+  const help = read('js/help.js');
+  assert.match(help, /loadManifest/);
+  assert.match(help, /data-help-id/);
+  assert.match(help, /openHelpCenter/);
+
+  const sw = read('sw.js');
+  assert.match(sw, /docs\/help\/sl\/manifest\.json/);
+  assert.match(sw, /roksal-wpc-v210/);
+
+  const build = read('scripts/build.mjs');
+  assert.match(build, /'help'/);
+
+  // Public build contains help (after build)
+  assert.ok(exists('public/docs/help/sl/manifest.json'), 'public help manifest missing');
+  assert.ok(exists('public/docs/help/sl/media/merjenje-visina.svg'), 'public help media missing');
+});

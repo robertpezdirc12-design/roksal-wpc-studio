@@ -345,14 +345,14 @@ function renderPisarna() {
   <div class="grid-2" style="margin-bottom:12px">
     <div class="office-portal-card" id="office-inquiries-box" data-office-block="requests">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
-        <h4 style="margin:0">🏠 Povpraševanja strank (WoodCore portal)</h4>
+        <h4 style="margin:0">🏠 Povpraševanja strank (WoodCore portal) <button type="button" class="help-q" data-help-id="portals-office" aria-label="Pomoč: povpraševanja" title="Pomoč">?</button></h4>
         <button type="button" class="btn small" id="ord-refresh-inquiries">🔄 Osveži nabiralnik</button>
       </div>
       <div id="office-inquiries-list" class="muted">Nalagam povpraševanja strank …</div>
     </div>
     <div class="office-portal-card" id="office-workorders-box" data-office-block="installers">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
-        <h4 style="margin:0">🔧 Monterji & delovni nalogi (strogo brez cen)</h4>
+        <h4 style="margin:0">🔧 Monterji & delovni nalogi (strogo brez cen) <button type="button" class="help-q" data-help-id="portals-installer" aria-label="Pomoč: delovni nalogi" title="Pomoč">?</button></h4>
         <button type="button" class="btn small" id="ord-refresh-wo">🔄 Osveži teren</button>
       </div>
       <div class="row" style="gap:6px;flex-wrap:wrap">
@@ -373,7 +373,7 @@ function renderPisarna() {
     </div>
   </div>
 
-  <div data-office-block="order"><h4>1–5 · Potek naročila (enoten sistem Roksal)</h4>
+  <div data-office-block="order"><h4>1–5 · Potek naročila (enoten sistem Roksal) <button type="button" class="help-q" data-help-id="portals-office" aria-label="Pomoč: potek naročila" title="Pomoč">?</button></h4>
   <div class="office-flow">
     ${phases.map(f => `
       <div class="office-phase ${f.done ? 'done' : ''}">
@@ -414,7 +414,7 @@ function renderPisarna() {
       <div class="row"><button type="button" class="btn small" id="ord-save-register">Shrani naročilo v evidenco</button><span class="muted" id="ord-save-state" role="status"></span></div>
     </div>
     <div data-office-block="quotes">
-      <h4>Ponudba (samodejno iz kosovnice)</h4>
+      <h4>Ponudba (samodejno iz kosovnice) <button type="button" class="help-q" data-help-id="output-pdf-share" aria-label="Pomoč: ponudba" title="Pomoč">?</button></h4>
       <table class="data"><thead><tr><th>Št</th><th>Koda</th><th>Naziv</th><th>Kol.</th><th>En.</th><th>Cena</th><th>Vrednost</th></tr></thead>
         <tbody>${offer.items.slice(0, 12).map(i => `<tr><td>${i.pos}</td><td><code>${esc(i.code)}</code></td><td>${esc(i.name)}</td>
           <td class="num">${String(i.qty).replace('.', ',')}</td><td>${i.unit}</td>
@@ -455,7 +455,7 @@ function renderPisarna() {
     </div>
   </div>
   <div data-office-block="checks" style="margin-top:12px">
-    <h4>Kontrola pravilnosti pred izdajo (samodejno)</h4>
+    <h4>Kontrola pravilnosti pred izdajo (samodejno) <button type="button" class="help-q" data-help-id="trouble-preview" aria-label="Pomoč: kontrola" title="Pomoč">?</button></h4>
     <div id="office-qc">${kontrolaHTML()}</div>
   </div>`;
 

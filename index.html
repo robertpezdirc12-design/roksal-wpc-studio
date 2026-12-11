@@ -190,7 +190,7 @@
   <div class="msub-page active" data-m="list">
     <div class="grid-2">
       <div class="panel">
-        <h3>Ročni vnos mere</h3>
+        <h3>Ročni vnos mere <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: ročni vnos mere" title="Pomoč">?</button></h3>
         <div class="form">
           <label>Tip mere
             <select id="meas-type"></select>
@@ -218,7 +218,7 @@
       </div>
 
       <div class="panel">
-        <h3>Orodja za izračun</h3>
+        <h3>Orodja za izračun <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: izračuni" title="Pomoč">?</button></h3>
         <div class="calc-block">
           <h4>Notranji / zunanji kot (3 točke)</h4>
           <div class="row">
@@ -270,7 +270,7 @@
   <div class="msub-page" data-m="chain">
     <div class="grid-2">
       <div class="panel">
-        <h3>Verižno merjenje odsekov</h3>
+        <h3>Verižno merjenje odsekov <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: verižno merjenje" title="Pomoč">?</button></h3>
         <p class="hint">Vnašajte zaporedne odseke (dolžina + naklon naslednjega odseka v stopinjah). Program vodi tekoči seštevek, obseg in površino lomljene linije.</p>
         <div class="form">
           <div class="row">
@@ -302,7 +302,7 @@
   <!-- Koordinate -->
   <div class="msub-page" data-m="coords">
     <div class="panel">
-      <h3>Vnos koordinat posameznih točk</h3>
+      <h3>Vnos koordinat posameznih točk <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: koordinate" title="Pomoč">?</button></h3>
       <div class="row">
         <input type="text" id="coord-name" placeholder="ime točke (T1 …)" class="grow">
         <input type="text" id="coord-x" placeholder="x (mm)" class="grow">
@@ -328,7 +328,7 @@
   <div class="msub-page" data-m="laser">
     <div class="grid-2">
       <div class="panel">
-        <h3>Laserski merilnik</h3>
+        <h3>Laserski merilnik <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: laserski merilnik" title="Pomoč">?</button></h3>
         <p class="hint">Branje vnesite ročno ali prilepite zapis iz merilnika (Bluetooth/USB izvoz). Podprti zapisi: <code>8.632 m</code>, <code>1250</code>, <code>45,5 cm</code>.</p>
         <div class="form">
           <div class="row">
@@ -362,7 +362,7 @@
   <!-- Fotografija -->
   <div class="msub-page" data-m="photo">
     <div class="warn-box">
-      <b>Pomembno:</b> meritve iz fotografije so <b>ocenjene</b> in niso podlaga za natančen razrez.
+      <b>Pomembno:</b> meritve iz fotografije so <b>ocenjene</b> in niso podlaga za natančen razrez. <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: meritve iz fotografije" title="Pomoč">?</button>
       Za razrez obvezno uporabite merjene dolžine (ročno, lasersko). Program take mere označi z “≈ ocenjeno” in jih privzeto izloči iz razreza.
     </div>
     <div class="photo-wrap">
@@ -373,7 +373,7 @@
       </div>
       <div class="panel photo-side">
         <div id="photo-upload-status" class="field-err" role="alert" aria-live="assertive" hidden></div>
-        <h3>Kalibracija</h3>
+        <h3>Kalibracija <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: kalibracija fotografije" title="Pomoč">?</button></h3>
         <label>Način
           <select id="photo-mode">
             <option value="sim">2 točki – znana razdalja</option>
@@ -407,7 +407,7 @@
 <section id="tab-draw" class="tab-page" role="tabpanel">
   <div class="ed-wrap">
     <aside class="ed-tools" aria-label="Orodja risalnika">
-      <div class="tool-group"><div class="tg-title">Osnovna orodja (8)</div>
+      <div class="tool-group"><div class="tg-title">Osnovna orodja (8) <button type="button" class="help-q" data-help-id="drawing-2d-3d" aria-label="Pomoč: risanje" title="Pomoč">?</button></div>
         <button type="button" class="tool" data-tool="select">⬚ Izberi <kbd>V</kbd></button>
         <button type="button" class="tool" data-tool="line">╱ Črta <kbd>L</kbd></button>
         <button type="button" class="tool" data-tool="rect">▭ Pravokotnik <kbd>R</kbd></button>
@@ -506,7 +506,7 @@
           <label class="chk"><input type="checkbox" id="snap-perp" checked> Pravokotnice</label>
           <label class="chk"><input type="checkbox" id="snap-grid" checked> Mreža</label>
         </details>
-        <details><summary>Kote in oznake</summary>
+        <details><summary>Kote in oznake <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: kote in oznake" title="Pomoč">?</button></summary>
           <div id="dim-list"></div>
         </details>
         <details><summary>Simboli (varjenje, hrapavost, sidra)</summary>
@@ -528,7 +528,7 @@
   </div>
 
   <details class="panel quote-meta-bar" open style="margin:10px 0 12px;padding:10px 14px">
-    <summary style="cursor:pointer;font-weight:700;font-size:13px">Podatki za ponudbo (stranka / objekt / datum)</summary>
+    <summary style="cursor:pointer;font-weight:700;font-size:13px">Podatki za ponudbo (stranka / objekt / datum) <button type="button" class="help-q" data-help-id="portals-office" aria-label="Pomoč: podatki ponudbe" title="Pomoč">?</button></summary>
     <div class="row" style="gap:10px;align-items:end;flex-wrap:wrap;margin-top:10px">
       <label class="grow" style="min-width:160px">Naročnik / stranka <input type="text" id="q-client" placeholder="Ime in priimek / podjetje"></label>
       <label class="grow" style="min-width:160px">Objekt / naslov <input type="text" id="q-objekt" placeholder="Naslov, kraj"></label>
@@ -560,7 +560,7 @@
               </div>
             </div>
             <div class="row" style="gap:10px;align-items:end;margin:6px 0 8px;flex-wrap:wrap">
-              <label style="max-width:220px">Referenčna višina H0 (mm)
+              <label style="max-width:220px">Referenčna višina H0 (mm) <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: naklon terena" title="Pomoč">?</button>
                 <input id="wf-h0" type="number" value="0" step="1" title="Začetna višina terena na prvem stebru (referenca). Vnesi končne višine H po odsekih v tabeli za samodejni izračun naklona.">
               </label>
               <label style="max-width:240px">Končna višina Hk (mm)
@@ -570,6 +570,7 @@
               <span class="hint" style="margin:0;flex:1;min-width:220px">Namig: vnesi <b>H konec</b> po odsekih ali uporabi H0+Hk za linearen padec. Naklon % lahko še vedno urejaš ročno.</span>
             </div>
             <div class="wf-table-wrap">
+              <div class="row" style="align-items:center;gap:8px;margin-bottom:6px"><span class="hint" style="margin:0">Odseki ograje (dolžine, koti, naklon)</span> <button type="button" class="help-q" data-help-id="config-fence" aria-label="Pomoč: odseki ograje" title="Pomoč">?</button></div>
               <table class="wf-table" aria-label="Odseki ograje">
                 <thead><tr><th>#</th><th>Dolžina (mm)</th><th>Kot naprej (°)</th><th>Naklon (%)</th><th>H konec (mm)</th><th>Način</th><th>ΔH (mm)</th><th>Kum. (mm)</th><th></th></tr></thead>
                 <tbody id="wf-segments-rows"></tbody>
@@ -585,11 +586,11 @@
             <div class="field-err" id="wf-segments-err"></div>
           </div>
           <div class="row">
-            <label class="grow" for="wf-height">Višina ograje (mm) <input type="text" id="wf-height" value="1800" aria-label="Višina ograje (mm)"></label>
+            <label class="grow" for="wf-height">Višina ograje (mm) <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: višina ograje" title="Pomoč">?</button> <input type="text" id="wf-height" value="1800" aria-label="Višina ograje (mm)"></label>
             <div class="field-err" id="wf-height-err"></div>
             <label class="grow" for="wf-base-height" title="Višina podzidka/sokla od tal do prve deske (0 = brez sokla)">Višina sokla/podzidka (mm) <input type="text" id="wf-base-height" value="0" aria-label="Višina sokla ali podzidka (mm)"></label>
             <div class="field-err" id="wf-base-height-err"></div>
-            <label class="grow" for="wf-post-spacing">Največji razmik stebrov (mm) <input type="text" id="wf-post-spacing" value="2000" aria-label="Največji razmik stebrov (mm)"></label>
+            <label class="grow" for="wf-post-spacing">Največji razmik stebrov (mm) <button type="button" class="help-q" data-help-id="config-fence" aria-label="Pomoč: razmik stebrov" title="Pomoč">?</button> <input type="text" id="wf-post-spacing" value="2000" aria-label="Največji razmik stebrov (mm)"></label>
             <div class="field-err" id="wf-post-spacing-err"></div>
           </div>
           <div class="row">
@@ -601,7 +602,7 @@
                 <option value="wpc-profil-50x50">WPC profil 50×50</option>
               </select>
             </label>
-            <label class="grow">Način pritrditve
+            <label class="grow">Način pritrditve <button type="button" class="help-q" data-help-id="config-fence" aria-label="Pomoč: pritrditev" title="Pomoč">?</button>
               <select id="wf-mount">
                 <option value="ground">V tla (betoniranje)</option>
                 <option value="slab">Ob rob (podnožna plošča)</option>
@@ -770,11 +771,11 @@
               <button type="button" class="btn small" data-d-preset="circle">◯ Krog</button>
             </div>
             <div class="row">
-              <label class="grow">Dolžina (mm) <input type="text" id="d-l" value="6000"></label>
+              <label class="grow">Dolžina (mm) <button type="button" class="help-q" data-help-id="config-terrace" aria-label="Pomoč: dolžina terase" title="Pomoč">?</button> <input type="text" id="d-l" value="6000"></label>
               <label class="grow">Iz meritev <select id="d-l-src"></select></label>
             </div>
             <div class="row">
-              <label class="grow">Širina (mm) <input type="text" id="d-w" value="4000"></label>
+              <label class="grow">Širina (mm) <button type="button" class="help-q" data-help-id="config-terrace" aria-label="Pomoč: širina terase" title="Pomoč">?</button> <input type="text" id="d-w" value="4000"></label>
               <label class="grow">Iz meritev <select id="d-w-src"></select></label>
             </div>
             <div class="row">
@@ -792,7 +793,7 @@
             </div>
             <div class="field" style="margin-bottom:6px">
               <div class="field-label-row" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px">
-                <span style="font-weight:600">Ovire – stebri, drevesa, stopnice, odprtine</span>
+                <span style="font-weight:600">Ovire – stebri, drevesa, stopnice, odprtine <button type="button" class="help-q" data-help-id="config-terrace" aria-label="Pomoč: ovire na terasi" title="Pomoč">?</button></span>
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
                   <button type="button" class="btn small" id="d-obstacle-add" title="Dodaj oviro z privzetimi merami">+ Dodaj oviro</button>
                   <button type="button" class="btn small" id="d-obstacle-clear" title="Počisti vse ovire">Počisti ovire</button>
@@ -840,7 +841,7 @@
               </label>
             </div>
             <div class="row">
-              <label class="grow">Odmik med deskami (mm) <input type="text" id="d-gap" data-min="4" data-max="6" value="5"></label>
+              <label class="grow">Odmik med deskami (mm) <button type="button" class="help-q" data-help-id="config-terrace" aria-label="Pomoč: odmik med deskami" title="Pomoč">?</button> <input type="text" id="d-gap" data-min="4" data-max="6" value="5"></label>
               <label class="grow">Standardna dolžina deske (mm) <input type="text" id="d-stock" value="5800"></label>
               <label class="grow">Dilatacija ob fasadi (mm) <input type="text" id="d-wallgap" data-min="10" data-max="200" value="10"></label>
             </div>
@@ -853,11 +854,11 @@
                   <option value="jeklo-40x40">Jekleni nosilec 40×40</option>
                 </select>
               </label>
-              <label class="grow">Razmik letev (mm) <input type="text" id="d-joist-spacing" data-min="150" data-max="600" value="350"></label>
+              <label class="grow">Razmik letev (mm) <button type="button" class="help-q" data-help-id="config-terrace" aria-label="Pomoč: razmik letev terase" title="Pomoč">?</button> <input type="text" id="d-joist-spacing" data-min="150" data-max="600" value="350"></label>
             </div>
             <div class="row">
               <label class="grow">Razmik podpor (mm) <input type="text" id="d-support-spacing" value="500"></label>
-              <label class="grow">Višina terase (mm) <input type="text" id="d-height" value="150"></label>
+              <label class="grow">Višina terase (mm) <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: višina terase" title="Pomoč">?</button> <input type="text" id="d-height" value="150"></label>
               <label class="grow">Največja višina izravnave (mm) <input type="text" id="d-hmax" value="150"></label>
               <label class="grow chk-inline"><input type="checkbox" id="d-fascia" checked> Zaključne letve</label>
             </div>
@@ -905,15 +906,15 @@
   <div class="bsub-page" data-b="stairs">
     <div class="build-wrap">
       <div class="panel">
-        <h3>Vhodne meritve in parametri stopnic</h3>
+        <h3>Vhodne meritve in parametri stopnic <button type="button" class="help-q" data-help-id="config-stairs-facade" aria-label="Pomoč: stopnice" title="Pomoč">?</button></h3>
         <div class="form">
           <label>Ime projekta stopnic <input type="text" id="s-name" value="Stopnice – terasa"></label>
           <div class="row">
-            <label class="grow">Skupna višina (mm) <input type="text" id="s-h" data-min="300" data-max="6000" value="2800"></label>
-            <label class="grow">Razpoložljiva dolžina prostora (mm) <input type="text" id="s-len" value="4500"></label>
+            <label class="grow">Skupna višina (mm) <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: višina stopnic" title="Pomoč">?</button> <input type="text" id="s-h" data-min="300" data-max="6000" value="2800"></label>
+            <label class="grow">Razpoložljiva dolžina prostora (mm) <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: dolžina prostora" title="Pomoč">?</button> <input type="text" id="s-len" value="4500"></label>
           </div>
       <div class="row">
-            <label class="grow">Razpoložljiva širina (mm) <input type="text" id="s-w" data-min="500" data-max="2200" value="1000"></label>
+            <label class="grow">Razpoložljiva širina (mm) <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: širina stopnic" title="Pomoč">?</button> <input type="text" id="s-w" data-min="500" data-max="2200" value="1000"></label>
           </div>
           <div class="row">
             <label class="grow">Tip
@@ -983,7 +984,7 @@
   <div class="bsub-page" data-b="facade">
     <div class="build-wrap">
       <div class="panel">
-        <h3>Meritve in parametri fasade</h3>
+        <h3>Meritve in parametri fasade <button type="button" class="help-q" data-help-id="config-stairs-facade" aria-label="Pomoč: fasada" title="Pomoč">?</button></h3>
         <div class="form">
           <label>Ime fasade <input type="text" id="fa-name" value="Fasada – južna stran"></label>
           <div class="row">
@@ -991,7 +992,7 @@
             <label class="grow">Iz meritev <select id="fa-len-src"></select></label>
           </div>
           <div class="row">
-            <label class="grow">Višina fasade (mm) <input type="text" id="fa-h" value="6000"></label>
+            <label class="grow">Višina fasade (mm) <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: višina fasade" title="Pomoč">?</button> <input type="text" id="fa-h" value="6000"></label>
             <label class="grow">Širina delovne površine (mm) <input type="text" id="fa-zone" value="5000"></label>
           </div>
           <div class="row">
@@ -1028,7 +1029,7 @@
                 <option value="jeklo-40x40">Jekleni nosilec 40×40</option>
               </select>
             </label>
-            <label class="grow">Razmik nosilnih letev (mm) <input type="text" id="fa-batten-spacing" data-min="150" data-max="900" value="500"></label>
+            <label class="grow">Razmik nosilnih letev (mm) <button type="button" class="help-q" data-help-id="config-stairs-facade" aria-label="Pomoč: razmik letev" title="Pomoč">?</button> <input type="text" id="fa-batten-spacing" data-min="150" data-max="900" value="500"></label>
           </div>
           <div class="row">
             <label class="grow chk-inline"><input type="checkbox" id="fa-counter" checked> Prečne letve (distančniki)</label>
@@ -1106,7 +1107,7 @@
   <div class="osub-page active" data-o="sheets">
     <div class="panel">
       <div class="row bar">
-        <h3 class="grow">Tehnične risbe (tisk / PDF)</h3>
+        <h3 class="grow">Tehnične risbe (tisk / PDF) <button type="button" class="help-q" data-help-id="output-pdf-share" aria-label="Pomoč: tehnične risbe in PDF" title="Pomoč">?</button></h3>
         <label>Format <select id="sheet-format"><option value="A3">A3</option><option value="A4">A4</option></select></label>
         <label>Merilo <select id="sheet-scale">
           <option value="auto" selected>samodejno (1:X)</option>
@@ -1132,7 +1133,7 @@
   <div class="osub-page" data-o="bom">
     <div class="panel" id="bom-panel" role="tabpanel">
       <div class="row bar">
-        <h3 class="grow">Kosovnica</h3>
+        <h3 class="grow">Kosovnica <button type="button" class="help-q" data-help-id="output-bom-cut" aria-label="Pomoč: kosovnica" title="Pomoč">?</button></h3>
         <input type="text" id="bom-search" placeholder="išči po kosovnici …" aria-label="Iskanje po kosovnici">
         <label>Skupina <select id="bom-mat-filter">
           <option value="all">Vsi materiali</option>
@@ -1159,7 +1160,7 @@
   <div class="osub-page" data-o="cut">
     <div class="panel" id="cut-panel" role="tabpanel">
       <div class="row bar">
-        <h3 class="grow">Razrez (optimizacija)</h3>
+        <h3 class="grow">Razrez (optimizacija) <button type="button" class="help-q" data-help-id="output-bom-cut" aria-label="Pomoč: razrez" title="Pomoč">?</button></h3>
         <label>Izguba žage (mm) <input type="text" id="cut-kerf" value="3" size="4"></label>
         <label>Strategija
           <select id="cut-strategy"><option value="ffd">FFD – največji kosi prvi</option><option value="bfd">BFD – najtesnejši prostor</option></select>
@@ -1188,7 +1189,7 @@
   <div class="osub-page" data-o="assembly">
     <div class="panel" id="assembly-panel" role="tabpanel">
       <div class="row bar">
-        <h3 class="grow">Podatki za montažo in kalkulator časa</h3>
+        <h3 class="grow">Podatki za montažo in kalkulator časa <button type="button" class="help-q" data-help-id="start-first-project" aria-label="Pomoč: montaža" title="Pomoč">?</button></h3>
         <input type="text" id="assembly-search" placeholder="išči korak, material ali orodje …" aria-label="Iskanje po montažnih navodilih">
         <button type="button" id="assembly-print" class="btn primary">Natisni</button>
       </div>
@@ -1199,7 +1200,7 @@
   <div class="osub-page" data-o="ws">
     <div class="panel" id="ws-panel" role="tabpanel">
       <div class="row bar">
-        <h3 class="grow">Delavnica: razrez materiala, nalepke in skladišče ostankov</h3>
+        <h3 class="grow">Delavnica: razrez materiala, nalepke in skladišče ostankov <button type="button" class="help-q" data-help-id="output-bom-cut" aria-label="Pomoč: delavnica in razrez" title="Pomoč">?</button></h3>
         <button type="button" id="ws-compare" class="btn">Primerjaj različne rešitve</button>
         <button type="button" id="ws-print-plan" class="btn">Natisni razrezni načrt</button>
         <button type="button" id="ws-export-pieces" class="btn">Izvozi kose (CSV)</button>
@@ -1231,7 +1232,7 @@
   <div class="osub-page" data-o="ex">
     <div class="panel" id="ex-panel" role="tabpanel">
       <div class="row bar">
-        <h3 class="grow">Izvoz in uvoz – PDF, SVG, DXF, STEP, STL, 3MF</h3>
+        <h3 class="grow">Izvoz in uvoz – PDF, SVG, DXF, STEP, STL, 3MF <button type="button" class="help-q" data-help-id="output-pdf-share" aria-label="Pomoč: izvoz" title="Pomoč">?</button></h3>
       </div>
       <div class="grid-2">
         <div>
@@ -1303,7 +1304,7 @@
   <div class="osub-page" data-o="qc">
     <div class="panel" id="qc-panel" role="tabpanel">
       <div class="row bar">
-        <h3 class="grow">Kontrola pravilnosti in napak – samodejna kontrola pred izdajo risbe</h3>
+        <h3 class="grow">Kontrola pravilnosti in napak – samodejna kontrola pred izdajo risbe <button type="button" class="help-q" data-help-id="trouble-preview" aria-label="Pomoč: kontrola in težave" title="Pomoč">?</button></h3>
         <button type="button" id="qc-run" class="btn primary">Zaženi kontrolo</button>
         <button type="button" id="qc-bcf" class="btn" title="Izvozi ugotovitve kot BCF 2.1 za BIM orodja">BCF (BIM opombe)</button>
         <button type="button" id="btn-ai-review" class="btn" data-tip="AI strokovno pregleda projekt (dimenzije, količine, kontrole) in predlaga izboljšave. Predlog preverite sami.">✦ AI pregled projekta</button>
@@ -1383,11 +1384,11 @@
         <button type="button" class="btn small" id="m3-view-top">Zgoraj</button>
         <button type="button" class="btn small" id="m3-view-front">Spredaj</button>
       </div>
-      <label class="m3-slider">Eksplozijski pogled
+      <label class="m3-slider">Eksplozijski pogled <button type="button" class="help-q" data-help-id="drawing-2d-3d" aria-label="Pomoč: 3D pogled" title="Pomoč">?</button>
         <input type="range" id="m3-explode" min="0" max="100" value="0">
         <span id="m3-explode-val">0 %</span>
       </label>
-      <label class="m3-slider">Prerez / odreži 3D
+      <label class="m3-slider">Prerez / odreži 3D <button type="button" class="help-q" data-help-id="drawing-2d-3d" aria-label="Pomoč: prerez 3D" title="Pomoč">?</button>
         <select id="m3-clip-axis" aria-label="Os prereza 3D">
           <option value="none">Brez prereza</option>
           <option value="x">Prerez vzdolž X</option>
@@ -1401,7 +1402,7 @@
         <button type="button" class="btn small" id="m3-measure" aria-pressed="false" data-tip="Izmerite razdaljo med dvema elementoma: kliknite prvi, nato drugi element.">📏 Meri</button>
         <button type="button" class="btn small" id="m3-measure-clear">Počisti</button>
       </div>
-      <div id="m3-measure-out" class="hint">Merjenje: vklopite »Meri« in kliknite dva elementa.</div>
+      <div id="m3-measure-out" class="hint">Merjenje: vklopite »Meri« in kliknite dva elementa. <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: merjenje v 3D" title="Pomoč">?</button></div>
       <div class="m3-legend" id="m3-legend" style="margin-top:8px;padding:8px 0;border-top:1px solid var(--line);font-size:11px">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
           <div style="font-weight:600;flex:1">Legenda 3D (materiali / vloge)</div>

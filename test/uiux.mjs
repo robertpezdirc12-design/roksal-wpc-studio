@@ -1300,13 +1300,28 @@ console.log('34) Nadgradnje po hevristični UI/UX presoji (Undo/Redo v glavi, va
   click(d.getElementById('tb-redo'));
   ok(S.undoCount() === prevCnt, 'klik #tb-redo ponovno uveljavi spremembo');
 
-  // 2) Vidna kontekstna pomoč (?) z oblačkom
+  // 2) Vidna kontekstna pomoč (?) – legacy oblaček ali novi Help Center (data-help-id)
   const qBtns = d.querySelectorAll('button.help-q');
   ok(qBtns.length >= 20, `vidne ikone ? ob poljih (${qBtns.length})`);
-  click(qBtns[0]);
-  ok(qBtns[0].closest('.help-wrap').classList.contains('open') && qBtns[0].getAttribute('aria-expanded') === 'true', 'klik na ? odpre oblaček s pojasnilom');
-  key('Escape');
-  ok(!qBtns[0].closest('.help-wrap').classList.contains('open'), 'Escape zapre oblaček pomoči');
+  const legacyBtn = Array.from(qBtns).find(b => b.closest('.help-wrap') && !b.hasAttribute('data-help-id'));
+  const ctxBtn = Array.from(qBtns).find(b => b.hasAttribute('data-help-id'));
+  if (legacyBtn) {
+    click(legacyBtn);
+    ok(legacyBtn.closest('.help-wrap').classList.contains('open') && legacyBtn.getAttribute('aria-expanded') === 'true', 'klik na ? odpre oblaček s pojasnilom');
+    key('Escape');
+    ok(!legacyBtn.closest('.help-wrap').classList.contains('open'), 'Escape zapre oblaček pomoči');
+  } else if (ctxBtn) {
+    click(ctxBtn);
+    const helpModal = d.getElementById('modal-help');
+    ok(helpModal && helpModal.classList.contains('open'), 'klik na ? odpre Help Center');
+    key('Escape');
+    ok(!helpModal.classList.contains('open'), 'Escape zapre Help Center');
+  } else {
+    ok(false, 'manjka gumb pomoči');
+  }
+  if (ctxBtn) {
+    ok(!!ctxBtn.getAttribute('data-help-id'), 'kontekstni ? ima data-help-id');
+  }
 
   // 3) Sprotna validacija s strukturiranim sporočilom (Kaj → Zakaj → Kako) in gumbom za popravek
   const wfH = d.getElementById('wf-height');

@@ -339,6 +339,7 @@ function renderPortalAuthBody() {
   if (!host) return;
   const sess = getPortalSession();
   host.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px"><span class="muted" style="font-size:12px">Izberite dostop</span><button type="button" class="help-q" data-help-id="portals-overview" aria-label="Pomoč: portali" title="Pomoč o portalih">?</button></div>
     <div class="pa-tabs" role="group" aria-label="Izbira dostopa">
       <button type="button" class="pa-tab ${_authTarget === 'stranka' ? 'active' : ''}" data-pa-tab="stranka" aria-pressed="${_authTarget === 'stranka' ? 'true' : 'false'}">
         <b>🏠 Stranka</b><span>Izračun povpraševanja ali ogled ponudbe</span>
@@ -3475,6 +3476,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <span class="cp-editor-tools-label">Orodja:</span>
           <button type="button" class="cp-editor-tool ${et==='dims'?'active':''}" data-cp-tool="dims">📏 Mere</button>
           <button type="button" class="cp-editor-tool ${et==='gate'?'active':''}" data-cp-tool="gate">🚪 Vrata</button>
+          <button type="button" class="help-q" data-help-id="config-fence" aria-label="Pomoč: vrata" title="Pomoč o vratih">?</button>
           <button type="button" class="cp-editor-tool ${et==='fields'?'active':''}" data-cp-tool="fields">📐 Polja</button>
           <button type="button" class="cp-editor-tool ${et==='terrain'?'active':''}" data-cp-tool="terrain">⛰ Teren</button>
           <button type="button" class="cp-editor-tool ${et==='posts'?'active':''}" data-cp-tool="posts">🧱 Stebri</button>

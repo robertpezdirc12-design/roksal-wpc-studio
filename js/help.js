@@ -307,8 +307,9 @@ function bindHelpUI() {
   // Contextual help triggers anywhere in the app: elements with data-help-id
   document.addEventListener('click', (e) => {
     const t = e.target;
-    if (!(t instanceof Element)) return;
-    const trigger = t.closest('[data-help-id]');
+    const el = (t && t.nodeType === 1) ? t : (t && t.parentElement ? t.parentElement : null);
+    if (!el || typeof el.closest !== 'function') return;
+    const trigger = el.closest('[data-help-id]');
     if (!trigger) return;
     // allow normal links/buttons that are not help triggers
     const id = trigger.getAttribute('data-help-id');
