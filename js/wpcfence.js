@@ -529,17 +529,41 @@ export function wpcFenceGeometry(o) {
       const gt = g.pos + g.width / 2;
       const dGate = groundDropAt(i, gt);
       const dGatePost = groundDropAt(i, g.pos);
+      const hingeLeft = g.hinge !== 'right';
+      const openDeg = (Number.isFinite(+g.openDeg) ? Math.max(0, Math.min(110, +g.openDeg)) : 28);
+      const openRad = openDeg * Math.PI / 180;
+      const hingeT = hingeLeft ? g.pos : (g.pos + g.width);
+      // swing gate leaf outward from hinge; hingeLeft => leaf extends +t, swings to one side
+      const swingAng = hingeLeft ? (dirs[i] + openRad) : (dirs[i] + Math.PI - openRad);
+      const leafL = +g.width;
+      const leafH = segHH(i) - 60;
+      const leafCx = pts[i].x + Math.cos(dirs[i]) * hingeT + Math.cos(swingAng) * (leafL / 2);
+      const leafCy = pts[i].y + Math.sin(dirs[i]) * hingeT + Math.sin(swingAng) * (leafL / 2);
+      const leafCz = (leafH / 2) + 20 - dGate;
+      // gate leaf frame (outer)
       model.push(elBox({
-        genKey, compId: gateComps[0] ? gateComps[0].id : null, name: `Vrata – krilo (${g.type === 'drive' ? 'vozna' : 'peš'})`, profileId: 'jeklo-40x40',
-        profile: `40×40×${Math.round(g.width)}`, L: +g.width, W: 40, H: segHH(i) - 60,
-        pos: { x: pts[i].x + Math.cos(dirs[i]) * gt, y: pts[i].y + Math.sin(dirs[i]) * gt, z: (segHH(i) - 60) / 2 + 20 - dGate },
-        rot: { z: dirs[i] * 180 / Math.PI }, fixing: 'tečaji 2× par, ključavnica', role: 'gate',
+        genKey, compId: gateComps[0] ? gateComps[0].id : null, name: `Vrata – krilo (${g.type === 'drive' ? 'vozna' : 'peš'}, ${hingeLeft ? 'levo' : 'desno'})`, profileId: 'jeklo-40x40',
+        profile: `40×40×${Math.round(g.width)}`, L: leafL, W: 40, H: leafH,
+        pos: { x: leafCx, y: leafCy, z: leafCz },
+        rot: { z: swingAng * 180 / Math.PI }, fixing: 'tečaji 2× par, ključavnica', role: 'gate',
       }));
+      // inner infill panel (visual leaf) - uses selected board profile for color
+      const infillL = Math.max(100, leafL - 120);
+      const infillH = Math.max(100, leafH - 120);
+      const infillCx = pts[i].x + Math.cos(dirs[i]) * hingeT + Math.cos(swingAng) * (leafL / 2);
+      const infillCy = pts[i].y + Math.sin(dirs[i]) * hingeT + Math.sin(swingAng) * (leafL / 2);
+      model.push(elBox({
+        genKey, compId: gateComps[0] ? gateComps[0].id : null, name: `Vrata – polnilo`, profileId: boardProfile,
+        profile: `polnilo ${Math.round(infillL)}×${Math.round(infillH)}`, L: infillL, W: 18, H: infillH,
+        pos: { x: infillCx, y: infillCy, z: leafCz },
+        rot: { z: swingAng * 180 / Math.PI }, fixing: '', role: 'gate',
+      }));
+      // hinge side marker (post at hinge) - hinges
       for (const [hz, hn] of [[segHH(i) * 0.75, 'Tečaj zgornji'], [segHH(i) * 0.25, 'Tečaj spodnji']]) {
         model.push(elBox({
           genKey, compId: gateComps[1] ? gateComps[1].id : null, name: hn, profileId: 'tecaj',
           profile: 'nastavljiv', L: 80, W: 40, H: 80,
-          pos: { x: pts[i].x + Math.cos(dirs[i]) * g.pos, y: pts[i].y + Math.sin(dirs[i]) * g.pos, z: hz - dGatePost },
+          pos: { x: pts[i].x + Math.cos(dirs[i]) * hingeT, y: pts[i].y + Math.sin(dirs[i]) * hingeT, z: hz - dGatePost },
           rot: { z: dirs[i] * 180 / Math.PI }, fixing: 'vijak M8 v steber', role: 'gate',
         }));
       }

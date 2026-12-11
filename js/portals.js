@@ -1089,17 +1089,38 @@ export function renderImportContextBanner(ctx = null) {
   el.innerHTML = `<div class="m3-import-context-inner"><span class="m3-import-context-badge">POV</span><div class="m3-import-context-text"><b>Uvoženo iz povpraševanja ${esc(id)}</b>${detail ? `<span>${esc(detail)}</span>` : ''}<span class="m3-import-context-sub">Parametri so preneseni v generator. Preveri mere in nato nadaljuj z izvozom/ponudbo.</span></div><div class="m3-import-context-actions"><button type="button" class="btn small" id="m3-import-open-params">Odpri parametre</button><button type="button" class="btn small ghost" id="m3-import-dismiss" aria-label="Skrij">Skrij</button></div></div>`;
   el.querySelector('#m3-import-dismiss')?.addEventListener('click', () => { el.style.display='none'; el.innerHTML=''; try{sessionStorage.removeItem('roksal-import-pov');}catch{} });
   el.querySelector('#m3-import-open-params')?.addEventListener('click', () => {
-    document.querySelector('.tab-btn[data-tab="project"]')?.click();
+    // C3: open the exact generator section for the imported inquiry
+    const isDeck = cat === 'deck';
+    const isFacade = (cat === 'facade' || cat === 'soffit');
+    const sub = isDeck ? 'deck' : isFacade ? 'facade' : 'fence';
+    const tabBtn = document.querySelector(`.tab-btn[data-tab="build"][data-sub="${sub}"]`)
+      || document.querySelector('.tab-btn[data-tab="build"]');
+    tabBtn?.click();
     setTimeout(() => {
-      const targetId = (cat === 'deck') ? 'deck-name' : (cat === 'facade' || cat === 'soffit') ? 'fac-name' : 'wf-name';
+      const targetId = isDeck ? 'deck-name' : isFacade ? 'fac-name' : 'wf-name';
       const target = document.getElementById(targetId) || document.getElementById('wf-name') || document.querySelector('[id$="-name"]');
       if (target) {
-        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        try { target.focus?.(); } catch {}
-        const card = target.closest('.card, .panel, details, .gen-card, .acc');
+        const card = target.closest('details, .card, .panel, .gen-card, .acc, .m3-card, fieldset') || target.parentElement;
         if (card && card.tagName === 'DETAILS' && !card.open) card.open = true;
+        // also open ancestor details
+        let p = target.parentElement;
+        while (p && p !== document.body) { if (p.tagName === 'DETAILS' && !p.open) p.open = true; p = p.parentElement; }
+        const focusCard = target.closest('.card, .panel, .gen-card, .acc, .m3-card, fieldset, details') || card;
+        if (focusCard) {
+          focusCard.classList.add('m3-import-focus');
+          setTimeout(() => focusCard.classList.remove('m3-import-focus'), 1800);
+        }
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        try { target.focus?.({ preventScroll: true }); } catch { try { target.focus?.(); } catch {} }
+        // flash the specific input too
+        target.classList?.add('m3-import-focus-input');
+        setTimeout(() => target.classList?.remove('m3-import-focus-input'), 1800);
+      } else {
+        // fallback: at least bring the build tab into view
+        const pane = document.getElementById('tab-build');
+        pane?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
       }
-    }, 140);
+    }, 180);
   });
 }
 
@@ -1200,7 +1221,7 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
       gatePos = Math.max(100, Math.min(Math.max(100, segLenForGate - gateW - 100), bayPos));
     }
     const gates = inq.hasGate && segLenForGate >= gateW + 200
-      ? [{ segment: gateSeg, pos: gatePos, width: gateW, type: inq.gateType === 'drive' ? 'drive' : 'walk' }]
+      ? [{ segment: gateSeg, pos: gatePos, width: gateW, type: inq.gateType === 'drive' ? 'drive' : 'walk', hinge: inq.gateHinge === 'right' ? 'right' : 'left' }]
       : [];
     const mountMap = { concrete: 'ground', plate: 'slab', existing: 'ground' };
     const mount = mountMap[String(inq.mountType || '')] || 'ground';
@@ -3410,7 +3431,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         ${_cpState.previewMode === '3d' ? `<div class="cp-3d-panel" style="border:1px solid #e2e8f0;border-radius:12px;background:#0f172a;color:#e2e8f0;padding:12px;min-height:260px;display:flex;flex-direction:column;gap:8px">
             <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
               <div style="font-size:14px;font-weight:700">3D predogled</div>
-              <div style="font-size:11px;color:#94a3b8">Povleci za vrtenje · kolesce za približanje</div>
+              <div style="font-size:11px;color:#94a3b8">${_cpState.hasGate ? 'Povleci za vrtenje · kolesce za približanje · vrata: animacija odpiranja' : 'Povleci za vrtenje · kolesce za približanje'}</div>
             </div>
             <div id="cp-3d-wrap" style="position:relative;width:100%;min-height:260px;border-radius:10px;overflow:hidden;background:linear-gradient(180deg,#dbe7f3 0%,#f4f6fa 100%)">
               <canvas id="cp-3d-canvas" style="display:block;width:100%;height:280px;touch-action:none;cursor:grab"></canvas>
@@ -3528,31 +3549,35 @@ async function renderCp3D() {
       const bayPos = Math.round(boundariesForGate[k] || 0);
       gatePos = Math.max(100, Math.min(Math.max(100, segLenForGate - gateW - 100), bayPos));
     }
-    const gates = st.hasGate && segLenForGate >= gateW + 200
-      ? [{ segment: gateSeg, pos: gatePos, width: gateW, type: st.gateType === 'drive' ? 'drive' : 'walk' }]
+    const gatesBase = st.hasGate && segLenForGate >= gateW + 200
+      ? [{ segment: gateSeg, pos: gatePos, width: gateW, type: st.gateType === 'drive' ? 'drive' : 'walk', hinge: st.gateHinge === 'right' ? 'right' : 'left' }]
       : [];
 
     const isVert = st.category === 'fence-vert' || st.profileId === 'wc-polna-100' || st.category === 'carport';
     const mountMap = { concrete: 'ground', plate: 'slab', existing: 'ground' };
     const mount = mountMap[String(st.mountType || '')] || 'ground';
 
-    const geom = wpcFenceGeometry({
-      name: 'Konfigurator 3D',
-      segments,
-      gates,
-      height: W,
-      existingPosts: !!st.existingPosts || String(st.mountType || '') === 'existing',
-      postProfile: 'wc-alu-steber-60',
-      postSpacingMax: info.spacing,
-      mount,
-      boardProfile: st.profileId || (isVert ? 'wc-polna-100' : 'wc-romb-67x26'),
-      wpcColor: st.wpcColor || 'amazon-wood',
-      boardDir: isVert ? 'vertical' : 'horizontal',
-      gap: st.category === 'carport' ? 12 : 5,
-      handrail: st.category !== 'carport',
-      handrailProfile: 'wc-rocaj-92x45',
-    });
-    const elements = (geom && geom.model) || [];
+    const buildElements = (gateOpenDeg = 28) => {
+      const gates = gatesBase.map(g => ({ ...g, openDeg: gateOpenDeg }));
+      const geom = wpcFenceGeometry({
+        name: 'Konfigurator 3D',
+        segments,
+        gates,
+        height: W,
+        existingPosts: !!st.existingPosts || String(st.mountType || '') === 'existing',
+        postProfile: 'wc-alu-steber-60',
+        postSpacingMax: info.spacing,
+        mount,
+        boardProfile: st.profileId || (isVert ? 'wc-polna-100' : 'wc-romb-67x26'),
+        wpcColor: st.wpcColor || 'amazon-wood',
+        boardDir: isVert ? 'vertical' : 'horizontal',
+        gap: st.category === 'carport' ? 12 : 5,
+        handrail: st.category !== 'carport',
+        handrailProfile: 'wc-rocaj-92x45',
+      });
+      return (geom && geom.model) || [];
+    };
+    let elements = buildElements(gatesBase.length ? 0 : 28);
     if (!elements.length) throw new Error('no model');
 
     const box = modelBBox(elements);
@@ -3581,6 +3606,21 @@ async function renderCp3D() {
     const dm0 = Number.isFinite(_cp3dCam.distMul) ? _cp3dCam.distMul : 1.0;
     let az = az0, elv = el0, distMul = dm0;
     draw(az, elv, distMul);
+    // B2 fine: subtle gate-leaf opening animation (shows 3D leaf geometry)
+    if (gatesBase.length > 0) {
+      const start = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      const dur = 900;
+      const step = (nowTs) => {
+        if (token !== _cp3dRenderToken) return;
+        const now = Number.isFinite(nowTs) ? nowTs : ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now());
+        const t = Math.min(1, (now - start) / dur);
+        const ease = 1 - Math.pow(1 - t, 3);
+        elements = buildElements(ease * 28);
+        draw(az, elv, distMul);
+        if (t < 1 && typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(step);
+      };
+      if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(step);
+    }
 
     let dragging = false, lastX = 0, lastY = 0;
     canvas2.onpointerdown = (ev) => { dragging = true; lastX = ev.clientX; lastY = ev.clientY; canvas2.setPointerCapture?.(ev.pointerId); canvas2.style.cursor = 'grabbing'; };
