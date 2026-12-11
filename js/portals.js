@@ -2235,6 +2235,7 @@ function buildLiveWoodCoreSVG(st) {
   let postsSvg = '';
   let bayLabels = '';
   let segDividers = '';
+  let handlesSvg = '';
   for (let b = 0; b <= bays; b++) {
     const g = b < bays ? bayGeom(b) : null;
     const px = b < bays ? (g.x - 4) : (drawX0 + drawW - 4);
@@ -2243,6 +2244,20 @@ function buildLiveWoodCoreSVG(st) {
     postsSvg += `<rect x="${px.toFixed(1)}" y="36" width="${isCorner ? 10 : 8}" height="154" rx="1.5" fill="${st.existingPosts ? '#64748b' : (isCorner ? '#1e293b' : '#334155')}" stroke="${isCorner ? '#38bdf8' : '#94a3b8'}" stroke-dasharray="${st.existingPosts ? '3,2' : 'none'}"/>`;
     if (isSegStart && g) {
       segDividers += `<line x1="${g.x.toFixed(1)}" y1="34" x2="${g.x.toFixed(1)}" y2="192" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.7"/>`;
+    }
+    // B2: draggable post boundary (internal within segment)
+    if (b > 0 && b < bays && !isSegStart) {
+      const gPrev = bayGeom(b - 1);
+      const segIdx = gPrev.seg.idx;
+      const leftLocal = b - gPrev.seg.bayStart - 1;
+      const hx = px + 4;
+      const sl = gPrev.seg;
+      handlesSvg += `<g class="cp-boundary-handle" data-cp-boundary-seg="${segIdx}" data-cp-boundary-left="${leftLocal}" data-cp-boundary-x0="${(+sl.x).toFixed(2)}" data-cp-boundary-w="${(+sl.w).toFixed(2)}" data-cp-boundary-len="${Math.round(sl.len)}" style="cursor:ew-resize">
+        <line x1="${hx.toFixed(1)}" y1="30" x2="${hx.toFixed(1)}" y2="196" stroke="#60a5fa" stroke-width="1" stroke-dasharray="3,2" opacity="0.55"/>
+        <rect x="${(hx-7).toFixed(1)}" y="36" width="14" height="154" fill="transparent"/>
+        <circle cx="${hx.toFixed(1)}" cy="28" r="4.5" fill="#3b82f6" stroke="#fff" stroke-width="1" opacity="0.9"><title>Povleci za spremembo širine polja (P${leftLocal+1}/P${leftLocal+2})</title></circle>
+        <circle cx="${hx.toFixed(1)}" cy="198" r="4.5" fill="#3b82f6" stroke="#fff" stroke-width="1" opacity="0.9"/>
+      </g>`;
     }
     if (b < bays) {
       const bx = g.x + g.w / 2;
@@ -2272,7 +2287,7 @@ function buildLiveWoodCoreSVG(st) {
   const totalLabel = dimsKnown ? `${m(totalL)} × ${m(W)}` : 'Vzorčni prikaz · vpišite mere';
   const mountLabel = st.mountType === 'plate' ? 'plošča' : (st.mountType === 'existing' ? 'obstoječe' : 'vbetoniranje');
 
-  return `<svg viewBox="0 0 400 232" width="100%" height="232" role="img" aria-label="Predogled WoodCore ograje ali fasade">
+  return `<svg viewBox="0 0 400 232" width="100%" height="232" role="img" aria-label="Predogled WoodCore ograje ali fasade" style="touch-action:none">
     ${grainDefs}
     <rect width="400" height="232" rx="12" fill="#0f172a"/>
     <rect x="18" y="188" width="364" height="14" rx="3" fill="#334155"/>
@@ -2292,6 +2307,7 @@ function buildLiveWoodCoreSVG(st) {
     <line x1="15" y1="186" x2="21" y2="186" stroke="#60a5fa" stroke-width="0.8"/>
     <text x="12" y="116" transform="rotate(-90 12 116)" text-anchor="middle" fill="#93c5fd" font-size="8" font-family="system-ui,sans-serif">${dimsKnown ? m(W) : 'višina'}</text>
     ${bayLabels}
+    ${handlesSvg}
     <text x="26" y="227" fill="#cbd5e1" font-size="10" font-family="system-ui,sans-serif">${totalLabel} · ${esc(shapeLabel)}${segLabel}${hasGate ? ' · vrata '+Math.round(+st.gateWidthMm||1000)+' mm'+(shape!=='I' && info.gateBayInSeg>=0 ? ' ('+info.segs[info.gateSeg]?.name+' P'+(info.gateBayInSeg+1)+')' : (info.gateBayInSeg>=0 ? ' (P'+(info.gateBayInSeg+1)+')' : '')) : ''} · ${esc(col.name)} · ${esc(mountLabel)}</text>
   </svg>`;
 }
@@ -4157,6 +4173,68 @@ function renderCustomerPortal() {
     _cpState[bwKeys[segIdx]] = null;
     saveCustomerDraft(); renderCustomerPortal();
   }));
+
+  // B2: drag post boundary on SVG to resize adjacent fields
+  host.querySelectorAll('[data-cp-boundary-seg]').forEach((handle) => {
+    handle.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      cpUndoPush();
+      const segIdx = Math.max(0, Math.min(2, Math.round(+handle.dataset.cpBoundarySeg || 0)));
+      const leftLocal = Math.max(0, Math.round(+handle.dataset.cpBoundaryLeft || 0));
+      const segX0 = +handle.dataset.cpBoundaryX0 || 0;
+      const segWpx = +handle.dataset.cpBoundaryW || 1;
+      const segLenMm = +handle.dataset.cpBoundaryLen || 1;
+      const infoSeg = fenceSegmentsInfo(_cpState);
+      const seg = infoSeg.segs[segIdx];
+      if (!seg) return;
+      const widths = Array.from({length: seg.bays}, (_, i) => (seg.bayWidths && seg.bayWidths[i]) ? Math.round(seg.bayWidths[i]) : Math.round(seg.bayW));
+      const startX = ev.clientX;
+      const startWidths = widths.slice();
+      const pxPerMm = segWpx / Math.max(1, segLenMm);
+      const svg = handle.closest('svg');
+      const svgRect = svg ? svg.getBoundingClientRect() : null;
+      const svgScale = svgRect ? (400 / Math.max(1, svgRect.width)) : 1;
+      const onMove = (mv) => {
+        const dxPx = (mv.clientX - startX) * svgScale;
+        const dMm = dxPx / Math.max(0.001, pxPerMm);
+        const next = startWidths.slice();
+        const a = leftLocal;
+        const b = leftLocal + 1;
+        if (b >= next.length) return;
+        const sumPair = (startWidths[a] || 0) + (startWidths[b] || 0);
+        let newA = Math.round((startWidths[a] || 0) + dMm);
+        newA = Math.max(200, Math.min(sumPair - 200, newA));
+        next[a] = newA;
+        next[b] = sumPair - newA;
+        const bwKeys2 = ['segBayWidthsA','segBayWidthsB','segBayWidthsC'];
+        const segBCKeys2 = ['segBayCountA','segBayCountB','segBayCountC'];
+        _cpState[bwKeys2[segIdx]] = next;
+        _cpState[segBCKeys2[segIdx]] = next.length;
+        // live width inputs
+        host.querySelectorAll(`[data-cp-baywidth="${segIdx}"]`).forEach((inp) => {
+          const i = Math.round(+inp.dataset.cpBaywidthIdx || 0);
+          if (next[i] != null) inp.value = String(next[i]);
+        });
+        // live handle position
+        const totalMm = next.reduce((acc,v)=>acc+v,0) || segLenMm;
+        let xOffMm = 0;
+        for (let i=0;i<=leftLocal;i++) xOffMm += next[i] || 0;
+        const newHx = segX0 + (xOffMm / Math.max(1,totalMm)) * segWpx;
+        handle.querySelectorAll('line').forEach(line => { line.setAttribute('x1', newHx.toFixed(1)); line.setAttribute('x2', newHx.toFixed(1)); });
+        handle.querySelectorAll('circle').forEach(c => c.setAttribute('cx', newHx.toFixed(1)));
+        handle.querySelectorAll('rect').forEach(r => r.setAttribute('x', (newHx-7).toFixed(1)));
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        saveCustomerDraft();
+        renderCustomerPortal();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+  });
   el('cp-terrain-delta')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta'); });
   el('cp-terrain-delta-b')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaBMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta-b'); });
   el('cp-terrain-delta-c')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaCMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta-c'); });
