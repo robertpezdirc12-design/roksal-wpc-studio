@@ -24,6 +24,13 @@
       "image": "/docs/help/sl/media/pritrditev.svg"
     },
     {
+      "title": "Pritrditev na tla ali ob stran",
+      "body": [
+        "Izberite način glede na podlago. Na tleh se običajno uporablja podnožec, ob strani pa bočna pritrditev."
+      ],
+      "image": "/docs/help/sl/media/pritrditev-tla-stran.svg"
+    },
+    {
       "title": "Razmik stebrov",
       "body": [
         "Razmik stebrov določa širino polj. Manjši razmik pomeni več stebrov in bolj trdno polje; večji razmik manj stebrov."

@@ -11,7 +11,7 @@ test('ROKSAL help system: manifest, articles, contextual ids, wiring', () => {
   // Manifest exists and is valid
   const manifest = JSON.parse(read('docs/help/sl/manifest.json'));
   assert.equal(manifest.language, 'sl');
-  assert.ok(Array.isArray(manifest.categories) && manifest.categories.length >= 8);
+  assert.ok(Array.isArray(manifest.categories) && manifest.categories.length >= 17, `expected all 17 required help categories, got ${manifest.categories.length}`);
   assert.ok(Array.isArray(manifest.articles) && manifest.articles.length >= 10);
 
   const ids = new Set();
@@ -49,7 +49,7 @@ test('ROKSAL help system: manifest, articles, contextual ids, wiring', () => {
   }
 
   // Key media exist
-  for (const img of ['docs/help/sl/media/merjenje-visina.svg','docs/help/sl/media/razmik-stebrov.svg','docs/help/sl/media/pritrditev.svg']) {
+  for (const img of ['docs/help/sl/media/merjenje-visina.svg','docs/help/sl/media/razmik-stebrov.svg','docs/help/sl/media/pritrditev.svg','docs/help/sl/media/mera-notranja-zunanja.svg','docs/help/sl/media/pritrditev-tla-stran.svg','docs/help/sl/media/oblika-lu.svg']) {
     assert.ok(exists(img), `missing ${img}`);
   }
 
@@ -99,7 +99,7 @@ test('ROKSAL help system: manifest, articles, contextual ids, wiring', () => {
   const sw = read('sw.js');
   assert.match(sw, /docs\/help\/sl\/manifest\.json/);
   assert.match(sw, /docs\/help\/sl\/tutorials\.json/);
-  assert.match(sw, /roksal-wpc-v212/);
+  assert.match(sw, /roksal-wpc-v213/);
   // all help articles should be precached for offline
   for (const a of manifest.articles) {
     assert.match(sw, new RegExp(`docs/help/sl/articles/${a.id}\\.json`), `SW missing precache for ${a.id}`);
@@ -136,5 +136,8 @@ test('ROKSAL help system: manifest, articles, contextual ids, wiring', () => {
   // Public build contains help (after build)
   assert.ok(exists('public/docs/help/sl/manifest.json'), 'public help manifest missing');
   assert.ok(exists('public/docs/help/sl/media/merjenje-visina.svg'), 'public help media missing');
+  for (const img of ['mera-notranja-zunanja.svg','pritrditev-tla-stran.svg','oblika-lu.svg']) {
+    assert.ok(exists(`public/docs/help/sl/media/${img}`), `public help media ${img} missing`);
+  }
   assert.ok(exists('public/docs/help/sl/tutorials.json'), 'public tutorials.json missing');
 });

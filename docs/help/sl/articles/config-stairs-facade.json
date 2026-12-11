@@ -1,6 +1,6 @@
 {
   "id": "config-stairs-facade",
-  "category": "config",
+  "category": "systems",
   "title": "Stopnice in fasada",
   "summary": "Osnovni vnos parametrov za WPC stopnice in prezračevano fasado.",
   "keywords": [

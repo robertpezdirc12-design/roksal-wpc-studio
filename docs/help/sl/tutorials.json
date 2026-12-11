@@ -29,7 +29,7 @@
         {
           "id": "fence-length",
           "title": "Vnesite dolžino",
-          "body": "Vpišite skupno dolžino ograje v milimetrih (mm). Primer: 7200 mm = 7,2 m. Če imate več stran ic, uporabite obliko L/U in posamezne stranice.",
+          "body": "Vpišite skupno dolžino ograje v milimetrih (mm). Primer: 7200 mm = 7,2 m. Če imate več stranic, uporabite obliko L/U in posamezne stranice.",
           "selector": "#cp-len",
           "placement": "right",
           "action": "input"

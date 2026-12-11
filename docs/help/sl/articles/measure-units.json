@@ -1,6 +1,6 @@
 {
   "id": "measure-units",
-  "category": "measure",
+  "category": "units",
   "title": "Vnos mer v mm, cm ali m",
   "summary": "Kako pravilno vnesti mere, enote in decimalke.",
   "updated": "2026-12-11",
@@ -25,6 +25,13 @@
         "Izberite enoto (mm/cm/m).",
         "Program pretvori vrednost v notranjo enoto (mm)."
       ]
+    },
+    {
+      "title": "Notranja in zunanja mera",
+      "body": [
+        "Pred vnosom preverite, ali polje zahteva notranjo ali zunanjo mero. Pri vratih/odprtini je pogosto pomembna notranja svetla mera."
+      ],
+      "image": "/docs/help/sl/media/mera-notranja-zunanja.svg"
     },
     {
       "title": "Decimalke in ločila",

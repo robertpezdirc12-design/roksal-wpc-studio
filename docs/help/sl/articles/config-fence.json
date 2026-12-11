@@ -1,6 +1,6 @@
 {
   "id": "config-fence",
-  "category": "config",
+  "category": "sections",
   "title": "Konfigurator ograje (koraki 1–4)",
   "summary": "Nastavitev sistema, montaže, mer, vrat in povzetka za WPC ograjo.",
   "keywords": [
@@ -42,6 +42,17 @@
         "Vnesite teren/višinsko razliko, če podlaga ni ravna."
       ],
       "image": "/docs/help/sl/media/pritrditev.svg"
+    },
+    {
+      "title": "Oblike I / L / U",
+      "body": [
+        "Pri L/U obliki vnesite stranice A, B (in C). Vrata postavite na pravilno stranico in polje."
+      ],
+      "image": "/docs/help/sl/media/oblika-lu.svg",
+      "tips": [
+        "Za vsako stranico preverite smer in dolžino.",
+        "Naklon lahko nastavite po segmentih."
+      ]
     },
     {
       "title": "3. Mere in razpored",

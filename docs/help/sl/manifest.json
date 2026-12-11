@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-11.2",
+  "version": "2026-12-11.3",
   "language": "sl",
   "app": "ROKSAL WPC Studio",
   "title": "ROKSAL Pomoč",
@@ -7,77 +7,87 @@
     {
       "id": "start",
       "title": "Prvi koraki",
-      "desc": "Hiter začetek, osnovni tok dela in prvi projekt."
+      "desc": "Začetek, osnovni tok dela in prvi projekt."
     },
     {
       "id": "measure",
-      "title": "Merjenje in enote",
-      "desc": "Vnos mer v mm/cm/m, ročno/laser/koordinate."
+      "title": "Merjenje na objektu",
+      "desc": "Zajem mer, metode in preverjanje."
+    },
+    {
+      "id": "units",
+      "title": "Vnos mer in enote (mm)",
+      "desc": "Enote, decimalke ter notranje in zunanje mere."
     },
     {
       "id": "slopes",
       "title": "Višine, koti in nakloni",
-      "desc": "Višina, naklon, kote in višinske razlike."
+      "desc": "Višinske razlike, nakloni in teren."
+    },
+    {
+      "id": "sections",
+      "title": "Odseki in segmenti",
+      "desc": "Razdelitev postavitve na stranice in polja."
     },
     {
       "id": "photo",
       "title": "Fotografije in označevanje",
-      "desc": "Kalibracija fotografije, označevanje in omejitve."
+      "desc": "Kalibracija fotografij ter označene mere."
     },
     {
-      "id": "config",
-      "title": "Konfigurator in sistemi",
-      "desc": "Ograja, terasa, fasada, stopnice, sistemi in profili."
+      "id": "systems",
+      "title": "Sistemi in profili",
+      "desc": "Sistemi, profili, barve in izbira materiala."
     },
     {
       "id": "mounting",
-      "title": "Stebri, pritrditev in montaža",
-      "desc": "Podlaga, stebri, sidranje, montaža in prevzem."
+      "title": "Stebri in pritrditev",
+      "desc": "Podlage, stebri ter načini pritrditve."
     },
     {
       "id": "drawing",
       "title": "2D risbe in dimenzije",
-      "desc": "Risanje, kote, oznake in tehnični prikazi."
+      "desc": "2D risanje, kote in oznake."
     },
     {
       "id": "view3d",
       "title": "3D prikaz",
-      "desc": "Shematski 3D pregled, prerez in merjenje."
+      "desc": "Ogled, prerez in merjenje v 3D."
     },
     {
-      "id": "bom",
-      "title": "Količine, kosovnica in razrez",
-      "desc": "BOM, količine, optimizacija razreza in izvoz."
+      "id": "materials",
+      "title": "Materiali, količine in razrez",
+      "desc": "Kosovnica, količine in razrez."
+    },
+    {
+      "id": "dimensions",
+      "title": "Mere in tehnične oznake",
+      "desc": "Dimenzije, kote in oznake na risbah."
+    },
+    {
+      "id": "installation",
+      "title": "Montaža in prevzem",
+      "desc": "Montaža, delovni nalogi in prevzem."
     },
     {
       "id": "output",
       "title": "PDF, tisk in deljenje",
-      "desc": "Tehnične risbe, PDF, povezave in paketi."
+      "desc": "Izvoz, tisk in deljenje dokumentov."
     },
     {
       "id": "projects",
-      "title": "Projekti, ponudbe in arhiv",
-      "desc": "Shranjevanje, odpiranje, ponudbe in arhiviranje."
-    },
-    {
-      "id": "portals",
-      "title": "Portali in naročila",
-      "desc": "Stranka, pisarna, monter in sledenje."
+      "title": "Projekti in arhiviranje",
+      "desc": "Shranjevanje, ponudbe in arhiv."
     },
     {
       "id": "settings",
       "title": "Nastavitve",
-      "desc": "Jezik, enote in nastavitve aplikacije."
+      "desc": "Jezik, enote in bližnjice."
     },
     {
       "id": "trouble",
-      "title": "Napake in odpravljanje težav",
-      "desc": "Pogoste težave, sinhronizacija in FAQ."
-    },
-    {
-      "id": "updates",
-      "title": "Novosti in povratne informacije",
-      "desc": "Kaj je novega, prijava težav in predlogi."
+      "title": "Pogoste napake in odpravljanje težav",
+      "desc": "FAQ in reševanje pogostih težav."
     }
   ],
   "articles": [
@@ -155,7 +165,7 @@
     },
     {
       "id": "config-fence",
-      "category": "config",
+      "category": "sections",
       "title": "Konfigurator ograje (koraki 1–4)",
       "summary": "Nastavitev sistema, montaže, mer, vrat in povzetka za WPC ograjo.",
       "keywords": [
@@ -184,7 +194,7 @@
     },
     {
       "id": "config-terrace",
-      "category": "config",
+      "category": "systems",
       "title": "Konfigurator terase",
       "summary": "Izbira deske, širine/dolžine, nosilcev in podkonstrukcije za WPC teraso.",
       "keywords": [
@@ -208,7 +218,7 @@
     },
     {
       "id": "config-stairs-facade",
-      "category": "config",
+      "category": "systems",
       "title": "Stopnice in fasada",
       "summary": "Osnovni vnos parametrov za WPC stopnice in prezračevano fasado.",
       "keywords": [
@@ -277,7 +287,7 @@
     },
     {
       "id": "output-bom-cut",
-      "category": "bom",
+      "category": "materials",
       "title": "Kosovnica (BOM) in razrez",
       "summary": "Pregled količin, razreza in omejitev ocenjenih mer.",
       "keywords": [
@@ -298,7 +308,7 @@
     },
     {
       "id": "portals-overview",
-      "category": "portals",
+      "category": "projects",
       "title": "Portali: Stranka, Pisarniško, Monter",
       "summary": "Kdo uporablja kateri portal in kako poteka pot od povpraševanja do montaže.",
       "keywords": [
@@ -322,7 +332,7 @@
     },
     {
       "id": "portals-office",
-      "category": "portals",
+      "category": "projects",
       "title": "Pisarniško: povpraševanje v projekt (POV)",
       "summary": "Kako pisarna odpre POV in ga prenese v model/projekt.",
       "keywords": [
@@ -342,7 +352,7 @@
     },
     {
       "id": "portals-installer",
-      "category": "portals",
+      "category": "projects",
       "title": "Monter: delovni nalog in predaja",
       "summary": "Kako monter odpre nalog, preveri dokumentacijo in izpolni predajo.",
       "keywords": [
@@ -442,7 +452,7 @@
     },
     {
       "id": "config-gates",
-      "category": "config",
+      "category": "sections",
       "title": "Vrata, prehodi in polja na ograji",
       "summary": "Kako dodati peš/vozna vrata, izbrati polje in razumeti vpliv na stebre.",
       "keywords": [
@@ -465,7 +475,7 @@
     },
     {
       "id": "drawing-dimensions",
-      "category": "drawing",
+      "category": "dimensions",
       "title": "Kote, dimenzije in oznake v risbi",
       "summary": "Kako dodati in urejati mere/kote na risbi ter kaj pomenijo.",
       "keywords": [
@@ -485,7 +495,7 @@
     },
     {
       "id": "measure-units",
-      "category": "measure",
+      "category": "units",
       "title": "Vnos mer v mm, cm ali m",
       "summary": "Kako pravilno vnesti mere, enote in decimalke.",
       "keywords": [
@@ -523,7 +533,7 @@
     },
     {
       "id": "systems-profiles",
-      "category": "config",
+      "category": "systems",
       "title": "Sistemi, profili in barve WoodCore®",
       "summary": "Izbira sistema/profila/odtenka in kaj pomenijo oznake.",
       "keywords": [
@@ -622,7 +632,7 @@
     },
     {
       "id": "install-handover",
-      "category": "mounting",
+      "category": "installation",
       "title": "Montaža, prevzem in delovni nalog",
       "summary": "Kako poteka prenos od pisarne do monterja in zaključek prevzema.",
       "keywords": [
@@ -661,7 +671,7 @@
     },
     {
       "id": "updates-feedback",
-      "category": "updates",
+      "category": "trouble",
       "title": "Novosti, različice in povratne informacije",
       "summary": "Kaj je novega, kako prijaviti težavo in kako poslati predlog.",
       "keywords": [
