@@ -2959,4 +2959,20 @@ body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{mi
 }
 /* Fix: ensure closed configurator details hide content (UA rule can be overridden by layout styles) */
 details.cp-seg-advanced:not([open]) > :not(summary),
-details.cp-bom-card:not([open]) > :not(summary){display:none !important;}
+details.cp-bom-card:not([open]) > :not(summary),
+details.cp-more-actions:not([open]) > :not(summary){display:none !important;}
+/* Declutter: secondary actions collapsed on early steps */
+.cp-more-actions{display:inline-block}
+.cp-more-actions-summary{cursor:pointer;font-size:12px;color:#64748b;user-select:none;padding:6px 0}
+.cp-more-actions-summary:hover{color:#1e3a5f}
+.cp-more-actions[open] .cp-more-actions-summary{margin-bottom:2px}
+/* Mobile sticky summary/CTA bar (configurator) */
+.cp-mobile-sticky-config{display:none !important}
+@media (max-width: 700px){
+  .cp-mobile-sticky-config{display:flex !important;position:fixed;left:0;right:0;bottom:0;z-index:1200;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-top:1px solid #e2e8f0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));gap:10px;align-items:center;justify-content:space-between;box-shadow:0 -4px 16px rgba(15,23,42,.06)}
+  .cp-mobile-sticky-config .cp-mobile-sticky-meta{min-width:0}
+  .cp-mobile-sticky-config .cp-mobile-sticky-meta b{display:block;font-size:13px;color:#0f172a;line-height:1.2}
+  .cp-mobile-sticky-config .cp-mobile-sticky-meta span{display:block;font-size:11px;color:#64748b;margin-top:2px}
+  .cp-mobile-sticky-config .btn{flex:0 0 auto;min-width:120px}
+  .cp-shell:has(.cp-mobile-sticky-config){padding-bottom:calc(84px + env(safe-area-inset-bottom,0px)) !important}
+}

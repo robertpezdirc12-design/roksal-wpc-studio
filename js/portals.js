@@ -3405,13 +3405,18 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       </div>
     </div>`;
 
-  const actions = `
-    <div class="row" style="margin-top:12px;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-      <div class="cp-inline-actions">
+  const moreActions = `
         <button type="button" class="btn small" id="cp-save-design" title="Shrani konfiguracijo v ta brskalnik brez osebnih podatkov">💾 Shrani zasnovo</button>
         <button type="button" class="btn small" id="cp-copy-design-link" title="Kopira povezavo samo z nastavitvami konstrukcije, brez osebnih podatkov">🔗 Deli konfiguracijo</button>
-        <button type="button" class="btn small" id="cp-print-spec" title="Natisni ali shrani tehnični povzetek izrisa brez cen">📄 Tehnični list (PDF)</button>
-      </div>
+        <button type="button" class="btn small" id="cp-print-spec" title="Natisni ali shrani tehnični povzetek izrisa brez cen">📄 Tehnični list (PDF)</button>`;
+  const actions = `
+    <div class="row" style="margin-top:12px;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      ${step < 4 ? `
+      <details class="cp-more-actions">
+        <summary class="cp-more-actions-summary">⋯ Več možnosti</summary>
+        <div class="cp-inline-actions" style="margin-top:8px">${moreActions}</div>
+      </details>` : `
+      <div class="cp-inline-actions">${moreActions}</div>`}
       ${step === 4 ? `<button type="button" class="btn primary big" id="cp-submit-inq" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''} style="${submitStep===1 ? 'display:none' : ''}">${_cpState.submitting ? 'Pošiljanje v Pisarno Kranj …' : (_cpState.submittedInquiry ? 'Povpraševanje je že oddano ✓' : (_cpState.submitFailed ? 'Poskusi znova →' : 'Pošlji povpraševanje za brezplačno ponudbo →'))}</button>` : ''}
     </div>`;
 
@@ -3533,7 +3538,18 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         </div>
         `}
       </div>
-    </div>`;
+    </div>
+    ${_cpState.submittedInquiry ? '' : `<div class="cp-mobile-sticky cp-mobile-sticky-config" aria-label="Hitri povzetek">
+      <div class="cp-mobile-sticky-meta">
+        <b>${dimsOk ? esc(areaLabel) : 'Vnesite mere'}</b>
+        <span>${dimsOk ? `${est.boards} kos · ${(totalL/1000).toFixed(2).replace('.',',')} m` : 'Korak ' + step + ' / 4'}</span>
+      </div>
+      ${step < 4
+        ? `<button type="button" class="btn primary" id="cp-step-next-mobile">Naprej →</button>`
+        : (submitStep === 1
+          ? `<button type="button" class="btn primary" id="cp-step-next-mobile">Preglej →</button>`
+          : `<button type="button" class="btn primary" id="cp-submit-inq-mobile" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''}>${_cpState.submitting ? 'Pošiljanje…' : 'Pošlji →'}</button>`)}
+    </div>`}`;
 }
 async function renderCp3D() {
   const token = ++_cp3dRenderToken;
@@ -4174,6 +4190,8 @@ function renderCustomerPortal() {
     _cpState.wizardStep = Math.min(4, Math.max(1, Number(b.dataset.cpStep || 1)));
     renderCustomerPortal();
   }));
+  el('cp-step-next-mobile')?.addEventListener('click', () => el('cp-step-next')?.click());
+  el('cp-submit-inq-mobile')?.addEventListener('click', () => el('cp-submit-inq')?.click());
   el('cp-step-next')?.addEventListener('click', () => {
     saveCustomerDraft();
     const setFieldErr = (fieldId, msg = '') => { const errEl = el('cp-err-' + fieldId.replace('cp-', '')); if (errEl) { errEl.textContent = msg; errEl.hidden = !msg; } const inp = el(fieldId); if (inp) { if (msg) inp.setAttribute('aria-invalid','true'); else inp.removeAttribute('aria-invalid'); } };
