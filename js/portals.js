@@ -2400,8 +2400,8 @@ function buildLiveWoodCoreSVG(st) {
     if (b < bays) {
       const bx = g.x + g.w / 2;
       const isGate = b === gateBayIdx;
-      bayLabels += `<text x="${bx.toFixed(1)}" y="206" text-anchor="middle" fill="${isGate ? '#fde68a' : '#94a3b8'}" font-size="7" font-family="system-ui,sans-serif">${isGate ? 'P'+(g.local+1)+' (vrata)' : 'P'+(g.local+1)}</text>`;
-      bayLabels += `<text x="${bx.toFixed(1)}" y="214" text-anchor="middle" fill="#64748b" font-size="6.3" font-family="system-ui,sans-serif">${g.actualMm || g.seg.bayW} mm</text>`;
+      bayLabels += `<text x="${bx.toFixed(1)}" y="207" text-anchor="middle" fill="${isGate ? '#fbbf24' : '#e2e8f0'}" font-size="9" font-weight="700" font-family="system-ui,sans-serif">${isGate ? '🚪 P'+(g.local+1) : 'P'+(g.local+1)}</text>`;
+      bayLabels += `<text x="${bx.toFixed(1)}" y="217" text-anchor="middle" fill="${isGate ? '#fde68a' : '#94a3b8'}" font-size="7.5" font-family="system-ui,sans-serif">${isGate ? (g.actualMm || g.seg.bayW)+' mm · vrata' : (g.actualMm || g.seg.bayW)+' mm'}</text>`;
       if (shape !== 'I' && g.local === 0) {
         bayLabels += `<g class="cp-seg-label-hit" data-cp-select-seg="${g.seg.idx}" style="cursor:pointer"><rect x="${(g.x + 1).toFixed(1)}" y="42" width="28" height="14" rx="4" fill="rgba(15,23,42,.35)" stroke="#334155" stroke-width="0.6"/><text x="${(g.x + 15).toFixed(1)}" y="52" text-anchor="middle" fill="#7dd3fc" font-size="8" font-weight="700" font-family="system-ui,sans-serif">${g.seg.name}</text><title>Izberi stranico ${g.seg.name}</title></g>`;
       }
