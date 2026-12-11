@@ -1073,22 +1073,25 @@ export async function updateOfficeInquiryStatus(id, patch = {}) {
 }
 
 export function renderImportContextBanner(ctx = null) {
-  const el = typeof document !== 'undefined' ? document.getElementById('m3-import-context') : null;
-  if (!el) return;
+  if (typeof document === 'undefined') return;
+  const slots = ['m3-import-context', 'm3-import-context-build']
+    .map(id => document.getElementById(id)).filter(Boolean);
+  if (!slots.length) return;
   let data = ctx;
   if (!data) {
     try { data = JSON.parse(sessionStorage.getItem('roksal-import-pov') || 'null'); } catch { data = null; }
   }
-  if (!data || !data.id) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  if (!data || !data.id) { slots.forEach(el => { el.style.display = 'none'; el.innerHTML = ''; }); return; }
   const id = String(data.id);
   const label = String(data.label || '').trim();
   const name = String(data.name || '').trim();
   const cat = String(data.category || '').trim();
   const detail = [label, name].filter(Boolean).join(' · ');
-  el.style.display = '';
-  el.innerHTML = `<div class="m3-import-context-inner"><span class="m3-import-context-badge">POV</span><div class="m3-import-context-text"><b>Uvoženo iz povpraševanja ${esc(id)}</b>${detail ? `<span>${esc(detail)}</span>` : ''}<span class="m3-import-context-sub">Parametri so preneseni v generator. Preveri mere in nato nadaljuj z izvozom/ponudbo.</span></div><div class="m3-import-context-actions"><button type="button" class="btn small" id="m3-import-open-params">Odpri parametre</button><button type="button" class="btn small ghost" id="m3-import-dismiss" aria-label="Skrij">Skrij</button></div></div>`;
-  el.querySelector('#m3-import-dismiss')?.addEventListener('click', () => { el.style.display='none'; el.innerHTML=''; try{sessionStorage.removeItem('roksal-import-pov');}catch{} });
-  el.querySelector('#m3-import-open-params')?.addEventListener('click', () => {
+  const inner = `<div class="m3-import-context-inner"><span class="m3-import-context-badge">POV</span><div class="m3-import-context-text"><b>Uvoženo iz povpraševanja ${esc(id)}</b>${detail ? `<span>${esc(detail)}</span>` : ''}<span class="m3-import-context-sub">Parametri so preneseni v generator. Preveri mere in nato nadaljuj z izvozom/ponudbo.</span></div><div class="m3-import-context-actions"><button type="button" class="btn small" data-m3-import-open="1">Odpri parametre</button><button type="button" class="btn small ghost" data-m3-import-dismiss="1" aria-label="Skrij">Skrij</button></div></div>`;
+  slots.forEach((el) => { el.style.display = ''; el.innerHTML = inner; });
+  const dismiss = () => { slots.forEach(el => { el.style.display='none'; el.innerHTML=''; }); try{sessionStorage.removeItem('roksal-import-pov');}catch{} };
+  document.querySelectorAll('[data-m3-import-dismiss]').forEach(btn => btn.addEventListener('click', dismiss));
+  document.querySelectorAll('[data-m3-import-open]').forEach(btn => btn.addEventListener('click', () => {
     // C3: open the exact generator section for the imported inquiry
     const isDeck = cat === 'deck';
     const isFacade = (cat === 'facade' || cat === 'soffit');
@@ -1121,7 +1124,7 @@ export function renderImportContextBanner(ctx = null) {
         pane?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
       }
     }, 180);
-  });
+  }));
 }
 
 export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {}) {
