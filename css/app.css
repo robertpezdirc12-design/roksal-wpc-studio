@@ -2924,3 +2924,16 @@ body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{mi
 @media (max-width: 560px){.cp-stepper{grid-template-columns:1fr;}.cp-preview-toolbar{flex-direction:column;align-items:flex-start}}
 .cp-bay-hit:hover{fill:rgba(96,165,250,.10)!important;stroke:#60a5fa!important;stroke-width:1.2!important}
 .cp-3d-panel a.btn{background:#fff;color:#0f172a}
+
+/* C3: import context banner (povpraševanje -> studio) */
+.m3-import-context { margin: 0 0 10px 0; }
+.m3-import-context-inner { display:flex; gap:12px; align-items:flex-start; padding:10px 12px; border:1px solid #bfdbfe; background:#eff6ff; border-radius:10px; color:#1e3a5f; }
+.m3-import-context-badge { flex:0 0 auto; font-size:11px; font-weight:700; letter-spacing:.04em; background:#1d4ed8; color:#fff; padding:4px 8px; border-radius:999px; margin-top:2px; }
+.m3-import-context-text { flex:1 1 auto; display:flex; flex-direction:column; gap:2px; font-size:13px; line-height:1.35; }
+.m3-import-context-text b { font-size:13px; color:#1e3a5f; }
+.m3-import-context-sub { color:#475569; font-size:12px; }
+.m3-import-context-actions { flex:0 0 auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+@media (max-width: 700px) {
+  .m3-import-context-inner { flex-direction:column; }
+  .m3-import-context-actions { width:100%; }
+}

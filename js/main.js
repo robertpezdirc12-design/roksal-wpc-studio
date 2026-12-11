@@ -2538,4 +2538,16 @@ try {
     sessionStorage.removeItem('roksal-open-photoview');
     setTimeout(() => { try { document.getElementById('btn-photoview')?.click(); } catch {} }, 320);
   }
+  const importCtxRaw = sessionStorage.getItem('roksal-import-pov');
+  if (importCtxRaw) {
+    sessionStorage.removeItem('roksal-import-pov');
+    let importCtx = null;
+    try { importCtx = JSON.parse(importCtxRaw); } catch {}
+    setTimeout(async () => {
+      try {
+        const mod = await import('./portals.js');
+        if (mod && typeof mod.renderImportContextBanner === 'function') mod.renderImportContextBanner(importCtx);
+      } catch {}
+    }, 260);
+  }
 } catch {}

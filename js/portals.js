@@ -1072,6 +1072,37 @@ export async function updateOfficeInquiryStatus(id, patch = {}) {
   }
 }
 
+export function renderImportContextBanner(ctx = null) {
+  const el = typeof document !== 'undefined' ? document.getElementById('m3-import-context') : null;
+  if (!el) return;
+  let data = ctx;
+  if (!data) {
+    try { data = JSON.parse(sessionStorage.getItem('roksal-import-pov') || 'null'); } catch { data = null; }
+  }
+  if (!data || !data.id) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  const id = String(data.id);
+  const label = String(data.label || '').trim();
+  const name = String(data.name || '').trim();
+  const cat = String(data.category || '').trim();
+  const detail = [label, name].filter(Boolean).join(' · ');
+  el.style.display = '';
+  el.innerHTML = `<div class="m3-import-context-inner"><span class="m3-import-context-badge">POV</span><div class="m3-import-context-text"><b>Uvoženo iz povpraševanja ${esc(id)}</b>${detail ? `<span>${esc(detail)}</span>` : ''}<span class="m3-import-context-sub">Parametri so preneseni v generator. Preveri mere in nato nadaljuj z izvozom/ponudbo.</span></div><div class="m3-import-context-actions"><button type="button" class="btn small" id="m3-import-open-params">Odpri parametre</button><button type="button" class="btn small ghost" id="m3-import-dismiss" aria-label="Skrij">Skrij</button></div></div>`;
+  el.querySelector('#m3-import-dismiss')?.addEventListener('click', () => { el.style.display='none'; el.innerHTML=''; try{sessionStorage.removeItem('roksal-import-pov');}catch{} });
+  el.querySelector('#m3-import-open-params')?.addEventListener('click', () => {
+    document.querySelector('.tab-btn[data-tab="project"]')?.click();
+    setTimeout(() => {
+      const targetId = (cat === 'deck') ? 'deck-name' : (cat === 'facade' || cat === 'soffit') ? 'fac-name' : 'wf-name';
+      const target = document.getElementById(targetId) || document.getElementById('wf-name') || document.querySelector('[id$="-name"]');
+      if (target) {
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        try { target.focus?.(); } catch {}
+        const card = target.closest('.card, .panel, details, .gen-card, .acc');
+        if (card && card.tagName === 'DETAILS' && !card.open) card.open = true;
+      }
+    }, 140);
+  });
+}
+
 export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {}) {
   if (!inq) return;
   const hasWork = !!(state.project?.name && state.project.name !== 'Nov projekt')
@@ -1219,17 +1250,19 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
   if (projectClientInput) projectClientInput.value = state.project.client || '';
 
   const onOtherPortal = typeof location !== 'undefined' && /\/(pisarna|stranka|monter)\/?$/i.test((location.pathname || '').replace(/\/+$/, '') || '/');
+  const _importCtx = { id: inq.id || '', label: inq.categoryLabel || inq.category || '', name: inq.customerName || '', category: inq.category || '' };
   if (openPhotoview) {
     if (onOtherPortal) {
-      try { sessionStorage.setItem('roksal-open-tab', 'model'); sessionStorage.setItem('roksal-open-photoview', '1'); } catch {}
+      try { sessionStorage.setItem('roksal-open-tab', 'model'); sessionStorage.setItem('roksal-open-photoview', '1'); sessionStorage.setItem('roksal-import-pov', JSON.stringify(_importCtx)); } catch {}
       location.assign('/portal');
       return;
     }
+    try { sessionStorage.setItem('roksal-import-pov', JSON.stringify(_importCtx)); } catch {}
     setTimeout(() => document.getElementById('btn-photoview')?.click(), 60);
     toast(`Povpraševanje ${inq.id} preneseno v Fotomontažo na fotografiji stranke!`);
   } else {
     if (onOtherPortal) {
-      try { sessionStorage.setItem('roksal-open-tab', 'model'); } catch {}
+      try { sessionStorage.setItem('roksal-open-tab', 'model'); sessionStorage.setItem('roksal-import-pov', JSON.stringify(_importCtx)); } catch {}
       location.assign('/portal');
       return;
     }
@@ -1240,9 +1273,10 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
     } else {
       document.querySelector('.tab-btn[data-tab="project"]')?.click();
     }
-    // C3 deeper: poleg model taba osveži/fokusiraj 3D kontekst
+    // C3 deeper: poleg model taba osveži/fokusiraj 3D kontekst + pokaži izvor POV
     setTimeout(() => {
       try { document.getElementById('m3-fit')?.click(); } catch {}
+      try { renderImportContextBanner(_importCtx); } catch {}
       try { document.getElementById('m3-reset')?.click(); } catch {}
     }, 120);
     toast(`Povpraševanje ${inq.id} (${inq.customerName}) preneseno v studio: parametrični model + BOM pripravljena.`);
