@@ -1737,6 +1737,59 @@ console.log('REGRESIJA: izris portala za stranke');
   } else {
     ok(false, 'ponudba: gumb in polje za dolžino morata obstajati za test vezav');
   }
+
+  // ---------- Združeni konfigurator: terasa + ograja v eni ponudbi ----------
+  console.log('Združeni konfigurator (druga konstrukcija)');
+  try { sessionStorage.removeItem('roksal-cp-draft-v1'); } catch {}
+  try { localStorage.removeItem('roksal-cp-draft-v1-ls'); } catch {}
+  portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
+  await sleep(150);
+  host.querySelector('[data-cp-step="1"]')?.click();
+  await sleep(120);
+  const secondToggle = host.querySelector('#cp-second-enabled');
+  ok(!!secondToggle, 'združeno: stikalo za drugo konstrukcijo je na koraku 1');
+  if (secondToggle) {
+    secondToggle.checked = true;
+    secondToggle.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    await sleep(150);
+    ok(host.querySelectorAll('[data-cp-second-cat]').length >= 5, 'združeno: izbirnik vrste druge konstrukcije je viden');
+    // izberi prečno ograjo kot drugo konstrukcijo
+    host.querySelector('[data-cp-second-cat="fence-horiz"]')?.click();
+    await sleep(150);
+    const sp = host.querySelector('#cp-second-profile');
+    ok(!!sp && [...sp.options].some((o) => o.value === 'wc-romb-67x26'),
+      'združeno: profili druge konstrukcije se ujemanjo z izbrano vrsto');
+    host.querySelector('[data-cp-step="3"]')?.click();
+    await sleep(120);
+    const l2 = host.querySelector('#cp-second-len');
+    const w2 = host.querySelector('#cp-second-dim2');
+    ok(!!l2 && !!w2, 'združeno: merilni polji druge konstrukcije sta na koraku 3');
+    if (l2 && w2) {
+      // glavna konstrukcija (terasa) mora imeti veljavne mere, da je korak 4 dosegljiv
+      const l1 = host.querySelector('#cp-len');
+      const w1 = host.querySelector('#cp-dim2');
+      if (l1) { l1.value = '6000'; l1.dispatchEvent(new dom.window.Event('change', { bubbles: true })); }
+      await sleep(80);
+      if (w1) { w1.value = '3600'; w1.dispatchEvent(new dom.window.Event('change', { bubbles: true })); }
+      await sleep(120);
+      l2.value = '8000'; l2.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+      await sleep(80);
+      w2.value = '1400'; w2.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+      await sleep(120);
+      host.querySelector('[data-cp-step="4"]')?.click();
+      await sleep(150);
+      const summaryTxt = host.querySelector('.cp-summary-box')?.textContent || '';
+      ok(/združena ponudba/i.test(summaryTxt) && /Prečna ograja/.test(summaryTxt),
+        'združeno: povzetek koraka 4 pokaže obe konstrukciji');
+      host.querySelector('#cp-bom-toggle')?.click();
+      await sleep(120);
+      const bomRows = host.querySelectorAll('.cp-bom-table tbody tr').length;
+      ok(bomRows > 3, 'združeno: skupni BOM ima vsebino (' + bomRows + ' vrstic)');
+      const draft = JSON.parse(sessionStorage.getItem('roksal-cp-draft-v1') || '{}');
+      ok(draft.secondEnabled === true && String(draft.secondLengthMm) === '8000',
+        'združeno: druga konstrukcija se shrani v osnutek');
+    }
+  }
 }
 
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);

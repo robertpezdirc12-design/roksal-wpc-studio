@@ -262,7 +262,7 @@ function officeWorkspaceData() {
   const priorities = [
     ...pendingInquiries.map((item) => ({
       title: `Novo povpraševanje · ${item.customerName || item.id}`,
-      detail: `${item.categoryLabel || item.category || 'Projekt'}${item.location ? ` · ${item.location}` : ''}`,
+      detail: `${item.categoryLabel || item.category || 'Projekt'}${(item.constructionsCount || 1) > 1 ? ` + ${item.constructionsCount - 1} konstrukcija/e` : ''}${item.location ? ` · ${item.location}` : ''}`,
       view: 'requests', viewLabel: 'Preglej',
     })),
     ...activeWorkorders.map((item) => ({
@@ -776,6 +776,21 @@ export function sortWorkOrdersForOffice(workorders = []) {
       || String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
   });
 }
+// Pisarna: povpraševanje lahko vsebuje več konstrukcij (združeni konfigurator).
+// Vračamo varen seznam; starejša povpraševanja nimajo polja constructions.
+function inqConstructionList(q) {
+  const list = Array.isArray(q?.constructions) ? q.constructions.filter((c) => c && typeof c === 'object') : [];
+  if (list.length) return list;
+  return [{ category: q?.category, categoryLabel: q?.categoryLabel, shape: q?.shape, lengthMm: q?.lengthMm, sideBMm: q?.sideBMm, sideCMm: q?.sideCMm, widthOrHeightMm: q?.widthOrHeightMm, hasGate: q?.hasGate, gateWidthMm: q?.gateWidthMm, wpcColor: q?.wpcColor, surface: q?.surface }];
+}
+function inqConstructionLine(c) {
+  const shape = String(c?.shape || 'I');
+  const dims = shape !== 'I'
+    ? `${Math.round(+c.lengthMm || 0)}+${Math.round(+c.sideBMm || 0)}${shape === 'U' ? '+' + Math.round(+c.sideCMm || 0) : ''} mm`
+    : `${Math.round(+c.lengthMm || 0)}×${Math.round(+c.widthOrHeightMm || 0)} mm`;
+  return `${esc(c?.categoryLabel || c?.category || 'Konstrukcija')}${shape !== 'I' ? ` · <b>${esc(shape)}-oblika</b> (${dims})` : ` · ${dims}`}${c?.hasGate ? ` · 🚪 vrata ${Math.round(+c.gateWidthMm || 1000)} mm` : ''} · odtenek: <b>${esc(c?.wpcColor || '—')}</b>${c?.surface ? ` · površina: <b>${esc(c.surface)}</b>` : ''}`;
+}
+
 function paintOfficePortalDom(inquiries, workorders) {
   const inqHost = el('office-inquiries-list');
   const woHost = el('office-wo-list');
@@ -812,7 +827,7 @@ function paintOfficePortalDom(inquiries, workorders) {
               ${q.wantSample ? `<span class="wc-status-pill ${q.sampleSentAt ? 'ok' : 'warn'}" title="Brezplačen vzorec po pošti">${q.sampleSentAt ? '✓ VZOREC POSLAN' : '📦 VZOREC'}</span>` : ''}
               ${hasValidPhoto ? `<span class="wc-status-pill ok" title="Stranka je priložila fotografijo lokacije">📷 FOTO</span>` : ''}
               ${q.verifiedEmail ? `<span class="google-verified-pill">✓ Google: ${esc(q.verifiedEmail)}</span>` : ''}
-              <div class="muted">${esc(q.categoryLabel || q.category)}${q.shape && q.shape !== 'I' ? ` · <b>${esc(q.shape)}-oblika</b> (${Math.round(q.lengthMm)}+${Math.round(q.sideBMm || 0)}${q.shape === 'U' ? '+' + Math.round(q.sideCMm || 0) : ''} mm)` : ` · ${Math.round(q.lengthMm)}×${Math.round(q.widthOrHeightMm)} mm`}${q.hasGate ? ` · 🚪 vrata ${Math.round(q.gateWidthMm || 1000)} mm` : ''} · odtenek: <b>${esc(q.wpcColor)}</b>${q.existingPosts ? ' · obstoječi stebrički' : ''}${q.surface ? ` · površina: <b>${esc(q.surface)}</b>` : ''}${q.delivery ? ` · ${q.delivery === 'pickup' ? '🏪 osebni prevzem' : '🚚 dostava'}` : ''}</div>
+              <div class="muted">${inqConstructionList(q).map((c) => inqConstructionLine(c)).join('<br>')}${q.existingPosts ? ' · obstoječi stebrički' : ''}${q.delivery ? ` · ${q.delivery === 'pickup' ? '🏪 osebni prevzem' : '🚚 dostava'}` : ''}${(q.constructionsCount || inqConstructionList(q).length) > 1 ? ` <span class="wc-status-pill ok" title="V ponudbi je več konstrukcij">${q.constructionsCount || inqConstructionList(q).length} KONSTRUKCIJE</span>` : ''}</div>
               <div class="muted">📞 ${esc(q.phone)} ${q.email && !q.verifiedEmail ? `· ✉ ${esc(q.email)} ` : ''}${q.location ? `· 📍 ${esc(q.location)}` : ''}${q.wantSample && q.sampleAddress ? ` · 📦 vzorec na: <b>${esc(q.sampleAddress)}</b>` : ''} ${q.note ? `· »${esc(q.note)}«` : ''}</div>
             </div>
           </div>
@@ -832,9 +847,16 @@ function paintOfficePortalDom(inquiries, workorders) {
         </div>
         ${selectedHasPhoto ? `<img class="office-inquiry-detail-photo" src="${esc(selectedInquiry.sitePhotoDataUrl)}" alt="Fotografija objekta ${esc(selectedInquiry.customerName)}">` : ''}
         <dl class="office-inquiry-detail-facts">
-          <div><dt>Izdelek</dt><dd>${esc(selectedInquiry.categoryLabel || selectedInquiry.category || '—')}</dd></div>
-          <div><dt>Mere</dt><dd>${Math.round(selectedInquiry.lengthMm || 0)} × ${Math.round(selectedInquiry.widthOrHeightMm || 0)} mm${selectedInquiry.shape && selectedInquiry.shape !== 'I' ? ` · ${esc(selectedInquiry.shape)} oblika` : ''}</dd></div>
-          <div><dt>Odtenek / površina</dt><dd>${esc(selectedInquiry.wpcColor || '—')}${selectedInquiry.surface ? ` · ${esc(selectedInquiry.surface)}` : ''}</dd></div>
+          <div><dt>Izdelek</dt><dd>${inqConstructionList(selectedInquiry).map((c) => esc(c.categoryLabel || c.category || '—')).join('<br>')}</dd></div>
+          <div><dt>Mere</dt><dd>${inqConstructionList(selectedInquiry).map((c) => {
+            const shape = c.shape || 'I';
+            const sides = shape === 'L' || shape === 'U'
+              ? `${Math.round(+c.lengthMm || 0)} + ${Math.round(+c.sideBMm || 0)}${shape === 'U' ? ` + ${Math.round(+c.sideCMm || 0)}` : ''} mm · ${esc(shape)} oblika`
+              : `${Math.round(+c.lengthMm || 0)} × ${Math.round(+c.widthOrHeightMm || 0)} mm`;
+            return `${sides}${c.hasGate ? ` · 🚪 ${Math.round(+c.gateWidthMm || 1000)} mm` : ''}`;
+          }).join('<br>')}</dd></div>
+          <div><dt>Odtenek / površina</dt><dd>${inqConstructionList(selectedInquiry).map((c) => `${esc(c.wpcColor || '—')}${c.surface ? ` · ${esc(c.surface)}` : ''}`).join('<br>')}</dd></div>
+          ${inqConstructionList(selectedInquiry).length > 1 ? `<div><dt>Konstrukcije</dt><dd>${inqConstructionList(selectedInquiry).length} v eni ponudbi</dd></div>` : ''}
           <div><dt>Kontakt</dt><dd>${esc(selectedInquiry.phone || '—')}${selectedInquiry.email ? ` · ${esc(selectedInquiry.email)}` : ''}</dd></div>
           <div><dt>Lokacija</dt><dd>${esc(selectedInquiry.location || 'Ni navedena')}</dd></div>
           ${selectedInquiry.wantSample ? `<div><dt>Vzorec</dt><dd>${selectedInquiry.sampleSentAt ? 'Označen kot odposlan' : 'Zahtevan'}${selectedInquiry.sampleAddress ? ` · ${esc(selectedInquiry.sampleAddress)}` : ''}</dd></div>` : ''}

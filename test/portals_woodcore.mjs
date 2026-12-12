@@ -303,6 +303,68 @@ console.log('6) Strežniški krog: Stranka odda povpraševanje → Pisarna izda 
     'stranka odda WoodCore povpraševanje: strežnik sam dodeli kriptografsko oznako POV-XXXXXXXX in zabeleži ZVOP-2 soglasje'
   );
 
+  // Združeni konfigurator: eno povpraševanje z več konstrukcijami (terasa + ograja)
+  const rMulti = await callStore('POST', {}, {
+    action: 'inquiry.submit',
+    inquiry: {
+      customerName: 'Peter Zupan',
+      phone: '041 222 333',
+      category: 'deck',
+      categoryLabel: 'Terasa WoodCore®',
+      profileId: 'wc-klasik-4000',
+      wpcColor: 'oak',
+      shape: 'I',
+      lengthMm: 6000,
+      widthOrHeightMm: 3600,
+      consentPrivacy: true,
+      constructions: [
+        {
+          category: 'deck', categoryLabel: 'Terasa WoodCore®', profileId: 'wc-klasik-4000', wpcColor: 'oak',
+          shape: 'I', lengthMm: 6000, widthOrHeightMm: 3600,
+        },
+        {
+          category: 'fence-horiz', categoryLabel: 'Prečna ograja', profileId: 'wc-romb-67x26', wpcColor: 'amazon-wood',
+          shape: 'L', lengthMm: 8000, sideBMm: 3600, widthOrHeightMm: 1400, hasGate: true, gateWidthMm: 1000,
+        },
+      ],
+    },
+  });
+  const multiInq = rMulti.payload?.inquiry || {};
+  ok(
+    rMulti.code === 200 &&
+    Array.isArray(multiInq.constructions) && multiInq.constructions.length === 2 &&
+    multiInq.constructionsCount === 2 &&
+    multiInq.constructions[1].category === 'fence-horiz' &&
+    multiInq.constructions[1].shape === 'L' &&
+    multiInq.constructions[1].hasGate === true,
+    'združeni konfigurator: strežnik shrani obe konstrukciji v eno povpraševanje'
+  );
+
+  const rMultiBad = await callStore('POST', {}, {
+    action: 'inquiry.submit',
+    inquiry: {
+      customerName: 'Napačne Mere',
+      phone: '041 222 444',
+      category: 'deck', lengthMm: 6000, widthOrHeightMm: 3600, consentPrivacy: true,
+      constructions: [
+        { category: 'deck', lengthMm: 6000, widthOrHeightMm: 3600 },
+        { category: 'fence-horiz', lengthMm: 10, widthOrHeightMm: 1400 },
+      ],
+    },
+  });
+  ok(rMultiBad.code === 400, 'združeni konfigurator: strežnik zavrne dodatno konstrukcijo z neveljavnimi merami');
+
+  const rMultiMany = await callStore('POST', {}, {
+    action: 'inquiry.submit',
+    inquiry: {
+      customerName: 'Preveč Konstrukcij',
+      phone: '041 222 555',
+      category: 'deck', lengthMm: 6000, widthOrHeightMm: 3600, consentPrivacy: true,
+      constructions: Array.from({ length: 5 }, () => ({ category: 'deck', lengthMm: 6000, widthOrHeightMm: 3600 })),
+    },
+  });
+  ok(rMultiMany.code === 400, 'združeni konfigurator: strežnik omeji ponudbo na največ 4 konstrukcije');
+
   // Poskus prepisa obstoječega povpraševanja z isto oznako NE SME prepisati zapisa prve stranke
   const rCollision = await callStore('POST', {}, {
     action: 'inquiry.submit',
