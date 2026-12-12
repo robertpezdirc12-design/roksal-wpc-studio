@@ -257,7 +257,7 @@ console.log('\nH) UI zdravje: nič odrezanega, DOM pod nadzorom, dostopnost');
   const mob = await page.evaluate(async () => {
     let sw = document.documentElement.scrollWidth;
     const cw = document.documentElement.clientWidth;
-    for (let i = 0; i < 20 && sw > cw + 1; i++) {
+    for (let i = 0; i < 40 && sw > cw + 1; i++) {
       await new Promise(r => setTimeout(r, 100));
       sw = document.documentElement.scrollWidth;
     }
@@ -762,7 +762,7 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
     );
   }
 
-  // Deljiva povezava zahteva strežniško hrambo; brez baze je ne preizkušamo.
+  // IBAN in deljiva povezava zahtevata strežniško hrambo; brez baze ju ne preizkušamo.
   if (!dbDown) {
   // Isključno testni IBAN z veljavno kontrolno vsoto; ni bančni račun Roksala.
   await page.evaluate(() => {
@@ -774,6 +774,11 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   });
   await page.reload({ waitUntil: 'networkidle2', timeout: 60000 });
   await sleep(500);
+  // Po ponovnem nalaganju mora biti Studio spet poln (demo projekt se ne shranjuje na strežnik).
+  await page.evaluate(() => {
+    if (!document.querySelector('#bom-tbody tr')) document.getElementById('btn-demo')?.click();
+  });
+  await sleep(400);
   await click('.tab-btn[data-tab="out"]');
   await click('.osub[data-o="ex"]');
   await sleep(150);
