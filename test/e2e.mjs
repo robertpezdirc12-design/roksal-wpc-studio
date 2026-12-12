@@ -144,7 +144,7 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
     };
   });
   ok(
-    plankPhoneLegalPerf.planks === 7 && plankPhoneLegalPerf.catLinks === 4 && plankPhoneLegalPerf.phoneOk && plankPhoneLegalPerf.legalOk && plankPhoneLegalPerf.jsonLdOk && !plankPhoneLegalPerf.studioMainLoaded && plankPhoneLegalPerf.jsChunks <= 10,
+    plankPhoneLegalPerf.planks === 8 && plankPhoneLegalPerf.catLinks === 4 && plankPhoneLegalPerf.phoneOk && plankPhoneLegalPerf.legalOk && plankPhoneLegalPerf.jsonLdOk && !plankPhoneLegalPerf.studioMainLoaded && plankPhoneLegalPerf.jsChunks <= 10,
     `v2.0 vstopna stran /: brez CAD Studia (${plankPhoneLegalPerf.jsChunks} lahkih modulov namesto 48), prave <a href> kartice (4+8), kolofon MŠ 2238578000 / DDV SI46431829 in JSON-LD`
   );
 
@@ -1163,7 +1163,14 @@ if (dbDown) {
     return cp && !cp.hidden;
   }, { timeout: 15000 });
   // Kontaktni obrazec je 4. korak konfiguratorja (ne več na prvi strani).
-  await custPortalPage.evaluate(() => document.querySelector('#customer-portal [data-cp-step="4"]')?.click());
+  // Korak 4 ni več dosegljiv brez mer: najprej mere na koraku 3.
+  await custPortalPage.evaluate(async () => {
+    document.querySelector('#customer-portal [data-cp-step="3"]')?.click();
+    await new Promise(r => setTimeout(r, 250));
+    const set = (id, v) => { const n = document.getElementById(id); if (n) { n.value = v; n.dispatchEvent(new Event('change', { bubbles: true })); } };
+    set('cp-len', '6000'); set('cp-dim2', '1000');
+    document.querySelector('#customer-portal [data-cp-step="4"]')?.click();
+  });
   await custPortalPage.waitForFunction(() => !!document.getElementById('cp-name'), { timeout: 10000 });
   await sleep(150);
   const custIsolated = await custPortalPage.evaluate(() => {
@@ -1191,6 +1198,8 @@ if (dbDown) {
     if (sampChk) { sampChk.checked = true; sampChk.dispatchEvent(new Event('change', { bubbles: true })); }
     const bean = document.getElementById('cp-side-b');
     if (bean) { bean.value = '3400'; bean.dispatchEvent(new Event('change', { bubbles: true })); }
+    const set = (id, v) => { const n = document.getElementById(id); if (n) { n.value = v; n.dispatchEvent(new Event('change', { bubbles: true })); } };
+    set('cp-len', '7500'); set('cp-dim2', '1600'); set('cp-sample-addr', 'Prešernova 12, 4000 Kranj');
     const cp = document.getElementById('customer-portal');
     return !!document.getElementById('cp-side-b') && !!document.getElementById('cp-want-sample') && !/€|\bEUR\b/.test(cp?.textContent || '');
   });
