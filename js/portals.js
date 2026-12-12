@@ -1679,6 +1679,105 @@ function cpDimsComplete(st) {
   return true;
 }
 
+// --- Strožja, takojšnja validacija mer (UX poročilo: točka 3 + Error Log Napaka 2) ---
+// Sanitizira besedilo v številski niz: dovoli števke, eno decimalno piko in morebitni
+// začetni minus; vejico samodejno pretvori v piko (slovenski zapis decimalk 10,5 → 10.5).
+function cpSanitizeNumeric(raw) {
+  if (raw == null) return '';
+  let s = String(raw).replace(/,/g, '.');
+  s = s.replace(/[^\d.\-]/g, '');   // odstrani vse razen števk, pike in minusa
+  s = s.replace(/(?!^)-/g, '');     // minus velja samo na začetku
+  const parts = s.split('.');
+  if (parts.length > 2) s = parts[0] + '.' + parts.slice(1).join(''); // natanko ena decimalna pika
+  return s;
+}
+
+function cpMeasureErrorEl(input) {
+  const id = input.getAttribute('aria-describedby');
+  return id ? document.getElementById(id) : null;
+}
+
+function cpReadLiveNum(id, fallback) {
+  const v = el(id)?.value;
+  const n = v != null && v !== '' ? Number(cpSanitizeNumeric(v)) : NaN;
+  return Number.isFinite(n) ? n : (+fallback || 0);
+}
+
+function cpValidateMeasure(input, force) {
+  const errEl = cpMeasureErrorEl(input);
+  const min = parseFloat(input.getAttribute('min'));
+  const max = parseFloat(input.getAttribute('max'));
+  const required = !input.hasAttribute('optional');
+  const label = (input.getAttribute('data-label') || input.getAttribute('aria-label') || 'Vrednost')
+    .replace(/\*/g, '').replace(/\(mm\)/g, '').replace(/\(m\)/g, '').trim();
+  const raw = (input.value || '').trim();
+  const setErr = (msg) => {
+    if (errEl) { errEl.textContent = msg || ''; errEl.hidden = !msg; }
+    if (msg) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+  };
+  if (raw === '') {
+    if (force && required) setErr(`${label}: vpišite število.`); else setErr('');
+    cpUpdateExtremeWarn();
+    return;
+  }
+  const num = Number(raw);
+  if (!Number.isFinite(num)) { setErr('Vnesite samo število.'); cpUpdateExtremeWarn(); return; }
+  if (Number.isFinite(min) && num < min) { setErr(`Najmanj ${min} mm.`); cpUpdateExtremeWarn(); return; }
+  if (Number.isFinite(max) && num > max) { setErr(`Največ ${max} mm.`); cpUpdateExtremeWarn(); return; }
+  setErr('');
+  cpUpdateExtremeWarn();
+}
+
+// Priklopi takojšnjo validacijo na vsa merilna polja (.cp-measure) znotraj danega območja.
+function cpBindMeasureInputs(scope) {
+  const root = scope || document;
+  root.querySelectorAll('input.cp-measure').forEach((input) => {
+    const onInput = () => {
+      const cleaned = cpSanitizeNumeric(input.value);
+      if (cleaned !== input.value) {
+        const pos = input.selectionStart;
+        input.value = cleaned;
+        try { if (pos != null) input.setSelectionRange(pos, pos); } catch (e) { /* tiho */ }
+      }
+      cpValidateMeasure(input, false);
+    };
+    input.addEventListener('input', onInput);
+    input.addEventListener('blur', () => cpValidateMeasure(input, true));
+  });
+}
+
+// Mehka (ne-blokirajoča) opozorila za ekstremne mere, da uporabnik ne "zamrzne" pri 0×0 ali 100×100 m.
+function cpUpdateExtremeWarn() {
+  const note = document.getElementById('cp-dim-soft-warn');
+  if (!note) return;
+  const L = cpReadLiveNum('cp-len', _cpState.lengthMm);
+  const W = cpReadLiveNum('cp-dim2', _cpState.widthOrHeightMm);
+  const SB = cpReadLiveNum('cp-side-b', _cpState.sideBMm);
+  const SC = cpReadLiveNum('cp-side-c', _cpState.sideCMm);
+  let warn = '';
+  const cat = _cpState.category;
+  if (cat === 'deck' || cat === 'facade' || cat === 'soffit') {
+    const area = (L / 1000) * (W / 1000);
+    if (area > 250) warn = `Navajanje tako velike površine (${area.toFixed(0)} m²): za individualno ponudbo oddajte povpraševanje, svetovalec vas pokliče v 1–2 delovnih dneh.`;
+  } else if (isFenceCategory(cat)) {
+    const shape = _cpState.shape || 'I';
+    const total = L + (shape === 'L' || shape === 'U' ? SB : 0) + (shape === 'U' ? SC : 0);
+    if (total > 60000) warn = `Navajanje tako dolge ograje (${(total / 1000).toFixed(0)} m): za individualno ponudbo oddajte povpraševanje, svetovalec vas pokliče v 1–2 delovnih dneh.`;
+  }
+  note.textContent = warn;
+  note.hidden = !warn;
+}
+
+// Debounce za shranjevanje osnutka (UX poročilo: Error Log Napaka 1 – prepreči prekrivanje
+// zaporednih zapisov v shrambo/zaledje pri hitrem klikanju Nazaj/Naprej "potrdi mere").
+let _cpSaveTimer = null, _cpSaveLast = 0;
+function cpDebouncedSave() {
+  const now = Date.now();
+  if (now - _cpSaveLast >= 150) { _cpSaveLast = now; saveCustomerDraft(); }
+  if (_cpSaveTimer) clearTimeout(_cpSaveTimer);
+  _cpSaveTimer = setTimeout(() => { _cpSaveTimer = null; _cpSaveLast = Date.now(); saveCustomerDraft(); }, 220);
+}
+
 async function compressSitePhotoFile(file) {
   if (!file || !/^image\/(jpeg|png|webp)$/i.test(file.type)) {
     toast('Nepodprta datoteka. Izberite fotografijo JPG, PNG ali WebP.');
@@ -2813,12 +2912,13 @@ function renderPromoHomeHTML() {
       <div class="cp-lp-hero__copy">
         <p class="cp-lp-kicker">Roksal d.o.o. · Kranj · 15 let pisne garancije</p>
         <h1>Terasa, ograja ali fasada po meri — izris in ponudba v 1–2 delovnih dneh</h1>
-        <p class="cp-lp-lead">WoodCore® lesni kompozit, ki ne potrebuje barvanja ne oljenja. Vnesete mere in izberete odtenek, mi pripravimo izračun z optimalnim razrezom, kontrolno izmero in montažo lastne ekipe.</p>
+        <p class="cp-lp-lead">WoodCore® lesni kompozit brez barvanja in oljenja. Vnesite mere in izberite odtenek — mi izračunamo optimalen razrez in pripravimo ponudbo v 1–2 dneh.</p>
         <div class="cp-lp-actions">
           <a href="/izris" class="btn primary" id="cp-hero-start">Začni brezplačen izris</a>
           <a href="#cp-colors-sec" class="cp-lp-link" id="cp-hero-samples">Izberi odtenek in vzorec →</a>
           ${cpResumeDraftAvailable() ? `<a href="/izris" class="cp-lp-link" id="cp-hero-resume" style="border:1px dashed #94a3b8;padding:10px 14px;border-radius:10px">↩ Nadaljuj zadnji izris</a>` : ''}
         </div>
+        <p class="cp-lp-path">Tri koraki do ponudbe: <b>izberi konstrukcijo</b> → <b>vnesi mere</b> → <b>prejmi ponudbo v 1–2 dneh</b>. Brez registracije.</p>
         <ul class="cp-lp-proof">
           <li>Brezplačen izris in vzorec po pošti</li>
           <li>Brez registracije in brez obveznosti</li>
@@ -2856,7 +2956,7 @@ function renderPromoHomeHTML() {
           </span>
           <span class="cp-lp-card__body">
             <b>WPC terase po meri</b>
-            <small>Kombinacija palic 4,0 m + 2,2 m za minimalen odpad, skrito INOX vijačenje in protizdrsna površina za bazene, vrtove in balkone.</small>
+            <small>Palice 4,0 + 2,2 m za minimalen odpad, skrito INOX vijačenje, protizdrsna površina za bazene in balkone.</small>
             <em>Izriši teraso →</em>
           </span>
         </a>
@@ -2867,7 +2967,7 @@ function renderPromoHomeHTML() {
           </span>
           <span class="cp-lp-card__body">
             <b>Prečne in lomljene L/U ograje</b>
-            <small>Ravna, L ali U postavitev z vrati. Notranja aluminijasta ojačitev preprečuje krivljenje do razpona 1,8 m — tudi na obstoječe stebričke.</small>
+            <small>Ravna, L ali U postavitev z vrati; ALU ojačitev preprečuje krivljenje do 1,8 m.</small>
             <em>Izriši prečno ograjo →</em>
           </span>
         </a>
@@ -2878,7 +2978,7 @@ function renderPromoHomeHTML() {
           </span>
           <span class="cp-lp-card__body">
             <b>Pokončne ograje in vrata</b>
-            <small>Masivni polni profili brez votlih komor, enako obdelani z obeh strani, z aluminijastim ročajem in prehodnimi vrati po meri.</small>
+            <small>Masivni polni profili brez votlih komor, enako obdelani z obeh strani, z ALU ročajem in vrati po meri.</small>
             <em>Izriši pokončno ograjo →</em>
           </span>
         </a>
@@ -2889,7 +2989,7 @@ function renderPromoHomeHTML() {
           </span>
           <span class="cp-lp-card__body">
             <b>Prezračevane fasade in stropi</b>
-            <small>Arhitekturni 3D profili z ALU ojačitvijo za fasadne poudarke, nadstreške, letne kuhinje in stropne opaže brez vzdrževanja.</small>
+            <small>Arhitekturni 3D profili z ALU ojačitvijo za fasade, nadstreške in stropne opaže brez vzdrževanja.</small>
             <em>Izriši fasado →</em>
           </span>
         </a>
@@ -3099,7 +3199,7 @@ function renderPromoHomeHTML() {
           <p>Ponudba v 1–2 delovnih dneh, brez obveznosti. Vzorec odtenka pošljemo po pošti.</p>
         </div>
         <div class="cp-lp-cta__actions">
-          <a href="/izris" class="cp-lp-cta__btn">Začni izris →</a>
+          <a href="/izris" class="cp-lp-cta__btn">Konfigurator: izračunaj ceno →</a>
           <a href="tel:+38664123020" class="cp-lp-cta__tel">064 123 020</a>
         </div>
       </div>
@@ -3303,7 +3403,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       return `<div style="margin-top:10px">
         <div class="cp-step-label" style="margin-top:0;font-size:12px">${perSeg ? 'Višinska razlika po segmentih' : label}</div>
         <div class="row" style="gap:10px;flex-wrap:wrap">
-          ${segs.map(seg => `<label style="display:block;max-width:220px" for="${seg.id}">${perSeg ? `Stranica ${seg.k} (mm)` : label}<input id="${seg.id}" type="number" min="0" max="5000" step="10" value="${esc(seg.val)}"></label>`).join('')}
+          ${segs.map(seg => `<label style="display:block;max-width:220px" for="${seg.id}">${perSeg ? `Stranica ${seg.k} (mm)` : label}<input id="${seg.id}" type="text" inputmode="decimal" class="cp-measure" data-label="Naklon/stopnica" min="0" max="5000" step="10" value="${esc(seg.val)}"></label>`).join('')}
         </div>
         <p class="cp-microcopy">${_cpState.terrain === 'steps' ? 'Za stopnice vpiši višinsko razliko posamezne stranice (orientacijsko). ' : 'Za naklon vpiši višinsko razliko posamezne stranice (orientacijsko). '}${perSeg ? 'Vsaka stranica L/U je lahko drugačna. ' : ''}Končno izmero potrdimo na ogledu.</p>
       </div>`;
@@ -3319,22 +3419,24 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     </div>
     <div class="row" style="gap:10px;margin-top:8px;flex-wrap:wrap">
       <label class="grow" for="cp-len">${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? 'Stranica A (mm) *' : 'Dolžina (mm) *'} ${+_cpState.lengthMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.lengthMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
-        <input id="cp-len" type="number" required min="300" max="100000" step="100" value="${esc(_cpState.lengthMm)}" placeholder="npr. ${cat.defL} (${(cat.defL / 1000).toFixed(1).replace('.', ',')} m)" aria-describedby="cp-err-len">
+        <input id="cp-len" type="text" inputmode="decimal" class="cp-measure" data-label="Dolžina" required min="300" max="100000" step="100" value="${esc(_cpState.lengthMm)}" placeholder="npr. ${cat.defL} (${(cat.defL / 1000).toFixed(1).replace('.', ',')} m)" aria-describedby="cp-err-len">
         <span class="cp-field-err" id="cp-err-len" role="alert" aria-live="polite"></span>
       </label>
       <label class="grow" for="cp-side-b"${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'}>Stranica B (mm) * ${+_cpState.sideBMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideBMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
-        <input id="cp-side-b"${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'} type="number" required min="300" max="100000" step="100" value="${esc(_cpState.sideBMm)}" placeholder="npr. 3600 (3,6 m)" aria-describedby="cp-err-side-b">
+        <input id="cp-side-b"${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'} type="text" inputmode="decimal" class="cp-measure" data-label="Stranica B" required min="300" max="100000" step="100" value="${esc(_cpState.sideBMm)}" placeholder="npr. 3600 (3,6 m)" aria-describedby="cp-err-side-b">
         <span class="cp-field-err" id="cp-err-side-b" role="alert" aria-live="polite"></span>
       </label>
       <label class="grow" for="cp-side-c"${isFence && _cpState.shape === 'U' ? '' : ' hidden'}>Stranica C (mm) * ${+_cpState.sideCMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideCMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
-        <input id="cp-side-c"${isFence && _cpState.shape === 'U' ? '' : ' hidden'} type="number" required min="300" max="100000" step="100" value="${esc(_cpState.sideCMm)}" placeholder="npr. 5000 (5,0 m)" aria-describedby="cp-err-side-c">
+        <input id="cp-side-c"${isFence && _cpState.shape === 'U' ? '' : ' hidden'} type="text" inputmode="decimal" class="cp-measure" data-label="Stranica C" required min="300" max="100000" step="100" value="${esc(_cpState.sideCMm)}" placeholder="npr. 5000 (5,0 m)" aria-describedby="cp-err-side-c">
         <span class="cp-field-err" id="cp-err-side-c" role="alert" aria-live="polite"></span>
       </label>
       <label class="grow" for="cp-dim2">${esc(cat.dim2)} * ${+_cpState.widthOrHeightMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.widthOrHeightMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''} <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: višina" title="Pomoč">?</button>
-        <input id="cp-dim2" type="number" required min="300" max="50000" step="50" value="${esc(_cpState.widthOrHeightMm)}" placeholder="npr. ${cat.defW} (${(cat.defW / 1000).toFixed(1).replace('.', ',')} m)" aria-describedby="cp-err-dim2">
+        <input id="cp-dim2" type="text" inputmode="decimal" class="cp-measure" data-label="${isFence ? 'Višina' : 'Širina'}" required min="300" max="50000" step="50" value="${esc(_cpState.widthOrHeightMm)}" placeholder="npr. ${cat.defW} (${(cat.defW / 1000).toFixed(1).replace('.', ',')} m)" aria-describedby="cp-err-dim2">
         <span class="cp-field-err" id="cp-err-dim2" role="alert" aria-live="polite"></span>
       </label>
     </div>
+
+    <div id="cp-dim-soft-warn" class="cp-soft-warn" role="status" aria-live="polite" hidden></div>
 
     ${isFence ? (() => {
       const _info = fenceSegmentsInfo(_cpState);
@@ -3362,7 +3464,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         const bcIsCustom = segBCVal >= 1;
         const widthInputs = Array.from({length: seg.bays}).map((_, i) => {
           const w = (seg.bayWidths && seg.bayWidths[i]) ? seg.bayWidths[i] : seg.bayW;
-          return `<label class="cp-bayw"><span>P${i+1}</span><input type="number" min="200" max="6000" step="10" value="${Math.round(w)}" data-cp-baywidth="${seg.idx}" data-cp-baywidth-idx="${i}" style="width:78px"></label>`;
+          return `<label class="cp-bayw"><span>P${i+1}</span><input type="text" inputmode="decimal" class="cp-measure" data-label="Širina polja" min="200" max="6000" step="10" value="${Math.round(w)}" data-cp-baywidth="${seg.idx}" data-cp-baywidth-idx="${i}" style="width:78px"></label>`;
         }).join('');
         const _advOpen = bcIsCustom || hIsCustom || !!seg.customWidths;
         return `<div class="cp-seg-block">
@@ -3372,7 +3474,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           </div>
           <div class="cp-seg-controls" aria-label="Nastavitve ${segLabel}" style="gap:10px;align-items:flex-end">
             <label class="cp-seg-ctrl">Dolžina (mm)
-              <input type="number" min="300" max="100000" step="50" value="${Math.round(seg.len)}" data-cp-seg-len="${seg.idx}" data-cp-seg-key="${segLenKey}" style="width:110px">
+              <input type="text" inputmode="decimal" class="cp-measure" data-label="Dolžina" min="300" max="100000" step="50" value="${Math.round(seg.len)}" data-cp-seg-len="${seg.idx}" data-cp-seg-key="${segLenKey}" style="width:110px">
             </label>
             <span class="muted" style="font-size:12px;padding-bottom:8px">Višina/število polj: ${_advOpen ? 'prilagojeno' : 'samodejno'}.</span>
           </div>
@@ -3381,7 +3483,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
             <summary>Prilagodi polja / višino (napredno) ${_advOpen ? '<em>· prilagojeno</em>' : '<span class="muted">· samodejno</span>'}</summary>
             <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
               <label class="cp-seg-ctrl">Višina (mm)
-                <input type="number" min="400" max="4000" step="50" value="${Math.round(shownH)}" data-cp-seg-height="${seg.idx}" placeholder="${globalH}" style="width:100px">
+                <input type="text" inputmode="decimal" class="cp-measure" data-label="Višina" min="400" max="4000" step="50" value="${Math.round(shownH)}" data-cp-seg-height="${seg.idx}" placeholder="${globalH}" style="width:100px">
               </label>
               <label class="cp-seg-ctrl">Št. polj
                 <div class="cp-seg-bays">
@@ -3408,7 +3510,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       <h3>Polja in vrata</h3>
       <div class="row" style="align-items:flex-end">
         <label class="chk-inline" for="cp-has-gate" style="margin-top:6px"><input type="checkbox" id="cp-has-gate" ${_cpState.hasGate ? 'checked' : ''}> Vključi prehodna vrata</label>
-        ${_cpState.hasGate ? `<label for="cp-gate-width">Širina vrat (mm)<input id="cp-gate-width" type="number" min="600" max="4000" step="50" value="${_cpState.gateWidthMm || 1000}" style="width:110px"></label>
+        ${_cpState.hasGate ? `<label for="cp-gate-width">Širina vrat (mm)<input id="cp-gate-width" type="text" inputmode="decimal" class="cp-measure" data-label="Širina vrat" min="600" max="4000" step="50" value="${_cpState.gateWidthMm || 1000}" style="width:110px"></label>
         <label for="cp-gate-type">Tip vrat
           <select id="cp-gate-type" style="min-width:150px">
             <option value="walk" ${(_cpState.gateType||'walk')==='walk'?'selected':''}>Enokrilna / peš</option>
@@ -3580,9 +3682,9 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <button type="button" class="cp-editor-tool cp-editor-tool-muted" id="cp-redo-toolbar" ${(_cpState._redo && _cpState._redo.length) ? '' : 'disabled'} title="Uveljavi" aria-label="Uveljavi">↷</button>
           ${segKeys.length > 1 ? `<span class="cp-editor-seg-wrap" aria-label="Izbrana stranica"><span class="cp-editor-tools-label">Stranica:</span>${segKeys.map((k,i)=>{ const lv=+_cpState[_edLenKeys[i]]||0; const m = lv>=1000 ? (lv/1000).toFixed(lv%1000===0?0:1).replace('.',',')+'m' : (lv>0?Math.round(lv)+'mm':''); return `<button type="button" class="cp-editor-seg ${i===editorSeg?'active':''}" data-cp-editor-seg="${i}" aria-pressed="${i===editorSeg?'true':'false'}" title="Stranica ${k}${lv?` · ${Math.round(lv)} mm`:''}">${k}${m?` <span class="cp-editor-seg-dim">${m}</span>`:''}</button>`; }).join('')}</span>` : ''}
           ${step === 3 ? `<span class="cp-editor-quick-group">
-            <label class="cp-editor-quick-h" title="Dolžina izbrane stranice (mm)">Dolžina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input id="cp-editor-seg-len" type="number" min="300" max="100000" step="10" value="${_edCurLen || ''}" data-cp-editor-seg-len="${editorSeg}" aria-label="Dolžina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>
-            <label class="cp-editor-quick-h" title="Višina izbrane stranice (mm)">Višina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input type="number" min="400" max="4000" step="50" value="${_edCurSegH}" data-cp-seg-height="${editorSeg}" aria-label="Višina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>
-            ${_edTerrainIsSlope ? `<label class="cp-editor-quick-h" title="Naklon/stopnica za izbrano stranico (mm)">Δ ${segKeys.length>1 ? segKeys[editorSeg] : 'teren'} <input id="cp-editor-terrain-delta" type="number" min="0" max="5000" step="10" value="${_edCurDelta}" data-cp-editor-terrain-delta="${editorSeg}" aria-label="Naklon stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>` : ''}
+            <label class="cp-editor-quick-h" title="Dolžina izbrane stranice (mm)">Dolžina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input id="cp-editor-seg-len" type="text" inputmode="decimal" class="cp-measure" data-label="Dolžina" min="300" max="100000" step="10" value="${_edCurLen || ''}" data-cp-editor-seg-len="${editorSeg}" aria-label="Dolžina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>
+            <label class="cp-editor-quick-h" title="Višina izbrane stranice (mm)">Višina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input type="text" inputmode="decimal" class="cp-measure" data-label="Višina" min="400" max="4000" step="50" value="${_edCurSegH}" data-cp-seg-height="${editorSeg}" aria-label="Višina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>
+            ${_edTerrainIsSlope ? `<label class="cp-editor-quick-h" title="Naklon/stopnica za izbrano stranico (mm)">Δ ${segKeys.length>1 ? segKeys[editorSeg] : 'teren'} <input id="cp-editor-terrain-delta" type="text" inputmode="decimal" class="cp-measure" data-label="Naklon/stopnica" min="0" max="5000" step="10" value="${_edCurDelta}" data-cp-editor-terrain-delta="${editorSeg}" aria-label="Naklon stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>` : ''}
             ${et === 'gate' ? `<label class="cp-editor-quick-h" title="Vključi ali izključi vrata"><input id="cp-editor-gate-on" type="checkbox" ${_cpState.hasGate ? 'checked' : ''} aria-label="Vrata vključena"> Vrata vklop</label>${_cpState.hasGate ? `<label class="cp-editor-quick-h" title="Širina vrat (mm)">Širina <input id="cp-editor-gate-width" type="number" min="600" max="4000" step="50" value="${_edGateW}" aria-label="Širina vrat (mm)"><span>mm</span></label><label class="cp-editor-quick-h" title="Tip vrat">Tip <select id="cp-editor-gate-type" aria-label="Tip vrat"><option value="walk" ${(_cpState.gateType||'walk')==='walk'?'selected':''}>Enokrilna/peš</option><option value="drive" ${_cpState.gateType==='drive'?'selected':''}>Dvokrilna/vozna</option></select></label><label class="cp-editor-quick-h" title="Smer odpiranja vrat">Odpiranje <select id="cp-editor-gate-hinge" aria-label="Odpiranje vrat"><option value="left" ${(_cpState.gateHinge||'left')==='left'?'selected':''}>Levo</option><option value="right" ${_cpState.gateHinge==='right'?'selected':''}>Desno</option></select></label>` : ''}` : ''}
           </span>` : ''}
         </div>
@@ -3598,7 +3700,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         ${body}
         ${nav}
         ${actions}
-        ${_cpState.submittedInquiry ? `<div class="cp-success-box" id="cp-success-box" role="status" aria-live="polite"> <b>✓ Povpraševanje ${esc(_cpState.submittedInquiry.id)} je potrjeno v Pisarni Roksal Kranj!</b> <div>Hvala, ${esc(_cpState.submittedInquiry.customerName)}. Naša ekipa bo izračunala optimalen razrez in vam v 1–2 delovnih dneh poslala uradno ponudbo${_cpState.submittedInquiry.wantSample ? ' ter odposlala vzorec izbrane barve' : ''}${_cpState.submittedInquiry.hasSitePhoto || _cpState.submittedInquiry.sitePhotoDataUrl ? ' in pripravila fotomontažo na vaši fotografiji' : ''}.</div> <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"> <a href="/ponudba/${encodeURIComponent(_cpState.submittedInquiry.id)}" class="btn small" id="cp-track-submitted">Spremljaj status (${esc(_cpState.submittedInquiry.id)})</a> <button type="button" class="btn small" id="cp-print-spec-done">Natisni povzetek</button> </div> </div>` : ''}
+        ${_cpState.submittedInquiry ? `<div class="cp-success-box" id="cp-success-box" role="status" aria-live="polite"> <b>✓ Povpraševanje ${esc(_cpState.submittedInquiry.id)} je potrjeno v Pisarni Roksal Kranj!</b> <div>Hvala, ${esc(_cpState.submittedInquiry.customerName)}. Naša ekipa bo izračunala optimalen razrez in vam v 1–2 delovnih dneh poslala uradno ponudbo${_cpState.submittedInquiry.wantSample ? ' ter odposlala vzorec izbrane barve' : ''}${_cpState.submittedInquiry.hasSitePhoto || _cpState.submittedInquiry.sitePhotoDataUrl ? ' in pripravila fotomontažo na vaši fotografiji' : ''}.</div> <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"> <a href="/ponudba/${encodeURIComponent(_cpState.submittedInquiry.id)}" class="btn small" id="cp-track-submitted">Spremljaj status (${esc(_cpState.submittedInquiry.id)})</a> <button type="button" class="btn small" id="cp-print-spec-done">Natisni povzetek</button> <button type="button" class="btn small" id="cp-add-another">+ Dodaj še eno konstrukcijo</button> </div> </div>` : ''}
       </div>
 
       <div class="cp-preview-card">
@@ -4053,9 +4155,11 @@ function renderCustomerPortal() {
       </div>
     </div>
     ${renderPrivacyModalHTML()}
-    ${_cpState.tab === 'home' ? `<div class="cp-mobile-sticky" aria-label="Hitri mobilni ukrepi"><a href="/izris" class="cp-sticky-cta" id="cp-sticky-start">Začni izris →</a><a href="tel:+38664123020" class="cp-sticky-call" aria-label="Pokliči 064 123 020">📞 064 123 020</a></div>` : ''}
+    ${_cpState.tab === 'home' ? `<div class="cp-mobile-sticky" aria-label="Hitri mobilni ukrepi"><a href="/izris" class="cp-sticky-cta" id="cp-sticky-start">Konfigurator: izračunaj ceno →</a><a href="tel:+38664123020" class="cp-sticky-call" aria-label="Pokliči 064 123 020">📞 064 123 020</a></div>` : ''}
     </div>
   `;
+  cpBindMeasureInputs(host);
+  cpUpdateExtremeWarn();
   el('cp-brand-home')?.addEventListener('click', (ev) => {
     if (!isPlainLeftClick(ev)) return;
     ev.preventDefault();
@@ -4351,6 +4455,25 @@ function renderCustomerPortal() {
   }));
   el('cp-print-spec')?.addEventListener('click', () => { saveCustomerDraft(); printCustomerSpecSheet(); });
   el('cp-print-spec-done')?.addEventListener('click', () => { saveCustomerDraft(); printCustomerSpecSheet(); });
+  // Povpraševanje je oddano – stranka lahko v enakem procesu doda še eno konstrukcijo
+  // (teraso + ograjo/fasado) brez ponovnega vnašanja kontaktnih podatkov (UX poročilo: točka 2).
+  el('cp-add-another')?.addEventListener('click', () => {
+    const keep = {
+      draftName: _cpState.draftName, draftPhone: _cpState.draftPhone, draftEmail: _cpState.draftEmail,
+      draftLoc: _cpState.draftLoc, draftSampleAddr: _cpState.draftSampleAddr, draftNote: _cpState.draftNote,
+      delivery: _cpState.delivery, consentPrivacy: _cpState.consentPrivacy, wantSample: _cpState.wantSample,
+    };
+    cpResetConfig();
+    Object.assign(_cpState, keep);
+    _cpState.wizardStep = 1;
+    _cpState.submitStep = 1;
+    _cpState.submittedInquiry = null;
+    _cpState.submitErrorMsg = '';
+    _cpState.submitFailed = false;
+    cpSaveDraft();
+    renderCustomerPortal();
+    toast('Dodajte še eno konstrukcijo – kontaktni podatki so shranjeni.');
+  });
   el('cp-track-submitted')?.addEventListener('click', (ev) => {
     if (!isPlainLeftClick(ev)) return;
     ev.preventDefault();
@@ -4361,8 +4484,9 @@ function renderCustomerPortal() {
     if (ev.key === 'Enter') openQuoteByCodeOrToken(el('cp-quote-input')?.value || '');
   });
 
-  // Clear per-field errors on input (K2)
-  ['cp-name', 'cp-phone', 'cp-email', 'cp-len', 'cp-dim2', 'cp-side-b', 'cp-side-c'].forEach((fid) => {
+  // Clear per-field errors on input (K2). Merilna polja (cp-len, cp-dim2, cp-side-b/c)
+  // so izvzeta: tam takojšnjo validacijo upravlja cpBindMeasureInputs (samo počisti, če je veljavno).
+  ['cp-name', 'cp-phone', 'cp-email'].forEach((fid) => {
     el(fid)?.addEventListener('input', () => {
       const errEl = el('cp-err-' + fid.replace('cp-', ''));
       if (errEl) { errEl.textContent = ''; errEl.hidden = true; }
@@ -4439,7 +4563,7 @@ function renderCustomerPortal() {
     setTimeout(afterRender, 60);
   }));
   el('cp-step-next')?.addEventListener('click', () => {
-    saveCustomerDraft();
+    cpDebouncedSave();
     const setFieldErr = (fieldId, msg = '') => { const errEl = el('cp-err-' + fieldId.replace('cp-', '')); if (errEl) { errEl.textContent = msg; errEl.hidden = !msg; } const inp = el(fieldId); if (inp) { if (msg) inp.setAttribute('aria-invalid','true'); else inp.removeAttribute('aria-invalid'); } };
     const isFence = isFenceCategory(_cpState.category);
     const shape = isFence ? (_cpState.shape || 'I') : 'I';
@@ -4525,9 +4649,9 @@ function renderCustomerPortal() {
     renderCustomerPortal();
   });
   el('cp-step-prev')?.addEventListener('click', () => {
-    if (_cpState.wizardStep === 4 && (_cpState.submitStep || 1) === 2) { _cpState.submitStep = 1; saveCustomerDraft(); renderCustomerPortal(); return; }
+    if (_cpState.wizardStep === 4 && (_cpState.submitStep || 1) === 2) { _cpState.submitStep = 1; cpDebouncedSave(); renderCustomerPortal(); return; }
     _cpState.wizardStep = Math.max(1, (_cpState.wizardStep || 1) - 1);
-    saveCustomerDraft();
+    cpDebouncedSave();
     renderCustomerPortal();
   });
   el('cp-submit-back')?.addEventListener('click', () => { _cpState.submitStep = 1; saveCustomerDraft(); renderCustomerPortal(); });
