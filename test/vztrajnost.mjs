@@ -159,5 +159,30 @@ console.log('7) IndexedDB primarno: shranjevanje preživi polno kvoto localStora
   quotaFull = false;
 }
 
+// ================= 8. Novejši zapis zmaga (star LS ne povozi čistega IDB) =================
+console.log('8) Novejši zapis zmaga: čist projekt iz IndexedDB povozi star localStorage');
+{
+  const key = 'roksal-wpc-studio-v1';
+  const oldDirty = newState(); oldDirty.project.name = 'STAR DEMO PROJEKT';
+  store.set(key, JSON.stringify(oldDirty)); // brez časovnega žiga (star zapis)
+  const clean = newState(); clean.project.name = 'ČIST PROJEKT POV-8737C236';
+  clean._savedAt = Date.now() + 10000;
+  // idbData iz razdelka 7 ni v dosegu; zapišemo prek saveLocal v IDB in LS nato povozimo s starim.
+  setState(newState()); state.project.name = 'ČIST PROJEKT POV-8737C236';
+  quotaFull = false; saveLocal(); await sleep(550);
+  store.set(key, JSON.stringify(oldDirty)); // LS obdrži star umazan projekt (kvota)
+  setState(newState());
+  loadLocal();
+  await sleep(200);
+  ok(state.project.name === 'ČIST PROJEKT POV-8737C236',
+    `novejši čist projekt iz IndexedDB povozi star localStorage (dobil: ${state.project.name})`);
+  // Ob polni kvoti se zastarel LS zapis odstrani, da ne povozi novejšega.
+  quotaFull = true;
+  state.project.name = 'NOV ČIST PROJEKT';
+  saveLocal(); await sleep(550);
+  ok(!store.has(key), 'polna kvota: zastarel localStorage zapis odstranjen');
+  quotaFull = false;
+}
+
 console.log(failed ? `NAPAKE: ${failed} / ${checks}` : `TEST VZTRAJNOSTI: vseh ${checks} kontrol uspešnih (shranjevanje + kopije + IndexedDB)`);
 process.exit(failed ? 1 : 0);
