@@ -9,6 +9,7 @@ import { DISCLAIMER, DISCL_SHORT } from './norms.js';
 import { qrSVG } from './qr.js';
 import { buildGLBBytes, zipStoreAlignedBytes, buildUSDA } from './export.js';
 import { appendOpLog } from './sync.js';
+import { toast } from './measure.js';
 
 function b64(bytes) {
   let s = '';
