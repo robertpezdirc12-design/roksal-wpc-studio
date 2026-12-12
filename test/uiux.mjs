@@ -1606,6 +1606,11 @@ console.log('REGRESIJA: izris portala za stranke');
   ok(!!host.querySelector('h1'), 'home: vsebuje H1 (promocijska stran se izriše)');
   ok(host.querySelectorAll('section').length >= 5, 'home: vsaj 5 sekcij (najdenih ' + host.querySelectorAll('section').length + ')');
   ok(host.querySelectorAll('img').length >= 5, 'home: vsaj 5 slik (najdenih ' + host.querySelectorAll('img').length + ')');
+  const heroImage = host.querySelector('.cp-lp-hero__media img');
+  ok(heroImage?.srcset.includes('hero-sunrose7-640.webp 640w')
+    && heroImage?.sizes.includes('50vw')
+    && /imagesrcset="[^"]*hero-sunrose7-640\.webp 640w/.test(html),
+    'hero: odzivna slika in ustrezni preload za manjši prenos na mobilnih zaslonih');
   const appCss = readFileSync('css/app.css', 'utf8');
   ok(!appCss.includes('.cp-lp-hero__media { order: -1; }'),
     'mobilni vrstni red: naslov in opis ostaneta pred hero fotografijo');

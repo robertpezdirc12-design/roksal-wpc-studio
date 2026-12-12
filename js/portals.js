@@ -2718,7 +2718,7 @@ function renderPromoHomeHTML() {
   return `
     <section class="cp-lp-hero" aria-label="Roksal WoodCore – terase, ograje in fasade">
       <figure class="cp-lp-hero__media">
-        <img src="/docs/photos/hero-sunrose7.webp" alt="Izvedba WoodCore WPC terase ob bazenu – Boutique Hotel Sunrose 7 v Bohinju (odtenek Rustic Oak)" width="1280" height="800" fetchpriority="high" decoding="async">
+        <img src="/docs/photos/hero-sunrose7.webp" srcset="/docs/photos/hero-sunrose7-640.webp 640w, /docs/photos/hero-sunrose7.webp 1280w" sizes="(max-width: 700px) calc(100vw - 44px), 50vw" alt="Izvedba WoodCore WPC terase ob bazenu – Boutique Hotel Sunrose 7 v Bohinju (odtenek Rustic Oak)" width="1280" height="800" fetchpriority="high" decoding="async">
         <figcaption>Lastna izvedba · Boutique Hotel Sunrose 7, Bohinj · WoodCore® Rustic oak</figcaption>
       </figure>
       <div class="cp-lp-hero__copy">
