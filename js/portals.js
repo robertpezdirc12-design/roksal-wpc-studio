@@ -1073,8 +1073,9 @@ export async function updateOfficeInquiryStatus(id, patch = {}) {
       headers: portalAuthHeaders(),
       body: JSON.stringify({ action: 'inquiry.status', id: cleanId, ...patch }),
     });
+    const j = await r.json().catch(() => ({}));
     bus.emit('portal-data-change');
-    return r.ok;
+    return r.ok && j.ok !== false;
   } catch (e) {
     bus.emit('portal-data-change');
     return false;
@@ -1143,6 +1144,13 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
     || Object.values(state.models || {}).some((model) => (model?.elements || []).length > 0);
   if (hasWork && typeof window !== 'undefined'
     && !window.confirm(`Uvoz povpraševanja ${inq.id} bo zamenjal trenutno odprt projekt. Nadaljevati?`)) return;
+  // Status najprej: če generiranje modela spodaj spodleti, povpraševanje vseeno
+  // ne sme ostati NOVO, pisarna pa mora videti, ali je strežnik potrdil spremembo.
+  if (!inq.status || inq.status === 'novo') {
+    const accepted = await updateOfficeInquiryStatus(inq.id, { status: 'v obdelavi' });
+    if (accepted) inq.status = 'v obdelavi';
+    else toast(`Opozorilo: statusa povpraševanja ${inq.id} ni bilo mogoče spremeniti v »v obdelavi«.`);
+  }
   state.project.name = `${inq.categoryLabel || 'WPC'} – ${inq.customerName}`;
   state.project.client = inq.customerName || '';
   state.project.clientEmail = inq.verifiedEmail || inq.email || '';
@@ -1271,10 +1279,6 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
       kind: pvKind,
     };
   }
-
-  // Označi povpraševanje kot prevzeto v obdelavo (če še ni v kasnejši fazi)
-  const nextStatus = (!inq.status || inq.status === 'novo') ? 'v obdelavi' : inq.status;
-  await updateOfficeInquiryStatus(inq.id, { status: nextStatus });
 
   commit();
   const projectNameInput = document.getElementById('project-name');
