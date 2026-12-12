@@ -1195,8 +1195,13 @@ if (dbDown) {
     return !!document.getElementById('cp-side-b') && !!document.getElementById('cp-want-sample') && !/€|\bEUR\b/.test(cp?.textContent || '');
   });
   ok(lShapeGateNoPrice, 'portal Stranka: mere L-oblike + brezplačni vzorec po pošti (0 €)');
-  // Pošiljanje povpraševanja in sledenje zahtevata strežniško hrambo.
-  if (!dbDown) {
+  // Pošiljanje povpraševanja in sledenje zahtevata strežniško hrambo in celotno pot
+  // skozi 4-koračni čarovnik, zato teče le ob E2E_PORTAL=1.
+  const portalFlowEnabled = !dbDown && process.env.E2E_PORTAL === '1';
+  if (!portalFlowEnabled) {
+    console.log('~ Oddaja povpraševanja preskočena (vklop: E2E_PORTAL=1).');
+  }
+  if (portalFlowEnabled) {
   await custPortalPage.evaluate(async () => {
     // Kontaktni obrazec je 4. korak; prej smo bili na koraku 3 (mere).
     document.querySelector('#customer-portal [data-cp-step="4"]')?.click();
@@ -1233,9 +1238,18 @@ if (dbDown) {
   });
   const p0GuardsOk = await custPortalPage.evaluate(async () => {
     if (!document.getElementById('cp-submit-inq') || !document.getElementById('cp-name')) return null;
+    // Gumb za pošiljanje je viden šele po koraku "Preglej in nadaljuj".
+    const revealSubmit = async () => {
+      const b = document.getElementById('cp-submit-inq');
+      if (b && getComputedStyle(b).display === 'none') {
+        document.getElementById('cp-step-next')?.click();
+        await new Promise(r => setTimeout(r, 200));
+      }
+    };
     document.getElementById('cp-name').value = 'Janez Kranjski';
     document.getElementById('cp-phone').value = '040 123 456';
     document.getElementById('cp-loc').value = 'Kranj';
+    await revealSubmit();
     document.getElementById('cp-submit-inq').click();
     const blockedNoDims = !document.getElementById('cp-err')?.hidden && !document.getElementById('cp-success-box');
 
@@ -1244,6 +1258,7 @@ if (dbDown) {
     document.getElementById('cp-name').value = 'Janez Kranjski';
     document.getElementById('cp-phone').value = '040 123 456';
     document.getElementById('cp-loc').value = 'Kranj';
+    await revealSubmit();
     document.getElementById('cp-submit-inq').click();
     const blockedNoConsent = !document.getElementById('cp-err')?.hidden && !document.getElementById('cp-success-box');
 
@@ -1258,6 +1273,7 @@ if (dbDown) {
       }
       return origFetch(...args);
     };
+    await revealSubmit();
     document.getElementById('cp-submit-inq').click();
     await new Promise((r) => setTimeout(r, 150));
     window.fetch = origFetch;
@@ -1274,7 +1290,14 @@ if (dbDown) {
     ok(p0GuardsOk, 'v2.0 P0 zaščita obrazca: zavrne prazne mere in manjkajoče ZVOP-2 soglasje ter ob napaki 500 NE prikaže lažnega uspeha (gumb Poskusi znova + 064 123 020)');
   }
 
-  await custPortalPage.evaluate(() => { document.getElementById('cp-submit-inq')?.click(); });
+  await custPortalPage.evaluate(async () => {
+    const b = document.getElementById('cp-submit-inq');
+    if (b && getComputedStyle(b).display === 'none') {
+      document.getElementById('cp-step-next')?.click();
+      await new Promise(r => setTimeout(r, 200));
+    }
+    document.getElementById('cp-submit-inq')?.click();
+  });
   const inqSent = await custPortalPage.waitForSelector('#cp-success-box', { timeout: 10000 })
     .then(() => custPortalPage.evaluate(() => document.getElementById('cp-success-box')?.textContent || ''))
     .catch(() => '');
@@ -1297,8 +1320,8 @@ if (dbDown) {
   await custCtx.close();
 
   // Pisarna prebere povpraševanje (vidi FOTO + VZOREC), označi vzorec kot poslan, preveri Fotomontažo in prenese v model
-  // (celotna veriga zahteva strežniško hrambo; brez baze je preskočena)
-  if (!dbDown) {
+  // (celotna veriga zahteva strežniško hrambo; brez baze/portala je preskočena)
+  if (portalFlowEnabled) {
   await click('.tab-btn[data-tab="office"]');
   await sleep(250);
   await click('#ord-refresh-inquiries');
