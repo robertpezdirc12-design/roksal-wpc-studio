@@ -1563,6 +1563,10 @@ const CP_DEFAULT_STATE = {
   secondMountType: 'concrete',
   secondPostType: 'alu-antracit',
   secondTerrain: 'flat',
+  // Katera konstrukcija je odprta na koraku 3: 'primary' | 'second'.
+  // Ko stranka doda drugo konstrukcijo, se prva skrči v pregledno kartico,
+  // druga pa se odpre kot "čist list" (UX poročilo, točka 5).
+  activeConstruction: 'primary',
 };
 let _cpState = { ...CP_DEFAULT_STATE };
 
@@ -1573,7 +1577,7 @@ const CP_DRAFT_LS_KEY = 'roksal-cp-draft-ls-v1';
 const CP_DRAFT_MAX_UNDO = 40;
 
 function cpDraftSnapshot() {
-  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateType','gateHinge','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','segBayWidthsA','segBayWidthsB','segBayWidthsC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote','secondEnabled','secondCategory','secondProfileId','secondWpcColor','secondSurface','secondShape','secondLengthMm','secondSideBMm','secondSideCMm','secondWidthOrHeightMm','secondHasGate','secondGateWidthMm','secondGateType','secondGateHinge','secondPostSpacingMm','secondExistingPosts','secondMountType','secondPostType','secondTerrain'];
+  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateType','gateHinge','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','segBayWidthsA','segBayWidthsB','segBayWidthsC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote','secondEnabled','secondCategory','secondProfileId','secondWpcColor','secondSurface','secondShape','secondLengthMm','secondSideBMm','secondSideCMm','secondWidthOrHeightMm','secondHasGate','secondGateWidthMm','secondGateType','secondGateHinge','secondPostSpacingMm','secondExistingPosts','secondMountType','secondPostType','secondTerrain','activeConstruction'];
   const o = {};
   keep.forEach((k) => { o[k] = _cpState[k]; });
   o.draftSavedAt = Date.now();
@@ -1605,7 +1609,7 @@ function cpLoadDraft() {
 
 function cpApplyDraft(d) {
   if (!d) return;
-  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateType','gateHinge','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','segBayWidthsA','segBayWidthsB','segBayWidthsC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote','secondEnabled','secondCategory','secondProfileId','secondWpcColor','secondSurface','secondShape','secondLengthMm','secondSideBMm','secondSideCMm','secondWidthOrHeightMm','secondHasGate','secondGateWidthMm','secondGateType','secondGateHinge','secondPostSpacingMm','secondExistingPosts','secondMountType','secondPostType','secondTerrain'];
+  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateType','gateHinge','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','segBayWidthsA','segBayWidthsB','segBayWidthsC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote','secondEnabled','secondCategory','secondProfileId','secondWpcColor','secondSurface','secondShape','secondLengthMm','secondSideBMm','secondSideCMm','secondWidthOrHeightMm','secondHasGate','secondGateWidthMm','secondGateType','secondGateHinge','secondPostSpacingMm','secondExistingPosts','secondMountType','secondPostType','secondTerrain','activeConstruction'];
   keep.forEach((k) => { if (d[k] !== undefined) _cpState[k] = d[k]; });
   _cpState.draftSavedAt = d.draftSavedAt || Date.now();
   const cat = findCategoryByIdOrSlug(_cpState.category) || CP_CATEGORIES[0];
@@ -1651,11 +1655,22 @@ function cpRedo() {
   return true;
 }
 
+// Testni pripomoček: povrne konfigurator v začetno stanje brez osnutka.
+// Uporabljajo ga UI/UX testi, da bloki ne vplivajo drug na drugega.
+export function resetCustomerDraftForTest() {
+  _cpState = { ...CP_DEFAULT_STATE };
+  _cpState._undo = [];
+  _cpState._redo = [];
+  try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(CP_DRAFT_KEY); } catch (e) { /* tiho */ }
+  try { if (typeof localStorage !== 'undefined') localStorage.removeItem(CP_DRAFT_LS_KEY); } catch (e) { /* tiho */ }
+}
+
 function cpResetConfig() {
   const keepTab = _cpState.tab;
   const keepCat = _cpState.category;
   const def = { ...CP_DEFAULT_STATE };
   Object.keys(def).forEach((k) => { _cpState[k] = def[k]; });
+  _cpState.activeConstruction = 'primary';
   _cpState.tab = keepTab;
   _cpState.category = keepCat;
   const cat = findCategoryByIdOrSlug(keepCat) || CP_CATEGORIES[0];
@@ -1879,8 +1894,29 @@ function cpValidateMeasure(input, force) {
   }
   const num = Number(raw);
   if (!Number.isFinite(num)) { setErr('Vnesite samo število.'); cpUpdateExtremeWarn(); return; }
-  if (Number.isFinite(min) && num < min) { setErr(`Najmanj ${min} mm.`); cpUpdateExtremeWarn(); return; }
-  if (Number.isFinite(max) && num > max) { setErr(`Največ ${max} mm.`); cpUpdateExtremeWarn(); return; }
+  // Sporočila niso tehnične kode, ampak razlaga, kaj naj stranka naredi.
+  // Minimalna mera ni birokratska omejitev: pod 300 mm konstrukcija nima
+  // uporabne nosilne dolžine, pod 1 m pa se ne da stabilno izvesti.
+  if (Number.isFinite(min) && num < min) {
+    const cat = findCategoryByIdOrSlug(_cpState.category);
+    const isHeightField = /višina|širina|stranica|širina vrat/i.test(label);
+    const hint = min >= 300
+      ? (isHeightField
+        ? `Konstrukcijo izdelujemo od ${(min / 1000).toFixed(1).replace('.', ',')} m višine naprej — nižje ni mogoče izvesti varno.`
+        : `Vsaj ${(min / 1000).toFixed(1).replace('.', ',')} m dolžine je potrebno za stabilno konstrukcijo.`)
+      : `Najmanj ${min} mm.`;
+    setErr(`${label}: ${hint} Prosim, prilagodite mero.`);
+    cpUpdateExtremeWarn();
+    return;
+  }
+  if (Number.isFinite(max) && num > max) {
+    const hint = max >= 50000
+      ? `Nad ${(max / 10000).toFixed(0)} m gre za večji objekt — za takšno izvedbo potrebujemo ogled in individualno ponudbo.`
+      : `Za to polje je zgornja meja ${max} mm.`;
+    setErr(`${label}: ${hint} Prosimo, zmanjšajte mero ali nas pokličite.`);
+    cpUpdateExtremeWarn();
+    return;
+  }
   setErr('');
   cpUpdateExtremeWarn();
 }
@@ -1897,10 +1933,112 @@ function cpBindMeasureInputs(scope) {
         try { if (pos != null) input.setSelectionRange(pos, pos); } catch (e) { /* tiho */ }
       }
       cpValidateMeasure(input, false);
+      cpScheduleLivePreview(input);
     };
     input.addEventListener('input', onInput);
     input.addEventListener('blur', () => cpValidateMeasure(input, true));
   });
+}
+
+// --- Živi predogled med tipkanjem -------------------------------------------
+// Prej se je geometrija prerisala šele na 'change' (Tab/klik drugam), zato
+// uporabnik med vnašanjem mer ni videl odziva. Tu po ~180 ms posodobimo SAMO
+// predogled, KPI ploščo in oznake mer — ne celega obrazca — da fokus in
+// kazalec v polju ostaneta nedotaknjena.
+const CP_LIVE_INPUT_MAP = {
+  'cp-len': ['lengthMm', 'primary'],
+  'cp-dim2': ['widthOrHeightMm', 'primary'],
+  'cp-side-b': ['sideBMm', 'primary'],
+  'cp-side-c': ['sideCMm', 'primary'],
+  'cp-second-len': ['secondLengthMm', 'second'],
+  'cp-second-dim2': ['secondWidthOrHeightMm', 'second'],
+  'cp-second-side-b': ['secondSideBMm', 'second'],
+  'cp-second-side-c': ['secondSideCMm', 'second'],
+};
+let _cpLiveTimer = null;
+function cpScheduleLivePreview(input) {
+  const map = CP_LIVE_INPUT_MAP[input.id];
+  if (!map) return;
+  if (_cpLiveTimer) clearTimeout(_cpLiveTimer);
+  _cpLiveTimer = setTimeout(() => {
+    _cpLiveTimer = null;
+    cpApplyLivePreview(input.id, input.value);
+  }, 180);
+}
+
+function cpApplyLivePreview(fieldId, rawValue) {
+  if (typeof document === 'undefined') return;
+  if (!CP_LIVE_INPUT_MAP[fieldId]) return;
+  cpRefreshPreviewOnly();
+}
+
+// Sestavi začasno stanje iz TRENUTNIH vrednosti vseh merilnih polj na zaslonu.
+// Tako predogled odraža tudi nedokončane vnose (npr. med tipkanjem "6500" še
+// preden uporabnik zapusti polje), ne da bi pri tem pokvaril shranjeno stanje.
+function cpPreviewStateFromDom() {
+  const st = { ..._cpState };
+  const apply = (id, key) => {
+    const input = typeof document !== 'undefined' ? document.getElementById(id) : null;
+    if (!input) return;
+    const n = Number(cpSanitizeNumeric(input.value));
+    if (Number.isFinite(n) && n > 0) st[key] = Math.round(n);
+  };
+  apply('cp-len', 'lengthMm');
+  apply('cp-dim2', 'widthOrHeightMm');
+  apply('cp-side-b', 'sideBMm');
+  apply('cp-side-c', 'sideCMm');
+  apply('cp-second-len', 'secondLengthMm');
+  apply('cp-second-dim2', 'secondWidthOrHeightMm');
+  apply('cp-second-side-b', 'secondSideBMm');
+  apply('cp-second-side-c', 'secondSideCMm');
+  return st;
+}
+
+// Zamenja samo vsebino predogleda in KPI-jev; obrazec, fokus in stanje ostanejo.
+function cpRefreshPreviewOnly() {
+  const card = document.querySelector('#customer-portal .cp-preview-card');
+  if (!card) return;
+  const svgBox = card.querySelector('.cp-preview-svg');
+  const kpiBox = card.querySelector('#cp-kpis');
+  const dimNote = card.querySelector('#cp-live-dims');
+  if (!svgBox && !kpiBox && !dimNote) return;
+  let st = cpPreviewStateFromDom();
+  // Med urejanjem druge konstrukcije predogled prikazuje drugo, ne prve.
+  if (_cpState.secondEnabled && _cpState.activeConstruction === 'second') {
+    st = { ...st, ...cpSecondState() };
+    const apply2 = (id, key) => {
+      const input = document.getElementById(id);
+      if (!input) return;
+      const n = Number(cpSanitizeNumeric(input.value));
+      if (Number.isFinite(n) && n > 0) st[key] = Math.round(n);
+    };
+    apply2('cp-second-len', 'lengthMm');
+    apply2('cp-second-dim2', 'widthOrHeightMm');
+    apply2('cp-second-side-b', 'sideBMm');
+    apply2('cp-second-side-c', 'sideCMm');
+  }
+  const isFence = isFenceCategory(st.category);
+  const totalL = isFence ? totalFenceLengthMm(st) : (+st.lengthMm || 0);
+  const ok = cpDimsComplete(st);
+  if (svgBox && _cpState.previewMode !== '3d') {
+    try { svgBox.innerHTML = buildLiveWoodCoreSVG(st); } catch (e) { /* tiho */ }
+  }
+  if (kpiBox) {
+    const est = estimateCustomerPreview(st);
+    const area = ok ? `${((totalL / 1000) * (+st.widthOrHeightMm / 1000)).toFixed(1).replace('.', ',')} m²` : 'Vpišite mere';
+    kpiBox.innerHTML = `
+      <div><span>Površina / obseg</span><b>${area}</b></div>
+      <div><span>Skupna dolžina</span><b>${ok ? `${(totalL / 1000).toFixed(2).replace('.', ',')} m` : '—'}</b></div>
+      <div><span>Št. desk/lamel (ocena)</span><b>${ok ? `${est.boards} kos` : 'Po meri'}</b></div>
+      <div><span>Sestava sistema</span><b>${esc(est.specLabel)}</b></div>`;
+  }
+  if (dimNote) {
+    const L = +st.lengthMm || 0;
+    const W = +st.widthOrHeightMm || 0;
+    dimNote.textContent = (L >= 300 && W >= 300)
+      ? `Meri se v živo: ${(L / 1000).toFixed(2).replace('.', ',')} m × ${(W / 1000).toFixed(2).replace('.', ',')} m`
+      : 'Vnesite mere za takojšen prikaz geometrije.';
+  }
 }
 
 // Mehka (ne-blokirajoča) opozorila za ekstremne mere, da uporabnik ne "zamrzne" pri 0×0 ali 100×100 m.
@@ -3589,8 +3727,8 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       </div>`;
     })() : ''}`;
 
-  const step3 = `
-    <div class="cp-step-label">3. ${isFence ? 'Oblika in mere postavitve' : 'Mere konstrukcije'} <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: merjenje" title="Pomoč">?</button></div>
+  // Telo merilnih polj za glavno konstrukcijo (uporabljeno v razširjeni kartici).
+  const primaryMeasureBody = `
     ${isFence ? `<div class="cp-shapes" role="radiogroup" aria-label="Oblika ograje">${CP_SHAPES.map((sh) => `<button type="button" class="cp-shape-btn ${(_cpState.shape || 'I') === sh.id ? 'active' : ''}" data-cp-shape="${sh.id}" aria-pressed="${(_cpState.shape || 'I') === sh.id ? 'true' : 'false'}">${sh.icon}<span><b>${esc(sh.label)}</b><small>${esc(sh.sub)}</small></span></button>`).join('')}</div>` : ''}
     <div class="cp-dim-presets">
       <span class="muted">Hitra izbira okvirnih mer:</span>
@@ -3709,14 +3847,63 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       <p class="cp-microcopy">Razpored je orientacijski (razmik ${_ps} mm). ${_info.segs.length>1 ? 'Polja so prikazana po stranicah (A/B/C).' : ''} Končni razrez potrdi Roksal.</p>
     </div>`;
     })() : `<p class="cp-microcopy">Vnesite okvirne mere. Končni izračun in optimalni razrez pripravi Roksal.</p>`}
+`;
 
-    ${_cpState.secondEnabled ? (() => {
+  // Kartice konstrukcij (UX poročilo, točka 5): ko je dodana druga
+  // konstrukcija, se neaktivna skrči v kompakten povzetek, aktivna pa ostane
+  // odprta. Tako stranka vidi, da je dodala več stvari, a ni utopljena v poljih.
+  const activeC = _cpState.activeConstruction === 'second' && _cpState.secondEnabled ? 'second' : 'primary';
+  const cpShortDims = (st, c) => {
+    const fence = isFenceCategory(c.id);
+    const L = fence ? totalFenceLengthMm(st) : (+st.lengthMm || 0);
+    const W = +st.widthOrHeightMm || 0;
+    if (!(L >= 300) || !(W >= 300)) return 'mere še niso vnesene';
+    const f = (v) => (v / 1000).toFixed(2).replace('.', ',').replace(/,00$/, '').replace(',0$', '');
+    return `${f(L)} × ${f(W)} m`;
+  };
+  const cat2ForCard = findCategoryByIdOrSlug(_cpState.secondCategory) || CP_CATEGORIES[1];
+  const primaryCardHead = `
+    <button type="button" class="cp-construction-card-head" data-cp-construction="primary" aria-expanded="${activeC === 'primary' ? 'true' : 'false'}">
+      <span class="cp-cc-index">1</span>
+      <span class="cp-cc-title"><b>${esc(cat.label)}</b><small>${esc(cpShortDims(_cpState, cat))} · ${esc(col.name)}</small></span>
+      <span class="cp-cc-action">${activeC === 'primary' ? 'Urejam' : 'Uredi →'}</span>
+    </button>`;
+  const secondCardHead = _cpState.secondEnabled ? `
+    <button type="button" class="cp-construction-card-head" data-cp-construction="second" aria-expanded="${activeC === 'second' ? 'true' : 'false'}">
+      <span class="cp-cc-index">2</span>
+      <span class="cp-cc-title"><b>${esc(cat2ForCard.label)}</b><small>${esc(cpShortDims(cpSecondState(), cat2ForCard))}</small></span>
+      <span class="cp-cc-action">${activeC === 'second' ? 'Urejam' : 'Uredi →'}</span>
+    </button>` : '';
+
+  // Predogled prikazuje TISTO konstrukcijo, ki jo stranka trenutno ureja.
+  // Brez tega bi ob urejanju ograje še vedno gledala teraso (zmeda).
+  const previewSt = activeC === 'second' && _cpState.secondEnabled ? cpSecondState() : _cpState;
+  const previewCat = activeC === 'second' && _cpState.secondEnabled ? cat2ForCard : cat;
+  const previewCol = activeC === 'second' && _cpState.secondEnabled
+    ? (woodcoreColorById(_cpState.secondWpcColor) || { name: _cpState.secondWpcColor })
+    : col;
+  const previewIsFence = isFenceCategory(previewCat.id);
+  const previewEst = estimateCustomerPreview(previewSt);
+  const previewTotalL = previewIsFence ? totalFenceLengthMm(previewSt) : (+previewSt.lengthMm || 0);
+  const previewDimsOk = previewIsFence
+    ? (+previewSt.lengthMm >= 300 && +previewSt.widthOrHeightMm >= 300)
+    : (+previewSt.lengthMm >= 300 && +previewSt.widthOrHeightMm >= 300);
+  const previewLabel = (_cpState.secondEnabled && activeC === 'second') ? `Predogled: konstrukcija 2 — ${previewCat.label}` : 'Živi predogled konstrukcije';
+
+  const step3 = `
+    <div class="cp-step-label">3. ${isFence ? 'Oblika in mere postavitve' : 'Mere konstrukcije'} <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: merjenje" title="Pomoč">?</button></div>
+    ${_cpState.secondEnabled ? `<div class="cp-construction-cards" aria-label="Konstrukcije v ponudbi">
+      <div class="cp-construction-card ${activeC === 'primary' ? 'active' : ''}">${primaryCardHead}${activeC === 'primary' ? `<div class="cp-construction-card-body">${primaryMeasureBody}</div>` : ''}</div>
+      <div class="cp-construction-card ${activeC === 'second' ? 'active' : ''}">${secondCardHead}</div>
+      <p class="cp-microcopy" style="margin:8px 0 0">Mere vnesete za vsako konstrukcijo posebej. Neaktivna se skrči, da ostaneta obe pregledni.</p>
+    </div>` : primaryMeasureBody}
+
+    ${_cpState.secondEnabled && activeC === 'second' ? (() => {
       const cat2 = findCategoryByIdOrSlug(_cpState.secondCategory) || CP_CATEGORIES[1];
       const isFence2 = isFenceCategory(cat2.id);
       return `
-    <div class="cp-second-block" style="margin-top:18px;padding:14px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc">
-      <div class="cp-step-label" style="margin-top:0">Druga konstrukcija: ${esc(cat2.label)}</div>
-      <p class="cp-microcopy">Ta konstrukcija bo v isti ponudbi in skupnem BOM-u. Mere vnesite za drugo konstrukcijo.</p>
+    <div class="cp-second-block cp-construction-card-body" style="margin-top:10px;padding:14px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc">
+      <p class="cp-microcopy" style="margin-top:0">Ta konstrukcija bo v isti ponudbi in skupnem BOM-u. Mere vnesite za drugo konstrukcijo.</p>
       ${isFence2 ? `<div class="cp-shapes" role="radiogroup" aria-label="Oblika druge ograje">${CP_SHAPES.map((sh) => `<button type="button" class="cp-shape-btn ${(_cpState.secondShape || 'I') === sh.id ? 'active' : ''}" data-cp-second-shape="${sh.id}" aria-pressed="${(_cpState.secondShape || 'I') === sh.id ? 'true' : 'false'}">${sh.icon}<span><b>${esc(sh.label)}</b><small>${esc(sh.sub)}</small></span></button>`).join('')}</div>` : ''}
       <div class="row" style="gap:10px;margin-top:8px;flex-wrap:wrap">
         <label class="grow" for="cp-second-len">${isFence2 && (_cpState.secondShape === 'L' || _cpState.secondShape === 'U') ? 'Stranica A (mm) *' : 'Dolžina (mm) *'}
@@ -3933,7 +4120,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
 
       <div class="cp-preview-card">
         <div class="cp-preview-toolbar">
-          <h2 style="margin:0">Živi predogled konstrukcije</h2>
+          <h2 style="margin:0">${esc(previewLabel)}</h2>
           <div class="right" style="gap:8px;flex-wrap:wrap">
             ${(step === 2 || step === 3) && isFence ? `<button type="button" class="btn small ${_cpState.editorMode ? 'primary' : ''}" id="cp-editor-toggle" aria-pressed="${_cpState.editorMode ? 'true' : 'false'}" title="Večji predogled in hitra orodja za mere, vrata, polja, teren in stebre">${_cpState.editorMode ? '🛠 Zapri urejevalnik' : '🛠 Napredni urejevalnik'}</button>` : ''}
             <div class="cp-view-toggle" aria-label="Pogled predogleda">
@@ -3957,12 +4144,13 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
               <span style="font-size:11px;color:#94a3b8">Orientacijski 3D prikaz konfiguracije (ne nadomesti tehničnega načrta).</span>
             </div>
             <div style="font-size:12px;color:#94a3b8">Konfiguracija: ${esc(cat.label)} · ${dimsOk ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(+_cpState.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'mere še niso vnešene'} · ${esc(col.name)} · ${esc(cpTerrainLabel(_cpState.terrain))}</div>
-          </div>` : buildLiveWoodCoreSVG(_cpState)}
+          </div>` : `<div class="cp-preview-svg">${buildLiveWoodCoreSVG(previewSt)}</div>`}
+        <div class="cp-live-dims-note" id="cp-live-dims" aria-live="polite">${previewDimsOk ? `Meri se v živo: ${(previewTotalL/1000).toFixed(2).replace('.', ',')} m × ${(+previewSt.widthOrHeightMm/1000).toFixed(2).replace('.', ',')} m` : 'Vnesite mere za takojšen prikaz geometrije.'}</div>
         <div class="cp-kpis" id="cp-kpis">
-          <div><span>Površina / obseg</span><b>${dimsOk ? `${areaLabel}` : 'Vpišite mere'}</b></div>
-          <div><span>Skupna dolžina</span><b>${dimsOk ? `${(totalL/1000).toFixed(2).replace('.', ',')} m` : '—'}</b></div>
-          <div><span>Št. desk/lamel (ocena)</span><b>${dimsOk ? `${est.boards} kos` : 'Po meri'}</b></div>
-          <div><span>Sestava sistema</span><b>${esc(est.specLabel)}</b></div>
+          <div><span>Površina / obseg</span><b>${previewDimsOk ? `${((previewTotalL/1000) * (+previewSt.widthOrHeightMm/1000)).toFixed(1).replace('.', ',')} m²` : 'Vpišite mere'}</b></div>
+          <div><span>Skupna dolžina</span><b>${previewDimsOk ? `${(previewTotalL/1000).toFixed(2).replace('.', ',')} m` : '—'}</b></div>
+          <div><span>Št. desk/lamel (ocena)</span><b>${previewDimsOk ? `${previewEst.boards} kos` : 'Po meri'}</b></div>
+          <div><span>Sestava sistema</span><b>${esc(previewEst.specLabel)}</b></div>
         </div>
         ${step < 4 ? `
         <div class="cp-quote-note" style="margin-top:10px">
@@ -4637,7 +4825,12 @@ function renderCustomerPortal() {
     const target = intent || fieldId;
     if (!target) return;
     const next = el(target);
-    if (next) next.focus({ preventScroll: true });
+    if (!next) return;
+    // Prekreslitev ustvari NOVO polje, zato morebitno sporočilo o neveljavni
+    // meri (ki ga je postavil cpBindMeasureInputs) izgine skupaj s starim DOM.
+    // Tu ga po prekreslitvi obnovimo, da stranka vidi razlago, kaj popraviti.
+    if (next.classList?.contains('cp-measure')) cpValidateMeasure(next, true);
+    next.focus({ preventScroll: true });
   };
   el('cp-len')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.lengthMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-len'); });
   el('cp-side-b')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.sideBMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-side-b'); });
@@ -4707,10 +4900,26 @@ function renderCustomerPortal() {
     renderCustomerPortal();
     toast('Dodajte še eno konstrukcijo – kontaktni podatki so shranjeni.');
   });
+  // Preklop med karticama konstrukcij na koraku 3
+  host.querySelectorAll('[data-cp-construction]').forEach((head) => head.addEventListener('click', () => {
+    saveCustomerDraft();
+    _cpState.activeConstruction = head.dataset.cpConstruction === 'second' ? 'second' : 'primary';
+    renderCustomerPortal();
+    // Po preklopu peljemo fokus na prvo merilno polje odprte konstrukcije,
+    // da stranka takoj nadaljuje z vnosom (in ne išče polja).
+    const target = _cpState.activeConstruction === 'second' ? 'cp-second-len' : 'cp-len';
+    setTimeout(() => el(target)?.focus?.({ preventScroll: true }), 60);
+  }));
   // Združeni konfigurator: druga konstrukcija v isti ponudbi
   el('cp-second-enabled')?.addEventListener('change', (ev) => {
     cpUndoPush();
     _cpState.secondEnabled = !!ev.target.checked;
+    // Ob vklopu se druga konstrukcija odpre kot "čist list", prva se skrči —
+    // a samo če so mere prve že vnesene. Sicer bi stranka pristala pred
+    // prazno drugo konstrukcijo, prva pa bi se skrila brez mer. Takrat
+    // pustimo prvo odprto, da dokonča, kar je začela.
+    if (!_cpState.secondEnabled) _cpState.activeConstruction = 'primary';
+    else _cpState.activeConstruction = cpDimsComplete(_cpState) ? 'second' : 'primary';
     if (_cpState.secondEnabled && !_cpState.secondCategory) _cpState.secondCategory = 'fence-horiz';
     if (_cpState.secondEnabled) {
       const cat2 = findCategoryByIdOrSlug(_cpState.secondCategory) || CP_CATEGORIES[1];
