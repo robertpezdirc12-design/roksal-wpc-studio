@@ -155,7 +155,9 @@ applyGenerated(wpcFenceGeometry({
 const inqBom = computeBOM();
 ok(inqBom.length > 0 && inqBom.every(r => r.gen === 'wpcfence'), 'kosovnica vsebuje samo ograjo iz povpraševanja');
 const boardRow = inqBom.find(r => r.name === 'WPC deske ograje');
-ok(boardRow && boardRow.qty === 58, `deske: ${boardRow?.qty} kos (pričakovano 58)`);
+// Studio šteje deske po poljih (4 × 13 med stebri = 52); strankarska ocena
+// v konfiguratorju je groba (~58 = ceil(6000/105)) in ni kosovnica ponudbe.
+ok(boardRow && boardRow.qty === 52, `deske: ${boardRow?.qty} kos (pričakovano 52 = 4 polja × 13)`);
 const inqPostRow = inqBom.find(r => r.name === 'Stebri ograje');
 ok(inqPostRow && inqPostRow.qty === 5, `stebri: ${inqPostRow?.qty} kos (pričakovano 5)`);
 const inqOffer = computeOffer();
