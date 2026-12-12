@@ -144,7 +144,7 @@ console.log('\n0) Javna promocijska vstopna stran na / + zaklenjen CAD Studio do
     };
   });
   ok(
-    plankPhoneLegalPerf.planks === 7 && plankPhoneLegalPerf.catLinks === 4 && plankPhoneLegalPerf.phoneOk && plankPhoneLegalPerf.legalOk && plankPhoneLegalPerf.jsonLdOk && !plankPhoneLegalPerf.studioMainLoaded && plankPhoneLegalPerf.jsChunks <= 10,
+    plankPhoneLegalPerf.planks === 8 && plankPhoneLegalPerf.catLinks === 4 && plankPhoneLegalPerf.phoneOk && plankPhoneLegalPerf.legalOk && plankPhoneLegalPerf.jsonLdOk && !plankPhoneLegalPerf.studioMainLoaded && plankPhoneLegalPerf.jsChunks <= 10,
     `v2.0 vstopna stran /: brez CAD Studia (${plankPhoneLegalPerf.jsChunks} lahkih modulov namesto 48), prave <a href> kartice (4+8), kolofon MŠ 2238578000 / DDV SI46431829 in JSON-LD`
   );
 
