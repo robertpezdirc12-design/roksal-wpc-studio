@@ -149,4 +149,10 @@ test('ROKSAL help system: manifest, articles, contextual ids, wiring', () => {
     assert.ok(exists(`public/docs/help/sl/media/${img}`), `public help media ${img} missing`);
   }
   assert.ok(exists('public/docs/help/sl/tutorials.json'), 'public tutorials.json missing');
+
+  // Help modal layout: wide box must beat .modal-box.wide (640px) and list items must not shrink
+  const css = read('css/app.css');
+  assert.match(css, /\.modal-box\.wide\.help-modal-box\{[^}]*width:min\(1180px,96vw\)/, 'help modal width must override .modal-box.wide');
+  assert.match(css, /\.help-article-item\{[^}]*flex:0 0 auto/, 'help list items must not shrink (overlapping rows)');
+  assert.match(css, /\.help-layout\{[^}]*min-width:0/, 'help layout must allow columns to shrink');
 });
