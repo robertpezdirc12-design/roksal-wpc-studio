@@ -945,8 +945,29 @@ export function shouldReuseWorkOrderId(order = {}) {
   return !!(order.workOrderId && order.workOrderId.length >= 16
     && (order.workOrderSourceInquiryId || '') === (order.sourceInquiryId || ''));
 }
+// Vitek projekt za delovni nalog: monter potrebuje parametre generatorjev,
+// kosovnico in risbe – ne pa verzij, fotografij v base64 in regenerabilnih
+// 3D modelov. Celoten izvoz je presegel strežniško mejo 2 MB in izdaja je padla.
+export function slimWorkOrderState(rawState) {
+  const clean = stripClientFinancials(JSON.parse(JSON.stringify(rawState || {})));
+  for (const key of ['versions', 'variants', 'photoCalib', 'photoview', 'snow', 'wind', 'spanProps', 'uiSelectedComp', 'catalog', '_savedAt']) delete clean[key];
+  if (clean.models && typeof clean.models === 'object') {
+    for (const [kind, g] of Object.entries(clean.generators || {})) {
+      if (g && g.params) delete clean.models[kind]; // obnovi se iz parametrov
+    }
+  }
+  const scrubDataUrls = (val) => {
+    if (typeof val === 'string') return val.startsWith('data:') ? '' : val;
+    if (Array.isArray(val)) return val.map(scrubDataUrls);
+    if (val && typeof val === 'object') {
+      for (const k of Object.keys(val)) val[k] = scrubDataUrls(val[k]);
+    }
+    return val;
+  };
+  return scrubDataUrls(clean);
+}
 export async function issueInstallerWorkOrder({ installer, plannedDate, note }) {
-  const cleanState = stripClientFinancials(JSON.parse(exportJSON()));
+  const cleanState = slimWorkOrderState(JSON.parse(exportJSON()));
   const woId = shouldReuseWorkOrderId(state.order || {}) ? state.order.workOrderId : ('DN-' + csprngToken(8));
   const { computeBOM, computeCut } = _studioBridge.computeBOM ? _studioBridge : await import('./output.js');
   const wo = stripClientFinancials({
@@ -965,6 +986,16 @@ export async function issueInstallerWorkOrder({ installer, plannedDate, note }) 
     projectState: cleanState,
     updatedAt: new Date().toISOString(),
   });
+  let body = JSON.stringify({ action: 'workorder.save', workorder: wo });
+  if (body.length > 1900000) {
+    // Zadnja varovalka pod strežniško mejo 2 MB: modeli se obnovijo iz parametrov.
+    wo.projectState.models = {};
+    body = JSON.stringify({ action: 'workorder.save', workorder: wo });
+  }
+  if (body.length > 1900000) {
+    toast('Delovni nalog ni izdan: projekt je prevelik za pošiljanje. Odstranite fotografije in poskusite znova.');
+    return null;
+  }
   let response;
   let responseBody = {};
   try {
@@ -972,7 +1003,7 @@ export async function issueInstallerWorkOrder({ installer, plannedDate, note }) 
       method: 'POST',
       credentials: 'same-origin',
       headers: portalAuthHeaders(),
-      body: JSON.stringify({ action: 'workorder.save', workorder: wo }),
+      body,
     });
     responseBody = await response.json().catch(() => ({}));
   } catch {
@@ -1168,8 +1199,16 @@ export function resetProjectForInquiry(inq) {
   const arabaCfg = state.order?.arabaCfg;
   const stock = state.stock;
   const user = state.user;
-  Object.assign(state, newState());
-  for (const key of ['photoCalib', 'photoview', 'snow', 'wind', 'spanProps', 'uiSelectedComp']) delete state[key];
+  const fresh = newState();
+  for (const key of Object.keys(state)) if (!(key in fresh)) delete state[key];
+  Object.assign(state, fresh);
+  // Enolična številka in cloud ID iz povpraševanja: privzeti RS-…-001 je isti
+  // kot demo projekt, zato je sinhronizacija čist in star projekt pisala na isti zapis.
+  const suffix = String(inq.id || '').replace(/^POV-/, '').replace(/[^A-Za-z0-9-]/g, '');
+  if (suffix) {
+    state.project.number = `RS-${new Date().getFullYear()}-${suffix}`;
+    state.project.cloudId = `POV-${suffix}`;
+  }
   if (Array.isArray(stock)) state.stock = stock;
   if (user) state.user = user;
   state.project.name = `${inq.categoryLabel || 'WPC'} – ${inq.customerName}`;
