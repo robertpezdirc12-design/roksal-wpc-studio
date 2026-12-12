@@ -3,7 +3,8 @@
 import { round } from '../js/geometry.js';
 import { state, newState, setState, applyGenerated, addMeasurement, profileById } from '../js/state.js';
 import { wpcFenceGeometry } from '../js/wpcfence.js';
-import { deckGeometry } from '../js/deck.js';
+import { deckGeometry, buildDemo } from '../js/deck.js';
+import { resetProjectForInquiry } from '../js/portals.js';
 import { phaseStatus, computeOffer, computeProcurement } from '../js/pisarna.js';
 import { titleBlockHTML, buildDocSet } from '../js/dokumentacija.js';
 import { computeBOM } from '../js/output.js';
@@ -127,6 +128,40 @@ const bomNet = computeBOM().reduce((s, r) => {
 ok(bomNet > 0, 'kosovnica ima vrednost materiala (' + round(bomNet, 2) + ' €)');
 ok(Math.abs(est1.net - bomNet) < Math.max(30, bomNet * 0.12), `ocena (${est1.net} €) v mejah kosovnice (${round(bomNet, 2)} €)`);
 ok(estimateGenPrice(null) === null, 'brez modela ni ocene');
+
+// ================= 7. PONUDBA IZ ISTEGA POVPRAŠEVANJA =================
+console.log('7) Prenos povpraševanja: ponudba samo iz tega povpraševanja (brez demo modulov)');
+setState(newState());
+state.order.arabaCfg = { pct: 30, recipient: 'Roksal d.o.o.', iban: 'SI56 0201 0000 0000 000' };
+buildDemo(); // Pisarna ob prijavi naloži demo: ograja + terasa + stopnice + fasada
+const demoOffer = computeOffer();
+ok(Object.keys(state.models).length > 1 && demoOffer.total > 0, `demo projekt ima več modulov (${Object.keys(state.models).length}), ponudba ${demoOffer.total} €`);
+resetProjectForInquiry({
+  id: 'POV-B2CACE4E', category: 'fence-vert', categoryLabel: 'Pokončna ograja',
+  customerName: 'Test Stranka', phone: '040 000 000', email: 'test@example.com',
+  location: 'Ljubljana', note: 'TEST', lengthMm: 6000, widthOrHeightMm: 1000,
+  wpcColor: 'golden-teak', profileId: 'wc-polna-100', postSpacingMm: 1800,
+});
+ok(state.components.length === 0 && Object.keys(state.models).length === 0, 'po prenosu ni demo komponent/modelov');
+ok(Object.values(state.generators).every(g => !g), 'po prenosu ni demo generatorjev');
+ok(state.order.sourceInquiryId === 'POV-B2CACE4E' && state.order.number === 'NAR-B2CACE4E', 'ponudba je vezana na povpraševanje POV-B2CACE4E');
+ok(state.order.arabaCfg?.iban === 'SI56 0201 0000 0000 000', 'nastavitve plačila (IBAN) se ohranijo');
+applyGenerated(wpcFenceGeometry({
+  name: 'Pokončna ograja – Test Stranka', segments: [{ length: 6000, angle: 0, slope: 0, mode: 'follow' }],
+  height: 1000, postSpacingMax: 1800, postProfile: 'wc-alu-steber-60',
+  boardProfile: 'wc-polna-100', wpcColor: 'golden-teak', boardDir: 'vertical', gap: 5,
+  handrail: true, handrailProfile: 'wc-rocaj-92x45', mount: 'ground',
+}));
+const inqBom = computeBOM();
+ok(inqBom.length > 0 && inqBom.every(r => r.gen === 'wpcfence'), 'kosovnica vsebuje samo ograjo iz povpraševanja');
+const boardRow = inqBom.find(r => r.name === 'WPC deske ograje');
+// Studio šteje deske po poljih (4 × 13 med stebri = 52); strankarska ocena
+// v konfiguratorju je groba (~58 = ceil(6000/105)) in ni kosovnica ponudbe.
+ok(boardRow && boardRow.qty === 52, `deske: ${boardRow?.qty} kos (pričakovano 52 = 4 polja × 13)`);
+const inqPostRow = inqBom.find(r => r.name === 'Stebri ograje');
+ok(inqPostRow && inqPostRow.qty === 5, `stebri: ${inqPostRow?.qty} kos (pričakovano 5)`);
+const inqOffer = computeOffer();
+ok(inqOffer.total > 0 && inqOffer.total < demoOffer.total, `ponudba ograje ${inqOffer.total} € < demo ponudba ${demoOffer.total} €`);
 
 console.log(checks === 0 ? 'ni kontrol!' : failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST ROKSAL PISARNE: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);
