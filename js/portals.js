@@ -5,7 +5,7 @@
 //   3) STRANKA (javni WoodCore konfigurator povpraševanja + osebni portal ponudbe s kodo/#share=...) –
 //      popolnoma ločeno od pisarniškega CAD vmesnika in cenika surovih palic.
 
-import { state, newState, commit, flushLocalSave, bus, WOODCORE_COLORS, woodcoreColorById, woodcoreColorsForProfile, woodcoreColorAvailable, profileById, importJSON, exportJSON } from './state.js';
+import { state, newState, hasProjectWork, commit, flushLocalSave, bus, WOODCORE_COLORS, woodcoreColorById, woodcoreColorsForProfile, woodcoreColorAvailable, profileById, importJSON, exportJSON } from './state.js';
 import { dismissWelcomeOverlay } from './welcome.js';
 
 let _studioBridge = {};
@@ -939,10 +939,15 @@ function openHandoverModal() {
 }
 
 // ---- Pisarna: izdaja delovnega naloga monterju (brez cen!) in branje povpraševanj ----
+export function shouldReuseWorkOrderId(order = {}) {
+  // Isti nalog posodobimo le za isto povpraševanje. Star nalog iz demo ali
+  // prejšnjega projekta ne sme požreti novega naloga za novo stranko.
+  return !!(order.workOrderId && order.workOrderId.length >= 16
+    && (order.workOrderSourceInquiryId || '') === (order.sourceInquiryId || ''));
+}
 export async function issueInstallerWorkOrder({ installer, plannedDate, note }) {
   const cleanState = stripClientFinancials(JSON.parse(exportJSON()));
-  const existingWoId = state.order?.workOrderId;
-  const woId = (existingWoId && existingWoId.length >= 16) ? existingWoId : ('DN-' + csprngToken(8));
+  const woId = shouldReuseWorkOrderId(state.order || {}) ? state.order.workOrderId : ('DN-' + csprngToken(8));
   const { computeBOM, computeCut } = _studioBridge.computeBOM ? _studioBridge : await import('./output.js');
   const wo = stripClientFinancials({
     id: woId,
@@ -982,6 +987,7 @@ export async function issueInstallerWorkOrder({ installer, plannedDate, note }) 
   }
   state.order = state.order || {};
   state.order.workOrderId = woId;
+  state.order.workOrderSourceInquiryId = state.order.sourceInquiryId || '';
   state.order.installer = wo.installer;
   state.order.assembly = `dodeljeno: ${wo.installer}`;
 
@@ -1185,11 +1191,16 @@ export function resetProjectForInquiry(inq) {
 
 export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {}) {
   if (!inq) return;
-  const hasWork = !!(state.project?.name && state.project.name !== 'Nov projekt')
-    || (state.views || []).some((view) => (view.entities || []).length > 0)
-    || Object.values(state.models || {}).some((model) => (model?.elements || []).length > 0);
-  if (hasWork && typeof window !== 'undefined'
-    && !window.confirm(`Uvoz povpraševanja ${inq.id} bo zamenjal trenutno odprt projekt. Nadaljevati?`)) return;
+  // Klik na »Prenesi v projekt« je izrecna namera. Potrditveno okno
+  // brskalnika se lahko tiho zapre (avtomatizacija, blokada dialogov) in
+  // prenos se potem ne zgodi, uporabnik pa vidi star projekt. Namesto
+  // tega prejšnji projekt samodejno shranimo v knjižnico in prenos izvedemo.
+  if (hasProjectWork(state) && state.order?.sourceInquiryId !== inq.id) {
+    try {
+      const { saveProjectToLibrary } = await import('./projects.js');
+      saveProjectToLibrary(state.project?.name || 'Nov projekt');
+    } catch (e) { /* prenos se kljub temu izvede */ }
+  }
   // Status najprej: če generiranje modela spodaj spodleti, povpraševanje vseeno
   // ne sme ostati NOVO, pisarna pa mora videti, ali je strežnik potrdil spremembo.
   if (!inq.status || inq.status === 'novo') {
