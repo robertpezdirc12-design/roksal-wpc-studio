@@ -1856,5 +1856,146 @@ console.log('REGRESIJA: izris portala za stranke');
   }
 }
 
+
+// ============ POPRAVKI IZ UX PREGLEDA (7 trditev, ozek zaslon + Pisarna + FAQ) ============
+console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
+{
+  const portalMod = await import('../js/portals.js');
+  const host = d.getElementById('customer-portal');
+  const appCss = readFileSync('css/app.css', 'utf8');
+  const portalsSrc = readFileSync('js/portals.js', 'utf8');
+  const pisarnaSrc = readFileSync('js/pisarna.js', 'utf8');
+
+  // --- (1) Koraki: kratke oznake, da se na ozkem zaslonu ne odrežejo ---
+  ok(/cp-step-short/.test(portalsSrc) && /cp-step-full/.test(portalsSrc),
+    'koraki: vsak korak ima polno in kratko oznako');
+  ok(/short: 'Povzetek'/.test(portalsSrc) && /short: 'Stebri'/.test(portalsSrc),
+    'koraki: dolga imena imajo kratko različico (Povzetek, Stebri)');
+  ok(/@media \(max-width: 760px\)\{[\s\S]{0,200}\.cp-step-full\{display:none\}/.test(appCss),
+    'koraki: na ozkem zaslonu se prikaže kratka oznaka namesto odrezane besede');
+  // 4 kartice v eni vrstici so po ~67 px in se imena odrežejo; 2×2 da ~140 px na kartico.
+  ok(/@media \(max-width: 700px\)\{[\s\S]{0,320}\.cp-stepper\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/.test(appCss),
+    'koraki: na telefonu je mreža 2×2, da se cela imena prilegajo');
+  ok(!/\.cp-stepper\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\);gap:5px/.test(appCss),
+    'koraki: stara stisnjena 4-v-vrsti postavitev odstranjena');
+  portalMod.enterCustomerPortal('', { tab: 'config', category: 'ograja-precna' });
+  await sleep(200);
+  const shortEls = host.querySelectorAll('.cp-step-short');
+  ok(shortEls.length === 4, 'koraki: izrisane 4 kratke oznake (' + shortEls.length + ')');
+  const shortTxt = [...shortEls].map((e) => e.textContent.trim());
+  ok(shortTxt.every((t) => t.length > 0 && t.length <= 10),
+    'koraki: kratke oznake so kratke (' + shortTxt.join('/') + ')');
+
+  // --- (2) Dolžina se ne podvaja več ---
+  host.querySelector('[data-cp-step="3"]')?.click();
+  await sleep(200);
+  const lenLabels = [...host.querySelectorAll('.cp-form-card label')]
+    .filter((l) => /^Dolžina \(mm\)/i.test(l.textContent.replace(/\s+/g, ' ').trim()));
+  ok(lenLabels.length === 1, 'mere: samo ENO polje "Dolžina (mm)" na koraku 3 (' + lenLabels.length + ')');
+  const segLen = host.querySelectorAll('[data-cp-seg-len]');
+  ok(segLen.length === 0, 'mere: podvojeno segmentno polje dolžine odstranjeno pri enostranski ograji');
+  // pri L-obliki se polje stranice B pojavi z jasno oznako
+  host.querySelector('[data-cp-shape="L"]')?.click();
+  await sleep(220);
+  const segLenL = host.querySelectorAll('[data-cp-seg-len]');
+  // Pri L-obliki sta dve stranici (A in B), vsaka dobi svoje polje z imenom stranice.
+  ok(segLenL.length === 2, 'mere: pri L-obliki vsaka stranica dobi svoje polje (' + segLenL.length + ')');
+  const segLenLabels = [...segLenL].map((i) => (i.closest('label')?.textContent || '').replace(/\s+/g, ' ').trim());
+  ok(segLenLabels.every((t) => /stranice [AB]/i.test(t)),
+    'mere: polja so jasno označena po stranicah, ne dve enaki "Dolžina" (' + segLenLabels.map((t)=>t.slice(0,28)).join(' | ') + ')');
+  ok(new Set(segLenLabels).size === 2, 'mere: oznaki stranic A in B se razlikujeta');
+  ok(/cp-measure-help/.test(portalsSrc) && /position: absolute/.test(appCss.split('.cp-measure-help')[1] || ''),
+    'mere: gumb za pomoč je postavljen absolutno in ne porine polja navzdol');
+
+  // --- (3) Berljive mere na risbi + enake sličice profilov ---
+  uploadLiveSvgFonts: {
+    const svg = host.querySelector('.cp-preview-svg svg');
+    ok(!!svg, 'risba: predogled je izrisan');
+    const sizes = [...svg.querySelectorAll('text')].map((t) => parseFloat(t.getAttribute('font-size') || '0'));
+    const smallest = Math.min(...sizes.filter((n) => n > 0));
+    ok(smallest >= 8, 'risba: najmanjša pisava mer je berljiva (' + smallest + ' px, prej 6.2–8)');
+    const foot = [...svg.querySelectorAll('text')].filter((t) => parseFloat(t.getAttribute('font-size') || '0') >= 11);
+    ok(foot.length >= 2, 'risba: glavni meri in opis so povečani (' + foot.length + ' elementov >= 11)');
+  }
+  ok(/\.cp-prof-thumb\.has-svg \{[^}]*width: 96px; height: 68px/s.test(appCss),
+    'profil: SVG sličica je enake velikosti kot fotografija (96×68)');
+  ok(!/\.cp-prof-thumb\.has-svg \{ flex-basis: 76px/.test(appCss),
+    'profil: stara manjša velikost (76×42) odstranjena');
+
+  // --- (4) Pisarna: manj gumbov, ikone z napisi ---
+  ok(/office-more-actions/.test(pisarnaSrc), 'pisarna: drugotna dejanja so v meniju "Več dejanj"');
+  ok(/Več dejanj/.test(pisarnaSrc), 'pisarna: meni ima berljiv napis');
+  ok(/💾 Shrani osnutek/.test(pisarnaSrc) && /📤 Pošlji ponudbo/.test(pisarnaSrc),
+    'pisarna: ikone imajo besedilne oznake, ne samo ikon');
+  const primaryBtn = pisarnaSrc.match(/id="ord-send-share"[^>]*>([^<]*)</);
+  ok(!!primaryBtn && /Pošlji ponudbo/.test(primaryBtn[1]), 'pisarna: glavno dejanje je jasno (Pošlji ponudbo)');
+  ok(/\.office-more-actions-body/.test(appCss), 'pisarna: meni ima obliko (spustni seznam)');
+  // Dejanski DOM Pisarne: 1 glavno dejanje + meni z drugotnimi (prej 6 gumbov v treh vrstah)
+  try {
+    // Prejšnji blok pusti body.portal-stranka; Pisarna se v tem stanju (pravilno) ne izriše.
+    const _bodyCls = document.body.className;
+    document.body.classList.remove('portal-stranka');
+    document.body.classList.add('portal-pisarna');
+    const pisarnaMod = await import('../js/pisarna.js');
+    pisarnaMod.initPisarna?.();
+    await sleep(400);
+    const moreBox = d.querySelector('.office-more-actions');
+    ok(!!moreBox, 'pisarna: meni "Več dejanj" je v dejanskem DOM-u');
+    if (moreBox) {
+      const moreItems = [...moreBox.querySelectorAll('.office-more-actions-body .btn')].map((b) => b.textContent.trim());
+      ok(moreItems.length >= 3 && moreItems.length <= 5,
+        'pisarna: drugotna dejanja so v meniju (' + moreItems.length + ': ' + moreItems.join(', ').slice(0, 70) + ')');
+      ok(moreItems.every((t) => /\p{L}{3,}/u.test(t.replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, ''))),
+        'pisarna: vsaka ikona ima besedilni napis (nobena ni gola ikona)');
+      ok(/Več dejanj/.test(moreBox.querySelector('summary')?.textContent || ''),
+        'pisarna: meni ima jasen napis "Več dejanj"');
+    }
+    const sendBtn = d.querySelector('#ord-send-share');
+    ok(!!sendBtn && /Pošlji ponudbo/.test(sendBtn.textContent), 'pisarna: glavno dejanje je vidno in poimenovano');
+    document.body.className = _bodyCls;
+  } catch (e) {
+    ok(false, 'pisarna: DOM Pisarne se izriše (' + e.message + ')');
+  }
+
+  // --- (5) Glava: ena vrstica z drsenjem, ne tri vrste ---
+  ok(/\.cp-nav \{\s*display: flex; flex-wrap: nowrap/.test(appCss.replace(/\n/g, ' ').replace(/\s+/g, ' ')) ||
+     /flex-wrap: nowrap; gap: 6px; width: 100%;\s*overflow-x: auto/.test(appCss),
+    'glava: navigacija na ozkem zaslonu je v eni vrstici z vodoravnim drsenjem');
+  ok(!/\.cp-nav \{ display: grid; grid-template-columns: 1fr 1fr/.test(appCss),
+    'glava: stara mreža 2×2 (ki je lomila glavo v 3 vrste) odstranjena');
+  ok(/scrollbar-width: none/.test(appCss) && /scroll-snap-type: x/.test(appCss),
+    'glava: drsenje je gladko in brez vidnega drsnika');
+
+  // --- (6) FAQ in e-novice imata obliko in sta ločeni ---
+  ok(/\.cp-faq details \{/.test(appCss) && /\.cp-faq summary \{/.test(appCss),
+    'FAQ: vsako vprašanje je oblikovano kot kartica (prej brez CSS)');
+  ok(/\.cp-faq summary::before/.test(appCss) && /content: '\+'/.test(appCss),
+    'FAQ: vsota +/- kaže, ali je odgovor odprt');
+  ok(/\.cp-newsletter \{[\s\S]{0,260}max-width: 520px/.test(appCss),
+    'e-novice: obrazec je omejen na kartico in se ne razteza čez celo stran');
+  ok(!/aria-label="Newsletter in podizvajalci"/.test(portalsSrc),
+    'e-novice: podizvajalci so ločeni od e-novic (prej ista sekcija)');
+  ok(/aria-label="Podizvajalci in poslovni partnerji"/.test(portalsSrc),
+    'e-novice: podizvajalci imajo svojo sekcijo z naslovom');
+  portalMod.enterCustomerPortal('', { tab: 'home' });
+  await sleep(300);
+  const homeNow = host.innerHTML;
+  ok(/cp-faq/.test(homeNow) && host.querySelectorAll('.cp-faq details').length >= 5,
+    'FAQ: domača stran izriše vsaj 5 vprašanj (' + host.querySelectorAll('.cp-faq details').length + ')');
+  ok(/aria-label="E-novice"/.test(homeNow) && host.querySelector('#cp-newsletter-form'),
+    'e-novice: obrazec je v svoji sekciji');
+
+  // --- (7) White: znana omejitev, dokumentirana (fotografija drugačnega tipa) ---
+  const stateSrc = readFileSync('js/state.js', 'utf8');
+  ok(/id: 'white'[\s\S]{0,220}fenceOnly: true/.test(stateSrc),
+    'White: odtenek je označen kot fenceOnly (samo pokončna POLNA DESKA-100)');
+  ok(/profileThumbPhoto/.test(portalsSrc) && /klasikColors/.test(portalsSrc),
+    'profil: sličica profila uporabi fotografijo odtenka (znana omejitev dokumentirana)');
+  // Nadomestna slika profila mora delovati tudi pod CSP (brez inline onerror).
+  ok(!/onerror=/.test(portalsSrc), 'profil: brez inline onerror (CSP script-src self ga blokira)');
+  ok(/data-cp-prof-photo/.test(portalsSrc) && /showFallback/.test(portalsSrc),
+    'profil: nadomestni SVG se prikaže prek poslušalca "error" (prej ga CSP ni pustil)');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);
