@@ -1600,10 +1600,14 @@ console.log('REGRESIJA: izris portala za stranke');
   const homeHtml = host.innerHTML;
   ok(homeHtml.length > 5000, 'home: izrisana vsebina (' + homeHtml.length + ' znakov, mora biti > 5000)');
   const businessJsonLd = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] || '{}');
-  ok(businessJsonLd.openingHoursSpecification?.some((entry) => entry.dayOfWeek === 'Friday' && entry.opens === '07:30' && entry.closes === '14:00')
+  ok(businessJsonLd.openingHoursSpecification?.some((entry) => entry.dayOfWeek === 'Friday' && entry.opens === '07:00' && entry.closes === '14:00')
     && !businessJsonLd.aggregateRating && !businessJsonLd.geo,
     'JSON-LD: samo dejanski delovni čas, brez izmišljenih ocen ali koordinat');
   ok(!!host.querySelector('h1'), 'home: vsebuje H1 (promocijska stran se izriše)');
+  ok(homeHtml.includes('Osem odtenkov') && homeHtml.includes('data-promo-sample-cat="fence-vert"') && homeHtml.includes('7.00–15.30'),
+    'home: 8 odtenkov (White samo pokončna ograja) in delovni čas salona od 7.00');
+  ok(!homeHtml.includes('POLNA 100×20') && !homeHtml.includes('7.30'),
+    'home: brez nasprotujočega profila 100×20 in starega odprtja 7.30');
   ok(host.querySelectorAll('section').length >= 5, 'home: vsaj 5 sekcij (najdenih ' + host.querySelectorAll('section').length + ')');
   ok(host.querySelectorAll('img').length >= 5, 'home: vsaj 5 slik (najdenih ' + host.querySelectorAll('img').length + ')');
   const appCss = readFileSync('css/app.css', 'utf8');
