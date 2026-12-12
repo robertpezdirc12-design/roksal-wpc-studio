@@ -42,7 +42,7 @@ if (!fs.existsSync(path.join(ROOT, 'js', 'app.bundle.js'))) {
 }
 
 const PORT = Number(process.env.PORT || 8000);
-const HOST = process.env.HOST || '0.0.0.0';
+const HOST = process.env.HOST || '127.0.0.1';
 
 const accessHandler = require('./api/access.js');
 const storeHandler = require('./api/store.js');

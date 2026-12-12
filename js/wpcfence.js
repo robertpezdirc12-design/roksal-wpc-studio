@@ -232,7 +232,7 @@ export function wpcFenceGeometry(o) {
     atSegment: clamp(Math.floor(+b.atSegment || 1), 1, 999),
     atPos: Math.max(0, +b.atPos || 0),
     length: clamp(+b.length || 0, 0, 200000),
-    angle: clamp(+b.angle ?? 90, -179, 179),
+    angle: clamp(Number.isFinite(+b.angle) ? +b.angle : 90, -179, 179),
     slope: clamp(+b.slope || 0, -30, 30),
     mode: b.mode === 'step' ? 'step' : 'follow',
   })).filter(b => b.length > 200).slice(0, 20);
