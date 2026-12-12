@@ -671,28 +671,80 @@ export function initFacade() {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }
-  document.getElementById('fa-generate')?.addEventListener('click', (event) => {
+  const generateFacadeNow = ({ printAfter = false } = {}) => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
     const errors = validateFacadeForm();
     presentValidationErrors('fa-warnings', errors);
-    if (errors.length) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+    if (errors.length) return false;
     const p = facadeParamsFromForm();
     const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const gen = facadeGeometry(p);
     setTimeout(() => window.setCalcStatus && window.setCalcStatus((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0, (gen.model || []).length), 0);
     gen.params = p;
     applyGenerated(gen);
-    try { window.dispatchEvent(new Event('roksal-fit')); } catch (e) { /* tiho */ }
-    const undoToast = () => { undo(); };
+    try { window.dispatchEvent(new CustomEvent('roksal-fit', { detail: { view: 'fac-elev' } })); } catch (e) { /* tiho */ }
     const t = document.getElementById('toast');
     if (t) {
-      t.textContent = `Fasada generirana: ${gen.summary.zones} delovnih površin, ${gen.summary.boardPieces} kosov desk, ${gen.summary.anchorQty} sider`;
+      t.textContent = printAfter
+        ? 'Fasada generirana – pripravljam ponudbeni paket (PDF)...'
+        : `Fasada generirana: ${gen.summary.zones} delovnih površin, ${gen.summary.boardPieces} kosov desk, ${gen.summary.anchorQty} sider`;
       const ub = document.createElement('button');
       ub.textContent = 'Razveljavi';
       ub.addEventListener('click', () => { undo(); t.classList.remove('show'); });
       t.appendChild(ub);
       t.classList.add('show');
       setTimeout(() => t.classList.remove('show'), 6000);
+    }
+    if (printAfter) {
+      try { window.dispatchEvent(new Event('roksal-doc-refresh')); } catch (e) { /* tiho */ }
+      setTimeout(() => {
+        // ponudbeni paket: prednost ima ponudba za stranko (glava + povzetek + BOM + cene)
+        const offerBtn = document.getElementById('ex-share-print');
+        if (offerBtn) { offerBtn.click(); return; }
+        try { document.getElementById('sheet-rebuild')?.click(); } catch (e) { /* tiho */ }
+        const printBtn = document.getElementById('btn-print') || document.getElementById('sheet-print') || document.getElementById('doc-print');
+        if (printBtn) printBtn.click();
+        else window.print();
+      }, 350);
+    }
+    return true;
+  };
+  document.getElementById('fa-generate')?.addEventListener('click', (event) => {
+    const ok = generateFacadeNow();
+    if (!ok) { event.preventDefault(); event.stopImmediatePropagation(); }
+  });
+  document.getElementById('fa-quote-pack')?.addEventListener('click', () => generateFacadeNow({ printAfter: true }));
+  document.getElementById('fa-copy-summary')?.addEventListener('click', async () => {
+    clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
+    const errors = validateFacadeForm();
+    presentValidationErrors('fa-warnings', errors);
+    if (errors.length) {
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = `Povzetek ni na voljo – ${errors[0].message || 'preveri vnos.'}`; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 4500); }
+      return;
+    }
+    const p = facadeParamsFromForm();
+    const gen = facadeGeometry(p);
+    const s = gen.summary || {};
+    const price = (typeof estimateGenPrice === 'function') ? estimateGenPrice({ ...gen, params: p }) : null;
+    const priceTxt = price && price.total ? `\nOcena materiala: ${String(price.total).replace('.', ',')} € z DDV` : '';
+    const lines = [
+      `Povzetek ponudbe – WPC fasada`,
+      `Projekt: ${p.name || 'Fasada'}`,
+      `Dimenzije: ${dn(p.length || 0)} × ${dn(p.height || 0)} mm, smer: ${p.boardDir === 'vertical' ? 'navpična' : 'vodoravna'}`,
+      `Površina: ${dn(s.areaM2 ?? s.area ?? 0, 2)} m², cone: ${s.zones || 0}, deske: ${s.boardPieces || 0} kosov`,
+      `Podkonstrukcija: letve ${s.battenPieces || 0}, prečne ${s.counterPieces || 0}, sidra: ${s.anchorQty || 0}${priceTxt}`,
+      `Opomba: informativni izračun; končno ponudbo potrdi Roksal.`,
+    ];
+    const text = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = 'Povzetek ponudbe kopiran (pripravljeno za WhatsApp/e-mail).'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+    } catch (e) {
+      const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (_) { /* tiho */ } document.body.removeChild(ta);
+      const t = document.getElementById('toast'); if (t) { t.textContent = 'Povzetek ponudbe kopiran.'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
     }
   });
   refresh();

@@ -8,8 +8,7 @@ js/chunks/
 
 # SKRIVNOSTI – API ključi nikoli ne gredo v repo!
 server/
-.env
-.env.*
+.env*
 !.env.example
 *.key
 
@@ -25,8 +24,24 @@ dbg*.mjs
 kontrola-porocilo.png
 pogled-za-stranko.html
 
+# Enkratne lokalne debug skripte in izpisi (koren projekta)
+_*.cjs
+_*.mjs
+_*.txt
+e2e*.log
+
+# Lokalna delovna shramba in varnostne kopije, ki niso del izvorne kode
+data.db
+roster.json
+roster-backups/
+hive/
+.arena-artifacts/
+.workbuddy-ai/
+
 # Python predpomnilnik
 __pycache__/
 *.py[cod]
 .vercel
-.env*
+
+# Lokalni E2E izpisi
+.e2e-out/

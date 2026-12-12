@@ -1,0 +1,47 @@
+{
+  "id": "config-stairs-facade",
+  "category": "systems",
+  "title": "Stopnice in fasada",
+  "summary": "Osnovni vnos parametrov za WPC stopnice in prezračevano fasado.",
+  "keywords": [
+    "stopnice",
+    "fasada",
+    "stairs",
+    "facade",
+    "gazišče",
+    "počivalo",
+    "podkonstrukcija"
+  ],
+  "modules": [
+    "config",
+    "stairs",
+    "facade"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "Stopnice",
+      "steps": [
+        "Izberite konstrukcijo stopnic.",
+        "Vnesite višino, globino/gazišče in število stopnic po dejanskih merah.",
+        "Preverite 2D/3D predogled in povzetek."
+      ]
+    },
+    {
+      "title": "Fasada",
+      "steps": [
+        "Izberite fasadni sistem/profil.",
+        "Vnesite širino/višino površine in razpored.",
+        "Preverite podkonstrukcijo in izvoz dokumentacije."
+      ]
+    },
+    {
+      "warning": "Statične/nosilne preverbe niso del avtomatskega certificiranja. Za nosilne odločitve je odgovoren projektant/izvajalec."
+    }
+  ],
+  "related": [
+    "measure-basics",
+    "output-pdf-share"
+  ]
+}

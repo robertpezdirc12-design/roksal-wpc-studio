@@ -1,7 +1,8 @@
 // Modul za terase: pravokotne, L-, U- in nepravilne oblike (poligon), ovire, spoji desk,
 // podkonstrukcija, odvodnjavanje, detajli. Kosovnica in razrez izhajajo iz modela.
 import { round, clamp, polyArea, polyLen, dist, uid, bbox, DEG } from './geometry.js';
-import { state, profileById, undo, applyGenerated, commit } from './state.js';
+import { state, profileById, undo, applyGenerated, commit, bus, activeView } from './state.js';
+import { cam, fitView, getSelection, setSelection, requestRender } from './editor.js';
 import { genPreviewSVG } from './draw.js';
 import { checkDeck, DECK_NORMS, DISCLAIMER, proofHTML } from './norms.js';
 import { wpcFenceGeometry } from './wpcfence.js';
@@ -210,11 +211,15 @@ export function deckGeometry(o) {
     plan.entities.push({ id: nid('e'), type: 'point', layer: 'l-oznake', pts: [{ x: p.x, y: p.y }], name: `${cross > 0 ? 'V' : 'NV'}${i + 1}`, meta: { genKey, role: 'corner' } });
   });
   // ovire
-  for (const ob of obstacles) {
-    plan.entities.push(R(+ob.x, +ob.y, +ob.x + +ob.w, +ob.y + +ob.h, 'l-izrezi', null, 'obstacle', genKey, { fill: 'rgba(147,51,234,0.10)' }));
-    plan.entities.push(T({ x: +ob.x, y: +ob.y + +ob.h + 120 }, `ovira: ${ob.label || ''}`.trim(), 110));
-    boardsView.entities.push(R(+ob.x, +ob.y, +ob.x + +ob.w, +ob.y + +ob.h, 'l-izrezi', null, 'obstacle', genKey, { fill: 'rgba(147,51,234,0.10)' }));
-    joistsView.entities.push(R(+ob.x, +ob.y, +ob.x + +ob.w, +ob.y + +ob.h, 'l-izrezi', null, 'obstacle', genKey, { fill: 'rgba(147,51,234,0.10)' }));
+  for (let oi = 0; oi < obstacles.length; oi++) {
+    const ob = obstacles[oi];
+    const name = (ob.label || 'ovira').trim();
+    const obLabel = `${name} (${dn(+ob.x)},${dn(+ob.y)} · ${dn(+ob.w)}×${dn(+ob.h)} mm)`;
+    const mkOb = (layer2) => { const e = R(+ob.x, +ob.y, +ob.x + +ob.w, +ob.y + +ob.h, layer2, null, 'obstacle', genKey, { fill: 'rgba(147,51,234,0.10)' }); e.meta.obstacleIndex = oi; e.meta.obstacleLabel = ob.label || ''; return e; };
+    const mkLbl = (h) => { const e = T({ x: +ob.x, y: +ob.y + +ob.h + 120 }, obLabel, h); e.meta.obstacleIndex = oi; e.meta.role = 'obstacle-label'; return e; };
+    plan.entities.push(mkOb('l-izrezi')); plan.entities.push(mkLbl(110));
+    boardsView.entities.push(mkOb('l-izrezi')); boardsView.entities.push(mkLbl(100));
+    joistsView.entities.push(mkOb('l-izrezi')); joistsView.entities.push(mkLbl(100));
   }
 
   // deske: scanline čez poligon
@@ -469,6 +474,62 @@ export function parseObstaclesText(text) {
   }).filter(Boolean);
 }
 
+function escapeHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function obstacleRowsToText(rows) {
+  return rows.map(r => [r.x, r.y, r.w, r.h, (r.label || '').trim()].map(v => String(v ?? '')).join(',')).join('\n');
+}
+function readObstacleTableRows() {
+  const tbody = document.getElementById('d-obstacles-rows');
+  if (!tbody) return null;
+  const rows = [];
+  tbody.querySelectorAll('tr[data-obs-i]').forEach(tr => {
+    const get = (f) => tr.querySelector(`[data-obs-f="${f}"]`)?.value ?? '';
+    const x = parseFloat(String(get('x')).replace(',', '.'));
+    const y = parseFloat(String(get('y')).replace(',', '.'));
+    const w = parseFloat(String(get('w')).replace(',', '.'));
+    const h = parseFloat(String(get('h')).replace(',', '.'));
+    const label = String(get('label') || '').trim();
+    if ([x,y,w,h].every(Number.isFinite)) rows.push({ x, y, w, h, label });
+  });
+  return rows;
+}
+function renderObstacleTable() {
+  const tbody = document.getElementById('d-obstacles-rows');
+  const ta = document.getElementById('d-obstacles');
+  if (!tbody || !ta) return;
+  const rows = parseObstaclesText(ta.value || '');
+  if (!rows.length) {
+    tbody.innerHTML = '<tr class="muted-row"><td colspan="6" style="padding:8px;color:var(--muted)">Ni ovir. Klikni “+ Dodaj oviro”.</td></tr>';
+    return;
+  }
+  const mode = document.getElementById('d-shape')?.value || 'rect';
+  const L = Math.max(0, parseFloat(String(document.getElementById('d-l')?.value || '').replace(',', '.')) || 0);
+  const W = Math.max(0, parseFloat(String(document.getElementById('d-w')?.value || '').replace(',', '.')) || 0);
+  tbody.innerHTML = rows.map((r, i) => {
+    const outOfBounds = mode === 'rect' && L > 0 && W > 0 && (r.x < 0 || r.y < 0 || r.w <= 0 || r.h <= 0 || (r.x + r.w) > L + 1 || (r.y + r.h) > W + 1);
+    const warn = outOfBounds ? ' title="Ovira presega meje terase (pravokotnik). Preveri X/Y/širino/višino."' : '';
+    const style = outOfBounds ? ' style="background:#fff7ed"' : '';
+    return `
+    <tr data-obs-i="${i}"${style}${warn}>
+      <td><input type="number" class="obs-inp" data-obs-f="x" value="${escapeHtml(r.x)}" step="any" style="width:78px"></td>
+      <td><input type="number" class="obs-inp" data-obs-f="y" value="${escapeHtml(r.y)}" step="any" style="width:78px"></td>
+      <td><input type="number" class="obs-inp" data-obs-f="w" value="${escapeHtml(r.w)}" step="any" min="1" style="width:78px"></td>
+      <td><input type="number" class="obs-inp" data-obs-f="h" value="${escapeHtml(r.h)}" step="any" min="1" style="width:78px"></td>
+      <td><input type="text" class="obs-inp" data-obs-f="label" value="${escapeHtml(r.label || '')}" placeholder="ovira" style="width:120px"></td>
+      <td style="white-space:nowrap"><button type="button" class="btn small obs-center" data-obs-center="${i}" title="Postavi na sredino terase" aria-label="Centriraj oviro">◎</button> <button type="button" class="btn small obs-dup" data-obs-dup="${i}" title="Podvoji oviro" aria-label="Podvoji oviro">⎘</button> <button type="button" class="btn small obs-del" data-obs-del="${i}" title="Odstrani oviro" aria-label="Odstrani oviro">✕</button></td>
+    </tr>`;
+  }).join('');
+}
+function syncObstacleTableToTextarea() {
+  const ta = document.getElementById('d-obstacles');
+  if (!ta) return;
+  const rows = readObstacleTableRows();
+  if (!rows) return;
+  ta.value = obstacleRowsToText(rows);
+}
+
 export function deckParamsFromForm() {
   return {
     name: val('d-name') || 'Terasa',
@@ -542,30 +603,350 @@ function validateDeckForm() {
 }
 
 export function initDeck() {
+  let wizardOn = false;
+  let wizardStep = 1;
+  const WIZ_STEPS = {
+    1: 'Korak 1/3: določite obliko in mere terase.',
+    2: 'Korak 2/3: izberite deske, podkonstrukcijo in detajle.',
+    3: 'Korak 3/3: preverite povzetek in generirajte / izvozite ponudbeni paket.',
+  };
+
+  const renderDeckWizardSummary = () => {
+    const host = document.getElementById('d-wizard-summary');
+    if (!host) return;
+    const p = deckParamsFromForm();
+    const shape = p.mode === 'poly' ? 'L/U/nepravilna (poligon)' : 'Pravokotna';
+    const dir = p.boardDir === 'width' ? 'vzdolž širine' : 'vzdolž dolžine';
+    const dims = p.mode === 'poly'
+      ? `${(p.poly || []).length} točk`
+      : `${dn(p.length, 0)} × ${dn(p.width, 0)} mm`;
+    const profile = document.getElementById('d-board-profile')?.selectedOptions?.[0]?.textContent?.trim() || p.boardProfile || '—';
+    const color = document.getElementById('d-color')?.selectedOptions?.[0]?.textContent?.trim() || p.color || '—';
+    const joist = document.getElementById('d-joist-profile')?.selectedOptions?.[0]?.textContent?.trim() || p.joistProfile || '—';
+    const items = [
+      ['Oblika', shape],
+      ['Mere', dims],
+      ['Smer desk', dir],
+      ['Deska / barva', `${profile} · ${color}`],
+      ['Podkonstrukcija', `${joist} · razmik ${dn(p.joistSpacing, 0)} mm`],
+      ['Višina / padec', `${dn(p.height, 0)} mm · padec ${dn(p.slopePct, 2)} %`],
+    ];
+    host.innerHTML = items.map(([k, v]) => `<div class="wiz-sum-item"><span class="k">${k}</span><span class="v">${v}</span></div>`).join('');
+  };
+
+  const syncDeckWizard = () => {
+    const wizard = document.getElementById('d-wizard');
+    const nav = document.getElementById('d-wizard-nav');
+    const toggle = document.getElementById('d-wizard-toggle');
+    const hint = document.getElementById('d-wizard-hint');
+    const bar = document.getElementById('d-wizard-bar');
+    const stepLabel = document.getElementById('d-wiz-step-label');
+    const panels = Array.from(document.querySelectorAll('[data-dstep-panel]'));
+    const steps = Array.from(document.querySelectorAll('.wiz-step[data-dstep]'));
+    if (toggle) {
+      toggle.textContent = wizardOn ? 'Čarovnik: vklopljen' : 'Čarovnik: izklopljen';
+      toggle.setAttribute('aria-pressed', wizardOn ? 'true' : 'false');
+      toggle.classList.toggle('primary', wizardOn);
+    }
+    wizard?.classList.toggle('dwiz-hidden', !wizardOn);
+    nav?.classList.toggle('dwiz-hidden', !wizardOn);
+    panels.forEach((panel) => {
+      const step = Number(panel.getAttribute('data-dstep-panel'));
+      panel.classList.toggle('dwiz-hidden', wizardOn && step !== wizardStep);
+    });
+    steps.forEach((btn) => {
+      const step = Number(btn.getAttribute('data-dstep'));
+      const active = step === wizardStep;
+      const done = step < wizardStep;
+      btn.classList.toggle('active', active);
+      btn.classList.toggle('done', wizardOn && done);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    if (hint) hint.textContent = WIZ_STEPS[wizardStep] || WIZ_STEPS[1];
+    if (bar) bar.style.width = `${Math.round((wizardStep / 3) * 100)}%`;
+    if (stepLabel) stepLabel.textContent = `Korak ${wizardStep} / 3`;
+    const prev = document.getElementById('d-wiz-prev');
+    const next = document.getElementById('d-wiz-next');
+    if (prev) prev.disabled = wizardStep <= 1;
+    if (next) {
+      next.disabled = wizardStep >= 3;
+      next.textContent = wizardStep >= 2 ? 'Na povzetek →' : 'Naprej →';
+    }
+    renderDeckWizardSummary();
+  };
+
+  const setDeckWizardStep = (n) => {
+    wizardStep = Math.max(1, Math.min(3, Number(n) || 1));
+    syncDeckWizard();
+  };
+
   const refresh = () => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
     showGen(deckGeometry(deckParamsFromForm()), 'd-preview', 'd-warnings', 'd-notes');
+    renderDeckWizardSummary();
   };
   for (const id of ['d-name', 'd-shape', 'd-poly', 'd-obstacles', 'd-l', 'd-w', 'd-board-dir', 'd-board-profile', 'd-color', 'd-gap', 'd-stock', 'd-joist-profile', 'd-joist-spacing', 'd-support-spacing', 'd-height', 'd-hmax', 'd-fascia', 'd-slope', 'd-slope-dir', 'd-wallgap']) {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }
-  document.getElementById('d-generate')?.addEventListener('click', (event) => {
+  document.getElementById('d-wizard-toggle')?.addEventListener('click', () => {
+    wizardOn = !wizardOn;
+    if (wizardOn) wizardStep = 1;
+    syncDeckWizard();
+  });
+  document.querySelectorAll('.wiz-step[data-dstep]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!wizardOn) wizardOn = true;
+      setDeckWizardStep(btn.getAttribute('data-dstep'));
+    });
+  });
+  document.getElementById('d-wiz-prev')?.addEventListener('click', () => setDeckWizardStep(wizardStep - 1));
+  document.getElementById('d-wiz-next')?.addEventListener('click', () => setDeckWizardStep(wizardStep + 1));
+
+  const syncDeckShapeUI = () => {
+    const shape = document.getElementById('d-shape')?.value || 'rect';
+    const polyWrap = document.getElementById('d-poly-wrap');
+    if (polyWrap) polyWrap.style.display = shape === 'poly' ? '' : 'none';
+    document.querySelectorAll('#d-shape-presets [data-d-preset]').forEach((btn) => {
+      const p = btn.dataset.dPreset;
+      const active = (p === 'rect' && shape === 'rect') || (p !== 'rect' && shape === 'poly' && (document.getElementById('d-poly')?.dataset.preset || '') === p);
+      btn.classList.toggle('active', active);
+    });
+  };
+
+  const applyDeckShapePreset = (preset) => {
+    const lRaw = parseFloat(String(document.getElementById('d-l')?.value || '').replace(',', '.'));
+    const wRaw = parseFloat(String(document.getElementById('d-w')?.value || '').replace(',', '.'));
+    const L = (Number.isFinite(lRaw) && lRaw > 0) ? lRaw : 6000;
+    const W = (Number.isFinite(wRaw) && wRaw > 0) ? wRaw : 4000;
+    const shapeSel = document.getElementById('d-shape');
+    const polyTa = document.getElementById('d-poly');
+    const obsTa = document.getElementById('d-obstacles');
+    const r = (n) => Math.max(100, Math.round(n / 10) * 10);
+    if (preset === 'rect') {
+      if (shapeSel) shapeSel.value = 'rect';
+      if (polyTa) polyTa.dataset.preset = '';
+    } else if (preset === 'L') {
+      if (shapeSel) shapeSel.value = 'poly';
+      const La = r(L * 0.55);
+      const Wb = r(W * 0.45);
+      if (polyTa) {
+        polyTa.value = `0,0\n${r(L)},0\n${r(L)},${Wb}\n${La},${Wb}\n${La},${r(W)}\n0,${r(W)}`;
+        polyTa.dataset.preset = 'L';
+      }
+    } else if (preset === 'T') {
+      if (shapeSel) shapeSel.value = 'poly';
+      const L1 = r(L * 0.30);
+      const L2 = r(L * 0.70);
+      const W1 = r(W * 0.45);
+      if (polyTa) {
+        // T: široka spodnja ploskev + sredinski "steblo" navzgor
+        polyTa.value = `0,${W1}\n${L1},${W1}\n${L1},0\n${L2},0\n${L2},${W1}\n${r(L)},${W1}\n${r(L)},${r(W)}\n0,${r(W)}`;
+        polyTa.dataset.preset = 'T';
+      }
+    } else if (preset === 'U') {
+      if (shapeSel) shapeSel.value = 'poly';
+      const L1 = r(L * 0.33);
+      const L2 = r(L * 0.67);
+      const W1 = r(W * 0.45);
+      if (polyTa) {
+        polyTa.value = `0,0\n${r(L)},0\n${r(L)},${r(W)}\n${L2},${r(W)}\n${L2},${W1}\n${L1},${W1}\n${L1},${r(W)}\n0,${r(W)}`;
+        polyTa.dataset.preset = 'U';
+      }
+    } else if (preset === 'O') {
+      if (shapeSel) shapeSel.value = 'poly';
+      // O (dvorišče): zunanji pravokotnik + pravokotna ovira v sredini
+      if (polyTa) {
+        polyTa.value = `0,0\n${r(L)},0\n${r(L)},${r(W)}\n0,${r(W)}`;
+        polyTa.dataset.preset = 'O';
+      }
+      const ox = r(L * 0.25);
+      const oy = r(W * 0.25);
+      const ow = r(L * 0.50);
+      const oh = r(W * 0.50);
+      if (obsTa) {
+        obsTa.value = `${ox},${oy},${ow},${oh},dvorišče`;
+        obsTa.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    } else if (preset === 'circle') {
+      if (shapeSel) shapeSel.value = 'poly';
+      // Krog aproksimiran s 24 točkami (znotraj L x W bounding boxa)
+      const cx = L / 2;
+      const cy = W / 2;
+      const rx = L / 2;
+      const ry = W / 2;
+      const n = 24;
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const a = (Math.PI * 2 * i) / n - Math.PI / 2;
+        pts.push(`${r(cx + rx * Math.cos(a))},${r(cy + ry * Math.sin(a))}`);
+      }
+      if (polyTa) {
+        polyTa.value = pts.join('\n');
+        polyTa.dataset.preset = 'circle';
+      }
+    }
+    // O-preset nastavi dvorišče; pri drugih presetih počisti samo samodejno "dvorišče" oviro
+    if (preset !== 'O' && obsTa && /^\s*-?\d[\d.,\s-]*dvorišče\s*$/i.test(obsTa.value || '')) {
+      obsTa.value = '';
+      obsTa.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    syncDeckShapeUI();
+    refresh();
+  };
+
+  document.querySelectorAll('#d-shape-presets [data-d-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => applyDeckShapePreset(btn.dataset.dPreset));
+  });
+  document.getElementById('d-shape')?.addEventListener('change', () => {
+    const polyTa = document.getElementById('d-poly');
+    if (polyTa) polyTa.dataset.preset = '';
+    syncDeckShapeUI();
+  });
+  // če uporabnik ročno ureja poligon, ne ohranjamo aktivnega L/U preseta
+  document.getElementById('d-poly')?.addEventListener('input', () => {
+    const polyTa = document.getElementById('d-poly');
+    if (polyTa) polyTa.dataset.preset = '';
+    syncDeckShapeUI();
+  });
+
+  let suppressObstacleTableRender = false;
+  const refreshObstacleTable = () => { if (!suppressObstacleTableRender) renderObstacleTable(); };
+
+  const obsTa = document.getElementById('d-obstacles');
+  // Programski input (dodaj/počisti/prefill) osveži tabelo takoj; ročni vnos v textarea osveži na change (blur), da ne skače med tipkanjem.
+  obsTa?.addEventListener('input', (e) => { if (!e.isTrusted) refreshObstacleTable(); });
+  obsTa?.addEventListener('change', refreshObstacleTable);
+
+  document.getElementById('d-obstacles-rows')?.addEventListener('input', () => {
+    suppressObstacleTableRender = true;
+    try { syncObstacleTableToTextarea(); obsTa?.dispatchEvent(new Event('input', { bubbles: true })); } finally { suppressObstacleTableRender = false; }
+  });
+  document.getElementById('d-obstacles-rows')?.addEventListener('change', () => {
+    suppressObstacleTableRender = true;
+    try { syncObstacleTableToTextarea(); obsTa?.dispatchEvent(new Event('input', { bubbles: true })); } finally { suppressObstacleTableRender = false; }
+    renderObstacleTable();
+  });
+  document.getElementById('d-obstacles-rows')?.addEventListener('click', (e) => {
+    const delBtn = e.target?.closest?.('[data-obs-del]');
+    const dupBtn = e.target?.closest?.('[data-obs-dup]');
+    const centerBtn = e.target?.closest?.('[data-obs-center]');
+    if (!delBtn && !dupBtn && !centerBtn) return;
+    const rows = parseObstaclesText(obsTa?.value || '');
+    if (delBtn) {
+      const idx = Number(delBtn.getAttribute('data-obs-del'));
+      if (idx < 0 || idx >= rows.length) return;
+      rows.splice(idx, 1);
+    } else if (dupBtn) {
+      const idx = Number(dupBtn.getAttribute('data-obs-dup'));
+      if (idx < 0 || idx >= rows.length) return;
+      const copy = { ...rows[idx] };
+      const n = Math.max(50, Math.round((+copy.w || 300) * 0.1));
+      copy.x = Math.round((+copy.x || 0) + n);
+      copy.y = Math.round((+copy.y || 0) + n);
+      copy.label = copy.label ? `${copy.label} (kopija)` : `ovira ${rows.length + 1}`;
+      rows.splice(idx + 1, 0, copy);
+    } else if (centerBtn) {
+      const idx = Number(centerBtn.getAttribute('data-obs-center'));
+      if (idx < 0 || idx >= rows.length) return;
+      const L = Math.max(1000, parseFloat(String(document.getElementById('d-l')?.value || '').replace(',', '.')) || 6000);
+      const W = Math.max(1000, parseFloat(String(document.getElementById('d-w')?.value || '').replace(',', '.')) || 4000);
+      const r = rows[idx];
+      r.x = Math.round(Math.max(0, (L - (+r.w || 0)) / 2));
+      r.y = Math.round(Math.max(0, (W - (+r.h || 0)) / 2));
+    }
+    if (obsTa) {
+      obsTa.value = obstacleRowsToText(rows);
+      obsTa.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+
+  document.getElementById('d-obstacle-add')?.addEventListener('click', () => {
+    const ta = document.getElementById('d-obstacles');
+    if (!ta) return;
+    const L = Math.max(1000, parseFloat(String(document.getElementById('d-l')?.value || '').replace(',', '.')) || 6000);
+    const W = Math.max(1000, parseFloat(String(document.getElementById('d-w')?.value || '').replace(',', '.')) || 4000);
+    const existing = (ta.value || '').trim().split(/\r?\n/).filter(Boolean).length;
+    const ox = Math.round(Math.min(L - 400, L * 0.15 + existing * Math.max(120, L * 0.08)));
+    const oy = Math.round(Math.min(W - 400, W * 0.15 + existing * Math.max(120, W * 0.08)));
+    const ow = Math.round(Math.max(300, Math.min(L * 0.25, L - ox - 100)));
+    const oh = Math.round(Math.max(300, Math.min(W * 0.25, W - oy - 100)));
+    const line = `${ox},${oy},${ow},${oh},ovira ${existing + 1}`;
+    ta.value = (ta.value || '').trim() ? (ta.value.replace(/\s*$/, '') + '\n' + line) : line;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  document.getElementById('d-obstacle-clear')?.addEventListener('click', () => {
+    const ta = document.getElementById('d-obstacles');
+    if (!ta) return;
+    ta.value = '';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  renderObstacleTable();
+  ['d-l','d-w','d-shape'].forEach(id => {
+    const el = document.getElementById(id);
+    el?.addEventListener('input', () => { if (!document.activeElement?.closest?.('#d-obstacles-rows')) renderObstacleTable(); });
+    el?.addEventListener('change', () => { if (!document.activeElement?.closest?.('#d-obstacles-rows')) renderObstacleTable(); });
+  });
+
+  const generateDeckNow = ({ printAfter = false, preserveView = false, preserveSelection = false, silent = false } = {}) => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
     const errors = validateDeckForm();
     presentValidationErrors('d-warnings', errors);
-    if (errors.length) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+    if (errors.length) {
+      if (wizardOn) {
+        const step1Ids = new Set(['d-name', 'd-l', 'd-l-src', 'd-w', 'd-w-src', 'd-shape', 'd-poly', 'd-obstacles']);
+        const firstId = errors[0]?.id;
+        if (firstId) setDeckWizardStep(step1Ids.has(firstId) ? 1 : 2);
+        // po preklopu koraka znova pokaži napake na vidnem polju
+        setTimeout(() => {
+          clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
+          presentValidationErrors('d-warnings', errors);
+        }, 0);
+      }
+      return false;
+    }
+    // ohrani pogled/izbor pri auto-recalc (2D drag ovire)
+    let savedCam = null;
+    let selectedObstacleIdx = null;
+    if (preserveView) savedCam = { cx: cam.cx, cy: cam.cy, scale: cam.scale };
+    if (preserveSelection) {
+      try {
+        const sel = getSelection();
+        const v = activeView();
+        for (const id of sel) {
+          const ent = (v.entities || []).find(e => e.id === id);
+          if ((ent?.meta?.role === 'obstacle' || ent?.meta?.role === 'deck-obstacle') && Number.isFinite(ent.meta.obstacleIndex)) {
+            selectedObstacleIdx = ent.meta.obstacleIndex;
+            break;
+          }
+        }
+      } catch (e) { /* tiho */ }
+    }
     const p = deckParamsFromForm();
     const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const gen = deckGeometry(p);
     setTimeout(() => window.setCalcStatus && window.setCalcStatus((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0, (gen.model || []).length), 0);
     gen.params = p;
     applyGenerated(gen);
-    try { window.dispatchEvent(new Event('roksal-fit')); } catch (e) { /* tiho */ }
-    const undoToast = () => { undo(); };
+    if (preserveView && savedCam) {
+      cam.cx = savedCam.cx; cam.cy = savedCam.cy; cam.scale = savedCam.scale;
+      requestRender();
+    } else {
+      try { window.dispatchEvent(new CustomEvent('roksal-fit', { detail: { view: 'deck-plan' } })); } catch (e) { /* tiho */ }
+    }
+    if (preserveSelection && selectedObstacleIdx != null) {
+      try {
+        const v = activeView();
+        const ent = (v.entities || []).find(e => (e?.meta?.role === 'obstacle' || e?.meta?.role === 'deck-obstacle') && e.meta.obstacleIndex === selectedObstacleIdx);
+        if (ent) setSelection([ent.id]);
+      } catch (e) { /* tiho */ }
+    }
     const t = document.getElementById('toast');
-    if (t) {
-      t.textContent = `Terasa generirana: ${gen.summary.boardPieces} kosov desk, ${gen.summary.joints} stikov, ${gen.summary.pedestalQty} podnožij`;
+    if (t && !silent) {
+      t.textContent = printAfter
+        ? 'Terasa generirana – pripravljam ponudbeni paket (PDF)...'
+        : `Terasa generirana: ${gen.summary.boardPieces} kosov desk, ${gen.summary.joints} stikov, ${gen.summary.pedestalQty} podnožij`;
       const ub = document.createElement('button');
       ub.textContent = 'Razveljavi';
       ub.addEventListener('click', () => { undo(); t.classList.remove('show'); });
@@ -573,7 +954,78 @@ export function initDeck() {
       t.classList.add('show');
       setTimeout(() => t.classList.remove('show'), 6000);
     }
+    if (printAfter) {
+      try { window.dispatchEvent(new Event('roksal-doc-refresh')); } catch (e) { /* tiho */ }
+      setTimeout(() => {
+        // ponudbeni paket: prednost ima ponudba za stranko (glava + povzetek + BOM + cene)
+        const offerBtn = document.getElementById('ex-share-print');
+        if (offerBtn) { offerBtn.click(); return; }
+        try { document.getElementById('sheet-rebuild')?.click(); } catch (e) { /* tiho */ }
+        const printBtn = document.getElementById('btn-print') || document.getElementById('sheet-print') || document.getElementById('doc-print');
+        if (printBtn) printBtn.click();
+        else window.print();
+      }, 350);
+    }
+    const genBtn = document.getElementById('d-generate');
+    if (genBtn) { genBtn.classList.remove('needs-regenerate'); delete genBtn.dataset.dirty2d; genBtn.style.boxShadow = ''; }
+    return true;
+  };
+  document.getElementById('d-generate')?.addEventListener('click', (event) => {
+    const ok = generateDeckNow();
+    if (!ok) { event.preventDefault(); event.stopImmediatePropagation(); }
   });
+  bus.on('deck-regenerate', (opts = {}) => { generateDeckNow({ preserveView: true, preserveSelection: true, silent: true, ...(opts || {}) }); });
+  document.getElementById('d-quote-pack')?.addEventListener('click', () => generateDeckNow({ printAfter: true }));
+  document.getElementById('d-copy-summary')?.addEventListener('click', async () => {
+    clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
+    const errors = validateDeckForm();
+    presentValidationErrors('d-warnings', errors);
+    if (errors.length) {
+      if (wizardOn) {
+        const step1Ids = new Set(['d-name', 'd-l', 'd-l-src', 'd-w', 'd-w-src', 'd-shape', 'd-poly', 'd-obstacles']);
+        const firstId = errors[0]?.id;
+        if (firstId) setDeckWizardStep(step1Ids.has(firstId) ? 1 : 2);
+      }
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = `Povzetek ni na voljo – ${errors[0].message || 'preveri vnos.'}`; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 4500); }
+      return;
+    }
+    const p = deckParamsFromForm();
+    const gen = deckGeometry(p);
+    const s = gen.summary || {};
+    const dims = p.mode === 'poly' ? `poligon (${(p.poly || []).length} točk)` : `${dn(p.length, 0)} × ${dn(p.width, 0)} mm`;
+    const dir = p.boardDir === 'width' ? 'vzdolž širine' : 'vzdolž dolžine';
+    const profile = document.getElementById('d-board-profile')?.selectedOptions?.[0]?.textContent?.trim() || p.boardProfile || '';
+    const color = document.getElementById('d-color')?.selectedOptions?.[0]?.textContent?.trim() || p.color || '';
+    const price = (typeof estimateGenPrice === 'function') ? estimateGenPrice({ ...gen, params: p }) : null;
+    const priceTxt = price && price.total ? `\nOcena materiala: ${String(price.total).replace('.', ',')} € z DDV` : '';
+    const obsTxt = (p.obstacles || []).length ? `, ovire: ${(p.obstacles || []).length}` : '';
+    const lines = [
+      `Povzetek ponudbe – WPC terasa`,
+      `Projekt: ${p.name || 'Terasa'}`,
+      `Mere: ${dims}, smer desk: ${dir}${obsTxt}`,
+      `Deska: ${profile}, barva: ${color}`,
+      `Površina: ${dn(s.areaM2 ?? s.area ?? 0, 2)} m², deske: ${s.boardPieces || 0} kosov, stiki: ${s.joints || 0}`,
+      `Podkonstrukcija: letve ${s.joistPieces || 0}, podnožja: ${s.pedestalQty || 0}, višina: ${dn(p.height || 0)} mm${priceTxt}`,
+      `Opomba: informativni izračun; končno ponudbo potrdi Roksal.`,
+    ];
+    const text = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = 'Povzetek ponudbe kopiran (pripravljeno za WhatsApp/e-mail).'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (_) { /* tiho */ }
+      document.body.removeChild(ta);
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = 'Povzetek ponudbe kopiran.'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+    }
+  });
+  syncDeckShapeUI();
+  syncDeckWizard();
   refresh();
 }
 

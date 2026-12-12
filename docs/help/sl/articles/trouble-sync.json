@@ -1,0 +1,47 @@
+{
+  "id": "trouble-sync",
+  "category": "trouble",
+  "title": "Prijava, sinhronizacija ali povezava",
+  "summary": "Kaj storiti, ko prijava, nalog ali POV ne deluje.",
+  "keywords": [
+    "prijava",
+    "login",
+    "sinhronizacija",
+    "offline",
+    "napaka",
+    "PIN",
+    "geslo",
+    "server"
+  ],
+  "modules": [
+    "portals",
+    "settings"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "Prijava",
+      "steps": [
+        "Preverite, da uporabljate pravi portal (Monter = PIN, Pisarniško = geslo).",
+        "Preverite tipkovnico (Caps Lock) in povezavo.",
+        "Če seja poteče, se ponovno prijavite."
+      ]
+    },
+    {
+      "title": "Povezava",
+      "body": [
+        "Nekaj podatkov je na voljo lokalno, strežniška dejanja (povpraševanja, nalogi, delovni nalogi) pa potrebujejo povezavo. Pri napaki preverite omrežje in poskusite znova."
+      ]
+    },
+    {
+      "tips": [
+        "Za podporo uporabite \"Poročilo o napakah\" v pomoči."
+      ]
+    }
+  ],
+  "related": [
+    "portals-overview",
+    "settings-language-units"
+  ]
+}

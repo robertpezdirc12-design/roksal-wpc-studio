@@ -335,6 +335,12 @@ export function saveLocal() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(persistNow, 400);
 }
+// Takojšen zapis (localStorage je sinhron) – pred prehodom na drugo pot
+// (/pisarna → /portal), da se prenesen projekt ne izgubi v 400 ms zamiku.
+export function flushLocalSave() {
+  clearTimeout(saveTimer);
+  persistNow();
+}
 // primarna shramba: IndexedDB (velika kvota), zrcalo v localStorage (združljivost)
 function openMainDB() {
   return new Promise((resolve) => {

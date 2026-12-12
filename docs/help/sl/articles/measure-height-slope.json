@@ -1,0 +1,69 @@
+{
+  "id": "measure-height-slope",
+  "category": "slopes",
+  "title": "Višina, naklon in višinska razlika",
+  "summary": "Kako vnesti višino ograje, sokl/podzidek in naklon terena.",
+  "keywords": [
+    "višina",
+    "naklon",
+    "sokl",
+    "podzidek",
+    "teren",
+    "višinska razlika",
+    "slope"
+  ],
+  "modules": [
+    "config",
+    "wpcfence"
+  ],
+  "ui": [
+    "#wf-height",
+    "#wf-base-height",
+    "#wf-slope"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "Višina ograje",
+      "body": [
+        "Polje **Višina ograje** pomeni višino nad referenčno podlago (v mm). Pri ograji s soklom ločeno vnesite višino sokla/podzidka."
+      ],
+      "image": "/docs/help/sl/media/merjenje-visina.svg"
+    },
+    {
+      "title": "Naklon terena",
+      "steps": [
+        "Če je teren v padcu, v koraku Montaža/Mere izberite naklon ali vnesite višinsko razliko.",
+        "Pri več odsekih lahko nastavite način prilagajanja (npr. sledenje terenu/stopničasto) v naprednih nastavitvah ograje.",
+        "Po spremembi preverite predogled, da se višine odsekov ujemajo z objektom."
+      ],
+      "tips": [
+        "Če niste prepričani, izmerite višino na začetku in koncu odseka ter razliko sporočite v opombi."
+      ]
+    },
+    {
+      "title": "Kot in naklon",
+      "body": [
+        "Kot je izražen v stopinjah (°), naklon pa je lahko izražen kot odstotek (%) ali višinska razlika, odvisno od polja."
+      ],
+      "image": "/docs/help/sl/media/kot-stopinje.svg",
+      "tips": [
+        "Pred potrditvijo preverite, ali polje pričakuje kot odklona ali naklon terena.",
+        "Vrednosti ne zamenjujte med stopinjami in odstotki."
+      ]
+    },
+    {
+      "title": "Raven ali nagnjen teren",
+      "body": [
+        "Če teren ni raven, vnesite dejansko izmerjene višine oziroma razlike za posamezne odseke. Program omogoča prikaz/obdelavo naklona v ustreznih modulih."
+      ],
+      "image": "/docs/help/sl/media/naklon-raven.svg",
+      "warning": "Shema je razlagalna in ni statični ali izvedbeni načrt."
+    }
+  ],
+  "related": [
+    "measure-basics",
+    "config-fence"
+  ]
+}

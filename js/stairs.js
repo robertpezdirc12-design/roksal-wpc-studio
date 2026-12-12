@@ -455,28 +455,79 @@ export function initStairs() {
     document.getElementById(id)?.addEventListener('input', refresh);
     document.getElementById(id)?.addEventListener('change', refresh);
   }
-  document.getElementById('s-generate')?.addEventListener('click', (event) => {
+  const generateStairsNow = ({ printAfter = false } = {}) => {
     clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
     const errors = validateStairsForm();
     presentValidationErrors('s-warnings', errors);
-    if (errors.length) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+    if (errors.length) return false;
     const p = stairsParamsFromForm();
     const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const gen = stairsGeometry(p);
     setTimeout(() => window.setCalcStatus && window.setCalcStatus((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0, (gen.model || []).length), 0);
     gen.params = p;
     applyGenerated(gen);
-    try { window.dispatchEvent(new Event('roksal-fit')); } catch (e) { /* tiho */ }
-    const undoToast = () => { undo(); };
+    try { window.dispatchEvent(new CustomEvent('roksal-fit', { detail: { view: 'stair-side' } })); } catch (e) { /* tiho */ }
     const t = document.getElementById('toast');
     if (t) {
-      t.textContent = `Stopnice generirane: ${gen.summary.steps} stopnic, ${gen.summary.treadPieces} kosov desk`;
+      t.textContent = printAfter
+        ? 'Stopnice generirane – pripravljam ponudbeni paket (PDF)...'
+        : `Stopnice generirane: ${gen.summary.steps} stopnic, ${gen.summary.treadPieces} kosov desk`;
       const ub = document.createElement('button');
       ub.textContent = 'Razveljavi';
       ub.addEventListener('click', () => { undo(); t.classList.remove('show'); });
       t.appendChild(ub);
       t.classList.add('show');
       setTimeout(() => t.classList.remove('show'), 6000);
+    }
+    if (printAfter) {
+      try { window.dispatchEvent(new Event('roksal-doc-refresh')); } catch (e) { /* tiho */ }
+      setTimeout(() => {
+        // ponudbeni paket: prednost ima ponudba za stranko (glava + povzetek + BOM + cene)
+        const offerBtn = document.getElementById('ex-share-print');
+        if (offerBtn) { offerBtn.click(); return; }
+        try { document.getElementById('sheet-rebuild')?.click(); } catch (e) { /* tiho */ }
+        const printBtn = document.getElementById('btn-print') || document.getElementById('sheet-print') || document.getElementById('doc-print');
+        if (printBtn) printBtn.click();
+        else window.print();
+      }, 350);
+    }
+    return true;
+  };
+  document.getElementById('s-generate')?.addEventListener('click', (event) => {
+    const ok = generateStairsNow();
+    if (!ok) { event.preventDefault(); event.stopImmediatePropagation(); }
+  });
+  document.getElementById('s-quote-pack')?.addEventListener('click', () => generateStairsNow({ printAfter: true }));
+  document.getElementById('s-copy-summary')?.addEventListener('click', async () => {
+    clearValidationMarks(document.querySelector('#tab-build .bsub-page.active'));
+    const errors = validateStairsForm();
+    presentValidationErrors('s-warnings', errors);
+    if (errors.length) {
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = `Povzetek ni na voljo – ${errors[0].message || 'preveri vnos.'}`; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 4500); }
+      return;
+    }
+    const p = stairsParamsFromForm();
+    const gen = stairsGeometry(p);
+    const s = gen.summary || {};
+    const price = (typeof estimateGenPrice === 'function') ? estimateGenPrice({ ...gen, params: p }) : null;
+    const priceTxt = price && price.total ? `\nOcena materiala: ${String(price.total).replace('.', ',')} € z DDV` : '';
+    const lines = [
+      `Povzetek ponudbe – Stopnice`,
+      `Projekt: ${p.name || 'Stopnice'}`,
+      `Višina: ${dn(p.totalHeight || 0)} mm, širina: ${dn(p.width || 0)} mm, število stopnic: ${s.steps || 0}`,
+      `Gazišča: ${s.treadPieces || 0} kosov desk, korak: ${dn(s.rise || 0)} / ${dn(s.run || 0)} mm${priceTxt}`,
+      `Opomba: informativni izračun; končno ponudbo potrdi Roksal.`,
+    ];
+    const text = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      const t = document.getElementById('toast');
+      if (t) { t.textContent = 'Povzetek ponudbe kopiran (pripravljeno za WhatsApp/e-mail).'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+    } catch (e) {
+      const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (_) { /* tiho */ } document.body.removeChild(ta);
+      const t = document.getElementById('toast'); if (t) { t.textContent = 'Povzetek ponudbe kopiran.'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
     }
   });
   refresh();

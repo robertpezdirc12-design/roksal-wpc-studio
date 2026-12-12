@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" font-family="Inter,Arial,sans-serif">
+  <defs>
+    <style>
+      .line{stroke:#334155;stroke-width:2;fill:none}
+      .dim{stroke:#2563eb;stroke-width:1.8;fill:none}
+      .txt{font-size:16px;fill:#0f172a;font-weight:600}
+      .small{font-size:13px;fill:#475569;font-weight:500}
+      .note{font-size:13px;fill:#1e40af}
+    </style>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 Z" fill="#2563eb"/></marker>
+    <marker id="ab" markerWidth="10" markerHeight="10" refX="1" refY="3" orient="auto-start-reverse"><path d="M0,0 L9,3 L0,6 Z" fill="#2563eb"/></marker>
+  </defs>
+  <rect width="760" height="340" fill="#f8fafc"/>
+  <text x="30" y="34" font-size="22" font-weight="700" fill="#0f172a">Razmik stebrov / širina polja</text>
+  <line x1="70" y1="260" x2="700" y2="260" class="line"/>
+  <!-- posts -->
+  <rect x="100" y="120" width="24" height="140" fill="#64748b" stroke="#334155"/>
+  <rect x="320" y="120" width="24" height="140" fill="#64748b" stroke="#334155"/>
+  <rect x="540" y="120" width="24" height="140" fill="#64748b" stroke="#334155"/>
+  <!-- boards panel 1 -->
+  <g fill="#d6b37a" stroke="#8a6a3f">
+    <rect x="124" y="138" width="196" height="14" rx="2"/><rect x="124" y="156" width="196" height="14" rx="2"/>
+    <rect x="124" y="174" width="196" height="14" rx="2"/><rect x="124" y="192" width="196" height="14" rx="2"/>
+    <rect x="124" y="210" width="196" height="14" rx="2"/><rect x="124" y="228" width="196" height="14" rx="2"/>
+  </g>
+  <!-- boards panel 2 -->
+  <g fill="#d6b37a" stroke="#8a6a3f">
+    <rect x="344" y="138" width="196" height="14" rx="2"/><rect x="344" y="156" width="196" height="14" rx="2"/>
+    <rect x="344" y="174" width="196" height="14" rx="2"/><rect x="344" y="192" width="196" height="14" rx="2"/>
+    <rect x="344" y="210" width="196" height="14" rx="2"/><rect x="344" y="228" width="196" height="14" rx="2"/>
+  </g>
+  <!-- dim spacing -->
+  <line x1="112" y1="92" x2="112" y2="120" class="dim"/>
+  <line x1="332" y1="92" x2="332" y2="120" class="dim"/>
+  <line x1="112" y1="100" x2="332" y2="100" class="dim" marker-start="url(#ab)" marker-end="url(#a)"/>
+  <text x="170" y="90" class="txt" fill="#1d4ed8">razmik stebrov (mm)</text>
+  <!-- total -->
+  <line x1="112" y1="286" x2="112" y2="310" class="dim"/>
+  <line x1="552" y1="286" x2="552" y2="310" class="dim"/>
+  <line x1="112" y1="302" x2="552" y2="302" class="dim" marker-start="url(#ab)" marker-end="url(#a)"/>
+  <text x="270" y="328" class="txt" fill="#1d4ed8">skupna dolžina odseka</text>
+  <!-- labels -->
+  <text x="100" y="116" class="small">steber</text><text x="320" y="116" class="small">steber</text><text x="540" y="116" class="small">steber</text>
+  <text x="188" y="255" class="small">polje 1</text><text x="408" y="255" class="small">polje 2</text>
+  <rect x="70" y="52" width="560" height="28" rx="6" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="84" y="71" class="note">Vnesite največji razmik med stebri. Program preračuna število polj in dejanski razmik.</text>
+</svg>

@@ -1,0 +1,296 @@
+{
+  "version": "2026-12-11.4",
+  "language": "sl",
+  "tutorials": [
+    {
+      "id": "t-first-fence",
+      "title": "Prva ograja v studiu (korak za korakom)",
+      "summary": "Vodeni pregled realnih kontrol v modulu WPC ograje: odseki, višina, pritrditev, teren in generiranje.",
+      "audience": "studio",
+      "estMinutes": 4,
+      "steps": [
+        {
+          "id": "fence-open",
+          "title": "Odprite izris ograje",
+          "body": "Odprite modul WPC ograje v studiu.",
+          "selector": "[data-b='fence']",
+          "placement": "bottom",
+          "action": "observe",
+          "tab": "build",
+          "subtab": "fence"
+        },
+        {
+          "id": "fence-category",
+          "title": "Izberite obliko ograje",
+          "body": "Izberite ravno, L- ali U-obliko v hitri izbiri oblik.",
+          "selector": "#wf-shape-presets",
+          "placement": "bottom",
+          "action": "observe",
+          "tab": "build",
+          "subtab": "fence"
+        },
+        {
+          "id": "fence-length",
+          "title": "Vnesite odseke",
+          "body": "Vnesite dolžino odsekov (mm) v polje ali uporabite tabelo segmentov.",
+          "selector": "#wf-segments",
+          "placement": "right",
+          "action": "input",
+          "tab": "build",
+          "subtab": "fence"
+        },
+        {
+          "id": "fence-height",
+          "title": "Vnesite višino ograje",
+          "body": "Vnesite višino ograje v milimetrih.",
+          "selector": "#wf-height",
+          "placement": "right",
+          "action": "input",
+          "tab": "build",
+          "subtab": "fence"
+        },
+        {
+          "id": "fence-mount",
+          "title": "Izberite pritrditev in teren",
+          "body": "Izberite način pritrditve v dejanskem polju modula.",
+          "selector": "#wf-mount",
+          "placement": "top",
+          "action": "observe",
+          "tab": "build",
+          "subtab": "fence"
+        },
+        {
+          "id": "fence-next",
+          "title": "Ustvarite izris",
+          "body": "Kliknite Generiraj ograjo v model, ko ste preverili vnesene mere.",
+          "selector": "#wf-generate",
+          "placement": "top",
+          "action": "observe",
+          "tab": "build",
+          "subtab": "fence"
+        },
+        {
+          "id": "fence-send",
+          "title": "Preverite generirani model",
+          "body": "Preglejte ustvarjeni izris in izhode. Oddaja povpraševanja poteka ločeno prek konfiguratorja/portala.",
+          "selector": "#wf-generate",
+          "placement": "top",
+          "action": "observe",
+          "tab": "build",
+          "subtab": "fence"
+        }
+      ]
+    },
+    {
+      "id": "t-first-terrace",
+      "title": "Prva terasa (studio)",
+      "summary": "Vodeni vnos terase v studiu: mere, oblika, podkonstrukcija in generiranje modela.",
+      "audience": "pisarna",
+      "estMinutes": 4,
+      "entryTab": "build",
+      "entrySubtab": "deck",
+      "steps": [
+        {
+          "id": "terrace-open",
+          "title": "Odprite modul Terasa",
+          "body": "V studiu odprite zavihek Konfigurator/WPC in podzavihek Terasa. Ta vodič vas popelje po glavnih poljih.",
+          "selector": "[data-b='deck'], #d-name",
+          "placement": "bottom",
+          "action": "observe",
+          "tab": "build",
+          "subtab": "deck"
+        },
+        {
+          "id": "terrace-size",
+          "title": "Vnesite dolžino in širino",
+          "body": "Vnesite dolžino in širino terase v mm. Mere so podlaga za razpored desk in podkonstrukcije.",
+          "selector": "#d-l",
+          "placement": "right",
+          "action": "input"
+        },
+        {
+          "id": "terrace-shape",
+          "title": "Izberite obliko",
+          "body": "Za pravokotno teraso pustite Pravokotna. Za L/T/U/O ali po meri izberite Poligon in vnesite točke/izberite predlogo.",
+          "selector": "#d-shape, #d-shape-presets",
+          "placement": "bottom",
+          "action": "observe"
+        },
+        {
+          "id": "terrace-height",
+          "title": "Nastavite višino in razmik letev",
+          "body": "Višina terase in razmik nosilcev vplivata na podkonstrukcijo. Uporabite privzete vrednosti, če nimate drugačnih zahtev.",
+          "selector": "#d-height",
+          "placement": "right",
+          "action": "input"
+        },
+        {
+          "id": "terrace-generate",
+          "title": "Generirajte teraso",
+          "body": "Kliknite Generiraj teraso v model. Program ustvari model, ki ga lahko pregledate v 2D/3D in uporabite za kosovnico/razrez/izvoz.",
+          "selector": "#d-generate",
+          "placement": "top",
+          "action": "click"
+        }
+      ]
+    },
+    {
+      "id": "t-measure-photo",
+      "title": "Merjenje in foto kalibracija",
+      "summary": "Vnos mer, uporaba fotografije in pravilna kalibracija (ocene ≈).",
+      "audience": "all",
+      "estMinutes": 4,
+      "entryTab": "measure",
+      "steps": [
+        {
+          "id": "measure-open",
+          "title": "Odprite Meritve",
+          "body": "Odprite zavihek Meritve in geometrija. Tukaj vnašate ročne mere, verige, koordinate, laser ali fotografijo.",
+          "selector": "[data-tab='measure'], #meas-type",
+          "placement": "bottom",
+          "action": "observe",
+          "tab": "measure"
+        },
+        {
+          "id": "measure-manual",
+          "title": "Vnesite ročno mero",
+          "body": "Izberite tip mere, vpišite ime in vrednost. Enoto izberite (mm/cm/m). Ročne/laserske meritve so primerne za tehnično uporabo.",
+          "selector": "#meas-value",
+          "placement": "right",
+          "action": "input"
+        },
+        {
+          "id": "measure-save",
+          "title": "Dodajte meritev",
+          "body": "Kliknite Dodaj meritev. Meritev se shrani v seznam in jo lahko kasneje uporabite pri načrtovanju.",
+          "selector": "#meas-add",
+          "placement": "top",
+          "action": "click"
+        },
+        {
+          "id": "photo-open",
+          "title": "Odprite fotografijo",
+          "body": "Za oceno iz fotografije odprite podzavihek Meritve iz fotografije. Fotografija je uporabna za orientacijo, ne za končni razrez brez preverbe.",
+          "selector": "[data-m='photo'], #photo-file",
+          "placement": "bottom",
+          "action": "observe",
+          "msub": "photo"
+        },
+        {
+          "id": "photo-calibrate",
+          "title": "Kalibrirajte fotografijo",
+          "body": "Naložite fotografijo, vnesite znano referenčno razdaljo in kliknite Kalibriraj. Brez reference mere iz fotografije niso zanesljive (≈).",
+          "selector": "#cal-dist",
+          "placement": "right",
+          "action": "input",
+          "msub": "photo"
+        }
+      ]
+    },
+    {
+      "id": "t-gates",
+      "title": "Vrata in polja (ograja)",
+      "summary": "Kako dodati vrata, izbrati polje in preveriti širino/odpiranje.",
+      "audience": "all",
+      "estMinutes": 3,
+      "entryTab": "build",
+      "entrySubtab": "fence",
+      "steps": [
+        {
+          "id": "g1",
+          "title": "Odprite ograjo",
+          "body": "Odprite modul WPC ograje v studiu (ali urejevalnik v konfiguratorju).",
+          "selector": "[data-b='fence'], #wf-height",
+          "placement": "bottom",
+          "action": "observe",
+          "tab": "build",
+          "subtab": "fence"
+        },
+        {
+          "id": "g2",
+          "title": "Nastavite odseke in razmik",
+          "body": "Pred vrati preverite dolžino odsekov in razmik stebrov, da bodo polja pravilna.",
+          "selector": "#wf-post-spacing",
+          "placement": "right",
+          "action": "input"
+        },
+        {
+          "id": "g3",
+          "title": "Dodajte vrata",
+          "body": "V razdelku Vrata / prehodi kliknite + Peš vrata ali + Vozna vrata. Nato nastavite odsek, pozicijo in širino.",
+          "selector": "#wf-gate-add",
+          "placement": "top",
+          "action": "click"
+        },
+        {
+          "id": "g4",
+          "title": "Preverite širino in tip",
+          "body": "Preverite, da širina vrat ustreza polju in namenu (peš/vozna). Končno lego potrdi Roksal pri obdelavi.",
+          "selector": "#wf-gates-rows, #wf-gates",
+          "placement": "top",
+          "action": "observe"
+        },
+        {
+          "id": "g5",
+          "title": "Regenerirajte model",
+          "body": "Po spremembi vrat kliknite Generiraj ograjo v model, da se posodobijo risba, količine in izvoz.",
+          "selector": "#wf-generate",
+          "placement": "top",
+          "action": "click"
+        }
+      ]
+    },
+    {
+      "id": "t-export",
+      "title": "Izvoz PDF, BOM in deljenje",
+      "summary": "Kako pripraviti tehnične risbe, PDF, kosovnico in povezavo za deljenje.",
+      "audience": "all",
+      "estMinutes": 3,
+      "entryTab": "out",
+      "steps": [
+        {
+          "id": "e1",
+          "title": "Odprite Izhode",
+          "body": "Odprite zavihek Izhodi. Tukaj so tehnične risbe, kosovnica, razrez in izvozi.",
+          "selector": "[data-tab='out'], [data-o='sheets']",
+          "placement": "bottom",
+          "action": "observe",
+          "tab": "out"
+        },
+        {
+          "id": "e2",
+          "title": "Tehnične risbe / PDF",
+          "body": "V razdelku Tehnične risbe izberite format/merilo in uporabite Natisni/PDF ali PDF (arhivski).",
+          "selector": "#sheet-pdf, #sheet-print",
+          "placement": "bottom",
+          "action": "observe",
+          "osub": "sheets"
+        },
+        {
+          "id": "e3",
+          "title": "Kosovnica in razrez",
+          "body": "Preverite kosovnico in razrez pred izvozom. Ocenjene mere so privzeto izločene iz razreza.",
+          "selector": "#bom-export, #cut-run",
+          "placement": "bottom",
+          "action": "observe"
+        },
+        {
+          "id": "e4",
+          "title": "Paket za ponudbo",
+          "body": "Uporabite Paket za ponudbo (PDF + ZIP) ali posamezne izvoze (DXF/STEP/STL/JSON).",
+          "selector": "#ex-offer-pack, #ex-zip",
+          "placement": "top",
+          "action": "observe"
+        },
+        {
+          "id": "e5",
+          "title": "Deljenje s stranko",
+          "body": "Za deljenje uporabite kopiranje povezave ali pogled za stranko. Pred pošiljanjem preverite vsebino.",
+          "selector": "#ex-share-link, #ex-share",
+          "placement": "top",
+          "action": "observe"
+        }
+      ]
+    }
+  ]
+}

@@ -61,7 +61,7 @@ cpSync(p('js/chunks'), p('public/js/chunks'), { recursive: true });
 syncDir(p('css'), p('public/css'));
 
 mkdirSync(p('public/docs'), { recursive: true });
-for (const dir of ['icons', 'photos']) {
+for (const dir of ['icons', 'photos', 'help']) {
   if (existsSync(p('docs', dir))) cpSync(p('docs', dir), p('public/docs', dir), { recursive: true });
 }
 for (const file of ['index.html', 'manifest.webmanifest', 'sw.js', 'robots.txt', 'sitemap.xml']) {

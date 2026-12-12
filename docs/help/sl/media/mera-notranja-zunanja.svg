@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="360" viewBox="0 0 900 360" role="img" aria-label="Notranja in zunanja mera">
+  <style>
+    .t{font:18px Arial, sans-serif; fill:#1f2937}
+    .s{font:14px Arial, sans-serif; fill:#475569}
+    .line{stroke:#334155;stroke-width:3;fill:none}
+    .dim{stroke:#0f766e;stroke-width:2;fill:none}
+    .dim2{stroke:#b45309;stroke-width:2;fill:none}
+    .fill{fill:#dbeafe;stroke:#334155;stroke-width:2}
+  </style>
+  <rect x="140" y="90" width="420" height="170" class="fill"/>
+  <rect x="180" y="130" width="340" height="90" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+  <line x1="140" y1="300" x2="560" y2="300" class="dim"/>
+  <line x1="140" y1="290" x2="140" y2="310" class="dim"/>
+  <line x1="560" y1="290" x2="560" y2="310" class="dim"/>
+  <text x="285" y="330" class="t" fill="#0f766e">Zunanja mera</text>
+  <line x1="180" y1="70" x2="520" y2="70" class="dim2"/>
+  <line x1="180" y1="60" x2="180" y2="80" class="dim2"/>
+  <line x1="520" y1="60" x2="520" y2="80" class="dim2"/>
+  <text x="285" y="55" class="t" fill="#b45309">Notranja mera</text>
+  <text x="620" y="120" class="t">Katero mero vnesti?</text>
+  <text x="620" y="150" class="s">• Zunanja mera: celotna dolžina objekta/ograje.</text>
+  <text x="620" y="175" class="s">• Notranja mera: svetla odprtina med stenami/stebri.</text>
+  <text x="620" y="200" class="s">• Vedno preverite, kaj polje zahteva.</text>
+  <text x="620" y="230" class="s">• Pri dvomu dodajte opombo in fotografijo.</text>
+</svg>

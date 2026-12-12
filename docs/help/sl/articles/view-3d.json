@@ -1,0 +1,48 @@
+{
+  "id": "view-3d",
+  "category": "view3d",
+  "title": "3D prikaz: pogled, prerez, merjenje",
+  "summary": "Kako uporabljati 3D pogled za kontrolo konstrukcije.",
+  "updated": "2026-12-11",
+  "status": "available",
+  "audience": "all",
+  "modules": [
+    "model3d.js",
+    "index.html"
+  ],
+  "ui": [
+    "m3-explode",
+    "m3-clip-axis",
+    "m3-clip",
+    "m3-measure"
+  ],
+  "sections": [
+    {
+      "title": "Kaj prikazuje 3D",
+      "body": [
+        "3D prikaz je shematski model za kontrolo sestave, smeri in komponent. Za fotorealistično vizualizacijo uporabite fotomontažo/Pogled na fotografiji, kjer je na voljo."
+      ]
+    },
+    {
+      "title": "Kontrole",
+      "steps": [
+        "Uporabite vrtenje/premik/zoom za ogled.",
+        "Eksplozijski pogled razmakne komponente.",
+        "Prerez/odreži 3D pokaže notranjost po osi X/Y/Z.",
+        "Meri omogoči merjenje med dvema elementoma."
+      ]
+    },
+    {
+      "title": "Omejitve",
+      "body": [
+        "3D je kontrolni prikaz modela, ne nadomešča tehnične risbe ali končne mere na objektu."
+      ],
+      "warning": "Če se 3D ne ujema s pričakovanjem, preverite vhodne mere in regenerirajte model."
+    }
+  ],
+  "related": [
+    "drawing-2d-3d",
+    "drawing-2d-basics",
+    "trouble-preview"
+  ]
+}

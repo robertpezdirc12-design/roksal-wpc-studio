@@ -310,20 +310,44 @@ export async function buildDokumentPDF({ format = 'A3' } = {}) {
     const fgen = state.generators && state.generators.wpcfence;
     const dgen = state.generators && state.generators.deck;
     const loadRows = [];
+    const paramLines = [];
     if (fgen && fgen.params) {
       const fp = fgen.params;
       const len = (fp.segments || []).reduce((s, x) => s + (+x.length || 0), 0) || 6000;
-      const w = computeWind({ zone: 1, altitude: 300, terrain: 'II', h: fp.height || 1800, length: len, phi: solidityRatio(140, fp.gap ?? 5), bay: fp.postSpacingMax || 2000 });
+      const baseH = +fp.baseHeight || 0;
+      const Htotal = fp.height || 1800;
+      const w = computeWind({ zone: 1, altitude: 300, terrain: 'II', h: Htotal, length: len, phi: solidityRatio(140, fp.gap ?? 5), bay: fp.postSpacingMax || 2000 });
       loadRows.push(['Veter (ograja)', `qp = ${num(w.qp, 0)} Pa`, `cp,net A = ${num(w.cp.A, 2)}`, `w = ${num(w.w.A / 1000, 2)} kN/m²`, `M stebra = ${num(w.Mpost, 0)} Nm`]);
+      const gateCount = (fp.gates || []).filter(g => +g.width > 200).length;
+      paramLines.push(`Ograja: H = ${num(Htotal, 0)} mm · sokl/podzidek = ${num(baseH, 0)} mm · H polnitve = ${num(Math.max(0, Htotal - baseH), 0)} mm · dolžina = ${num(len, 0)} mm · razmik stebrov = ${num(fp.postSpacingMax || 2000, 0)} mm${gateCount ? ` · vrata: ${gateCount}` : ''}`);
     }
     if (dgen && dgen.params) {
       const dp = dgen.params;
       const s = computeSnow({ region: 'A2', altitude: 300, pitch: 0, area: (dgen.summary && dgen.summary.area) || 24, joistSpacing: dp.joistSpacing || 350 });
       loadRows.push(['Sneg (terasa)', `sk = ${num(s.sk, 2)} kN/m²`, `μi = ${num(s.mu, 2)}`, `s = ${num(s.s, 2)} kN/m²`, `F = ${num(s.F, 1)} kN`]);
+      paramLines.push(`Terasa: površina = ${num((dgen.summary && dgen.summary.area) || 24, 2)} m² · razmik letev = ${num(dp.joistSpacing || 350, 0)} mm · višina = ${num(dp.height || 320, 0)} mm`);
+    }
+    const sgen = state.generators && state.generators.stairs;
+    if (sgen && (sgen.params || sgen.summary)) {
+      const sp = sgen.params || {};
+      const ss = sgen.summary || {};
+      paramLines.push(`Stopnice: višina = ${num(sp.totalHeight || ss.height || 0, 0)} mm · širina = ${num(sp.width || ss.width || 0, 0)} mm · stopnic = ${num(ss.steps || 0, 0)} · stopnica = ${num(ss.riser || 0, 1)} / ${num(ss.tread || 0, 1)} mm`);
+    }
+    const fagen = state.generators && state.generators.facade;
+    if (fagen && (fagen.params || fagen.summary)) {
+      const fp2 = fagen.params || {};
+      const fs = fagen.summary || {};
+      paramLines.push(`Fasada: dolžina = ${num(fp2.length || fs.length || 0, 0)} mm · višina = ${num(fp2.height || fs.height || 0, 0)} mm · površina = ${num(fs.areaM2 || 0, 2)} m² · zračnost = ${num(fp2.vent ?? fs.vent ?? 30, 0)} mm`);
     }
     if (!loadRows.length) loadRows.push(['—', 'ni generiranih konstrukcij', '', '', '']);
     y = drawTable(page, margin + 6, y, [70, 80, 70, 80, 96], ['obremenitev', 'tlak/obtežba', 'koeficient', 'vrednost', 'učinek'], loadRows, { size: 3.4, rowH: 8 });
-    y += 10;
+    if (paramLines.length) {
+      y += 8;
+      page.text(margin + 6, y, 'Parametri (iz generatorjev):', { size: 3.4, bold: true });
+      y += 6;
+      for (const line of paramLines) { page.text(margin + 6, y, line, { size: 3.2 }); y += 5; }
+    }
+    y += 6;
     page.text(margin + 6, y, 'Opomba: vrednosti so informativne (končno statično preverjanje izvede pooblaščeni projektant).', { size: 3.4 });
   }
 

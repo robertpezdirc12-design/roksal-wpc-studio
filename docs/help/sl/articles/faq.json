@@ -1,0 +1,53 @@
+{
+  "id": "faq",
+  "category": "trouble",
+  "title": "FAQ – pogosta vprašanja",
+  "summary": "Hitri odgovori na najpogostejša vprašanja.",
+  "updated": "2026-12-11",
+  "status": "available",
+  "audience": "all",
+  "modules": [
+    "help.js",
+    "portals.js",
+    "main.js"
+  ],
+  "ui": [],
+  "sections": [
+    {
+      "title": "Ali so mere iz fotografije dovolj natančne?",
+      "body": [
+        "Ne za končni razrez. So orientacijske (≈) in jih je treba preveriti na objektu."
+      ]
+    },
+    {
+      "title": "Zakaj ne vidim končne cene v konfiguratorju?",
+      "body": [
+        "Konfigurator pripravi izris/povpraševanje. Končno ponudbo potrdi pisarna Roksal glede na tehnične podatke, teren in obseg."
+      ]
+    },
+    {
+      "title": "Kako dodam vrata?",
+      "body": [
+        "V konfiguratorju uporabite orodje Vrata in kliknite polje. V studiu uporabite razdelek Vrata/prehodi."
+      ]
+    },
+    {
+      "title": "Kako dobim PDF?",
+      "body": [
+        "V zavihku Izhodi uporabite Tehnične risbe / Natisni / PDF ali Paket za ponudbo."
+      ]
+    },
+    {
+      "title": "Kaj naredim, če se nekaj ne sinhronizira?",
+      "body": [
+        "Preverite prijavo in povezavo. Pri napaki uporabite ponovni poskus; za podporo priložite poročilo o napakah."
+      ]
+    }
+  ],
+  "related": [
+    "photo-calibration",
+    "config-gates",
+    "output-pdf-share",
+    "trouble-sync"
+  ]
+}

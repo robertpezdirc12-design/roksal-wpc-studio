@@ -1,0 +1,55 @@
+{
+  "id": "updates-feedback",
+  "category": "trouble",
+  "title": "Novosti, različice in povratne informacije",
+  "summary": "Kaj je novega, kako prijaviti težavo in kako poslati predlog.",
+  "updated": "2026-12-11",
+  "status": "available",
+  "audience": "all",
+  "modules": [
+    "help.js",
+    "sw.js"
+  ],
+  "ui": [
+    "btn-errlog",
+    "btn-help"
+  ],
+  "sections": [
+    {
+      "title": "Kaj je novega",
+      "body": [
+        "Help Center prikazuje vsebino po različici (verzija v manifestu). Ob večjih spremembah se posodobi tudi servisni del (SW/cache), da so navodila in aplikacija usklajeni."
+      ]
+    },
+    {
+      "title": "Prijava težave",
+      "steps": [
+        "Opišite, kaj ste želeli narediti.",
+        "Zapišite korake (kje ste kliknili, kaj ste vnesli).",
+        "Po potrebi prenesite Poročilo o napakah v pomoči.",
+        "Pošljite opis na podporo Roksal (info@roksal.com) ali odgovorni osebi."
+      ],
+      "tips": [
+        "Dodajte zaslonski posnetek in ime projekta/kodo POV, če obstaja."
+      ]
+    },
+    {
+      "title": "Predlog izboljšave",
+      "body": [
+        "Predloge za nova navodila/funkcije pošljite z opisom primera uporabe. V navodila se doda samo to, kar je dejansko implementirano."
+      ]
+    },
+    {
+      "title": "Omejitev",
+      "body": [
+        "Pomoč opisuje samo funkcije, ki so na voljo v tej različici. Načrtovane funkcije so označene kot Načrtovano."
+      ],
+      "warning": "Ne zanašajte se na navodila, ki opisujejo funkcijo, ki je v vmesniku ni."
+    }
+  ],
+  "related": [
+    "trouble-sync",
+    "trouble-preview",
+    "faq"
+  ]
+}

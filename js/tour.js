@@ -133,13 +133,21 @@ export function initTour() {
   if (typeof document === 'undefined') return;
   el('btn-tour')?.addEventListener('click', () => {
     el('modal-help')?.classList.remove('open');
-    startTour(true);
+    // H3: open Help Center with tutorials; fallback to legacy spotlight tour
+    if (window.__ROKSAL_OPEN_HELP_CENTER__) {
+      window.__ROKSAL_OPEN_HELP_CENTER__();
+    } else {
+      import('./help.js').then(m => m.openHelpCenter()).catch(() => startTour(true));
+    }
   });
   // prvi zagon: povabilo z gumbom (ne vsiljivo)
   if (!tourSeen()) {
     setTimeout(() => toast('Dobrodošli v Roksal WPC Studio. Želite hiter voden ogled?', {
       label: 'Voden ogled',
-      fn: () => startTour(true),
+      fn: () => {
+        if (window.__ROKSAL_OPEN_HELP_CENTER__) window.__ROKSAL_OPEN_HELP_CENTER__();
+        else startTour(true);
+      },
     }), 1200);
   }
 }

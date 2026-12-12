@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 360" font-family="Inter,Arial,sans-serif">
+  <defs>
+    <style>
+      .line{stroke:#334155;stroke-width:2;fill:none}
+      .dim{stroke:#2563eb;stroke-width:1.8;fill:none}
+      .dimred{stroke:#dc2626;stroke-width:1.8;fill:none}
+      .arrow{fill:#2563eb}
+      .arrowred{fill:#dc2626}
+      .txt{font-size:16px;fill:#0f172a;font-weight:600}
+      .small{font-size:13px;fill:#475569;font-weight:500}
+      .note{font-size:13px;fill:#1e40af}
+    </style>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 Z" class="arrow"/></marker>
+    <marker id="ab" markerWidth="10" markerHeight="10" refX="1" refY="3" orient="auto-start-reverse"><path d="M0,0 L9,3 L0,6 Z" class="arrow"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 Z" class="arrowred"/></marker>
+    <marker id="rb" markerWidth="10" markerHeight="10" refX="1" refY="3" orient="auto-start-reverse"><path d="M0,0 L9,3 L0,6 Z" class="arrowred"/></marker>
+  </defs>
+  <rect width="720" height="360" fill="#f8fafc"/>
+  <text x="30" y="34" font-size="22" font-weight="700" fill="#0f172a">Merjenje višine ograje / balkona</text>
+  <!-- ground -->
+  <line x1="70" y1="290" x2="640" y2="290" class="line"/>
+  <path d="M90 290l-12 20M130 290l-12 20M170 290l-12 20M210 290l-12 20M250 290l-12 20M290 290l-12 20M330 290l-12 20M370 290l-12 20M410 290l-12 20M450 290l-12 20M490 290l-12 20M530 290l-12 20M570 290l-12 20M610 290l-12 20" stroke="#64748b" stroke-width="1"/>
+  <text x="300" y="330" class="small">Končna tla / podlaga (referenca)</text>
+  <!-- post -->
+  <rect x="170" y="110" width="22" height="180" fill="#94a3b8" stroke="#475569" stroke-width="1.5"/>
+  <rect x="420" y="110" width="22" height="180" fill="#94a3b8" stroke="#475569" stroke-width="1.5"/>
+  <!-- boards -->
+  <rect x="192" y="130" width="228" height="18" rx="2" fill="#d6b37a" stroke="#8a6a3f"/>
+  <rect x="192" y="152" width="228" height="18" rx="2" fill="#d6b37a" stroke="#8a6a3f"/>
+  <rect x="192" y="174" width="228" height="18" rx="2" fill="#d6b37a" stroke="#8a6a3f"/>
+  <rect x="192" y="196" width="228" height="18" rx="2" fill="#d6b37a" stroke="#8a6a3f"/>
+  <rect x="192" y="218" width="228" height="18" rx="2" fill="#d6b37a" stroke="#8a6a3f"/>
+  <rect x="192" y="240" width="228" height="18" rx="2" fill="#d6b37a" stroke="#8a6a3f"/>
+  <!-- base -->
+  <rect x="192" y="268" width="228" height="22" rx="2" fill="#cbd5e1" stroke="#64748b"/>
+  <text x="255" y="283" class="small" fill="#334155">sokl / podzidek</text>
+  <!-- height dim -->
+  <line x1="510" y1="290" x2="540" y2="290" class="dim"/>
+  <line x1="510" y1="110" x2="540" y2="110" class="dim"/>
+  <line x1="530" y1="290" x2="530" y2="110" class="dim" marker-start="url(#ab)" marker-end="url(#a)"/>
+  <text x="545" y="205" class="txt" fill="#1d4ed8">H ograje</text>
+  <text x="545" y="225" class="small">(mm)</text>
+  <!-- base dim -->
+  <line x1="120" y1="290" x2="150" y2="290" class="dimred"/>
+  <line x1="120" y1="268" x2="150" y2="268" class="dimred"/>
+  <line x1="140" y1="290" x2="140" y2="268" class="dimred" marker-start="url(#rb)" marker-end="url(#r)"/>
+  <text x="28" y="283" class="small" fill="#b91c1c">H sokla</text>
+  <!-- note -->
+  <rect x="70" y="62" width="420" height="28" rx="6" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="84" y="81" class="note">Merite od končne podlage do zgornjega roba ograje. Vse vnose vnesite v mm.</text>
+</svg>

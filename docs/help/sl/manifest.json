@@ -1,0 +1,702 @@
+{
+  "version": "2026-12-11.4",
+  "language": "sl",
+  "app": "ROKSAL WPC Studio",
+  "title": "ROKSAL Pomoč",
+  "categories": [
+    {
+      "id": "start",
+      "title": "Prvi koraki",
+      "desc": "Začetek, osnovni tok dela in prvi projekt."
+    },
+    {
+      "id": "measure",
+      "title": "Merjenje na objektu",
+      "desc": "Zajem mer, metode in preverjanje."
+    },
+    {
+      "id": "units",
+      "title": "Vnos mer in enote (mm)",
+      "desc": "Enote, decimalke ter notranje in zunanje mere."
+    },
+    {
+      "id": "slopes",
+      "title": "Višine, koti in nakloni",
+      "desc": "Višinske razlike, nakloni in teren."
+    },
+    {
+      "id": "sections",
+      "title": "Odseki in segmenti",
+      "desc": "Razdelitev postavitve na stranice in polja."
+    },
+    {
+      "id": "photo",
+      "title": "Fotografije in označevanje",
+      "desc": "Kalibracija fotografij ter označene mere."
+    },
+    {
+      "id": "systems",
+      "title": "Sistemi in profili",
+      "desc": "Sistemi, profili, barve in izbira materiala."
+    },
+    {
+      "id": "mounting",
+      "title": "Stebri in pritrditev",
+      "desc": "Podlage, stebri ter načini pritrditve."
+    },
+    {
+      "id": "drawing",
+      "title": "2D risbe in dimenzije",
+      "desc": "2D risanje, kote in oznake."
+    },
+    {
+      "id": "view3d",
+      "title": "3D prikaz",
+      "desc": "Ogled, prerez in merjenje v 3D."
+    },
+    {
+      "id": "materials",
+      "title": "Materiali, količine in razrez",
+      "desc": "Kosovnica, količine in razrez."
+    },
+    {
+      "id": "dimensions",
+      "title": "Mere in tehnične oznake",
+      "desc": "Dimenzije, kote in oznake na risbah."
+    },
+    {
+      "id": "installation",
+      "title": "Montaža in prevzem",
+      "desc": "Montaža, delovni nalogi in prevzem."
+    },
+    {
+      "id": "output",
+      "title": "PDF, tisk in deljenje",
+      "desc": "Izvoz, tisk in deljenje dokumentov."
+    },
+    {
+      "id": "projects",
+      "title": "Projekti in arhiviranje",
+      "desc": "Shranjevanje, ponudbe in arhiv."
+    },
+    {
+      "id": "settings",
+      "title": "Nastavitve",
+      "desc": "Jezik, enote in bližnjice."
+    },
+    {
+      "id": "trouble",
+      "title": "Pogoste napake in odpravljanje težav",
+      "desc": "FAQ in reševanje pogostih težav."
+    }
+  ],
+  "articles": [
+    {
+      "id": "start-first-project",
+      "category": "start",
+      "title": "Prvi koraki: od ideje do povpraševanja",
+      "summary": "Kako začnete nov izris, izberete sistem in pošljete povpraševanje.",
+      "keywords": [
+        "prvi koraki",
+        "nov projekt",
+        "izris",
+        "povpraševanje",
+        "začetek",
+        "stranka"
+      ],
+      "modules": [
+        "portal",
+        "config"
+      ],
+      "status": "available",
+      "ui": []
+    },
+    {
+      "id": "measure-basics",
+      "category": "measure",
+      "title": "Merjenje in vnos mer (mm)",
+      "summary": "Kako pravilno izmeriti in vnesti mere. Privzeta enota je milimeter (mm).",
+      "keywords": [
+        "merjenje",
+        "mm",
+        "cm",
+        "m",
+        "dimenzije",
+        "dolžina",
+        "višina",
+        "širina"
+      ],
+      "modules": [
+        "measure",
+        "config"
+      ],
+      "status": "available",
+      "ui": [
+        "#wf-height",
+        "#wf-len-a",
+        "#d-len",
+        "#d-wid"
+      ]
+    },
+    {
+      "id": "measure-height-slope",
+      "category": "slopes",
+      "title": "Višina, naklon in višinska razlika",
+      "summary": "Kako vnesti višino ograje, sokl/podzidek in naklon terena.",
+      "keywords": [
+        "kot",
+        "nagnjen teren",
+        "naklon",
+        "podzidek",
+        "raven teren",
+        "slope",
+        "sokl",
+        "stopinje",
+        "teren",
+        "višina",
+        "višinska razlika"
+      ],
+      "modules": [
+        "config",
+        "wpcfence"
+      ],
+      "status": "available",
+      "ui": [
+        "#wf-height",
+        "#wf-base-height",
+        "#wf-slope"
+      ]
+    },
+    {
+      "id": "config-fence",
+      "category": "sections",
+      "title": "Konfigurator ograje (koraki 1–4)",
+      "summary": "Nastavitev sistema, montaže, mer, vrat in povzetka za WPC ograjo.",
+      "keywords": [
+        "ograja",
+        "fence",
+        "vrata",
+        "steber",
+        "razmik",
+        "polje",
+        "segment",
+        "L",
+        "U",
+        "I"
+      ],
+      "modules": [
+        "config",
+        "wpcfence"
+      ],
+      "status": "available",
+      "ui": [
+        "#wf-segments",
+        "#wf-post-spacing",
+        "#wf-mount",
+        "#wf-gate-width"
+      ]
+    },
+    {
+      "id": "config-terrace",
+      "category": "systems",
+      "title": "Konfigurator terase",
+      "summary": "Izbira deske, širine/dolžine, nosilcev in podkonstrukcije za WPC teraso.",
+      "keywords": [
+        "terasa",
+        "deck",
+        "deske",
+        "podkonstrukcija",
+        "nosilci",
+        "površina"
+      ],
+      "modules": [
+        "config",
+        "deck"
+      ],
+      "status": "available",
+      "ui": [
+        "#d-len",
+        "#d-wid",
+        "#d-board"
+      ]
+    },
+    {
+      "id": "config-stairs-facade",
+      "category": "systems",
+      "title": "Stopnice in fasada",
+      "summary": "Osnovni vnos parametrov za WPC stopnice in prezračevano fasado.",
+      "keywords": [
+        "stopnice",
+        "fasada",
+        "stairs",
+        "facade",
+        "gazišče",
+        "počivalo",
+        "podkonstrukcija"
+      ],
+      "modules": [
+        "config",
+        "stairs",
+        "facade"
+      ],
+      "status": "available",
+      "ui": []
+    },
+    {
+      "id": "drawing-2d-3d",
+      "category": "drawing",
+      "title": "2D risba, 3D pogled in fotografija",
+      "summary": "Kdaj uporabiti 2D/3D in kako uporabiti fotovizualizacijo.",
+      "keywords": [
+        "2D",
+        "3D",
+        "risba",
+        "fotovizualizacija",
+        "fotografija",
+        "kalibracija",
+        "predogled"
+      ],
+      "modules": [
+        "drawing",
+        "model3d",
+        "photo"
+      ],
+      "status": "available",
+      "ui": []
+    },
+    {
+      "id": "output-pdf-share",
+      "category": "output",
+      "title": "PDF, deljenje in povpraševanje",
+      "summary": "Kako ustvariti PDF/povzetek in poslati povpraševanje.",
+      "keywords": [
+        "PDF",
+        "izvoz",
+        "deli",
+        "share",
+        "povpraševanje",
+        "povzetek",
+        "tehnični list"
+      ],
+      "modules": [
+        "output",
+        "portal",
+        "pdf"
+      ],
+      "status": "available",
+      "ui": [
+        "#cp-send",
+        "#btn-export"
+      ]
+    },
+    {
+      "id": "output-bom-cut",
+      "category": "materials",
+      "title": "Kosovnica (BOM) in razrez",
+      "summary": "Pregled količin, razreza in omejitev ocenjenih mer.",
+      "keywords": [
+        "BOM",
+        "kosovnica",
+        "razrez",
+        "cut",
+        "količine",
+        "odpadek"
+      ],
+      "modules": [
+        "output",
+        "cutplan",
+        "studio"
+      ],
+      "status": "available",
+      "ui": []
+    },
+    {
+      "id": "portals-overview",
+      "category": "projects",
+      "title": "Portali: Stranka, Pisarniško, Monter",
+      "summary": "Kdo uporablja kateri portal in kako poteka pot od povpraševanja do montaže.",
+      "keywords": [
+        "portal",
+        "pisarniško",
+        "monter",
+        "stranka",
+        "prijava",
+        "PIN",
+        "geslo",
+        "vloga"
+      ],
+      "modules": [
+        "portals"
+      ],
+      "status": "available",
+      "ui": [
+        "#btn-portal-menu",
+        "#portal-auth-form"
+      ]
+    },
+    {
+      "id": "portals-office",
+      "category": "projects",
+      "title": "Pisarniško: povpraševanje v projekt (POV)",
+      "summary": "Kako pisarna odpre POV in ga prenese v model/projekt.",
+      "keywords": [
+        "pisarna",
+        "POV",
+        "povpraševanje",
+        "prenesi v projekt",
+        "model",
+        "ponudba"
+      ],
+      "modules": [
+        "pisarna",
+        "portals"
+      ],
+      "status": "available",
+      "ui": []
+    },
+    {
+      "id": "portals-installer",
+      "category": "projects",
+      "title": "Monter: delovni nalog in predaja",
+      "summary": "Kako monter odpre nalog, preveri dokumentacijo in izpolni predajo.",
+      "keywords": [
+        "monter",
+        "nalog",
+        "delovni nalog",
+        "montaža",
+        "predaja",
+        "kontrolni seznam"
+      ],
+      "modules": [
+        "portals",
+        "installer"
+      ],
+      "status": "available",
+      "ui": []
+    },
+    {
+      "id": "settings-language-units",
+      "category": "settings",
+      "title": "Nastavitve: jezik, enote in tema",
+      "summary": "Kje spremenite jezik, prikaz in osnovne nastavitve.",
+      "keywords": [
+        "nastavitve",
+        "jezik",
+        "enote",
+        "mm",
+        "tema",
+        "dark mode"
+      ],
+      "modules": [
+        "settings"
+      ],
+      "status": "available",
+      "ui": []
+    },
+    {
+      "id": "trouble-preview",
+      "category": "trouble",
+      "title": "Predogled ali mere se ne posodobijo",
+      "summary": "Kaj preveriti, ko sprememba ni vidna takoj.",
+      "keywords": [
+        "predogled",
+        "ne posodobi",
+        "svg",
+        "3d",
+        "osveži",
+        "vnos"
+      ],
+      "modules": [
+        "config",
+        "drawing"
+      ],
+      "status": "available",
+      "ui": []
+    },
+    {
+      "id": "trouble-sync",
+      "category": "trouble",
+      "title": "Prijava, sinhronizacija ali povezava",
+      "summary": "Kaj storiti, ko prijava, nalog ali POV ne deluje.",
+      "keywords": [
+        "prijava",
+        "login",
+        "sinhronizacija",
+        "offline",
+        "napaka",
+        "PIN",
+        "geslo",
+        "server"
+      ],
+      "modules": [
+        "portals",
+        "settings"
+      ],
+      "status": "available",
+      "ui": []
+    },
+    {
+      "id": "start-shortcuts",
+      "category": "settings",
+      "title": "Bližnjice in hiter pregled (studio)",
+      "summary": "Tipkovne bližnjice za 2D studio in hiter potek dela.",
+      "keywords": [
+        "bližnjice",
+        "shortcuts",
+        "tipkovnica",
+        "studio",
+        "2D"
+      ],
+      "modules": [
+        "studio",
+        "drawing"
+      ],
+      "status": "available",
+      "ui": []
+    },
+    {
+      "id": "config-gates",
+      "category": "sections",
+      "title": "Vrata, prehodi in polja na ograji",
+      "summary": "Kako dodati peš/vozna vrata, izbrati polje in razumeti vpliv na stebre.",
+      "keywords": [
+        "drive",
+        "dvokrilna",
+        "enokrilna",
+        "gate",
+        "odpiranje",
+        "odprtina",
+        "polje",
+        "prehodi",
+        "svetla širina",
+        "tečaj",
+        "vožnja",
+        "vrata",
+        "walk"
+      ],
+      "modules": [
+        "portals.js",
+        "wpc.js"
+      ],
+      "status": "available",
+      "updated": "2026-12-11"
+    },
+    {
+      "id": "drawing-dimensions",
+      "category": "dimensions",
+      "title": "Kote, dimenzije in oznake v risbi",
+      "summary": "Kako dodati in urejati mere/kote na risbi ter kaj pomenijo.",
+      "keywords": [
+        "kota",
+        "dimenzija",
+        "kotna mera",
+        "verižna kota",
+        "višinska kota",
+        "oznaka",
+        "merilna črta"
+      ],
+      "modules": [
+        "draw.js"
+      ],
+      "status": "available",
+      "updated": "2026-12-11"
+    },
+    {
+      "id": "measure-units",
+      "category": "units",
+      "title": "Vnos mer v mm, cm ali m",
+      "summary": "Kako pravilno vnesti mere, enote in decimalke.",
+      "keywords": [
+        "mm",
+        "cm",
+        "m",
+        "enota",
+        "decimalka",
+        "pretvorba"
+      ],
+      "modules": [
+        "meritve.js"
+      ],
+      "status": "available",
+      "updated": "2026-12-11"
+    },
+    {
+      "id": "photo-calibration",
+      "category": "photo",
+      "title": "Fotografija: kalibracija in označevanje mer",
+      "summary": "Kako naložiti fotografijo, kalibrirati referenco in pravilno označiti mere.",
+      "keywords": [
+        "foto",
+        "kalibracija",
+        "referenca",
+        "4 točke",
+        "perspektiva",
+        "≈"
+      ],
+      "modules": [
+        "meritve.js"
+      ],
+      "status": "available",
+      "updated": "2026-12-11"
+    },
+    {
+      "id": "systems-profiles",
+      "category": "systems",
+      "title": "Sistemi, profili in barve WoodCore®",
+      "summary": "Izbira sistema/profila/odtenka in kaj pomenijo oznake.",
+      "keywords": [
+        "profil",
+        "sistem",
+        "barva",
+        "odtenek",
+        "woodcore",
+        "deska",
+        "letev"
+      ],
+      "modules": [
+        "wpc.js",
+        "portals.js"
+      ],
+      "status": "available",
+      "updated": "2026-12-11"
+    },
+    {
+      "id": "mounting-posts",
+      "category": "mounting",
+      "title": "Stebri, podlaga in pritrditev",
+      "summary": "Kako izbrati način pritrditve in tip stebra glede na podlago.",
+      "keywords": [
+        "steber",
+        "pritrditev",
+        "vbetoniranje",
+        "podnožec",
+        "podlaga",
+        "sidranje"
+      ],
+      "modules": [
+        "portals.js",
+        "wpc.js"
+      ],
+      "status": "available",
+      "updated": "2026-12-11"
+    },
+    {
+      "id": "drawing-2d-basics",
+      "category": "drawing",
+      "title": "2D risba: osnovna orodja",
+      "summary": "Osnove risanja: črta, pravokotnik, premik, snap in razveljavi.",
+      "keywords": [
+        "2d",
+        "črta",
+        "pravokotnik",
+        "snap",
+        "premik",
+        "razveljavi"
+      ],
+      "modules": [
+        "draw.js"
+      ],
+      "status": "available",
+      "updated": "2026-12-11"
+    },
+    {
+      "id": "view-3d",
+      "category": "view3d",
+      "title": "3D prikaz: pogled, prerez, merjenje",
+      "summary": "Kako uporabljati 3D pogled za kontrolo konstrukcije.",
+      "keywords": [
+        "3d",
+        "prerez",
+        "eksplozija",
+        "merjenje",
+        "pogled"
+      ],
+      "modules": [
+        "model3d.js"
+      ],
+      "status": "available",
+      "updated": "2026-12-11"
+    },
+    {
+      "id": "projects-archive",
+      "category": "projects",
+      "title": "Projekti, ponudbe in arhiv",
+      "summary": "Shranjevanje, odpiranje, deljenje in sledenje projektom/ponudbam.",
+      "keywords": [
+        "projekt",
+        "shrani",
+        "odpri",
+        "arhiv",
+        "ponudba",
+        "povpraševanje"
+      ],
+      "modules": [
+        "main.js",
+        "portals.js",
+        "cloud.js"
+      ],
+      "status": "available",
+      "updated": "2026-12-11"
+    },
+    {
+      "id": "install-handover",
+      "category": "installation",
+      "title": "Montaža, prevzem in delovni nalog",
+      "summary": "Kako poteka prenos od pisarne do monterja in zaključek prevzema.",
+      "keywords": [
+        "montaža",
+        "prevzem",
+        "delovni nalog",
+        "monter",
+        "pisarna"
+      ],
+      "modules": [
+        "pisarna.js",
+        "portals.js"
+      ],
+      "status": "available",
+      "updated": "2026-12-11"
+    },
+    {
+      "id": "faq",
+      "category": "trouble",
+      "title": "FAQ – pogosta vprašanja",
+      "summary": "Hitri odgovori na najpogostejša vprašanja.",
+      "keywords": [
+        "faq",
+        "vprašanja",
+        "odgovori",
+        "pomoč",
+        "cena",
+        "foto",
+        "pdf"
+      ],
+      "modules": [
+        "help.js"
+      ],
+      "status": "available",
+      "updated": "2026-12-11"
+    },
+    {
+      "id": "updates-feedback",
+      "category": "trouble",
+      "title": "Novosti, različice in povratne informacije",
+      "summary": "Kaj je novega, kako prijaviti težavo in kako poslati predlog.",
+      "keywords": [
+        "novosti",
+        "posodobitev",
+        "verzija",
+        "feedback",
+        "težava",
+        "napaka"
+      ],
+      "modules": [
+        "help.js",
+        "sw.js"
+      ],
+      "status": "available",
+      "updated": "2026-12-11"
+    }
+  ],
+  "articles_count": 28
+}

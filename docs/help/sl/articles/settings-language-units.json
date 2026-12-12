@@ -1,0 +1,35 @@
+{
+  "id": "settings-language-units",
+  "category": "settings",
+  "title": "Nastavitve: jezik, enote in tema",
+  "summary": "Kje spremenite jezik, prikaz in osnovne nastavitve.",
+  "keywords": [
+    "nastavitve",
+    "jezik",
+    "enote",
+    "mm",
+    "tema",
+    "dark mode"
+  ],
+  "modules": [
+    "settings"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "Nastavitve",
+      "body": [
+        "Jezik in nekatere nastavitve so dostopne v pomoči/nastavitvah vmesnika. Privzete projektne mere so v mm."
+      ]
+    },
+    {
+      "tips": [
+        "Če je vmesnik v napačnem jeziku, preverite izbrani jezik v nastavitvah."
+      ]
+    }
+  ],
+  "related": [
+    "measure-basics"
+  ]
+}

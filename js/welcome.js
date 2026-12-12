@@ -206,7 +206,9 @@ export function showWelcome(force = false) {
     } else if (act === 'templates') {
       document.getElementById('btn-templates')?.click();
     } else if (act === 'tour') {
-      import('./tour.js').then(({ startTour }) => startTour(true));
+      import('./help.js').then(m => m.openHelpCenter()).catch(() => {
+        import('./tour.js').then(({ startTour }) => startTour(true));
+      });
     }
   });
   wrap.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') close(); });

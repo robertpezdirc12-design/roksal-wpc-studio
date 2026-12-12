@@ -218,9 +218,22 @@ function boot() {
       });
     }
   }).catch(() => { /* tiho */ });
-  // platno se po generiranju prilega risbi (fit-to-extents)
-  window.addEventListener('roksal-fit', () => {
-    import('./editor.js').then((m) => { if (m.fitView) m.fitView(); }).catch(() => { /* tiho */ });
+  // platno se po generiranju prilega risbi (fit-to-extents); opcijsko preklopi na primarni pogled modula
+  window.addEventListener('roksal-fit', (ev) => {
+    const preferred = ev?.detail?.view;
+    import('./editor.js').then((m) => {
+      if (preferred) {
+        const vs = document.getElementById('view-select');
+        if (vs && [...vs.options].some(o => o.value === preferred)) {
+          if (vs.value !== preferred) {
+            vs.value = preferred;
+            vs.dispatchEvent(new Event('change', { bubbles: true }));
+            return; // change handler pokliče fitView()
+          }
+        }
+      }
+      if (m.fitView) m.fitView();
+    }).catch(() => { /* tiho */ });
   });
   // tipkovnica v menijih (WAI-ARIA): Esc zapre, puščici premikajo po vnosih
   document.addEventListener('keydown', (ev) => {
@@ -266,9 +279,10 @@ function boot() {
   }).catch(() => { /* tiho */ });
   // pravno obvestilo (pogoji uporabe, politika zasebnosti)
   document.getElementById('btn-pravno')?.addEventListener('click', () => document.getElementById('modal-pravno')?.classList.add('open'));
-  // zaščita pred dvojnimi kliki, varovalo ob zaprtju (beforeunload) in iskalnika v pomoči/dokumentaciji
+  // zaščita pred dvojnimi kliki, varovalo ob zaprtju (beforeunload)
   initActionGuardsAndSafety();
-  initHelpAndDocSearch();
+  import('./help.js').then(m => m.initHelp()).catch(() => { initHelpAndDocSearch(); });
+  import('./tutorials.js').then(m => m.initTutorials()).catch(() => { /* tiho */ });
   document.getElementById('pravno-close')?.addEventListener('click', () => document.getElementById('modal-pravno')?.classList.remove('open'));
   // aktivni pogled: prvi zapolnjeni (generatorji ustvarijo svoje poglede)
   const curView = state.views.find(v => v.id === state.activeView);
@@ -1588,8 +1602,45 @@ function wireModals() {
     document.querySelector('.tab-btn[data-tab="out"]')?.click();
     document.querySelector('.osub[data-o="qc"]')?.click();
   });
-  el('btn-help')?.addEventListener('click', () => el('modal-help').classList.add('open'));
-  el('help-close')?.addEventListener('click', () => el('modal-help').classList.remove('open'));
+  el('btn-help')?.addEventListener('click', () => {
+    import('./help.js').then(m => m.openHelpCenter()).catch(() => el('modal-help')?.classList.add('open'));
+  });
+  el('help-close')?.addEventListener('click', () => el('modal-help')?.classList.remove('open'));
+  const syncQuoteMetaUI = () => {
+    const set = (id, val) => { const n = el(id); if (n && document.activeElement !== n && n.value !== (val || '')) n.value = val || ''; };
+    set('q-client', state.project.client || '');
+    set('q-objekt', state.project.objekt || '');
+    set('q-number', state.project.number || '');
+    // datuma ne briši iz UI, če v stanju ni nastavljen (UI privzame današnji)
+    if (state.project.date) set('q-date', state.project.date);
+  };
+  const bindQuoteMetaUI = () => {
+    // privzeti datum (samo UI) – če ni nastavljen, pokaži danes
+    if (!state.project.date) {
+      const d = new Date();
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const n = el('q-date'); if (n && !n.value) n.value = iso;
+    }
+    const bind = (id, key) => {
+      const n = el(id);
+      if (!n || n.dataset.bound === '1') return;
+      n.dataset.bound = '1';
+      n.addEventListener('input', () => {
+        state.project[key] = n.value;
+        // keep project modal in sync if open/loaded later
+        const modalMap = { client: 'proj-client', objekt: 'proj-objekt', number: 'proj-number' };
+        const mid = modalMap[key];
+        if (mid && el(mid) && el(mid).value !== n.value) el(mid).value = n.value;
+      });
+      n.addEventListener('change', () => { state.project[key] = n.value; commit(); });
+    };
+    bind('q-client', 'client');
+    bind('q-objekt', 'objekt');
+    bind('q-number', 'number');
+    bind('q-date', 'date');
+    syncQuoteMetaUI();
+  };
+
   el('btn-project')?.addEventListener('click', () => {
     el('proj-name').value = state.project.name || '';
     el('proj-client').value = state.project.client || '';
@@ -1616,9 +1667,12 @@ function wireModals() {
     el('project-name').value = state.project.name;
     commit();
     refreshOutputs();
+    syncQuoteMetaUI();
     el('modal-project').classList.remove('open');
     toast('Podatki projekta shranjeni');
   });
+  bindQuoteMetaUI();
+  bus.on('change', syncQuoteMetaUI);
   for (const id of ['modal-help', 'modal-project', 'modal-templates']) {
     el(id)?.addEventListener('click', (ev) => {
       if (ev.target === el(id)) el(id).classList.remove('open');
@@ -2273,7 +2327,13 @@ function initTopbarFit() {
       }
     }, 60);
   });
-  window.addEventListener('resize', () => { clearTimeout(fit._t); fit._t = setTimeout(fit, 100); });
+  // Enkrat po spremembi širine ni dovolj: ob hitrem preklapljanju širin (npr. obračanje telefona,
+  // odpiranje orodne vrstice) se postavitev lahko usede pozneje, zato preverimo še enkrat.
+  window.addEventListener('resize', () => { clearTimeout(fit._t); fit._t = setTimeout(fit, 100); setTimeout(fit, 400); });
+  // Prehod čez mejo 700 px (mobilni ⋯ meni) mora takoj preložiti elemente.
+  try {
+    window.matchMedia?.('(max-width: 700px)')?.addEventListener?.('change', () => setTimeout(fit, 0));
+  } catch (e) { /* starejši brskalniki */ }
   bus.on('change', () => { clearTimeout(fit._c); fit._c = setTimeout(fit, 100); });
 }
 
@@ -2332,8 +2392,8 @@ function initActionGuardsAndSafety() {
   const GEN_IDS = ['wf-generate', 'd-generate', 's-generate', 'fa-generate'];
   const HEAVY_IDS = [
     ...GEN_IDS,
-    'doc-generate', 'doc-pdf', 'doc-pdfa', 'sheet-pdf',
-    'ex-zip', 'ex-xlsx', 'ex-ifc', 'ex-step', 'ex-stl', 'ex-3mf', 'ex-glb', 'ex-usdz',
+    'doc-generate', 'doc-pdf', 'doc-offer-pack', 'doc-pdfa', 'sheet-pdf',
+    'ex-zip', 'ex-offer-pack', 'ex-xlsx', 'ex-ifc', 'ex-step', 'ex-stl', 'ex-3mf', 'ex-glb', 'ex-usdz',
     'cut-run', 'ws-compare', 'ex-ai-text',
   ];
   for (const id of HEAVY_IDS) {
@@ -2354,7 +2414,7 @@ function initActionGuardsAndSafety() {
         const s = el('calc-status');
         if (s) { s.hidden = false; s.innerHTML = '<span class="calc-dot"></span> ⏳ Izračunam geometrijo, kosovnico in 3D model …'; }
       }
-      const cooldown = id === 'doc-pdfa' || id === 'ex-ai-text' || id === 'ex-zip' ? 900 : 120;
+      const cooldown = id === 'doc-pdfa' || id === 'ex-ai-text' || id === 'ex-zip' || id === 'ex-offer-pack' || id === 'doc-offer-pack' ? 1200 : 120;
       setTimeout(() => {
         delete btn.dataset.busy;
         btn.removeAttribute('aria-busy');
@@ -2383,28 +2443,64 @@ function initActionGuardsAndSafety() {
   }
 }
 
-// ---- iskalnik v Pomoči in Dokumentaciji (#11) ----
+// ---- iskalnik v Dokumentaciji (pomoč ima lasten Help Center modul) ----
 function initHelpAndDocSearch() {
   el('doc-search')?.addEventListener('input', () => {
     import('./dokumentacija.js').then(m => m.renderDocSet && m.renderDocSet()).catch(() => {});
   });
-  const hs = el('help-search');
-  if (hs) {
-    hs.addEventListener('input', () => {
-      const q = (hs.value || '').trim().toLowerCase();
-      const box = el('modal-help');
-      if (!box) return;
-      let shown = 0;
-      box.querySelectorAll('.help-steps li, ul li, .help-searchable').forEach(node => {
-        const hit = !q || node.textContent.toLowerCase().includes(q);
-        node.style.display = hit ? '' : 'none';
-        if (hit) shown++;
-      });
-      const stat = el('help-search-stat');
-      if (stat) stat.textContent = q ? `Najdenih razdelkov: ${shown}` : '';
-    });
-  }
 }
+
+function parseDeckObstacleRows(text) {
+  return (text || '').split(/\r?\n/).map(l => {
+    const m = l.trim().split(/[,;\t]+/);
+    if (m.length < 4) return null;
+    const [x, y, w, h] = m.map(v => parseFloat(String(v).replace(',', '.')));
+    return isFinite(x) && isFinite(y) && isFinite(w) && isFinite(h) ? { x, y, w, h, label: (m[4] || '').trim() } : null;
+  }).filter(Boolean);
+}
+function syncDeckObstacleFromSelection() {
+  const selIds = getSelection();
+  if (!selIds || !selIds.length) return false;
+  const view = activeView();
+  if (!view || !/^deck-/.test(view.id || '')) return false;
+  const obsTa = document.getElementById('d-obstacles');
+  if (!obsTa) return false;
+  const rows = parseDeckObstacleRows(obsTa.value || '');
+  let changed = false;
+  for (const id of selIds) {
+    const ent = (view.entities || []).find(e => e.id === id);
+    if (!ent || ent.type !== 'rect' || ent.meta?.role !== 'obstacle') continue;
+    const oi = ent.meta.obstacleIndex;
+    if (typeof oi !== 'number' || !rows[oi]) continue;
+    const xs = (ent.pts || []).map(p => p.x);
+    const ys = (ent.pts || []).map(p => p.y);
+    if (xs.length < 2 || ys.length < 2) continue;
+    const minx = Math.min(...xs), maxx = Math.max(...xs);
+    const miny = Math.min(...ys), maxy = Math.max(...ys);
+    const nx = Math.round(minx);
+    const ny = Math.round(miny);
+    const nw = Math.max(1, Math.round(maxx - minx));
+    const nh = Math.max(1, Math.round(maxy - miny));
+    if (rows[oi].x === nx && rows[oi].y === ny && rows[oi].w === nw && rows[oi].h === nh) continue;
+    rows[oi].x = nx; rows[oi].y = ny; rows[oi].w = nw; rows[oi].h = nh;
+    changed = true;
+  }
+  if (!changed) return false;
+  obsTa.value = rows.map(r => [r.x, r.y, r.w, r.h, (r.label || '').trim()].join(',')).join('\n');
+  obsTa.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+bus.on('entity-drag-end', () => {
+  try {
+    const changed = syncDeckObstacleFromSelection();
+    if (!changed) return;
+    // Auto-preračun po 2D premiku ovire (brez izgube pogleda/izbora).
+    bus.emit('deck-regenerate', { preserveView: true, preserveSelection: true, silent: true });
+    const genBtn = document.getElementById('d-generate');
+    if (genBtn) { genBtn.classList.remove('needs-regenerate'); delete genBtn.dataset.dirty2d; genBtn.style.boxShadow = ''; }
+    toast('Ovira posodobljena iz 2D – preračun narejen (pogled/izbor ohranjen).');
+  } catch { /* no-op */ }
+});
 
 let _studioBooted = false;
 
@@ -2417,3 +2513,35 @@ export function bootStudio() {
 export { openCustomerView };
 
 bootStudio();
+// C3: focus tab / photoview after "Prenesi v projekt" navigation from pisarna
+try {
+  const focusTab = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('roksal-open-tab') : null;
+  const openPhoto = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('roksal-open-photoview') : null;
+  if (focusTab) {
+    sessionStorage.removeItem('roksal-open-tab');
+    setTimeout(() => {
+      const btn = document.querySelector(`.tab-btn[data-tab="${focusTab}"]`);
+      if (btn) btn.click();
+      if (focusTab === 'model') {
+        const fit = document.getElementById('m3-fit');
+        if (fit) fit.click();
+      }
+    }, 180);
+  }
+  if (openPhoto) {
+    sessionStorage.removeItem('roksal-open-photoview');
+    setTimeout(() => { try { document.getElementById('btn-photoview')?.click(); } catch {} }, 320);
+  }
+  const importCtxRaw = sessionStorage.getItem('roksal-import-pov');
+  if (importCtxRaw) {
+    sessionStorage.removeItem('roksal-import-pov');
+    let importCtx = null;
+    try { importCtx = JSON.parse(importCtxRaw); } catch {}
+    setTimeout(async () => {
+      try {
+        const mod = await import('./portals.js');
+        if (mod && typeof mod.renderImportContextBanner === 'function') mod.renderImportContextBanner(importCtx);
+      } catch {}
+    }, 260);
+  }
+} catch {}

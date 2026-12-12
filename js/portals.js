@@ -5,7 +5,7 @@
 //   3) STRANKA (javni WoodCore konfigurator povpraševanja + osebni portal ponudbe s kodo/#share=...) –
 //      popolnoma ločeno od pisarniškega CAD vmesnika in cenika surovih palic.
 
-import { state, commit, bus, WOODCORE_COLORS, woodcoreColorById, woodcoreColorsForProfile, woodcoreColorAvailable, profileById, importJSON, exportJSON } from './state.js';
+import { state, newState, commit, flushLocalSave, bus, WOODCORE_COLORS, woodcoreColorById, woodcoreColorsForProfile, woodcoreColorAvailable, profileById, importJSON, exportJSON } from './state.js';
 import { dismissWelcomeOverlay } from './welcome.js';
 
 let _studioBridge = {};
@@ -102,6 +102,9 @@ export function setOfficeUnlockHandler(fn) { _onOfficeUnlockCb = fn; }
 let _ensureStudioCb = null;
 export function setStudioBootHandler(fn) { _ensureStudioCb = fn; }
 
+// Strežniška seja pisarne/monterja, zaznana na javni strani (ne vsili Studia). Uporabi jo gumb "← Pisarna".
+let _serverStaffSession = null;
+
 let _portalsInitialized = false;
 
 export function hasStaffPortalSession() {
@@ -111,6 +114,7 @@ export function hasStaffPortalSession() {
 
 export async function logoutPortalSession() {
   savePortalSession(null);
+  _serverStaffSession = null;
   _myItemsCache = { loaded: false, inquiries: [], quotes: [] };
   let serverRevoked = false;
   let revokeError = '';
@@ -261,7 +265,10 @@ export function syncRoleBodyClasses() {
   const role = state.user?.role || 'upravitelj';
   const sess = getPortalSession();
   const isMonter = role === 'monter' || sess?.portal === 'monter';
-  const isStranka = sess?.portal === 'stranka';
+  const cpHost = el('customer-portal');
+  // Razred portal-stranka skrije CAD Studio (CSS display:none). Če je portal zaprt,
+  // razreda NE smemo dodati – sicer ostaneta skrita oba pogleda in stran je prazna.
+  const isStranka = sess?.portal === 'stranka' && !!cpHost && !cpHost.hidden;
 
   document.body.classList.toggle('role-monter', isMonter);
   document.body.classList.toggle('portal-monter', sess?.portal === 'monter');
@@ -345,6 +352,7 @@ function renderPortalAuthBody() {
   if (!host) return;
   const sess = getPortalSession();
   host.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px"><span class="muted" style="font-size:12px">Izberite dostop</span><button type="button" class="help-q" data-help-id="portals-overview" aria-label="Pomoč: portali" title="Pomoč o portalih">?</button></div>
     <div class="pa-tabs" role="group" aria-label="Izbira dostopa">
       <button type="button" class="pa-tab ${_authTarget === 'stranka' ? 'active' : ''}" data-pa-tab="stranka" aria-pressed="${_authTarget === 'stranka' ? 'true' : 'false'}">
         <b>🏠 Stranka</b><span>Izračun povpraševanja ali ogled ponudbe</span>
@@ -705,6 +713,7 @@ function renderMonterBar() {
         <button type="button" class="btn small" data-mpb-nav="ws">🪚 Razrez & QR</button>
         <button type="button" class="btn small" data-mpb-nav="qc">🛡 WoodCore kontrola</button>
         <button type="button" class="btn small mpb-handover-btn" id="mpb-open-handover" ${hasAssignedWorkOrder ? '' : 'disabled title="Najprej mora Pisarna dodeliti delovni nalog."'}>✅ Zaključi & podpiši prevzem</button>
+        <button type="button" class="help-q" data-help-id="install-handover" aria-label="Pomoč: prevzem" title="Pomoč o prevzemu">?</button>
         ${sess?.portal === 'monter' ? `<button type="button" class="btn small" id="mpb-switch-office" title="Zahteva geslo Pisarne">🔒 Preklop v Pisarno</button>` : ''}
       </div>
     </div>
@@ -1079,12 +1088,99 @@ export async function updateOfficeInquiryStatus(id, patch = {}) {
       headers: portalAuthHeaders(),
       body: JSON.stringify({ action: 'inquiry.status', id: cleanId, ...patch }),
     });
+    const j = await r.json().catch(() => ({}));
     bus.emit('portal-data-change');
-    return r.ok;
+    return r.ok && j.ok !== false;
   } catch (e) {
     bus.emit('portal-data-change');
     return false;
   }
+}
+
+export function renderImportContextBanner(ctx = null) {
+  if (typeof document === 'undefined') return;
+  const slots = ['m3-import-context', 'm3-import-context-build']
+    .map(id => document.getElementById(id)).filter(Boolean);
+  if (!slots.length) return;
+  let data = ctx;
+  if (!data) {
+    try { data = JSON.parse(sessionStorage.getItem('roksal-import-pov') || 'null'); } catch { data = null; }
+  }
+  if (!data || !data.id) { slots.forEach(el => { el.style.display = 'none'; el.innerHTML = ''; }); return; }
+  const id = String(data.id);
+  const label = String(data.label || '').trim();
+  const name = String(data.name || '').trim();
+  const cat = String(data.category || '').trim();
+  const detail = [label, name].filter(Boolean).join(' · ');
+  const inner = `<div class="m3-import-context-inner"><span class="m3-import-context-badge">POV</span><div class="m3-import-context-text"><b>Uvoženo iz povpraševanja ${esc(id)}</b>${detail ? `<span>${esc(detail)}</span>` : ''}<span class="m3-import-context-sub">Parametri so preneseni v generator. Preveri mere in nato nadaljuj z izvozom/ponudbo.</span></div><div class="m3-import-context-actions"><button type="button" class="btn small" data-m3-import-open="1">Odpri parametre</button><button type="button" class="btn small ghost" data-m3-import-dismiss="1" aria-label="Skrij">Skrij</button></div></div>`;
+  slots.forEach((el) => { el.style.display = ''; el.innerHTML = inner; });
+  const dismiss = () => { slots.forEach(el => { el.style.display='none'; el.innerHTML=''; }); try{sessionStorage.removeItem('roksal-import-pov');}catch{} };
+  document.querySelectorAll('[data-m3-import-dismiss]').forEach(btn => btn.addEventListener('click', dismiss));
+  document.querySelectorAll('[data-m3-import-open]').forEach(btn => btn.addEventListener('click', () => {
+    // C3: open the exact generator section for the imported inquiry
+    const isDeck = cat === 'deck';
+    const isFacade = (cat === 'facade' || cat === 'soffit');
+    const sub = isDeck ? 'deck' : isFacade ? 'facade' : 'fence';
+    const tabBtn = document.querySelector(`.tab-btn[data-tab="build"][data-sub="${sub}"]`)
+      || document.querySelector('.tab-btn[data-tab="build"]');
+    tabBtn?.click();
+    setTimeout(() => {
+      const targetId = isDeck ? 'deck-name' : isFacade ? 'fac-name' : 'wf-name';
+      const target = document.getElementById(targetId) || document.getElementById('wf-name') || document.querySelector('[id$="-name"]');
+      if (target) {
+        const card = target.closest('details, .card, .panel, .gen-card, .acc, .m3-card, fieldset') || target.parentElement;
+        if (card && card.tagName === 'DETAILS' && !card.open) card.open = true;
+        // also open ancestor details
+        let p = target.parentElement;
+        while (p && p !== document.body) { if (p.tagName === 'DETAILS' && !p.open) p.open = true; p = p.parentElement; }
+        const focusCard = target.closest('.card, .panel, .gen-card, .acc, .m3-card, fieldset, details') || card;
+        if (focusCard) {
+          focusCard.classList.add('m3-import-focus');
+          setTimeout(() => focusCard.classList.remove('m3-import-focus'), 1800);
+        }
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        try { target.focus?.({ preventScroll: true }); } catch { try { target.focus?.(); } catch {} }
+        // flash the specific input too
+        target.classList?.add('m3-import-focus-input');
+        setTimeout(() => target.classList?.remove('m3-import-focus-input'), 1800);
+      } else {
+        // fallback: at least bring the build tab into view
+        const pane = document.getElementById('tab-build');
+        pane?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+      }
+    }, 180);
+  }));
+}
+
+// Prenos povpraševanja mora začeti ČIST projekt: Pisarna ob prijavi naloži
+// demo projekt (ograja + terasa + stopnice + fasada), generator povpraševanja
+// pa zamenja le svoj modul – ostali demo moduli bi ostali v kosovnici in
+// ponudba bi pokazala splošen projekt namesto strankinega izdelka.
+// Ohrani se le, kar ni del projekta: nastavitve plačila (araba/IBAN),
+// skladišče in vloga uporabnika.
+export function resetProjectForInquiry(inq) {
+  const arabaCfg = state.order?.arabaCfg;
+  const stock = state.stock;
+  const user = state.user;
+  Object.assign(state, newState());
+  for (const key of ['photoCalib', 'photoview', 'snow', 'wind', 'spanProps', 'uiSelectedComp']) delete state[key];
+  if (Array.isArray(stock)) state.stock = stock;
+  if (user) state.user = user;
+  state.project.name = `${inq.categoryLabel || 'WPC'} – ${inq.customerName}`;
+  state.project.client = inq.customerName || '';
+  state.project.clientEmail = inq.verifiedEmail || inq.email || '';
+  state.project.location = inq.location || '';
+  state.project.objekt = inq.location || '';
+  state.order.sourceInquiryId = inq.id;
+  state.order.number = 'NAR-' + String(inq.id || '').replace(/^POV-/, '');
+  state.order.customer = inq.customerName || '';
+  state.order.object = inq.location || '';
+  state.order.phone = inq.phone || '';
+  state.order.email = inq.email || '';
+  state.order.notes = inq.note || '';
+  state.order.productType = inq.categoryLabel || state.order.productType;
+  if (arabaCfg) state.order.arabaCfg = arabaCfg;
+  return state;
 }
 
 export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {}) {
@@ -1094,18 +1190,14 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
     || Object.values(state.models || {}).some((model) => (model?.elements || []).length > 0);
   if (hasWork && typeof window !== 'undefined'
     && !window.confirm(`Uvoz povpraševanja ${inq.id} bo zamenjal trenutno odprt projekt. Nadaljevati?`)) return;
-  state.project.name = `${inq.categoryLabel || 'WPC'} – ${inq.customerName}`;
-  state.project.client = inq.customerName || '';
-  state.project.clientEmail = inq.verifiedEmail || inq.email || '';
-  state.project.location = inq.location || '';
-  state.order = state.order || {};
-  state.order.sourceInquiryId = inq.id;
-  state.order.number = state.order.number || ('NAR-' + inq.id.replace(/^POV-/, ''));
-  state.order.customer = inq.customerName || '';
-  state.order.object = inq.location || '';
-  state.order.phone = inq.phone || '';
-  state.order.email = inq.email || '';
-  state.order.notes = inq.note || '';
+  // Status najprej: če generiranje modela spodaj spodleti, povpraševanje vseeno
+  // ne sme ostati NOVO, pisarna pa mora videti, ali je strežnik potrdil spremembo.
+  if (!inq.status || inq.status === 'novo') {
+    const accepted = await updateOfficeInquiryStatus(inq.id, { status: 'v obdelavi' });
+    if (accepted) inq.status = 'v obdelavi';
+    else toast(`Opozorilo: statusa povpraševanja ${inq.id} ni bilo mogoče spremeniti v »v obdelavi«.`);
+  }
+  resetProjectForInquiry(inq);
 
   const L = Number(inq.lengthMm) || 5000;
   const W = Number(inq.widthOrHeightMm) || 3000;
@@ -1137,23 +1229,66 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
     const shape = String(inq.shape || 'I').toUpperCase();
     const sideB = Math.max(500, Number(inq.sideBMm) || 3200);
     const sideC = Math.max(500, Number(inq.sideCMm) || L);
+    const terrainMode = (inq.terrain === 'steps') ? 'step' : 'follow';
+    const slopePct = (deltaMm, segLen) => (segLen > 0 && (inq.terrain === 'slope' || inq.terrain === 'steps')) ? (Math.max(0, +deltaMm || 0) / segLen) * 100 : 0;
+    const dA = Math.max(0, +inq.terrainDeltaMm || 0);
+    const dB = Math.max(0, +inq.terrainDeltaBMm || 0);
+    const dC = Math.max(0, +inq.terrainDeltaCMm || 0);
+    const segH = [Math.max(0,+inq.segHeightMm||0), Math.max(0,+inq.segHeightBMm||0), Math.max(0,+inq.segHeightCMm||0)];
+    const segBC = [Math.max(0,Math.round(+inq.segBayCountA||0)), Math.max(0,Math.round(+inq.segBayCountB||0)), Math.max(0,Math.round(+inq.segBayCountC||0))];
+    const segBW = [inq.segBayWidthsA, inq.segBayWidthsB, inq.segBayWidthsC];
+    const segBase = (len, idx, angle) => {
+      const o = { length: len, angle, slope: +slopePct([dA,dB,dC][idx] || 0, len).toFixed(3), mode: terrainMode };
+      if (segH[idx] >= 400) o.height = Math.round(segH[idx]);
+      if (Array.isArray(segBW[idx]) && segBW[idx].length) o.bayWidths = segBW[idx].map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60);
+      else if (segBC[idx] >= 1) o.bayCount = segBC[idx];
+      return o;
+    };
     const segments = shape === 'U'
-      ? [{ length: L, angle: 90, slope: 0 }, { length: sideB, angle: 90, slope: 0 }, { length: sideC, angle: 0, slope: 0 }]
+      ? [segBase(L, 0, 90), segBase(sideB, 1, 90), segBase(sideC, 2, 0)]
       : shape === 'L'
-        ? [{ length: L, angle: 90, slope: 0 }, { length: sideB, angle: 0, slope: 0 }]
-        : [{ length: L, angle: 0, slope: 0 }];
-    const gateW = Math.max(600, Math.min(L - 200, Number(inq.gateWidthMm) || 1000));
-    const gates = inq.hasGate && L >= gateW + 200
-      ? [{ segment: 0, pos: Math.max(100, Math.round((L - gateW) / 2)), width: gateW }]
+        ? [segBase(L, 0, 90), segBase(sideB, 1, 0)]
+        : [segBase(L, 0, 0)];
+    const postSpacingMax = Math.max(1200, Math.min(2400, Math.round(+inq.postSpacingMm || 1800)));
+    const gateSeg = Math.max(0, Math.min(segments.length - 1, Math.round(+inq.gateSegment || 0)));
+    const segLenForGate = Math.max(500, Number(segments[gateSeg]?.length) || L);
+    const gateW = Math.max(600, Math.min(segLenForGate - 200, Number(inq.gateWidthMm) || 1000));
+    let gatePos = Math.max(100, Math.round((segLenForGate - gateW) / 2));
+    if (Number.isFinite(+inq.gateBayIndex) && +inq.gateBayIndex >= 0) {
+      const nBays = Math.max(1, (Array.isArray(segBW[gateSeg]) && segBW[gateSeg].length) ? segBW[gateSeg].length : (segBC[gateSeg] >= 1 ? segBC[gateSeg] : Math.ceil(Math.max(1, segLenForGate - gateW) / postSpacingMax)));
+      const widths = (Array.isArray(segBW[gateSeg]) && segBW[gateSeg].length === nBays)
+        ? segBW[gateSeg].map(v=>Math.max(100,+v||0))
+        : Array.from({length:nBays}, () => segLenForGate / nBays);
+      const usable = Math.max(1, segLenForGate - gateW);
+      const fixed = widths.slice(0,-1).reduce((a,b)=>a+b,0);
+      const last = usable - fixed;
+      let scaled;
+      if (last >= 100 || widths.length === 1) {
+        scaled = widths.length === 1 ? [usable] : [...widths.slice(0,-1), last];
+      } else {
+        const sumW = widths.reduce((a,b)=>a+b,0) || 1;
+        scaled = widths.map(w => (w/sumW) * usable);
+        scaled[scaled.length-1] += (usable - scaled.reduce((a,b)=>a+b,0));
+      }
+      const boundaries = [0]; for (let k=0;k<nBays;k++) boundaries.push(boundaries[k] + scaled[k]);
+      const k = Math.max(0, Math.min(nBays, Math.round(+inq.gateBayIndex)));
+      const bayPos = Math.round(boundaries[k] || 0);
+      gatePos = Math.max(100, Math.min(Math.max(100, segLenForGate - gateW - 100), bayPos));
+    }
+    const gates = inq.hasGate && segLenForGate >= gateW + 200
+      ? [{ segment: gateSeg, pos: gatePos, width: gateW, type: inq.gateType === 'drive' ? 'drive' : 'walk', hinge: inq.gateHinge === 'right' ? 'right' : 'left' }]
       : [];
+    const mountMap = { concrete: 'ground', plate: 'slab', existing: 'ground' };
+    const mount = mountMap[String(inq.mountType || '')] || 'ground';
     applyParamsToForm('wpcfence', {
       name: `${inq.categoryLabel || 'Ograja'} – ${inq.customerName}`,
       segments,
       gates,
       height: W,
-      existingPosts: !!inq.existingPosts,
+      existingPosts: !!inq.existingPosts || String(inq.mountType || '') === 'existing',
       postProfile: 'wc-alu-steber-60',
-      postSpacingMax: 1800,
+      postSpacingMax,
+      mount,
       boardProfile: inq.profileId || (isVert ? 'wc-polna-100' : 'wc-romb-67x26'),
       wpcColor: col,
       boardDir: isVert ? 'vertical' : 'horizontal',
@@ -1180,20 +1315,44 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
     };
   }
 
-  // Označi povpraševanje kot prevzeto v obdelavo (če še ni v kasnejši fazi)
-  const nextStatus = (!inq.status || inq.status === 'novo') ? 'v obdelavi' : inq.status;
-  await updateOfficeInquiryStatus(inq.id, { status: nextStatus });
-
   commit();
+  flushLocalSave(); // prehod /pisarna → /portal ne sme izgubiti prenesenega projekta
   const projectNameInput = document.getElementById('project-name');
   if (projectNameInput) projectNameInput.value = state.project.name || '';
   const projectClientInput = document.getElementById('proj-client');
   if (projectClientInput) projectClientInput.value = state.project.client || '';
+
+  const onOtherPortal = typeof location !== 'undefined' && /\/(pisarna|stranka|monter)\/?$/i.test((location.pathname || '').replace(/\/+$/, '') || '/');
+  const _importCtx = { id: inq.id || '', label: inq.categoryLabel || inq.category || '', name: inq.customerName || '', category: inq.category || '' };
   if (openPhotoview) {
+    if (onOtherPortal) {
+      try { sessionStorage.setItem('roksal-open-tab', 'model'); sessionStorage.setItem('roksal-open-photoview', '1'); sessionStorage.setItem('roksal-import-pov', JSON.stringify(_importCtx)); } catch {}
+      location.assign('/portal');
+      return;
+    }
+    try { sessionStorage.setItem('roksal-import-pov', JSON.stringify(_importCtx)); } catch {}
     setTimeout(() => document.getElementById('btn-photoview')?.click(), 60);
     toast(`Povpraševanje ${inq.id} preneseno v Fotomontažo na fotografiji stranke!`);
   } else {
-    toast(`Povpraševanje ${inq.id} (${inq.customerName}) preneseno v model in ponudbo!`);
+    if (onOtherPortal) {
+      try { sessionStorage.setItem('roksal-open-tab', 'model'); sessionStorage.setItem('roksal-import-pov', JSON.stringify(_importCtx)); } catch {}
+      location.assign('/portal');
+      return;
+    }
+    // Preklopi v Studio/model, da uporabnik takoj vidi prenesen parametrični projekt
+    const modelTab = document.querySelector('.tab-btn[data-tab="model"]');
+    if (modelTab) {
+      modelTab.click();
+    } else {
+      document.querySelector('.tab-btn[data-tab="project"]')?.click();
+    }
+    // C3 deeper: poleg model taba osveži/fokusiraj 3D kontekst + pokaži izvor POV
+    setTimeout(() => {
+      try { document.getElementById('m3-fit')?.click(); } catch {}
+      try { renderImportContextBanner(_importCtx); } catch {}
+      try { document.getElementById('m3-reset')?.click(); } catch {}
+    }, 120);
+    toast(`Povpraševanje ${inq.id} (${inq.customerName}) preneseno v studio: parametrični model + BOM pripravljena.`);
   }
 }
 
@@ -1326,6 +1485,11 @@ const CP_DEFAULT_STATE = {
   widthOrHeightMm: '',
   hasGate: false,
   gateWidthMm: 1000,
+  gateType: 'walk',
+  gateHinge: 'left',
+  gateBayIndex: -1,
+  gateSegment: 0,
+  postSpacingMm: 1800,
   existingPosts: false,
   wantMontage: true,
   wantSample: false,
@@ -1345,8 +1509,175 @@ const CP_DEFAULT_STATE = {
   draftLoc: '',
   draftSampleAddr: '',
   draftNote: '',
+  // A1/A3: UX izboljšave (korak-po-korak)
+  wizardStep: 1, // 1=sistem,2=stebri/pritrditev,3=oblika/teren,4=podrobnosti
+  mountType: 'concrete', // concrete | plate | existing
+  postType: 'alu-antracit', // alu-antracit | alu-blank
+  terrain: 'flat', // flat | slope | steps
+  terrainDeltaMm: 0,
+  terrainDeltaBMm: 0,
+  terrainDeltaCMm: 0,
+  segHeightMm: 0,
+  segHeightBMm: 0,
+  segHeightCMm: 0,
+  segBayCountA: 0,
+  segBayCountB: 0,
+  segBayCountC: 0,
+  segBayWidthsA: null,
+  segBayWidthsB: null,
+  segBayWidthsC: null,
+  showBom: false,
+  previewMode: '2d', // 2d | 3d
+  submitStep: 1, // 1=povzetek, 2=kontakt+pošlji
+  draftSavedAt: 0,
+  _undo: [],
+  _redo: [],
 };
 let _cpState = { ...CP_DEFAULT_STATE };
+
+let _cp3dCam = { az: 35, el: 28, distMul: 1.0 };
+let _cp3dRenderToken = 0;
+
+const CP_DRAFT_LS_KEY = 'roksal-cp-draft-ls-v1';
+const CP_DRAFT_MAX_UNDO = 40;
+
+function cpDraftSnapshot() {
+  const keep = ['tab','category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateType','gateHinge','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','segBayWidthsA','segBayWidthsB','segBayWidthsC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
+  const o = {};
+  keep.forEach((k) => { o[k] = _cpState[k]; });
+  o.draftSavedAt = Date.now();
+  return o;
+}
+
+function cpSaveDraft() {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const snap = cpDraftSnapshot();
+    // ne shranjuj osebnih podatkov brez soglasja - ime/email/tel/lokacija/naslov/opomba se shranijo lokalno samo kot osnutek na tej napravi
+    localStorage.setItem(CP_DRAFT_LS_KEY, JSON.stringify(snap));
+    _cpState.draftSavedAt = snap.draftSavedAt;
+  } catch (e) { /* tiho */ }
+}
+
+function cpLoadDraft() {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(CP_DRAFT_LS_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw);
+    if (!d || typeof d !== 'object') return null;
+    // veljaven samo 30 dni
+    if (d.draftSavedAt && (Date.now() - Number(d.draftSavedAt)) > 30 * 24 * 3600 * 1000) return null;
+    return d;
+  } catch (e) { return null; }
+}
+
+function cpApplyDraft(d) {
+  if (!d) return;
+  const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateType','gateHinge','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','segBayWidthsA','segBayWidthsB','segBayWidthsC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote'];
+  keep.forEach((k) => { if (d[k] !== undefined) _cpState[k] = d[k]; });
+  _cpState.draftSavedAt = d.draftSavedAt || Date.now();
+  const cat = findCategoryByIdOrSlug(_cpState.category) || CP_CATEGORIES[0];
+  _cpState.category = cat.id;
+  if (!cat.profiles.includes(_cpState.profileId)) _cpState.profileId = cat.profiles[0];
+  normalizeCpSurface();
+}
+
+function cpHasMeaningfulDraft(d) {
+  if (!d) return false;
+  return !!(String(d.lengthMm||'') || String(d.widthOrHeightMm||'') || String(d.draftName||'') || String(d.draftEmail||'') || String(d.draftPhone||'') || d.category && d.category !== 'deck');
+}
+
+function cpUndoPush() {
+  try {
+    const snap = cpDraftSnapshot();
+    const last = _cpState._undo[_cpState._undo.length - 1];
+    if (last && JSON.stringify(last) === JSON.stringify(snap)) return;
+    _cpState._undo.push(snap);
+    if (_cpState._undo.length > CP_DRAFT_MAX_UNDO) _cpState._undo.shift();
+    _cpState._redo = [];
+  } catch (e) { /* tiho */ }
+}
+
+function cpUndo() {
+  const prev = _cpState._undo.pop();
+  if (!prev) return false;
+  _cpState._redo.push(cpDraftSnapshot());
+  cpApplyDraft(prev);
+  return true;
+}
+
+function cpRedo() {
+  const next = _cpState._redo.pop();
+  if (!next) return false;
+  _cpState._undo.push(cpDraftSnapshot());
+  cpApplyDraft(next);
+  return true;
+}
+
+function cpResetConfig() {
+  const keepTab = _cpState.tab;
+  const keepCat = _cpState.category;
+  const def = { ...CP_DEFAULT_STATE };
+  Object.keys(def).forEach((k) => { _cpState[k] = def[k]; });
+  _cpState.tab = keepTab;
+  _cpState.category = keepCat;
+  const cat = findCategoryByIdOrSlug(keepCat) || CP_CATEGORIES[0];
+  _cpState.profileId = cat.profiles[0];
+  _cpState.lengthMm = '';
+  _cpState.widthOrHeightMm = '';
+  _cpState.sideBMm = '';
+  _cpState.sideCMm = '';
+  _cpState._undo = [];
+  _cpState._redo = [];
+  normalizeCpSurface();
+  cpSaveDraft();
+}
+
+// Preklop izdelka začne čist izris: mere, oblika, vrata, teren in korak
+// prejšnjega izdelka se ne prenašajo (npr. terasa 5x3,5 m ne postane
+// 3,5 m visoka ograja, vrata ne pridejo v fasado). Kontakt ostane.
+function cpSwitchCategory(next, { keepColor = '', wantSample = null } = {}) {
+  if (!next) return;
+  const keep = {
+    draftName: _cpState.draftName, draftPhone: _cpState.draftPhone,
+    draftEmail: _cpState.draftEmail, draftLoc: _cpState.draftLoc,
+    draftSampleAddr: _cpState.draftSampleAddr, draftNote: _cpState.draftNote,
+    delivery: _cpState.delivery, consentPrivacy: _cpState.consentPrivacy,
+    wantSample: wantSample === null ? _cpState.wantSample : !!wantSample,
+  };
+  const def = { ...CP_DEFAULT_STATE };
+  Object.keys(def).forEach((k) => { _cpState[k] = def[k]; });
+  Object.assign(_cpState, keep);
+  _cpState.tab = 'config';
+  _cpState.category = next.id;
+  _cpState.profileId = next.profiles[0];
+  _cpState.wizardStep = 1;
+  _cpState.submitStep = 1;
+  _cpState.sitePhotoDataUrl = '';
+  _cpState.sitePhotoName = '';
+  _cpState.submittedInquiry = null;
+  _cpState._undo = [];
+  _cpState._redo = [];
+  _cpState._editorSeg = 0;
+  _cpState._editorTool = '';
+  _cpState.editorMode = false;
+  const wanted = keepColor || '';
+  if (wanted && woodcoreColorAvailable(_cpState.profileId, wanted)) _cpState.wpcColor = wanted;
+  else if (!woodcoreColorAvailable(_cpState.profileId, _cpState.wpcColor)) {
+    const avail = woodcoreColorsForProfile(_cpState.profileId);
+    if (avail.length) _cpState.wpcColor = avail[0].id;
+  }
+  normalizeCpSurface();
+  cpSaveDraft();
+}
+
+function cpDimsComplete(st) {
+  if (!(+st.lengthMm >= 300) || !(+st.widthOrHeightMm >= 300)) return false;
+  if (isFenceCategory(st.category) && (st.shape === 'L' || st.shape === 'U') && !(+st.sideBMm >= 300)) return false;
+  if (isFenceCategory(st.category) && st.shape === 'U' && !(+st.sideCMm >= 300)) return false;
+  return true;
+}
 
 async function compressSitePhotoFile(file) {
   if (!file || !/^image\/(jpeg|png|webp)$/i.test(file.type)) {
@@ -1427,7 +1758,7 @@ function printCustomerSpecSheet() {
         <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px">
           <tbody>
             <tr><td style="padding:6px;border-bottom:1px solid #cbd5e1"><b>Program:</b></td><td style="padding:6px;border-bottom:1px solid #cbd5e1">${esc(cat.label)}${isFence ? ` · ${esc(_cpState.shape || 'I')}-oblika` : ''}</td></tr>
-            <tr><td style="padding:6px;border-bottom:1px solid #cbd5e1"><b>Mere:</b></td><td style="padding:6px;border-bottom:1px solid #cbd5e1">${Math.round(_cpState.lengthMm)} mm${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? ` + ${Math.round(_cpState.sideBMm || 3600)} mm` : ''}${isFence && _cpState.shape === 'U' ? ` + ${Math.round(_cpState.sideCMm || _cpState.lengthMm)} mm` : ''} × ${Math.round(_cpState.widthOrHeightMm)} mm${isFence && _cpState.hasGate ? ` · prehodna vrata ${Math.round(_cpState.gateWidthMm || 1000)} mm` : ''}</td></tr>
+            <tr><td style="padding:6px;border-bottom:1px solid #cbd5e1"><b>Mere:</b></td><td style="padding:6px;border-bottom:1px solid #cbd5e1">${Math.round(_cpState.lengthMm)} mm${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? ` + ${+_cpState.sideBMm >= 300 ? Math.round(_cpState.sideBMm) + ' mm' : 'manjka stranica B'}` : ''}${isFence && _cpState.shape === 'U' ? ` + ${+_cpState.sideCMm >= 300 ? Math.round(_cpState.sideCMm) + ' mm' : 'manjka stranica C'}` : ''} × ${Math.round(_cpState.widthOrHeightMm)} mm${isFence && _cpState.hasGate ? ` · prehodna vrata ${Math.round(_cpState.gateWidthMm || 1000)} mm` : ''}</td></tr>
             <tr><td style="padding:6px;border-bottom:1px solid #cbd5e1"><b>Izbrani profil in odtenek:</b></td><td style="padding:6px;border-bottom:1px solid #cbd5e1">${esc(pInfo.badge)} (${esc(pInfo.sub)}) · <b>${esc(col.name)}</b></td></tr>
             <tr><td style="padding:6px;border-bottom:1px solid #cbd5e1"><b>Informativni obseg:</b></td><td style="padding:6px;border-bottom:1px solid #cbd5e1">${est.areaM2} m² · ~${est.boards} kosov desk · ${esc(est.specLabel)}</td></tr>
           </tbody>
@@ -1455,48 +1786,114 @@ function saveCustomerDraft() {
     if (el('cp-loc')) _cpState.draftLoc = el('cp-loc').value || _cpState.draftLoc;
     if (el('cp-sample-addr')) _cpState.draftSampleAddr = el('cp-sample-addr').value || _cpState.draftSampleAddr;
     if (el('cp-note')) _cpState.draftNote = el('cp-note').value || _cpState.draftNote;
+    // zajemi mere iz DOM, če so na zaslonu (wizard korak 3)
+    const _len = el('cp-len'); if (_len && _len.value !== '') { const n = Number(_len.value); if (Number.isFinite(n)) _cpState.lengthMm = Math.round(n); }
+    const _d2 = el('cp-dim2'); if (_d2 && _d2.value !== '') { const n = Number(_d2.value); if (Number.isFinite(n)) _cpState.widthOrHeightMm = Math.round(n); }
+    const _sb = el('cp-side-b'); if (_sb && _sb.value !== '' && !_sb.hidden) { const n = Number(_sb.value); if (Number.isFinite(n)) _cpState.sideBMm = Math.round(n); }
+    const _sc = el('cp-side-c'); if (_sc && _sc.value !== '' && !_sc.hidden) { const n = Number(_sc.value); if (Number.isFinite(n)) _cpState.sideCMm = Math.round(n); }
     // Zavihka ne shranjujemo: kateri zavihek je odprt, določa URL ob vstopu.
-    const slimDraft = { ..._cpState, sitePhotoDataUrl: '', tab: '' };
+    const slimDraft = { ..._cpState, sitePhotoDataUrl: '', tab: '', _undo: [], _redo: [] };
     sessionStorage.setItem(CP_DRAFT_KEY, JSON.stringify(slimDraft));
+    // A1: trajnejši lokalni osnutek za "Nadaljuj zadnji izris" (brez fotografije)
+    try { localStorage.setItem(CP_DRAFT_LS_KEY, JSON.stringify({ ...cpDraftSnapshot(), draftName:_cpState.draftName, draftPhone:_cpState.draftPhone, draftEmail:_cpState.draftEmail, draftLoc:_cpState.draftLoc, draftSampleAddr:_cpState.draftSampleAddr, draftNote:_cpState.draftNote })); } catch(e) {}
   } catch (e) { /* tiho */ }
 }
 
 function restoreCustomerDraft() {
   try {
-    if (typeof sessionStorage === 'undefined') return;
-    const raw = sessionStorage.getItem(CP_DRAFT_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') Object.assign(_cpState, parsed);
+    if (typeof sessionStorage !== 'undefined') {
+      const raw = sessionStorage.getItem(CP_DRAFT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') { Object.assign(_cpState, parsed, { _undo: [], _redo: [] }); return; }
+      }
+    }
+    // A1: če ni session osnutka, predlagaj lokalni (uporabnik ga lahko naloži prek gumba; tukaj samo zaznamujemo)
   } catch (e) { /* tiho */ }
+}
+
+function cpResumeDraftAvailable() {
+  const d = cpLoadDraft();
+  if (!cpHasMeaningfulDraft(d)) return null;
+  // ne ponujaj, če je že isti/aktiven osnutek v seji
+  try {
+    const ss = sessionStorage.getItem(CP_DRAFT_KEY);
+    if (ss) return null;
+  } catch(e) {}
+  return d;
 }
 
 export function applySharedCustomerConfig(rawConfig = null) {
   if (rawConfig == null && typeof location === 'undefined') return false;
   try {
-    const raw = rawConfig == null ? new URLSearchParams(location.search || '').get('cfg') : String(rawConfig);
-    if (!raw || raw.length > 2000) return false;
-    const cfg = JSON.parse(raw);
-    const category = findCategoryByIdOrSlug(cfg.c);
-    if (!category) return false;
-    const profileId = category.profiles.includes(cfg.p) ? cfg.p : category.profiles[0];
-    const colorAvailable = WOODCORE_COLORS.some((item) => item.id === cfg.k && (!item.fenceOnly || profileId === 'wc-polna-100'));
-    _cpState.category = category.id;
-    _cpState.profileId = profileId;
-    _cpState.wpcColor = colorAvailable ? cfg.k : 'amazon-wood';
-    if (category.id === 'deck' && ['gosto-rebrasto', 'siroko-rebrasto', 'gladko'].includes(cfg.u)) _cpState.surface = cfg.u;
-    if (['I', 'L', 'U'].includes(cfg.s)) _cpState.shape = cfg.s;
-    const bounded = (value, min, max) => Number.isFinite(+value) ? Math.max(min, Math.min(max, Math.round(+value))) : '';
-    _cpState.lengthMm = bounded(cfg.l, 300, 100000);
-    _cpState.widthOrHeightMm = bounded(cfg.w, 300, 50000);
-    _cpState.sideBMm = bounded(cfg.b, 300, 100000);
-    _cpState.sideCMm = bounded(cfg.d, 300, 100000);
-    _cpState.hasGate = !!cfg.g;
-    _cpState.gateWidthMm = bounded(cfg.q, 600, 4000) || 1000;
-    _cpState.existingPosts = !!cfg.e;
-    _cpState.wantMontage = cfg.m !== false;
-    _cpState.tab = 'config';
-    return true;
+    const sp = new URLSearchParams((rawConfig == null && typeof location !== 'undefined') ? (location.search || '') : '');
+    const raw = rawConfig == null ? sp.get('cfg') : String(rawConfig);
+    if (raw && raw.length <= 2000) {
+      const cfg = JSON.parse(raw);
+      const category = findCategoryByIdOrSlug(cfg.c);
+      if (!category) return false;
+      const profileId = category.profiles.includes(cfg.p) ? cfg.p : category.profiles[0];
+      const colorAvailable = WOODCORE_COLORS.some((item) => item.id === cfg.k && (!item.fenceOnly || profileId === 'wc-polna-100'));
+      _cpState.category = category.id;
+      _cpState.profileId = profileId;
+      _cpState.wpcColor = colorAvailable ? cfg.k : 'amazon-wood';
+      if (category.id === 'deck' && ['gosto-rebrasto', 'siroko-rebrasto', 'gladko'].includes(cfg.u)) _cpState.surface = cfg.u;
+      if (['I', 'L', 'U'].includes(cfg.s)) _cpState.shape = cfg.s;
+      const bounded = (value, min, max) => Number.isFinite(+value) ? Math.max(min, Math.min(max, Math.round(+value))) : '';
+      _cpState.lengthMm = bounded(cfg.l, 300, 100000);
+      _cpState.widthOrHeightMm = bounded(cfg.w, 300, 50000);
+      _cpState.sideBMm = bounded(cfg.b, 300, 100000);
+      _cpState.sideCMm = bounded(cfg.d, 300, 100000);
+      _cpState.hasGate = !!cfg.g;
+      _cpState.gateWidthMm = bounded(cfg.q, 600, 4000) || 1000;
+      _cpState.existingPosts = !!cfg.e;
+      _cpState.wantMontage = cfg.m !== false;
+      _cpState.mountType = (cfg.mount && ['concrete','plate','existing'].includes(cfg.mount)) ? cfg.mount : 'concrete';
+      _cpState.postType = (cfg.post && ['alu-antracit','alu-blank'].includes(cfg.post)) ? cfg.post : 'alu-antracit';
+      _cpState.terrain = (cfg.terrain && ['flat','slope','steps'].includes(cfg.terrain)) ? cfg.terrain : 'flat';
+      _cpState.terrainDeltaMm = cfg.td != null ? (bounded(cfg.td, 0, 5000) || 0) : 0;
+      _cpState.terrainDeltaBMm = cfg.tdb != null ? (bounded(cfg.tdb, 0, 5000) || 0) : 0;
+      _cpState.terrainDeltaCMm = cfg.tdc != null ? (bounded(cfg.tdc, 0, 5000) || 0) : 0;
+      _cpState.segHeightMm = cfg.shA != null ? (bounded(cfg.shA, 0, 4000) || 0) : 0;
+      _cpState.segHeightBMm = cfg.shB != null ? (bounded(cfg.shB, 0, 4000) || 0) : 0;
+      _cpState.segHeightCMm = cfg.shC != null ? (bounded(cfg.shC, 0, 4000) || 0) : 0;
+      _cpState.segBayCountA = cfg.bcA != null ? (bounded(cfg.bcA, 0, 60) || 0) : 0;
+      _cpState.segBayCountB = cfg.bcB != null ? (bounded(cfg.bcB, 0, 60) || 0) : 0;
+      _cpState.segBayCountC = cfg.bcC != null ? (bounded(cfg.bcC, 0, 60) || 0) : 0;
+      _cpState.segBayWidthsA = Array.isArray(cfg.bwA) && cfg.bwA.length ? cfg.bwA.map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60) : null;
+      _cpState.segBayWidthsB = Array.isArray(cfg.bwB) && cfg.bwB.length ? cfg.bwB.map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60) : null;
+      _cpState.segBayWidthsC = Array.isArray(cfg.bwC) && cfg.bwC.length ? cfg.bwC.map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60) : null;
+      _cpState.gateBayIndex = (cfg.gb != null && Number.isFinite(+cfg.gb)) ? Math.round(+cfg.gb) : -1;
+      _cpState.gateSegment = (cfg.gs != null && Number.isFinite(+cfg.gs)) ? Math.max(0, Math.min(2, Math.round(+cfg.gs))) : 0;
+      _cpState.gateType = (cfg.gt === 'drive' || cfg.gt === 'walk') ? cfg.gt : 'walk';
+      _cpState.gateHinge = (cfg.gh === 'left' || cfg.gh === 'right') ? cfg.gh : 'left';
+      _cpState.postSpacingMm = (cfg.ps != null && Number.isFinite(+cfg.ps)) ? Math.max(1200, Math.min(2400, Math.round(+cfg.ps))) : 1800;
+      _cpState.tab = 'config';
+      _cpState.wizardStep = 3;
+      return true;
+    }
+    // C3: preprosti query parametri (cat,l,w,barva,oblikа,vrata)
+    const l = +sp.get('l'); const w = +sp.get('w');
+    const barva = sp.get('barva') || sp.get('color') || '';
+    let changed = false;
+    const catParam = sp.get('cat') || sp.get('category') || '';
+    if (catParam) {
+      const matched = findCategoryByIdOrSlug(catParam);
+      if (matched) {
+        _cpState.category = matched.id;
+        if (!_cpState.profileId || !matched.profiles.includes(_cpState.profileId)) _cpState.profileId = matched.profiles[0];
+        changed = true;
+      }
+    }
+    if (l >= 300) { _cpState.lengthMm = Math.round(l); changed = true; }
+    if (w >= 300) { _cpState.widthOrHeightMm = Math.round(w); changed = true; }
+    if (barva && WOODCORE_COLORS.some((c) => c.id === barva)) { _cpState.wpcColor = barva; changed = true; }
+    if (sp.get('oblika') && ['I','L','U'].includes(sp.get('oblika').toUpperCase())) { _cpState.shape = sp.get('oblika').toUpperCase(); changed = true; }
+    const vrata = sp.get('vrata');
+    if (vrata === '1') { _cpState.hasGate = true; changed = true; }
+    else if (vrata && +vrata >= 600) { _cpState.hasGate = true; _cpState.gateWidthMm = Math.round(+vrata); changed = true; }
+    if (changed) { _cpState.tab = 'config'; _cpState.wizardStep = 3; return true; }
+    return false;
   } catch { return false; }
 }
 
@@ -1518,6 +1915,26 @@ export function buildCustomerConfigLink() {
     q: value('cp-gate-width', _cpState.gateWidthMm),
     e: checked('cp-existing-posts', _cpState.existingPosts),
     m: checked('cp-want-montage', _cpState.wantMontage),
+    mount: _cpState.mountType || 'concrete',
+    post: _cpState.postType || 'alu-antracit',
+    terrain: _cpState.terrain || 'flat',
+    td: _cpState.terrainDeltaMm || 0,
+    tdb: _cpState.terrainDeltaBMm || 0,
+    tdc: _cpState.terrainDeltaCMm || 0,
+    shA: _cpState.segHeightMm || 0,
+    shB: _cpState.segHeightBMm || 0,
+    shC: _cpState.segHeightCMm || 0,
+    bcA: _cpState.segBayCountA || 0,
+    bcB: _cpState.segBayCountB || 0,
+    bcC: _cpState.segBayCountC || 0,
+    bwA: Array.isArray(_cpState.segBayWidthsA) && _cpState.segBayWidthsA.length ? _cpState.segBayWidthsA : null,
+    bwB: Array.isArray(_cpState.segBayWidthsB) && _cpState.segBayWidthsB.length ? _cpState.segBayWidthsB : null,
+    bwC: Array.isArray(_cpState.segBayWidthsC) && _cpState.segBayWidthsC.length ? _cpState.segBayWidthsC : null,
+    gb: Number.isFinite(+_cpState.gateBayIndex) ? +_cpState.gateBayIndex : -1,
+    gs: Math.max(0, Math.min(2, Math.round(+_cpState.gateSegment || 0))),
+    gt: (_cpState.gateType === 'drive' ? 'drive' : 'walk'),
+    gh: (_cpState.gateHinge === 'right' ? 'right' : 'left'),
+    ps: Math.max(1200, Math.min(2400, Math.round(+_cpState.postSpacingMm || 1800))),
   };
   const query = new URLSearchParams({ cfg: JSON.stringify(cfg) });
   const origin = typeof location !== 'undefined' ? location.origin : '';
@@ -1538,7 +1955,8 @@ function saveCurrentCustomerDesign() {
   const saved = [{ id, name: `${category.label} · ${new Date().toLocaleDateString('sl-SI')}`, url, savedAt: new Date().toISOString() }, ...getSavedCustomerDesigns()].slice(0, 20);
   try {
     localStorage.setItem(CP_DESIGNS_KEY, JSON.stringify(saved));
-    toast('Zasnova je shranjena v tem brskalniku. Za drugo napravo uporabite »Deli konfiguracijo«.');
+    cpSaveDraft();
+    toast('✓ Zasnova je shranjena v tem brskalniku. Za drugo napravo uporabite »Deli konfiguracijo«.');
     return true;
   } catch {
     toast('Zasnovo ni bilo mogoče shraniti v brskalnik. Uporabite »Deli konfiguracijo«.');
@@ -1571,7 +1989,7 @@ async function copyCustomerConfigLink() {
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(url);
-      toast('Povezava do konfiguracije je kopirana. V njej ni osebnih kontaktnih podatkov.');
+      toast('✓ Povezava konfiguracije je kopirana (brez osebnih podatkov). Prejemnik bo videl isti izris in mere.');
     } else if (typeof window !== 'undefined' && window.prompt) {
       window.prompt('Kopirajte povezavo do konfiguracije:', url);
     } else toast(url);
@@ -1639,11 +2057,12 @@ export function enterCustomerPortal(quoteCode = '', { name = '', email = '', sub
     if (matched) {
       _cpState.tab = 'config';
       if (_cpState.category !== matched.id) {
-        _cpState.category = matched.id;
-        _cpState.profileId = matched.profiles[0];
+        cpSwitchCategory(matched, { keepColor: color || '', wantSample: wantSample ? true : null });
       }
     }
   }
+  // reset submit step ob novem vstopu v konfigurator (ne puščaj zaklenjenega "potrdi")
+  if (_cpState.tab === 'config') { _cpState.submitStep = 1; }
   if (color && WOODCORE_COLORS.some((c) => c.id === color)) {
     _cpState.wpcColor = color;
   }
@@ -1656,8 +2075,8 @@ export function enterCustomerPortal(quoteCode = '', { name = '', email = '', sub
   } else if (!_cpState.tab) {
     _cpState.tab = 'home';
   }
-  syncRoleBodyClasses();
   openCustomerPortalUI();
+  syncRoleBodyClasses();
   if (resolvedEmail) {
     fetchMyCustomerItems().then(() => { if (_cpState.tab === 'my') renderCustomerPortal(); });
   }
@@ -1748,9 +2167,25 @@ function profileShortDesc(pid) {
   if (pid.includes('rustic')) return { badge: 'RUSTIC 150×25', sub: '3D lesni relief · protizdrsna' };
   if (pid.includes('romb')) return { badge: 'ROMB 67×26', sub: 'Poševni romb + skrita ALU ojačitev' };
   if (pid.includes('kubo')) return { badge: 'KUBO 80×42', sub: '3D fasadna letev + ALU jedro' };
-  if (pid.includes('polna-128')) return { badge: 'POLNA 128×20', sub: 'Masivni polni prerez brez komor' };
-  if (pid.includes('polna')) return { badge: 'POLNA 100×20', sub: 'Masivna polna deska · obojestranska' };
+  if (pid.includes('polna-128')) return { badge: 'POLNA 128×16', sub: 'Masivni polni prerez brez komor' };
+  if (pid.includes('polna')) return { badge: 'POLNA 100×12', sub: 'Masivna polna deska · obojestranska' };
   return { badge: 'KLASIK 150×25', sub: 'Komorni profil · droben / širok utor' };
+}
+
+function profileThumbPhoto(pid, colorId) {
+  // Real product photos (docs/photos/odtenki) — used instead of SVG illustrations for a realistic feel.
+  // Falls back to SVG thumb when no photo is mapped.
+  const rusticColors = new Set(['rustic-oak', 'rustic-walnut']);
+  const klasikColors = new Set(['amazon-wood', 'ash-wood', 'burma-teak', 'golden-teak', 'oak-wood', 'white']);
+  if (pid.includes('rustic')) {
+    const c = rusticColors.has(colorId) ? colorId : 'rustic-oak';
+    return `/docs/photos/odtenki/${c}.webp`;
+  }
+  if (pid.includes('klasik')) {
+    const c = klasikColors.has(colorId) ? colorId : 'oak-wood';
+    return `/docs/photos/odtenki/${c}.webp`;
+  }
+  return null;
 }
 
 function isFenceCategory(catId) {
@@ -1764,6 +2199,71 @@ function totalFenceLengthMm(st) {
   const b = shape === 'L' || shape === 'U' ? Math.max(500, +st.sideBMm || 3600) : 0;
   const c = shape === 'U' ? Math.max(500, +st.sideCMm || a) : 0;
   return a + b + c;
+}
+
+function fenceSegmentsInfo(st) {
+  const isFence = isFenceCategory(st.category);
+  const shape = isFence ? String(st.shape || 'I').toUpperCase() : 'I';
+  const a = Math.max(500, +st.lengthMm || 5000);
+  const b = (shape === 'L' || shape === 'U') ? Math.max(500, +st.sideBMm || 3600) : 0;
+  const c = shape === 'U' ? Math.max(500, +st.sideCMm || a) : 0;
+  const segs = [{ idx:0, name:'A', len:a }];
+  if (shape === 'L' || shape === 'U') segs.push({ idx:1, name:'B', len:b });
+  if (shape === 'U') segs.push({ idx:2, name:'C', len:c });
+  const spacing = Math.max(1200, Math.min(2400, +st.postSpacingMm || 1800));
+  const segHeights = [Math.max(0,+st.segHeightMm||0), Math.max(0,+st.segHeightBMm||0), Math.max(0,+st.segHeightCMm||0)];
+  const segBayCounts = [Math.max(0,Math.round(+st.segBayCountA||0)), Math.max(0,Math.round(+st.segBayCountB||0)), Math.max(0,Math.round(+st.segBayCountC||0))];
+  const segBayWidthsArr = [st.segBayWidthsA, st.segBayWidthsB, st.segBayWidthsC];
+  // gate resolution (per-segment) — needed before width distribution so usable length is correct
+  const gateSeg = (isFence && st.hasGate && Number.isFinite(+st.gateSegment)) ? Math.max(0, Math.min(segs.length - 1, Math.round(+st.gateSegment))) : 0;
+  const gateWRaw = Math.max(600, Math.round(+st.gateWidthMm || 1000));
+  let globalBay = 0;
+  for (const seg of segs) {
+    const gateActiveOnSeg = isFence && !!st.hasGate && seg.idx === gateSeg && seg.len >= gateWRaw + 200;
+    const gateW = gateActiveOnSeg ? Math.max(600, Math.min(seg.len - 200, gateWRaw)) : 0;
+    const usable = Math.max(1, seg.len - gateW);
+    seg.gateWidthMmOnSeg = gateW;
+    seg.usableLen = usable;
+    const forced = segBayCounts[seg.idx] || 0;
+    const custom = Array.isArray(segBayWidthsArr[seg.idx]) ? segBayWidthsArr[seg.idx].map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0) : null;
+    if (custom && custom.length >= 1) {
+      seg.bays = Math.max(1, Math.min(60, custom.length));
+      const slice = custom.slice(0, seg.bays).map(w => Math.max(100, w));
+      const fixed = slice.slice(0, -1).reduce((a,b)=>a+b,0);
+      const last = usable - fixed;
+      if (last >= 100 || slice.length === 1) {
+        seg.bayWidths = slice.length === 1 ? [usable] : [...slice.slice(0,-1), last];
+      } else {
+        const sum = slice.reduce((a,b)=>a+b,0) || 1;
+        seg.bayWidths = slice.map(w => Math.round((w / sum) * usable));
+        seg.bayWidths[seg.bayWidths.length-1] += (usable - seg.bayWidths.reduce((a,b)=>a+b,0));
+      }
+      seg.bayW = Math.round(usable / seg.bays);
+      seg.customWidths = true;
+    } else {
+      seg.bays = forced >= 1 ? Math.max(1, Math.min(60, forced)) : Math.max(1, Math.ceil(usable / spacing));
+      seg.bayW = Math.round(usable / seg.bays);
+      seg.bayWidths = Array.from({ length: seg.bays }, () => seg.bayW);
+      const sum2 = seg.bayWidths.reduce((a,b)=>a+b,0);
+      seg.bayWidths[seg.bayWidths.length-1] += (usable - sum2);
+      seg.customWidths = false;
+    }
+    seg.bayStart = globalBay;
+    seg.heightMm = segHeights[seg.idx] >= 400 ? Math.round(segHeights[seg.idx]) : 0;
+    seg.bayCountOverride = forced >= 1 ? seg.bays : 0;
+    globalBay += seg.bays;
+  }
+  const totalBays = Math.max(1, globalBay);
+  let gateBayInSeg = -1;
+  if (isFence && st.hasGate) {
+    if (Number.isFinite(+st.gateBayIndex) && +st.gateBayIndex >= 0) {
+      gateBayInSeg = Math.max(0, Math.min(segs[gateSeg].bays - 1, Math.round(+st.gateBayIndex)));
+    } else {
+      gateBayInSeg = Math.floor(segs[gateSeg].bays / 2);
+    }
+  }
+  const gateGlobalBay = gateBayInSeg >= 0 ? segs[gateSeg].bayStart + gateBayInSeg : -1;
+  return { shape, segs, spacing, totalBays, totalL: segs.reduce((s,x)=>s+x.len,0), gateSeg, gateBayInSeg, gateGlobalBay };
 }
 
 function buildLiveWoodCoreSVG(st) {
@@ -1831,56 +2331,261 @@ function buildLiveWoodCoreSVG(st) {
       <text x="30" y="217" fill="#cbd5e1" font-size="10.6" font-family="system-ui,sans-serif">${+st.lengthMm >= 300 && +st.widthOrHeightMm >= 300 ? `${(L / 1000).toFixed(2).replace('.', ',')} m × ${(W / 1000).toFixed(2).replace('.', ',')} m` : 'Vzorčni prikaz · vpišite mere'} · ${esc(col.name)} · 15 let garancije</text>
     </svg>`;
   }
-  const totalL = totalFenceLengthMm(st);
-  const shape = isFenceCategory(st.category) ? String(st.shape || 'I').toUpperCase() : 'I';
+  const info = fenceSegmentsInfo(st);
+  const totalL = info.totalL;
+  const shape = info.shape;
   const isVert = st.category === 'fence-vert' || st.category === 'carport' || st.profileId === 'wc-polna-100';
-  const bays = Math.max(1, Math.min(6, Math.ceil(totalL / 1800)));
-  const bayPx = 340 / bays;
+  const postSpacingMm = info.spacing;
+  const bays = info.totalBays;
   const hasGate = isFenceCategory(st.category) && !!st.hasGate;
-  const gateBayIdx = hasGate ? Math.floor(bays / 2) : -1;
+  const gateBayIdx = hasGate ? info.gateGlobalBay : -1;
+  const terrain = st.terrain || 'flat';
+  const terrainDelta = Math.max(0, +st.terrainDeltaMm || 0);
+  const dimsKnown = cpDimsComplete(st);
+  const mm = (n) => `${Math.round(n)} mm`;
+  const m = (n) => `${(n/1000).toFixed(2).replace('.', ',')} m`;
+
+  // Per-segment layout (proportional to segment lengths)
+  const segLens = info.segs.map(s => s.len);
+  const drawX0 = 31;
+  const drawW = 340;
+  const segLayouts = [];
+  let accX = drawX0;
+  info.segs.forEach((seg, si) => {
+    const wPx = (seg.len / Math.max(1, totalL)) * drawW;
+    segLayouts.push({ ...seg, x: accX, w: wPx });
+    accX += wPx;
+  });
+  // helper: global bay -> pixel x/width (gate-aware: gate is a real gap at boundary)
+  const bayGeom = (globalIdx) => {
+    for (const sl of segLayouts) {
+      const local = globalIdx - sl.bayStart;
+      if (local >= 0 && local < sl.bays) {
+        const widths = (Array.isArray(sl.bayWidths) && sl.bayWidths.length === sl.bays) ? sl.bayWidths : Array.from({length: sl.bays}, () => (sl.usableLen || sl.len) / Math.max(1, sl.bays));
+        const gateActive = !!(hasGate && sl.idx === info.gateSeg && (sl.gateWidthMmOnSeg || 0) > 0);
+        const gateWpx = gateActive ? sl.w * ((sl.gateWidthMmOnSeg || 0) / Math.max(1, sl.len)) : 0;
+        const gateBoundary = gateActive ? Math.max(0, Math.min(sl.bays, info.gateBayInSeg)) : -1;
+        let xOff = 0;
+        for (let i = 0; i < local; i++) {
+          if (gateActive && i === gateBoundary) xOff += gateWpx;
+          xOff += sl.w * ((widths[i] || 0) / Math.max(1, sl.len));
+        }
+        if (gateActive && local === gateBoundary) xOff += gateWpx;
+        const bw = sl.w * ((widths[local] || 0) / Math.max(1, sl.len));
+        const actualMm = Math.round(widths[local] || 0);
+        return { x: sl.x + xOff, w: bw, seg: sl, local, actualMm, gateActive, gateWpx, gateBoundary };
+      }
+    }
+    const bw = drawW / Math.max(1,bays);
+    return { x: drawX0 + globalIdx * bw, w: bw, seg: segLayouts[0], local: globalIdx, actualMm: Math.round((segLayouts[0]?.len || totalL) / Math.max(1,bays)) };
+  };
+  const gateGapGeom = () => {
+    if (!hasGate || info.gateBayInSeg < 0) return null;
+    const sl = segLayouts.find(s => s.idx === info.gateSeg);
+    if (!sl || !(sl.gateWidthMmOnSeg > 0)) return null;
+    const widths = (Array.isArray(sl.bayWidths) && sl.bayWidths.length === sl.bays) ? sl.bayWidths : Array.from({length: sl.bays}, () => (sl.usableLen || sl.len) / Math.max(1, sl.bays));
+    const gateWpx = sl.w * ((sl.gateWidthMmOnSeg || 0) / Math.max(1, sl.len));
+    const k = Math.max(0, Math.min(sl.bays, info.gateBayInSeg));
+    let xOff = 0;
+    for (let i = 0; i < k; i++) xOff += sl.w * ((widths[i] || 0) / Math.max(1, sl.len));
+    return { x: sl.x + xOff, w: gateWpx, seg: sl, gateWmm: sl.gateWidthMmOnSeg };
+  };
+
   let slats = '';
+  const globalH = Math.max(400, W);
+  const maxSegH = Math.max(globalH, ...segLayouts.map(sl => (sl.heightMm >= 400 ? sl.heightMm : globalH)));
+  const refH = Math.max(400, maxSegH);
+  const baseY = 188;
+  const drawHpx = 152;
+  const hPx = (mm) => drawHpx * (Math.max(400, mm) / refH);
+  const topYFor = (mm) => baseY - hPx(mm);
   if (isVert) {
-    const count = 24;
-    for (let i = 0; i < count; i++) {
-      const x = 32 + i * (336 / count);
-      const sw = Math.max(5, 336 / count - 3).toFixed(1);
-      slats += `<rect x="${x.toFixed(1)}" y="34" width="${sw}" height="148" rx="1.5" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.5" stroke-opacity="0.5"/>`;
-      slats += `<rect x="${x.toFixed(1)}" y="34" width="${sw}" height="148" rx="1.5" fill="url(#cpSlatShade)" stroke="none"/>`;
+    for (const sl of segLayouts) {
+      const segH = sl.heightMm >= 400 ? sl.heightMm : globalH;
+      const yTop = topYFor(segH);
+      const h = baseY - yTop;
+      const count = Math.max(6, Math.round(sl.w / 14));
+      for (let i = 0; i < count; i++) {
+        const x = sl.x + i * (sl.w / count);
+        const sw = Math.max(4, sl.w / count - 3).toFixed(1);
+        slats += `<rect x="${x.toFixed(1)}" y="${yTop.toFixed(1)}" width="${sw}" height="${h.toFixed(1)}" rx="1.5" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.5" stroke-opacity="0.5"/>`;
+        slats += `<rect x="${x.toFixed(1)}" y="${yTop.toFixed(1)}" width="${sw}" height="${h.toFixed(1)}" rx="1.5" fill="url(#cpSlatShade)" stroke="none"/>`;
+      }
     }
   } else {
-    const rows = 9;
-    for (let r = 0; r < rows; r++) {
-      slats += `<rect x="30" y="${36 + r * 16}" width="340" height="12.5" rx="1.5" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.5" stroke-opacity="0.5"/>`;
-      slats += `<rect x="30" y="${36 + r * 16}" width="340" height="12.5" rx="1.5" fill="url(#cpSlatShade)" stroke="none"/>`;
+    for (const sl of segLayouts) {
+      const segH = sl.heightMm >= 400 ? sl.heightMm : globalH;
+      const yTop = topYFor(segH);
+      const h = baseY - yTop;
+      const rows = Math.max(4, Math.round(h / 16));
+      const rowH = Math.max(8, (h / rows) - 3.5);
+      for (let r = 0; r < rows; r++) {
+        const y = yTop + 2 + r * (h / rows);
+        const rh = Math.min(rowH, baseY - y - 2);
+        if (rh < 4) continue;
+        slats += `<rect x="${(sl.x + 2).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(4, sl.w - 4).toFixed(1)}" height="${rh.toFixed(1)}" rx="1.5" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.5" stroke-opacity="0.5"/>`;
+        slats += `<rect x="${(sl.x + 2).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(4, sl.w - 4).toFixed(1)}" height="${rh.toFixed(1)}" rx="1.5" fill="url(#cpSlatShade)" stroke="none"/>`;
+      }
+      // per-segment height label if different
+      if (sl.heightMm >= 400 && Math.abs(sl.heightMm - globalH) > 5) {
+        slats += `<text x="${(sl.x + sl.w/2).toFixed(1)}" y="${Math.max(10, yTop - 4).toFixed(1)}" text-anchor="middle" fill="#fbbf24" font-size="6.5" font-family="system-ui,sans-serif">${(sl.heightMm/1000).toFixed(2).replace('.',',')} m</text>`;
+      }
     }
   }
   let gateSvg = '';
   if (gateBayIdx >= 0) {
-    const gx = 31 + gateBayIdx * bayPx;
-    const gw = Math.max(38, bayPx - 8);
+    const gap = gateGapGeom();
+    const gg = gap || bayGeom(gateBayIdx);
+    const gx = gg.x + 2;
+    const gw = Math.max(38, gg.w - 4);
+    const gateSegH = (gg.seg && gg.seg.heightMm >= 400) ? gg.seg.heightMm : globalH;
+    const gTopY = topYFor(gateSegH);
+    const gBotY = 186;
+    const gH2 = Math.max(60, gBotY - gTopY);
+    const hingeLeft = (st.gateHinge !== 'right');
+    const hingeX = hingeLeft ? (gx + 5) : (gx + gw - 5);
+    const knobX = hingeLeft ? (gx + gw - 10) : (gx + 10);
+    const swingDir = hingeLeft ? -1 : 1;
+    const midY = gTopY + gH2 * 0.52;
+    const swingR = Math.max(16, Math.min(gw * 0.55, gH2 * 0.35));
     gateSvg = `<g aria-label="Prehodna vrata">
-      <rect x="${gx.toFixed(1)}" y="33" width="${gw.toFixed(1)}" height="153" rx="2" fill="#0f172a" opacity="0.32"/>
-      <rect x="${(gx + 2).toFixed(1)}" y="35" width="${(gw - 4).toFixed(1)}" height="149" rx="2" fill="none" stroke="#e2e8f0" stroke-width="1.8"/>
-      <circle cx="${(gx + gw - 9).toFixed(1)}" cy="108" r="3.2" fill="#f8fafc"/>
-      <rect x="${(gx + gw - 14).toFixed(1)}" y="106.5" width="7" height="3" rx="1" fill="#f8fafc"/>
+      <rect x="${gx.toFixed(1)}" y="${(gTopY+1).toFixed(1)}" width="${gw.toFixed(1)}" height="${(gH2-1).toFixed(1)}" rx="2" fill="#0f172a" opacity="0.32"/>
+      <rect x="${(gx + 2).toFixed(1)}" y="${(gTopY+3).toFixed(1)}" width="${(gw - 4).toFixed(1)}" height="${(gH2-5).toFixed(1)}" rx="2" fill="none" stroke="#e2e8f0" stroke-width="1.8"/>
+      <line x1="${hingeX.toFixed(1)}" y1="${(gTopY+10).toFixed(1)}" x2="${hingeX.toFixed(1)}" y2="${(gBotY-10).toFixed(1)}" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.75"/>
+      <circle cx="${hingeX.toFixed(1)}" cy="${(gTopY+16).toFixed(1)}" r="1.8" fill="#cbd5e1"/><circle cx="${hingeX.toFixed(1)}" cy="${(gBotY-16).toFixed(1)}" r="1.8" fill="#cbd5e1"/>
+      <path d="M ${hingeX.toFixed(1)} ${midY.toFixed(1)} A ${swingR.toFixed(1)} ${swingR.toFixed(1)} 0 0 ${hingeLeft?0:1} ${(hingeX + swingDir*swingR).toFixed(1)} ${(midY - swingR*0.55).toFixed(1)}" fill="none" stroke="#7dd3fc" stroke-width="0.9" stroke-dasharray="3,2" opacity="0.7"/>
+      <polygon points="${hingeX.toFixed(1)},${(gTopY+12).toFixed(1)} ${(hingeX + swingDir*swingR).toFixed(1)},${(midY - swingR*0.55).toFixed(1)} ${(hingeX + swingDir*swingR*0.92).toFixed(1)},${(midY + swingR*0.18).toFixed(1)} ${hingeX.toFixed(1)},${(gBotY-12).toFixed(1)}" fill="#e2e8f0" fill-opacity="0.08" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,2" opacity="0.7"/>
+      <circle cx="${knobX.toFixed(1)}" cy="${midY.toFixed(1)}" r="3.2" fill="#f8fafc"/>
+      <rect x="${(knobX - 6).toFixed(1)}" y="${(midY-1.5).toFixed(1)}" width="7" height="3" rx="1" fill="#f8fafc"/>
+      <text x="${(gx + gw/2).toFixed(1)}" y="${(midY+10).toFixed(1)}" text-anchor="middle" fill="#f8fafc" font-size="7.2" font-family="system-ui,sans-serif">VRATA</text>
+      <text x="${(gx + gw/2).toFixed(1)}" y="${(midY+20).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" font-size="6.2" font-family="system-ui,sans-serif">${Math.round(+(gg.gateWmm||st.gateWidthMm)||1000)} mm · ${st.gateType==='drive'?'dvokrilna':'enokrilna'} · ${hingeLeft?'L':'D'}</text>
     </g>`;
   }
   let postsSvg = '';
+  let bayLabels = '';
+  let segDividers = '';
+  let handlesSvg = '';
+  let segEndHandles = '';
   for (let b = 0; b <= bays; b++) {
-    const px = 27 + b * bayPx;
-    const isCorner = (shape === 'L' && b === Math.max(1, Math.round(bays * 0.6))) || (shape === 'U' && (b === 1 || b === bays - 1));
-    postsSvg += `<rect x="${px.toFixed(1)}" y="28" width="${isCorner ? 10 : 8}" height="162" rx="1.5" fill="${st.existingPosts ? '#64748b' : (isCorner ? '#1e293b' : '#334155')}" stroke="${isCorner ? '#38bdf8' : '#94a3b8'}" stroke-dasharray="${st.existingPosts ? '3,2' : 'none'}"/>`;
+    const g = b < bays ? bayGeom(b) : null;
+    const px = b < bays ? (g.x - 4) : (drawX0 + drawW - 4);
+    const isSegStart = segLayouts.some(sl => sl.bayStart === b && b !== 0);
+    const isCorner = isSegStart;
+    const slForPost = b < bays ? g.seg : (segLayouts[segLayouts.length - 1] || { heightMm: 0 });
+    let postSegH = (slForPost && slForPost.heightMm >= 400) ? slForPost.heightMm : globalH;
+    if (isSegStart && b < bays) {
+      const prevSl = segLayouts.find(sl => (sl.bayStart + sl.bays) === b) || slForPost;
+      const prevH = (prevSl && prevSl.heightMm >= 400) ? prevSl.heightMm : globalH;
+      postSegH = Math.max(postSegH, prevH);
+    }
+    const postTopY = topYFor(postSegH);
+    const postH = Math.max(20, 190 - postTopY);
+    postsSvg += `<rect x="${px.toFixed(1)}" y="${postTopY.toFixed(1)}" width="${isCorner ? 10 : 8}" height="${postH.toFixed(1)}" rx="1.5" fill="${st.existingPosts ? '#64748b' : (isCorner ? '#1e293b' : '#334155')}" stroke="${isCorner ? '#38bdf8' : '#94a3b8'}" stroke-dasharray="${st.existingPosts ? '3,2' : 'none'}"/>`;
+    if (isSegStart && g) {
+      const divPrev = segLayouts.find(sl => (sl.bayStart + sl.bays) === b) || g.seg;
+      const divH1 = (g.seg && g.seg.heightMm >= 400) ? g.seg.heightMm : globalH;
+      const divH2 = (divPrev && divPrev.heightMm >= 400) ? divPrev.heightMm : globalH;
+      const divTopY = topYFor(Math.max(divH1, divH2));
+      segDividers += `<line x1="${g.x.toFixed(1)}" y1="${(divTopY-2).toFixed(1)}" x2="${g.x.toFixed(1)}" y2="192" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.7"/>`;
+    }
+    // B2: draggable post boundary (internal within segment)
+    if (b > 0 && b < bays && !isSegStart) {
+      const gPrev = bayGeom(b - 1);
+      const segIdx = gPrev.seg.idx;
+      const leftLocal = b - gPrev.seg.bayStart - 1;
+      const hx = px + 4;
+      const sl = gPrev.seg;
+      handlesSvg += `<g class="cp-boundary-handle" data-cp-boundary-seg="${segIdx}" data-cp-boundary-left="${leftLocal}" data-cp-boundary-x0="${(+sl.x).toFixed(2)}" data-cp-boundary-w="${(+sl.w).toFixed(2)}" data-cp-boundary-len="${Math.round(sl.len)}" style="cursor:ew-resize">
+        <line x1="${hx.toFixed(1)}" y1="30" x2="${hx.toFixed(1)}" y2="196" stroke="#60a5fa" stroke-width="1" stroke-dasharray="3,2" opacity="0.55"/>
+        <rect x="${(hx-7).toFixed(1)}" y="36" width="14" height="154" fill="transparent"/>
+        <circle cx="${hx.toFixed(1)}" cy="28" r="4.5" fill="#3b82f6" stroke="#fff" stroke-width="1" opacity="0.9"><title>Povleci za spremembo širine polja (P${leftLocal+1}/P${leftLocal+2})</title></circle>
+        <circle cx="${hx.toFixed(1)}" cy="198" r="4.5" fill="#3b82f6" stroke="#fff" stroke-width="1" opacity="0.9"/>
+      </g>`;
+    }
+    if (b < bays) {
+      const bx = g.x + g.w / 2;
+      const isGate = b === gateBayIdx;
+      bayLabels += `<text x="${bx.toFixed(1)}" y="207" text-anchor="middle" fill="${isGate ? '#fbbf24' : '#e2e8f0'}" font-size="9" font-weight="700" font-family="system-ui,sans-serif">${isGate ? '🚪 P'+(g.local+1) : 'P'+(g.local+1)}</text>`;
+      bayLabels += `<text x="${bx.toFixed(1)}" y="217" text-anchor="middle" fill="${isGate ? '#fde68a' : '#94a3b8'}" font-size="7.5" font-family="system-ui,sans-serif">${isGate ? (g.actualMm || g.seg.bayW)+' mm · vrata' : (g.actualMm || g.seg.bayW)+' mm'}</text>`;
+      if (shape !== 'I' && g.local === 0) {
+        bayLabels += `<g class="cp-seg-label-hit" data-cp-select-seg="${g.seg.idx}" style="cursor:pointer"><rect x="${(g.x + 1).toFixed(1)}" y="40" width="34" height="18" rx="5" fill="rgba(15,23,42,.5)" stroke="#64748b" stroke-width="0.8"/><text x="${(g.x + 18).toFixed(1)}" y="53" text-anchor="middle" fill="#7dd3fc" font-size="10" font-weight="700" font-family="system-ui,sans-serif">${g.seg.name}</text><title>Izberi stranico ${g.seg.name}</title></g>`;
+      }
+      // B2: klikljivo polje (segment + bay-in-segment)
+      const hitTopY = topYFor((g.seg && g.seg.heightMm >= 400) ? g.seg.heightMm : globalH);
+      const hitH = Math.max(20, 190 - hitTopY);
+      bayLabels += `<rect class="cp-bay-hit" data-cp-bay="${g.local}" data-cp-seg="${g.seg.idx}" x="${(g.x+2).toFixed(1)}" y="${hitTopY.toFixed(1)}" width="${Math.max(10,g.w-4).toFixed(1)}" height="${hitH.toFixed(1)}" fill="transparent" stroke="${isGate ? '#fde68a' : 'transparent'}" stroke-width="${isGate ? 1.2 : 0}" style="cursor:pointer"><title>Stranica ${g.seg.name} · polje P${g.local+1} (${g.actualMm || g.seg.bayW} mm)${isGate ? ' – vrata pred tem poljem' : ' – klikni za postavitev vrat'}</title></rect>`;
+    }
   }
-  const shapeLabel = shape === 'U' ? 'U-oblika (2 vogala)' : (shape === 'L' ? 'L-oblika (1 vogal)' : 'Ravna linija');
-  return `<svg viewBox="0 0 400 225" width="100%" height="205" role="img" aria-label="Predogled WoodCore ograje ali fasade">
+  // B2: ročice za dolžino segmenta (konec vsake stranice)
+  let segHighlightSvg = '';
+  for (let si = 0; si < segLayouts.length; si++) {
+    const sl = segLayouts[si];
+    const endX = sl.x + sl.w;
+    const isActiveSeg = !!(st.editorMode && segLayouts.length > 1 && Number(st._editorSeg || 0) === Number(sl.idx));
+    if (isActiveSeg) {
+      const sh = Math.max(400, Math.min(4000, +sl.heightMm || globalH || 1800));
+      const sTop = topYFor(sh);
+      segHighlightSvg += `<rect x="${(+sl.x+1).toFixed(1)}" y="${(sTop-4).toFixed(1)}" width="${Math.max(10, sl.w-2).toFixed(1)}" height="${(194 - sTop).toFixed(1)}" rx="4" fill="rgba(37,99,235,.05)" stroke="#60a5fa" stroke-width="1.2" stroke-dasharray="5,3" pointer-events="none"/>`;
+      const _edLen = Math.round(+sl.len || 0);
+      segHighlightSvg += `<text x="${(+sl.x + sl.w/2).toFixed(1)}" y="${Math.max(18, sTop-8).toFixed(1)}" text-anchor="middle" fill="#2563eb" font-size="8.5" font-weight="700" font-family="system-ui,sans-serif">Urejate: ${sl.name}${_edLen ? ` · ${_edLen} mm` : ''}</text>`;
+    }
+    segEndHandles += `<g class="cp-seg-end-handle" data-cp-seg-end="${sl.idx}" data-cp-seg-end-x="${(+sl.x).toFixed(2)}" data-cp-seg-end-w="${(+sl.w).toFixed(2)}" data-cp-seg-end-len="${Math.round(sl.len)}" style="cursor:ew-resize">
+      <line x1="${endX.toFixed(1)}" y1="30" x2="${endX.toFixed(1)}" y2="196" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,2" opacity="0.75"/>
+      <rect x="${(endX-7).toFixed(1)}" y="36" width="14" height="154" fill="transparent"/>
+      <polygon points="${(endX-5).toFixed(1)},24 ${(endX+5).toFixed(1)},28 ${(endX-5).toFixed(1)},32" fill="#f59e0b" stroke="#fff" stroke-width="0.8" opacity="0.95"><title>Povleci za spremembo dolžine stranice ${sl.name} (${Math.round(sl.len)} mm)</title></polygon>
+      <polygon points="${(endX-5).toFixed(1)},198 ${(endX+5).toFixed(1)},202 ${(endX-5).toFixed(1)},206" fill="#f59e0b" stroke="#fff" stroke-width="0.8" opacity="0.95"/>
+    </g>`;
+  }
+
+  // terrain hint (per-segment aware)
+  let terrainSvg = '';
+  const _deltas = [Math.max(0,+st.terrainDeltaMm||0), Math.max(0,+st.terrainDeltaBMm||0), Math.max(0,+st.terrainDeltaCMm||0)];
+  const _deltaParts = info.segs.map((seg,i)=>_deltas[i]>0?`${seg.name} Δ${Math.round(_deltas[i])}mm`:'').filter(Boolean);
+  const _deltaLabel = _deltaParts.length ? _deltaParts.join(' · ') : (terrainDelta?`~${terrainDelta} mm`:'');
+  if (terrain === 'slope') {
+    terrainSvg = `<path d="M18 190 L382 176" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="5,3" fill="none"/><text x="250" y="173" fill="#fbbf24" font-size="7" font-family="system-ui,sans-serif">naklon ${esc(_deltaLabel)}</text>`;
+  } else if (terrain === 'steps') {
+    terrainSvg = `<path d="M18 190 H140 V182 H260 V174 H382" stroke="#f59e0b" stroke-width="1.6" fill="none"/><text x="250" y="171" fill="#fbbf24" font-size="7" font-family="system-ui,sans-serif">stopnice ${esc(_deltaLabel)}</text>`;
+  }
+
+  const shapeLabel = shape === 'U' ? 'U-oblika (A+B+C)' : (shape === 'L' ? 'L-oblika (A+B)' : 'Ravna linija');
+  const segLabel = segLens.length > 1 ? ` · stranice: ${segLens.map((v,i)=>String.fromCharCode(65+i)+'='+(v/1000).toFixed(2).replace('.',',')+' m').join(', ')}` : '';
+  const missingSide = isFenceCategory(st.category) && (shape === 'L' || shape === 'U') && !(+st.sideBMm >= 300) ? 'stranico B' : (isFenceCategory(st.category) && shape === 'U' && !(+st.sideCMm >= 300) ? 'stranico C' : '');
+  const totalLabel = dimsKnown ? `${m(totalL)} × ${m(W)}` : (missingSide ? `Vpišite ${missingSide}` : 'Vzorčni prikaz · vpišite mere');
+  const mountLabel = st.mountType === 'plate' ? 'plošča' : (st.mountType === 'existing' ? 'obstoječe' : 'vbetoniranje');
+
+  // top rail per segment (follows segment height)
+  let topRails = '';
+  for (const sl of segLayouts) {
+    const segH = sl.heightMm >= 400 ? sl.heightMm : globalH;
+    const yTop = topYFor(segH) - 4;
+    topRails += `<rect x="${(sl.x - 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${(sl.w + 4).toFixed(1)}" height="7" rx="2" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.4" stroke-opacity="0.5"/>`;
+  }
+
+  return `<svg viewBox="0 0 400 232" width="100%" height="232" role="img" aria-label="Predogled WoodCore ograje ali fasade" style="touch-action:none">
     ${grainDefs}
-    <rect width="400" height="225" rx="12" fill="#0f172a"/>
+    <rect width="400" height="232" rx="12" fill="#0f172a"/>
     <rect x="18" y="188" width="364" height="14" rx="3" fill="#334155"/>
+    ${terrainSvg}
     ${slats}
+    ${segDividers}
     ${gateSvg}
-    ${postsSvg}
-    <rect x="25" y="24" width="350" height="7" rx="2" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.4" stroke-opacity="0.5"/>
-    <text x="26" y="216" fill="#cbd5e1" font-size="10.5" font-family="system-ui,sans-serif">${+st.lengthMm >= 300 && +st.widthOrHeightMm >= 300 ? `${(totalL / 1000).toFixed(2).replace('.', ',')} m × ${(W / 1000).toFixed(2).replace('.', ',')} m` : 'Vzorčni prikaz · vpišite mere'} · ${esc(shapeLabel)}${hasGate ? ' + vrata' : ''} · ${esc(col.name)}</text>
+    ${isFenceCategory(st.category) ? postsSvg : ''}
+    ${topRails}
+    ${segHighlightSvg}
+    <!-- A2: mere -->
+    <line x1="27" y1="24" x2="367" y2="24" stroke="#60a5fa" stroke-width="0.8"/>
+    <line x1="27" y1="21" x2="27" y2="27" stroke="#60a5fa" stroke-width="0.8"/>
+    <line x1="367" y1="21" x2="367" y2="27" stroke="#60a5fa" stroke-width="0.8"/>
+    <text x="197" y="21" text-anchor="middle" fill="#93c5fd" font-size="8" font-family="system-ui,sans-serif">${dimsKnown ? m(totalL) : 'skupna dolžina'}</text>
+    <line x1="18" y1="40" x2="18" y2="186" stroke="#60a5fa" stroke-width="0.8"/>
+    <line x1="15" y1="40" x2="21" y2="40" stroke="#60a5fa" stroke-width="0.8"/>
+    <line x1="15" y1="186" x2="21" y2="186" stroke="#60a5fa" stroke-width="0.8"/>
+    <text x="12" y="116" transform="rotate(-90 12 116)" text-anchor="middle" fill="#93c5fd" font-size="8" font-family="system-ui,sans-serif">${dimsKnown ? m(W) : 'višina'}</text>
+    ${bayLabels}
+    ${isFenceCategory(st.category) ? handlesSvg : ''}
+    ${isFenceCategory(st.category) ? segEndHandles : ''}
+    <text x="26" y="227" fill="#cbd5e1" font-size="10" font-family="system-ui,sans-serif">${totalLabel} · ${esc(shapeLabel)}${segLabel}${hasGate ? ' · vrata '+Math.round(+st.gateWidthMm||1000)+' mm'+(shape!=='I' && info.gateBayInSeg>=0 ? ' ('+info.segs[info.gateSeg]?.name+' P'+(info.gateBayInSeg+1)+')' : (info.gateBayInSeg>=0 ? ' (P'+(info.gateBayInSeg+1)+')' : '')) : ''} · ${esc(col.name)} · ${esc(mountLabel)}</text>
   </svg>`;
 }
 
@@ -1911,10 +2616,13 @@ function estimateCustomerPreview(st) {
         specLabel: st.category === 'soffit' ? 'Prezračevan strop · 25 mm' : 'Prezračevana · ALU jedro',
       };
     }
+    if (!cpDimsComplete(st)) return { areaM2: '—', boards: 0, specLabel: 'Vpišite vse stranice' };
     const totalL = totalFenceLengthMm(st);
+    const _fi = fenceSegmentsInfo(st);
     const isVert = st.category === 'fence-vert' || st.category === 'carport' || st.profileId === 'wc-polna-100';
     const gap = st.category === 'carport' ? 12 : 5;
-    const bays = Math.max(1, Math.ceil(totalL / 1800));
+    const postSpacingMm = _fi.spacing;
+    const bays = _fi.totalBays;
     const posts = bays + 1;
     const boards = isVert
       ? Math.max(1, Math.ceil(totalL / (bW + gap)))
@@ -2032,7 +2740,7 @@ function renderLegalFooterHTML(includeId = false) {
         <b>ROKSAL, trgovina in posredništvo, d.o.o.</b>
         <span>Sedež družbe: Zgornje Bitnje 186, 4209 Žabnica · PE Razstavni salon in skladišče: <b>Savska loka 21, 4000 Kranj</b></span>
         <span>Matična št.: <b>2238578000</b> · ID za DDV: <b>SI46431829</b> (davčni zavezanec) · Vpis: Okrožno sodišče v Kranju</span>
-        <span class="cp-hours"><b>Salon Savska loka 21:</b> pon–čet 7.30–15.30 · pet 7.30–14.00 · pon in sre do 18.00 po dogovoru · sob, ned in prazniki zaprto</span>
+        <span class="cp-hours"><b>Salon Savska loka 21:</b> pon–čet 7.00–15.30 · pet 7.00–14.00 · pon in sre do 18.00 po dogovoru · sob, ned in prazniki zaprto</span>
       </div>
       <div class="cp-contact-strip">
         <span>Terase: <a href="tel:+38664123020">064 123 020</a></span>
@@ -2109,6 +2817,7 @@ function renderPromoHomeHTML() {
         <div class="cp-lp-actions">
           <a href="/izris" class="btn primary" id="cp-hero-start">Začni brezplačen izris</a>
           <a href="#cp-colors-sec" class="cp-lp-link" id="cp-hero-samples">Izberi odtenek in vzorec →</a>
+          ${cpResumeDraftAvailable() ? `<a href="/izris" class="cp-lp-link" id="cp-hero-resume" style="border:1px dashed #94a3b8;padding:10px 14px;border-radius:10px">↩ Nadaljuj zadnji izris</a>` : ''}
         </div>
         <ul class="cp-lp-proof">
           <li>Brezplačen izris in vzorec po pošti</li>
@@ -2191,13 +2900,13 @@ function renderPromoHomeHTML() {
       <div class="cp-lp-head">
         <div>
           <p class="cp-lp-eyebrow">Odtenki</p>
-          <h2>Sedem odtenkov WoodCore® — 5 KLASIK in 2 RUSTIK</h2>
+          <h2>Osem odtenkov WoodCore® — 5 KLASIK, 2 RUSTIK in White</h2>
         </div>
-        <p class="cp-lp-sub">Izbira odtenka predizpolni barvo v izrisu in doda brezplačen fizični vzorec po pošti.</p>
+        <p class="cp-lp-sub">Izbira odtenka predizpolni barvo v izrisu in doda brezplačen fizični vzorec po pošti. White je na voljo samo za pokončno POLNO DESKO-100, zato odpre izris pokončne ograje.</p>
       </div>
       <div class="cp-lp-colors">
-        ${WOODCORE_COLORS.filter((c) => !c.fenceOnly).map((c) => `
-          <a href="/izris/terasa?barva=${encodeURIComponent(c.id)}&vzorec=1" class="cp-lp-color" data-promo-sample-col="${esc(c.id)}" aria-label="Izriši v odtenku ${esc(c.name)} in naroči brezplačen vzorec">
+        ${WOODCORE_COLORS.map((c) => `
+          <a href="/izris/${c.fenceOnly ? 'ograja-pokoncna' : 'terasa'}?barva=${encodeURIComponent(c.id)}&vzorec=1" class="cp-lp-color" data-promo-sample-col="${esc(c.id)}" data-promo-sample-cat="${c.fenceOnly ? 'fence-vert' : 'deck'}" aria-label="Izriši v odtenku ${esc(c.name)} in naroči brezplačen vzorec">
             <span class="cp-lp-color__photo">
               <img src="${esc(c.photo || '')}" alt="WoodCore ${esc(c.name)} – površina in prerez deske" width="768" height="415" loading="lazy" decoding="async">
             </span>
@@ -2428,6 +3137,752 @@ function renderStairsInquiryHTML() {
     </section>`;
 }
 
+
+function cpWizardStepsForCategory(catId) {
+  if (isFenceCategory(catId)) {
+    return [
+      { n: 1, id: 'system', label: 'Sistem', sub: 'profil in barva' },
+      { n: 2, id: 'mount', label: 'Stebri in pritrditev', sub: 'montaža/teren' },
+      { n: 3, id: 'shape', label: 'Oblika in mere', sub: 'razpored/vrata' },
+      { n: 4, id: 'details', label: 'Povzetek in povpraševanje', sub: 'kontakt/pošiljanje' },
+    ];
+  }
+  return [
+    { n: 1, id: 'system', label: 'Sistem', sub: 'profil in barva' },
+    { n: 2, id: 'mount', label: 'Montaža', sub: 'način izvedbe' },
+    { n: 3, id: 'shape', label: 'Mere', sub: 'dimenzije' },
+    { n: 4, id: 'details', label: 'Povzetek in povpraševanje', sub: 'kontakt/pošiljanje' },
+  ];
+}
+
+function cpMountLabel(v) {
+  return ({ concrete:'Vbetoniranje v temelje', plate:'Privijačenje na podstavek/ploščo', existing:'Obstoječi stebri/podkonstrukcija' })[v] || v;
+}
+function cpTerrainLabel(v) {
+  return ({ flat:'Raven teren', slope:'Naklon', steps:'Stopnice/terase' })[v] || v;
+}
+
+function cpBuildBom(st, est) {
+  const cat = CP_CATEGORIES.find((c) => c.id === st.category) || CP_CATEGORIES[0];
+  const prof = profileById(st.profileId) || {};
+  const col = woodcoreColorById(st.wpcColor) || { name: st.wpcColor };
+  const L = Math.max(0, +st.lengthMm || 0);
+  const W = Math.max(0, +st.widthOrHeightMm || 0);
+  const isFence = isFenceCategory(st.category);
+  const totalL = isFence ? totalFenceLengthMm(st) : L;
+  const rows = [];
+  const area = (totalL/1000) * (W/1000);
+  if (area > 0) {
+    rows.push({ name: `${prof.name || 'WoodCore profil'} – ${col.name}`, note: isFence ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(W/1000).toFixed(2).replace('.',',')} m` : `${(L/1000).toFixed(2).replace('.',',')} m × ${(W/1000).toFixed(2).replace('.',',')} m`, qty: est.boards ? `${est.boards} kos` : 'po meri' });
+  }
+  if (isFence) {
+    const _fi = fenceSegmentsInfo(st);
+    const postSpacingMm = _fi.spacing;
+    const bays = _fi.totalBays;
+    const posts = st.existingPosts ? 0 : (bays + 1);
+    if (st.existingPosts) rows.push({ name: 'Obstoječi stebri/podkonstrukcija', note: 'Ponovna uporaba obstoječih stebrov', qty: 'po ogledu' });
+    else rows.push({ name: 'ALU/WPC stebri (sistem)', note: `Razmik cca ${postSpacingMm} mm · ${cpMountLabel(st.mountType)}`, qty: `${posts} kos` });
+    if (!st.existingPosts) {
+      rows.push({ name: st.mountType === 'plate' ? 'Podstavki/plošče za privijačenje' : (st.mountType === 'existing' ? 'Pritrdilni material' : 'Sidra/temeljenje stebrov'), note: cpMountLabel(st.mountType), qty: `${posts} kompletov` });
+    }
+    if (st.hasGate) rows.push({ name: 'Prehodna vrata', note: `Širina ${Math.round(+st.gateWidthMm||1000)} mm · enokrilna (osnova)`, qty: '1 komplet' });
+    rows.push({ name: 'Zaključki, spojni in pritrdilni material', note: 'Glede na izbrani sistem in teren', qty: 'po meri' });
+  } else {
+    rows.push({ name: 'Podkonstrukcija/nosilci', note: st.mountType === 'existing' ? 'Obstoječa podkonstrukcija (po ogledu)' : 'Prilagojeno podlagi', qty: 'po meri' });
+    rows.push({ name: 'Pritrdilni material/zaključki', note: cpMountLabel(st.mountType), qty: 'po meri' });
+  }
+  if (st.wantSample) rows.push({ name: 'Vzorec barve po pošti', note: col.name, qty: '1 komplet' });
+  return rows;
+}
+
+function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmail}) {
+  const steps = cpWizardStepsForCategory(_cpState.category);
+  const step = Math.min(4, Math.max(1, Number(_cpState.wizardStep || 1)));
+  const isFence = isFenceCategory(_cpState.category);
+  const resume = (!_cpState._resumeDismissed && cpResumeDraftAvailable());
+  const dimsOk = cpDimsComplete(_cpState);
+  const totalL = isFence ? totalFenceLengthMm(_cpState) : (+_cpState.lengthMm || 0);
+  const areaLabel = dimsOk ? `${((totalL/1000) * (+_cpState.widthOrHeightMm/1000)).toFixed(1).replace('.', ',')} m²` : 'Vpišite mere';
+  const bom = cpBuildBom(_cpState, est);
+
+  const stepperHTML = `
+    <div class="cp-stepper" aria-label="Koraki konfiguratorja">
+      ${steps.map(s => `<button type="button" class="cp-stepper-btn ${step===s.n?'active':''} ${step>s.n?'done':''}" data-cp-step="${s.n}" aria-current="${step===s.n?'step':'false'}">
+        <span class="cp-stepper-num">${step>s.n ? '✓' : s.n}</span>
+        <span class="cp-stepper-meta"><b>${esc(s.label)}</b><small>${esc(s.sub)}</small></span>
+      </button>`).join('')}
+    </div>`;
+
+  const resumeHTML = resume ? `
+    <div class="cp-resume-banner" role="status">
+      <div><b>Nadaljuj zadnji izris?</b> <span class="muted">Na tej napravi je shranjen osnutek (${resume.category ? esc((CP_CATEGORIES.find(c=>c.id===resume.category)||{}).label||'izris') : 'izris'}${resume.draftSavedAt ? ', ' + new Date(resume.draftSavedAt).toLocaleDateString('sl-SI') : ''}).</span></div>
+      <div class="cp-resume-actions">
+        <button type="button" class="btn small primary" id="cp-resume-draft">Nadaljuj zadnji izris</button>
+        <button type="button" class="btn small" id="cp-dismiss-resume">Začni novega</button>
+      </div>
+    </div>` : '';
+
+  const step1 = `
+    <div class="cp-step-label">1. Vrsta konstrukcije</div>
+    <div class="cp-cats" role="radiogroup" aria-label="Vrsta konstrukcije">
+      ${CP_CATEGORIES.map((c) => `<a href="/izris/${esc(c.slug)}" class="cp-cat-btn ${c.id === _cpState.category ? 'active' : ''}" data-cp-cat="${c.id}">${esc(c.label)}</a>`).join('')}
+    </div>
+    <p class="cp-microcopy">To lahko kasneje spremeniš — predogled in povzetek se posodobita sproti.</p>
+
+    <div class="cp-step-label" style="margin-top:14px">Izbira WoodCore® profila in teksture <button type="button" class="help-q" data-help-id="systems-profiles" aria-label="Pomoč: profil in tekstura" title="Pomoč">?</button></div>
+    <div class="cp-prof-cards" role="radiogroup" aria-label="Vizualna izbira WoodCore profila">
+      ${cat.profiles.map((pid) => {
+        const info = profileShortDesc(pid);
+        const photo = profileThumbPhoto(pid, _cpState.wpcColor);
+        const svg = buildProfileThumbSVG(pid, col);
+        const thumb = photo
+          ? `<div class="cp-prof-thumb has-photo"><img class="cp-prof-photo" src="${esc(photo)}" alt="${esc(info.badge)} – pravi WoodCore profil" loading="lazy" decoding="async" onerror="this.style.display='none';var f=this.nextElementSibling;if(f){f.style.display='flex';}this.parentNode.classList.remove('has-photo');this.parentNode.classList.add('has-svg');"><div class="cp-prof-svg cp-prof-svg-fallback" style="display:none" aria-hidden="true">${svg}</div></div>`
+          : `<div class="cp-prof-thumb has-svg"><div class="cp-prof-svg" aria-hidden="true">${svg}</div></div>`;
+        return `<button type="button" class="cp-prof-card ${pid === _cpState.profileId ? 'active' : ''}" data-cp-prof="${esc(pid)}" aria-pressed="${pid === _cpState.profileId ? 'true' : 'false'}">${thumb}<div class="cp-prof-meta"><b>${esc(info.badge)}</b><span>${esc(info.sub)}</span></div></button>`;
+      }).join('')}
+    </div>
+    ${_cpState.category === 'deck' ? `
+      <div class="cp-step-label" style="margin-top:12px">Površina deske WoodCore® <small class="muted" style="font-weight:400;font-size:12px">— izberite, katera stran deske 150 × 25 mm bo vidna</small></div>
+      <div class="cp-surface-cards" role="radiogroup" aria-label="Površina deske WoodCore">
+        ${cpSurfacesForProfile(_cpState.profileId).map((s2) => `<button type="button" class="cp-surface-card ${s2.id === _cpState.surface ? 'active' : ''}" data-cp-surface="${s2.id}" role="radio" aria-checked="${s2.id === _cpState.surface ? 'true' : 'false'}"><b>${esc(s2.label)}</b><small>${esc(s2.sub)}</small></button>`).join('')}
+      </div>` : ''}
+    <div class="sr-only"><label for="cp-profile">WoodCore® profil<select id="cp-profile" aria-label="WoodCore profil">${cat.profiles.map((pid) => { const p = profileById(pid) || { name: pid }; return `<option value="${esc(pid)}" ${pid === _cpState.profileId ? 'selected' : ''}>${esc(p.name)}</option>`; }).join('')}</select></label></div>
+    <div style="margin-top:12px">
+      <span style="font-size:12.5px;font-weight:600;display:block;margin-bottom:6px">Barvni odtenek WoodCore®: <b>${esc(col.name)}</b> <span class="muted" style="font-weight:400">(${esc(col.family)})</span></span>
+      <div class="cp-swatches cp-swatches-labeled">
+        ${WOODCORE_COLORS.filter((c) => !c.fenceOnly || _cpState.profileId === 'wc-polna-100').map((c) => `<button type="button" class="cp-swatch-tile ${c.id === _cpState.wpcColor ? 'active' : ''}" data-cp-col="${c.id}" aria-pressed="${c.id === _cpState.wpcColor ? 'true' : 'false'}" aria-label="Odtenek ${esc(c.name)}"><span class="cp-swatch" style="background-color:${c.hex};background-image:url('${c.tex || c.photo}')"></span><small>${esc(c.name)}</small></button>`).join('')}
+      </div>
+    </div>`;
+
+  const step2 = `
+    <div class="cp-step-label">2. ${isFence ? 'Stebri in pritrditev' : 'Montaža in podlaga'} <button type="button" class="help-q" data-help-id="mounting-posts" aria-label="Pomoč: pritrditev" title="Pomoč">?</button></div>
+    <p class="cp-step-help">Izberite način pritrditve. To vpliva na pripravo ponudbe in seznam materiala.</p>
+    <div class="cp-mount-grid" role="radiogroup" aria-label="Način pritrditve">
+      ${[
+        {id:'concrete', label:'Vbetoniranje', sub:'Stebri se vbetonirajo v temelje (najbolj stabilno).'},
+        {id:'plate', label:'Privijačenje na ploščo', sub:'Podstavek se privijači na betonsko ploščo/podlago.'},
+        {id:'existing', label:'Obstoječa podkonstrukcija', sub:'Obstoječi stebri/podlaga – po ogledu potrdimo ustreznost.'},
+      ].map(o => `<button type="button" class="cp-choice-card ${_cpState.mountType===o.id?'active':''}" data-cp-mount="${o.id}" aria-pressed="${_cpState.mountType===o.id?'true':'false'}"><b>${esc(o.label)}</b><small>${esc(o.sub)}</small></button>`).join('')}
+    </div>
+
+    ${isFence ? `
+    <div class="cp-step-label" style="margin-top:14px">Steber (osnova)</div>
+    <div class="cp-mount-grid" role="radiogroup" aria-label="Tip stebra">
+      ${[
+        {id:'alu-antracit', label:'Alu antracit', sub:'Najpogostejša izbira za WoodCore ograje.'},
+        {id:'alu-blank', label:'Alu blank/srebrn', sub:'Nevtralna kovinska izvedba.'},
+      ].map(o => `<button type="button" class="cp-choice-card ${_cpState.postType===o.id?'active':''}" data-cp-posttype="${o.id}" aria-pressed="${_cpState.postType===o.id?'true':'false'}"><b>${esc(o.label)}</b><small>${esc(o.sub)}</small></button>`).join('')}
+      <div class="cp-choice-card" style="opacity:.85;cursor:default"><b>Po ogledu</b><small>Končni tip/višino stebrov potrdi svetovalec glede na podlago in teren.</small></div>
+    </div>
+    <div class="row" style="gap:14px;margin-top:12px;flex-wrap:wrap">
+      <label class="chk-inline" for="cp-existing-posts"><input type="checkbox" id="cp-existing-posts" ${_cpState.existingPosts ? 'checked' : ''}> Imam že obstoječe stebričke (samo menjava desk)</label>
+    </div>
+    <label style="display:block;margin-top:10px;max-width:320px" for="cp-post-spacing">Razmak stebrov / širina polja (mm) <button type="button" class="help-q" data-help-id="config-fence" aria-label="Pomoč: razmik stebrov" title="Pomoč">?</button>
+      <select id="cp-post-spacing">
+        ${[1400,1500,1600,1800,2000,2200].map(v=>`<option value="${v}" ${(+_cpState.postSpacingMm||1800)===v?'selected':''}>${v} mm (${(v/1000).toFixed(2).replace('.',',')} m)</option>`).join('')}
+      </select>
+    </label>
+    <p class="cp-microcopy">Vpliva na število polj in stebrov v predogledu ter povzetku materiala. Končno potrdimo po meri/ogledu.</p>` : ''}
+
+    <div class="cp-step-label" style="margin-top:14px">Teren <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: teren in naklon" title="Pomoč">?</button></div>
+    <p class="cp-step-help">Za točno ponudbo upoštevamo teren. V predogledu označimo izbrano situacijo.</p>
+    <div class="cp-mount-grid" role="radiogroup" aria-label="Teren">
+      ${[
+        {id:'flat', label:'Raven teren', sub:'Brez naklona / brez stopnic.'},
+        {id:'slope', label:'Naklon', sub:'Teren pada/narašča – potrebna prilagoditev po meri.'},
+        {id:'steps', label:'Stopnice / terase', sub:'Več nivojev – ograja sledi stopnjenju.'},
+      ].map(o => `<button type="button" class="cp-choice-card ${_cpState.terrain===o.id?'active':''}" data-cp-terrain="${o.id}" aria-pressed="${_cpState.terrain===o.id?'true':'false'}"><b>${esc(o.label)}</b><small>${esc(o.sub)}</small></button>`).join('')}
+    </div>
+    ${_cpState.terrain !== 'flat' ? (() => {
+      const _shape = isFence ? String(_cpState.shape || 'I').toUpperCase() : 'I';
+      const segs = [{k:'A', id:'cp-terrain-delta', val:_cpState.terrainDeltaMm||'', show:true},
+                    {k:'B', id:'cp-terrain-delta-b', val:_cpState.terrainDeltaBMm||'', show:isFence && (_shape==='L'||_shape==='U')},
+                    {k:'C', id:'cp-terrain-delta-c', val:_cpState.terrainDeltaCMm||'', show:isFence && _shape==='U'}].filter(x=>x.show);
+      const label = _cpState.terrain === 'steps' ? 'Višinska razlika/stopnja (mm)' : 'Višinska razlika naklona (mm)';
+      const perSeg = isFence && segs.length > 1;
+      return `<div style="margin-top:10px">
+        <div class="cp-step-label" style="margin-top:0;font-size:12px">${perSeg ? 'Višinska razlika po segmentih' : label}</div>
+        <div class="row" style="gap:10px;flex-wrap:wrap">
+          ${segs.map(seg => `<label style="display:block;max-width:220px" for="${seg.id}">${perSeg ? `Stranica ${seg.k} (mm)` : label}<input id="${seg.id}" type="number" min="0" max="5000" step="10" value="${esc(seg.val)}"></label>`).join('')}
+        </div>
+        <p class="cp-microcopy">${_cpState.terrain === 'steps' ? 'Za stopnice vpiši višinsko razliko posamezne stranice (orientacijsko). ' : 'Za naklon vpiši višinsko razliko posamezne stranice (orientacijsko). '}${perSeg ? 'Vsaka stranica L/U je lahko drugačna. ' : ''}Končno izmero potrdimo na ogledu.</p>
+      </div>`;
+    })() : ''}`;
+
+  const step3 = `
+    <div class="cp-step-label">3. ${isFence ? 'Oblika in mere postavitve' : 'Mere konstrukcije'} <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: merjenje" title="Pomoč">?</button></div>
+    ${isFence ? `<div class="cp-shapes" role="radiogroup" aria-label="Oblika ograje">${CP_SHAPES.map((sh) => `<button type="button" class="cp-shape-btn ${(_cpState.shape || 'I') === sh.id ? 'active' : ''}" data-cp-shape="${sh.id}" aria-pressed="${(_cpState.shape || 'I') === sh.id ? 'true' : 'false'}">${sh.icon}<span><b>${esc(sh.label)}</b><small>${esc(sh.sub)}</small></span></button>`).join('')}</div>` : ''}
+    <div class="cp-dim-presets">
+      <span class="muted">Hitra izbira okvirnih mer:</span>
+      ${(cat.presets || [[4000, 3000], [6000, 3600]]).map(([pL, pW]) => `<button type="button" class="cp-preset-chip ${+_cpState.lengthMm === pL && +_cpState.widthOrHeightMm === pW ? 'active' : ''}" data-cp-preset="${pL}x${pW}">${(pL / 1000).toFixed(1).replace('.', ',')} × ${(pW / 1000).toFixed(1).replace('.', ',')} m</button>`).join('')}
+      <button type="button" class="cp-chip-btn" id="cp-reset-config" title="Ponastavi mere in izbire na začetne">Ponastavi</button>
+    </div>
+    <div class="row" style="gap:10px;margin-top:8px;flex-wrap:wrap">
+      <label class="grow" for="cp-len">${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? 'Stranica A (mm) *' : 'Dolžina (mm) *'} ${+_cpState.lengthMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.lengthMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
+        <input id="cp-len" type="number" required min="300" max="100000" step="100" value="${esc(_cpState.lengthMm)}" placeholder="npr. ${cat.defL} (${(cat.defL / 1000).toFixed(1).replace('.', ',')} m)" aria-describedby="cp-err-len">
+        <span class="cp-field-err" id="cp-err-len" role="alert" aria-live="polite"></span>
+      </label>
+      <label class="grow" for="cp-side-b"${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'}>Stranica B (mm) * ${+_cpState.sideBMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideBMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
+        <input id="cp-side-b"${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'} type="number" required min="300" max="100000" step="100" value="${esc(_cpState.sideBMm)}" placeholder="npr. 3600 (3,6 m)" aria-describedby="cp-err-side-b">
+        <span class="cp-field-err" id="cp-err-side-b" role="alert" aria-live="polite"></span>
+      </label>
+      <label class="grow" for="cp-side-c"${isFence && _cpState.shape === 'U' ? '' : ' hidden'}>Stranica C (mm) * ${+_cpState.sideCMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideCMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
+        <input id="cp-side-c"${isFence && _cpState.shape === 'U' ? '' : ' hidden'} type="number" required min="300" max="100000" step="100" value="${esc(_cpState.sideCMm)}" placeholder="npr. 5000 (5,0 m)" aria-describedby="cp-err-side-c">
+        <span class="cp-field-err" id="cp-err-side-c" role="alert" aria-live="polite"></span>
+      </label>
+      <label class="grow" for="cp-dim2">${esc(cat.dim2)} * ${+_cpState.widthOrHeightMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.widthOrHeightMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''} <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: višina" title="Pomoč">?</button>
+        <input id="cp-dim2" type="number" required min="300" max="50000" step="50" value="${esc(_cpState.widthOrHeightMm)}" placeholder="npr. ${cat.defW} (${(cat.defW / 1000).toFixed(1).replace('.', ',')} m)" aria-describedby="cp-err-dim2">
+        <span class="cp-field-err" id="cp-err-dim2" role="alert" aria-live="polite"></span>
+      </label>
+    </div>
+
+    ${isFence ? (() => {
+      const _info = fenceSegmentsInfo(_cpState);
+      const _ps = _info.spacing;
+      const _gateSeg = _info.gateSeg;
+      const _gateBay = _info.gateBayInSeg;
+      const segmentsHtml = totalL >= 300 ? _info.segs.map((seg) => {
+        const chips = Array.from({length: seg.bays}).map((_, i) => {
+          const isGate = _cpState.hasGate && _gateSeg === seg.idx && _gateBay === i;
+          return `<button type="button" class="cp-field-chip ${isGate ? 'is-gate' : ''}" data-cp-bay="${i}" data-cp-seg="${seg.idx}" aria-pressed="${isGate ? 'true':'false'}" title="${isGate ? 'Klikni za odstranitev vrat' : 'Klikni za postavitev vrat na to polje'}">
+            <b>P${i+1}</b><span>${(seg.bayWidths && seg.bayWidths[i]) ? seg.bayWidths[i] : seg.bayW} mm</span>${isGate ? '<em>🚪 vrata</em>' : '<em>polje</em>'}
+          </button>`;
+        }).join('');
+        const segLabel = _info.segs.length > 1 ? `Stranica ${seg.name}` : 'Polja';
+        const _d = [Math.max(0,+_cpState.terrainDeltaMm||0), Math.max(0,+_cpState.terrainDeltaBMm||0), Math.max(0,+_cpState.terrainDeltaCMm||0)][seg.idx] || 0;
+        const _terrainNote = (_cpState.terrain && _cpState.terrain !== 'flat') ? ` · ${_cpState.terrain === 'steps' ? 'stopnja' : 'naklon'}${_d?` Δ${Math.round(_d)} mm`:''}` : '';
+        const segHKey = ['segHeightMm','segHeightBMm','segHeightCMm'][seg.idx] || 'segHeightMm';
+        const segBCKey = ['segBayCountA','segBayCountB','segBayCountC'][seg.idx] || 'segBayCountA';
+        const segLenKey = ['lengthMm','sideBMm','sideCMm'][seg.idx] || 'lengthMm';
+        const segHVal = Math.max(0, +_cpState[segHKey] || 0);
+        const segBCVal = Math.max(0, Math.round(+_cpState[segBCKey] || 0));
+        const globalH = Math.max(300, +_cpState.widthOrHeightMm || 1800);
+        const shownH = segHVal >= 400 ? segHVal : globalH;
+        const hIsCustom = segHVal >= 400;
+        const bcIsCustom = segBCVal >= 1;
+        const widthInputs = Array.from({length: seg.bays}).map((_, i) => {
+          const w = (seg.bayWidths && seg.bayWidths[i]) ? seg.bayWidths[i] : seg.bayW;
+          return `<label class="cp-bayw"><span>P${i+1}</span><input type="number" min="200" max="6000" step="10" value="${Math.round(w)}" data-cp-baywidth="${seg.idx}" data-cp-baywidth-idx="${i}" style="width:78px"></label>`;
+        }).join('');
+        const _advOpen = bcIsCustom || hIsCustom || !!seg.customWidths;
+        return `<div class="cp-seg-block">
+          <div class="cp-seg-head">
+            <b>${segLabel}</b>
+            <span>${(seg.len/1000).toFixed(2).replace('.',',')} m · ${seg.bays} polj · ~${seg.bayW} mm${_terrainNote}${hIsCustom ? ` · višina ${Math.round(shownH)} mm` : ''}</span>
+          </div>
+          <div class="cp-seg-controls" aria-label="Nastavitve ${segLabel}" style="gap:10px;align-items:flex-end">
+            <label class="cp-seg-ctrl">Dolžina (mm)
+              <input type="number" min="300" max="100000" step="50" value="${Math.round(seg.len)}" data-cp-seg-len="${seg.idx}" data-cp-seg-key="${segLenKey}" style="width:110px">
+            </label>
+            <span class="muted" style="font-size:12px;padding-bottom:8px">Višina/število polj: ${_advOpen ? 'prilagojeno' : 'samodejno'}.</span>
+          </div>
+          <div class="cp-fields-grid" aria-label="Polja ${segLabel}">${chips}</div>
+          <details class="cp-baywidths cp-seg-advanced" ${_advOpen ? 'open' : ''}>
+            <summary>Prilagodi polja / višino (napredno) ${_advOpen ? '<em>· prilagojeno</em>' : '<span class="muted">· samodejno</span>'}</summary>
+            <div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+              <label class="cp-seg-ctrl">Višina (mm)
+                <input type="number" min="400" max="4000" step="50" value="${Math.round(shownH)}" data-cp-seg-height="${seg.idx}" placeholder="${globalH}" style="width:100px">
+              </label>
+              <label class="cp-seg-ctrl">Št. polj
+                <div class="cp-seg-bays">
+                  <button type="button" class="btn small" data-cp-baycount-delta="${seg.idx}" data-delta="-1" aria-label="Manj polj">−</button>
+                  <input type="number" min="1" max="60" step="1" value="${seg.bays}" data-cp-baycount="${seg.idx}" style="width:68px;text-align:center">
+                  <button type="button" class="btn small" data-cp-baycount-delta="${seg.idx}" data-delta="1" aria-label="Več polj">+</button>
+                </div>
+              </label>
+              ${bcIsCustom || hIsCustom || seg.customWidths ? `<button type="button" class="btn small" data-cp-seg-reset="${seg.idx}" title="Ponastavi višino/število polj/širine na samodejno">Ponastavi na samodejno</button>` : ''}
+            </div>
+            <div style="margin-top:10px">
+              <div style="font-size:12px;font-weight:600;margin-bottom:6px;color:#334155">Širine polj · paneli (mm) ${seg.customWidths ? '<em>· ročno</em>' : '<span class="muted">(enakomerno)</span>'}</div>
+              <div class="cp-baywidths-grid">${widthInputs}</div>
+              <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <button type="button" class="btn small" data-cp-baywidths-equal="${seg.idx}">Poravnaj enakomerno</button>
+                <span class="muted" style="font-size:11px">Zadnje polje prevzame preostanek ${(_cpState.hasGate && Math.round(+_cpState.gateSegment||0)===seg.idx) ? 'uporabne dolžine (brez odprtine za vrata)' : 'dolžine segmenta'}.</span>
+              </div>
+            </div>
+          </details>
+        </div>`;
+      }).join('') : `<p class="cp-microcopy" style="margin:6px 0 0">Vnesite dolžino, da se prikažejo polja (P1, P2 …).</p>`;
+      return `
+    <div class="cp-field-editor" aria-label="Urejanje polj in vrat">
+      <h3>Polja in vrata</h3>
+      <div class="row" style="align-items:flex-end">
+        <label class="chk-inline" for="cp-has-gate" style="margin-top:6px"><input type="checkbox" id="cp-has-gate" ${_cpState.hasGate ? 'checked' : ''}> Vključi prehodna vrata</label>
+        ${_cpState.hasGate ? `<label for="cp-gate-width">Širina vrat (mm)<input id="cp-gate-width" type="number" min="600" max="4000" step="50" value="${_cpState.gateWidthMm || 1000}" style="width:110px"></label>
+        <label for="cp-gate-type">Tip vrat
+          <select id="cp-gate-type" style="min-width:150px">
+            <option value="walk" ${(_cpState.gateType||'walk')==='walk'?'selected':''}>Enokrilna / peš</option>
+            <option value="drive" ${_cpState.gateType==='drive'?'selected':''}>Dvokrilna / vozna</option>
+          </select>
+        </label>
+        <label for="cp-gate-hinge">Odpiranje
+          <select id="cp-gate-hinge" style="min-width:120px">
+            <option value="left" ${(_cpState.gateHinge||'left')==='left'?'selected':''}>Levo</option>
+            <option value="right" ${_cpState.gateHinge==='right'?'selected':''}>Desno</option>
+          </select>
+        </label>
+        <span class="muted" style="font-size:12px">Klikni polje za postavitev vrat.</span>` : '<span class="muted" style="font-size:12px">Po potrebi dodajte vrata – napredne nastavitve polj so spodaj.</span>'}
+      </div>
+      ${segmentsHtml}
+      <p class="cp-microcopy">Razpored je orientacijski (razmik ${_ps} mm). ${_info.segs.length>1 ? 'Polja so prikazana po stranicah (A/B/C).' : ''} Končni razrez potrdi Roksal.</p>
+    </div>`;
+    })() : `<p class="cp-microcopy">Vnesite okvirne mere. Končni izračun in optimalni razrez pripravi Roksal.</p>`}
+
+    <div class="row" style="gap:14px;margin-top:12px;flex-wrap:wrap">
+      <label class="chk-inline" for="cp-want-montage"><input type="checkbox" id="cp-want-montage" ${_cpState.wantMontage ? 'checked' : ''}> Želim ponudbo z montažo Roksal</label>
+      <label class="chk-inline" for="cp-want-sample"><input type="checkbox" id="cp-want-sample" ${_cpState.wantSample ? 'checked' : ''}> Želim vzorec izbrane barve po pošti</label>
+    </div>
+    ${_cpState.wantSample ? `<div style="margin-top:8px"><label for="cp-sample-addr" style="display:block;font-size:12.5px">Naslov za pošiljanje vzorca WoodCore® (ulica, poštna št. in kraj)<input id="cp-sample-addr" autocomplete="street-address" required aria-required="true" aria-describedby="cp-err-sample-addr" value="${esc(_cpState.draftSampleAddr || _cpState.sampleAddr || '')}" placeholder="npr. Prešernova 12, 4000 Kranj"></label><small id="cp-err-sample-addr" class="field-error" hidden></small></div>` : ''}`;
+
+  const submitStep = Math.min(2, Math.max(1, Number(_cpState.submitStep || 1)));
+  const summary = `
+    <div class="cp-summary-box" aria-label="Povzetek konfiguracije">
+      <h3>Povzetek izrisa</h3>
+      <div class="cp-summary-grid">
+        <div><span>Vrsta</span><b>${esc(cat.label)}</b></div>
+        <div><span>Profil / barva</span><b>${esc((profileById(_cpState.profileId)||{}).name || _cpState.profileId)} · ${esc(col.name)}</b></div>
+        <div><span>Mere</span><b>${dimsOk ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(+_cpState.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'Vpišite mere'}</b></div>
+        <div><span>Površina / obseg</span><b>${areaLabel}</b></div>
+        <div><span>Oblika / teren</span><b>${isFence ? esc((CP_SHAPES.find(s=>s.id===_cpState.shape)||{}).label || _cpState.shape) : '—'} · ${esc(cpTerrainLabel(_cpState.terrain))}</b></div>
+        <div><span>Pritrditev</span><b>${esc(cpMountLabel(_cpState.mountType))}${isFence ? ` · ${esc(_cpState.postType||'steber')}` : ''}</b></div>
+        <div><span>Vrata</span><b>${isFence && _cpState.hasGate ? `Da, ${Math.round(+_cpState.gateWidthMm||1000)} mm · ${_cpState.gateType==='drive'?'dvokrilna/vozna':'enokrilna/peš'} · odpiranje ${_cpState.gateHinge==='right'?'desno':'levo'}${(isFence && String(_cpState.shape||'I')!=='I') ? ` · stranica ${String.fromCharCode(65+Math.max(0,Math.min(2,Math.round(+_cpState.gateSegment||0))))}, P${Math.max(1,Math.round((+_cpState.gateBayIndex||0))+1)}` : (Number.isFinite(+_cpState.gateBayIndex)&&+_cpState.gateBayIndex>=0 ? ` · P${Math.round(+_cpState.gateBayIndex)+1}` : '')}` : 'Ne'}</b></div>
+        <div><span>Storitev</span><b>${_cpState.wantMontage ? 'Z montažo Roksal' : 'Samo dobava/ponudba'}${_cpState.wantSample ? ' · vzorec po pošti' : ''}</b></div>
+        ${_cpState.wantSample ? `<div><span>Naslov za vzorec</span><b>${esc(_cpState.draftSampleAddr || 'manjka – vpišite spodaj')}</b></div>` : ''}
+      </div>
+      <p class="cp-microcopy">To lahko kasneje spremeniš. Za točno ponudbo preverimo mere, podlago in optimalni razrez.</p>
+    </div>`;
+
+  const step4 = `
+    <div class="cp-step-label">4. Povzetek in pošiljanje</div>
+    ${summary}
+    <div class="cp-bom-card">
+      <button type="button" class="cp-bom-head" id="cp-bom-toggle" aria-expanded="${_cpState.showBom ? 'true' : 'false'}">
+        <b>Orientacijski povzetek materiala (BOM)</b>
+        <span class="muted">${_cpState.showBom ? 'Skrij' : 'Prikaži'}</span>
+      </button>
+      ${_cpState.showBom ? `<div class="cp-bom-body">
+        <table class="cp-bom-table"><thead><tr><th>Postavka</th><th>Opis</th><th>Količina</th></tr></thead><tbody>
+          ${bom.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.note)}</td><td>${esc(r.qty)}</td></tr>`).join('')}
+        </tbody></table>
+        <div class="cp-bom-note">To je orientacijski seznam za pripravo ponudbe. Končne količine, razrez in cena so odvisni od dejanskih mer/podlage – potrdi jih Roksal (brez obveznosti).</div>
+      </div>` : ''}
+    </div>
+
+    <div class="cp-step-label" style="margin-top:14px">${submitStep === 1 ? 'Kontaktni podatki za osebno ponudbo' : 'Potrditev in pošiljanje'}</div>
+    <div class="cp-step-help">${submitStep === 1 ? 'Vnesite kontakt – ponudbo in morebitni vzorec pripravimo po teh podatkih.' : 'Preverite kontakt in pošljite povpraševanje. Pošiljanje gre neposredno v Pisarno Roksal.'}</div>
+
+    <div style="display:${submitStep===1 ? 'block':'none'}">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap">
+        <b style="font-size:13px">Kam vam pošljemo osebno ponudbo v 1–2 delovnih dneh?</b>
+        ${gIdent?.email ? `<span class="google-verified-pill" id="cp-google-pill">✓ Preverjen Google račun: <b>${esc(gIdent.email)}</b></span>` : (_googleConfigured ? `<button type="button" class="btn small google-sso-btn" id="cp-google-fill">${GOOGLE_G_SVG} <span>Izpolni z Googlom (1 klik)</span></button>` : '')}
+      </div>
+      <div class="row" style="gap:10px;flex-wrap:wrap">
+        <label class="grow" for="cp-name">Ime in priimek * <input id="cp-name" required autocomplete="name" value="${esc(prefillName)}" placeholder="npr. Maja Novak" aria-describedby="cp-err-name"><span class="cp-field-err" id="cp-err-name" role="alert" aria-live="polite"></span></label>
+        <label class="grow" for="cp-phone">Telefon * <input id="cp-phone" type="tel" required autocomplete="tel" value="${esc(_cpState.draftPhone)}" placeholder="npr. 041 123 456" aria-describedby="cp-err-phone"><span class="cp-field-err" id="cp-err-phone" role="alert" aria-live="polite"></span></label>
+      </div>
+      <div class="row" style="gap:10px;margin-top:8px;flex-wrap:wrap">
+        <label class="grow" for="cp-email">E-pošta <input id="cp-email" type="email" autocomplete="email" value="${esc(prefillEmail)}" ${gIdent?.email ? 'readonly' : ''} placeholder="ime@primer.si" aria-describedby="cp-err-email"><span class="cp-field-err" id="cp-err-email" role="alert" aria-live="polite"></span></label>
+        <label class="grow" for="cp-loc">Kraj objekta <input id="cp-loc" autocomplete="address-level2" value="${esc(_cpState.draftLoc)}" placeholder="npr. Kranj / Ljubljana"></label>
+      </div>
+      ${_cpState.wantSample ? `<label style="display:block;margin-top:8px" for="cp-sample-addr">Naslov za pošiljanje vzorca WoodCore® (ulica, poštna št. in kraj) *<input id="cp-sample-addr" autocomplete="street-address" required aria-required="true" aria-describedby="cp-err-sample-addr" value="${esc(_cpState.draftSampleAddr || '')}" placeholder="npr. Prešernova 12, 4000 Kranj"><small id="cp-err-sample-addr" class="field-error" hidden></small></label>` : ''}
+      <label style="display:block;margin-top:8px" for="cp-note">Opomba ali želje (izbirno)
+        <textarea id="cp-note" rows="2" placeholder="npr. Podlaga je betonska plošča, dostop z dvorišča, ogled v salonu ...">${esc(_cpState.draftNote)}</textarea>
+      </label>
+      <div class="cp-photo-upload-row" style="margin-top:10px">
+        <label class="cp-photo-upload-lbl" for="cp-site-photo">
+          <b>Fotografija lokacije / obstoječih stebričkov</b> <span class="muted">(neobvezno – za natančnejšo fotomontažo v Kranju)</span>
+          <input id="cp-site-photo" type="file" accept="image/*" aria-label="Priloži fotografijo lokacije">
+        </label>
+        ${_cpState.sitePhotoDataUrl ? ` <div class="cp-photo-preview" id="cp-site-photo-preview"> <img src="${esc(_cpState.sitePhotoDataUrl)}" alt="Priložena fotografija objekta"> <span>✓ Priložena fotografija (${esc(_cpState.sitePhotoName || 'slika objekta')})</span> <button type="button" class="btn small" id="cp-clear-photo" aria-label="Odstrani priloženo fotografijo">✕ Odstrani</button> </div> ` : ''}
+      </div>
+    </div>
+
+    <div style="display:${submitStep===2 ? 'block':'none'}">
+      <div class="cp-summary-box">
+        <h3>Pred pošiljanjem</h3>
+        <div class="cp-summary-grid">
+          <div><span>Ime</span><b>${esc(prefillName || _cpState.draftName || '—')}</b></div>
+          <div><span>Telefon</span><b>${esc(_cpState.draftPhone || '—')}</b></div>
+          <div><span>E-pošta</span><b>${esc(prefillEmail || _cpState.draftEmail || '—')}</b></div>
+          <div><span>Kraj</span><b>${esc(_cpState.draftLoc || '—')}</b></div>
+        </div>
+        <p class="cp-microcopy">S klikom na "Pošlji" bo povpraševanje poslano v Pisarno Roksal Kranj. Odgovorimo v 1–2 delovnih dneh.</p>
+      </div>
+    </div>
+
+    <div class="cp-consent-box">
+      <label class="chk-inline cp-consent-lbl" for="cp-consent-privacy">
+        <input type="checkbox" id="cp-consent-privacy" required ${_cpState.consentPrivacy ? 'checked' : ''}>
+        <span>Soglašam z obdelavo osebnih podatkov${_cpState.sitePhotoDataUrl ? ' in priložene fotografije objekta' : ''} za pripravo osebne ponudbe ter pošiljanje vzorcev skladno z <a href="https://roksal.com/pravno-obvestilo/" id="cp-open-privacy" target="_blank" rel="noopener">Varstvom osebnih podatkov (ZVOP-2 / GDPR)</a> in <a href="https://roksal.com/splosni-pogoji/" target="_blank" rel="noopener">Splošnimi pogoji</a> podjetja ROKSAL d.o.o. *</span>
+      </label>
+    </div>
+    <div class="pa-err" id="cp-err" ${_cpState.submitErrorMsg ? '' : 'hidden'} style="margin-top:8px">
+      ${_cpState.submitErrorMsg ? ` <div><b>${esc(_cpState.submitErrorMsg)}</b></div> ${_cpState.submitFailed ? `<div style="margin-top:4px;font-size:12.5px">Preverite povezavo in kliknite <b>Poskusi znova</b> ali pokličite Pisarno Kranj na <a href="tel:+38664123020"><b>064 123 020</b></a> (<a href="mailto:info@roksal.com">info@roksal.com</a>).</div>` : ''} ` : ''}
+    </div>
+  `;
+
+  const body = step === 1 ? step1 : step === 2 ? step2 : step === 3 ? step3 : step4;
+
+  const nav = `
+    <div class="cp-wiz-nav">
+      <div class="cp-undo-row">
+        <button type="button" class="cp-chip-btn" id="cp-undo" ${_cpState._undo.length ? '' : 'disabled'} title="Razveljavi zadnjo spremembo">↶ Razveljavi</button>
+        <button type="button" class="cp-chip-btn" id="cp-redo" ${_cpState._redo.length ? '' : 'disabled'} title="Uveljavi">↷ Uveljavi</button>
+        <button type="button" class="cp-chip-btn" id="cp-reset-config" title="Ponastavi izris" ${step===3?'style="display:none"':''}>Ponastavi</button>
+      </div>
+      <div class="right">
+        ${step > 1 ? `<button type="button" class="btn" id="cp-step-prev">← Nazaj</button>` : `<span class="muted" style="font-size:12px">Korak 1 od 4</span>`}
+        ${step < 4 ? `<button type="button" class="btn primary" id="cp-step-next">Naprej →</button>` : `
+          ${submitStep === 1 ? `<button type="button" class="btn primary" id="cp-step-next">Preglej in nadaljuj →</button>` : `<button type="button" class="btn" id="cp-submit-back">← Uredi kontakt</button>`}
+        `}
+      </div>
+    </div>`;
+
+  const moreActions = `
+        <button type="button" class="btn small" id="cp-save-design" title="Shrani konfiguracijo v ta brskalnik brez osebnih podatkov">💾 Shrani zasnovo</button>
+        <button type="button" class="btn small" id="cp-copy-design-link" title="Kopira povezavo samo z nastavitvami konstrukcije, brez osebnih podatkov">🔗 Deli konfiguracijo</button>
+        <button type="button" class="btn small" id="cp-print-spec" title="Natisni ali shrani tehnični povzetek izrisa brez cen">📄 Tehnični list (PDF)</button>`;
+  const actions = `
+    <div class="row" style="margin-top:12px;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      ${step < 4 ? `
+      <details class="cp-more-actions">
+        <summary class="cp-more-actions-summary">⋯ Več možnosti</summary>
+        <div class="cp-inline-actions" style="margin-top:8px">${moreActions}</div>
+      </details>` : `
+      <div class="cp-inline-actions">${moreActions}</div>`}
+      ${step === 4 ? `<button type="button" class="btn primary big" id="cp-submit-inq" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''} style="${submitStep===1 ? 'display:none' : ''}">${_cpState.submitting ? 'Pošiljanje v Pisarno Kranj …' : (_cpState.submittedInquiry ? 'Povpraševanje je že oddano ✓' : (_cpState.submitFailed ? 'Poskusi znova →' : 'Pošlji povpraševanje za brezplačno ponudbo →'))}</button>` : ''}
+    </div>`;
+
+  const segKeys = (_cpState.shape === 'U') ? ['A','B','C'] : (_cpState.shape === 'L' ? ['A','B'] : ['A']);
+  const editorSeg = Math.min(segKeys.length - 1, Math.max(0, Number(_cpState._editorSeg || 0)));
+  const et = _cpState._editorTool || '';
+  const _edGlobalH = Math.max(300, +_cpState.widthOrHeightMm || 1800);
+  const _edSegHKeys = ['segHeightMm','segHeightBMm','segHeightCMm'];
+  const _edCurSegH = (+_cpState[_edSegHKeys[editorSeg]] || 0) >= 400 ? Math.round(+_cpState[_edSegHKeys[editorSeg]]) : Math.round(_edGlobalH);
+  const _edTerrainDKeys = ['terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm'];
+  const _edCurDelta = Math.max(0, Math.round(+_cpState[_edTerrainDKeys[editorSeg]] || 0));
+  const _edTerrainIsSlope = _cpState.terrain === 'slope' || _cpState.terrain === 'steps';
+  const _edGateW = Math.max(600, Math.min(4000, Math.round(+_cpState.gateWidthMm || 1000)));
+  const _edLenKeys = ['lengthMm','sideBMm','sideCMm'];
+  const _edCurLen = Math.max(0, Math.round(+_cpState[_edLenKeys[editorSeg]] || 0));
+  const editorTools = ((step === 2 || step === 3) && isFence && _cpState.editorMode) ? `
+        <div class="cp-editor-tools" aria-label="Orodja naprednega urejevalnika">
+          <span class="cp-editor-tools-label">Orodja:</span>
+          <button type="button" class="cp-editor-tool ${et==='dims'?'active':''}" data-cp-tool="dims">📏 Mere</button>
+          <button type="button" class="cp-editor-tool ${et==='gate'?'active':''}" data-cp-tool="gate">🚪 Vrata</button>
+          <button type="button" class="help-q" data-help-id="config-gates" aria-label="Pomoč: vrata" title="Pomoč o vratih">?</button>
+          <button type="button" class="cp-editor-tool ${et==='fields'?'active':''}" data-cp-tool="fields">📐 Polja</button>
+          <button type="button" class="cp-editor-tool ${et==='terrain'?'active':''}" data-cp-tool="terrain">⛰ Teren</button>
+          <button type="button" class="cp-editor-tool ${et==='posts'?'active':''}" data-cp-tool="posts">🧱 Stebri</button>
+          <button type="button" class="cp-editor-tool cp-editor-tool-muted" data-cp-tool="reset">↺ Ponastavi</button>
+          <span class="cp-editor-tools-divider" aria-hidden="true"></span>
+          <button type="button" class="cp-editor-tool cp-editor-tool-muted" id="cp-undo-toolbar" ${(_cpState._undo && _cpState._undo.length) ? '' : 'disabled'} title="Razveljavi (Ctrl+Z)" aria-label="Razveljavi">↶</button>
+          <button type="button" class="cp-editor-tool cp-editor-tool-muted" id="cp-redo-toolbar" ${(_cpState._redo && _cpState._redo.length) ? '' : 'disabled'} title="Uveljavi" aria-label="Uveljavi">↷</button>
+          ${segKeys.length > 1 ? `<span class="cp-editor-seg-wrap" aria-label="Izbrana stranica"><span class="cp-editor-tools-label">Stranica:</span>${segKeys.map((k,i)=>{ const lv=+_cpState[_edLenKeys[i]]||0; const m = lv>=1000 ? (lv/1000).toFixed(lv%1000===0?0:1).replace('.',',')+'m' : (lv>0?Math.round(lv)+'mm':''); return `<button type="button" class="cp-editor-seg ${i===editorSeg?'active':''}" data-cp-editor-seg="${i}" aria-pressed="${i===editorSeg?'true':'false'}" title="Stranica ${k}${lv?` · ${Math.round(lv)} mm`:''}">${k}${m?` <span class="cp-editor-seg-dim">${m}</span>`:''}</button>`; }).join('')}</span>` : ''}
+          ${step === 3 ? `<span class="cp-editor-quick-group">
+            <label class="cp-editor-quick-h" title="Dolžina izbrane stranice (mm)">Dolžina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input id="cp-editor-seg-len" type="number" min="300" max="100000" step="10" value="${_edCurLen || ''}" data-cp-editor-seg-len="${editorSeg}" aria-label="Dolžina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>
+            <label class="cp-editor-quick-h" title="Višina izbrane stranice (mm)">Višina ${segKeys.length>1 ? segKeys[editorSeg] : ''} <input type="number" min="400" max="4000" step="50" value="${_edCurSegH}" data-cp-seg-height="${editorSeg}" aria-label="Višina stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>
+            ${_edTerrainIsSlope ? `<label class="cp-editor-quick-h" title="Naklon/stopnica za izbrano stranico (mm)">Δ ${segKeys.length>1 ? segKeys[editorSeg] : 'teren'} <input id="cp-editor-terrain-delta" type="number" min="0" max="5000" step="10" value="${_edCurDelta}" data-cp-editor-terrain-delta="${editorSeg}" aria-label="Naklon stranice ${segKeys[editorSeg]} (mm)"><span>mm</span></label>` : ''}
+            ${et === 'gate' ? `<label class="cp-editor-quick-h" title="Vključi ali izključi vrata"><input id="cp-editor-gate-on" type="checkbox" ${_cpState.hasGate ? 'checked' : ''} aria-label="Vrata vključena"> Vrata vklop</label>${_cpState.hasGate ? `<label class="cp-editor-quick-h" title="Širina vrat (mm)">Širina <input id="cp-editor-gate-width" type="number" min="600" max="4000" step="50" value="${_edGateW}" aria-label="Širina vrat (mm)"><span>mm</span></label><label class="cp-editor-quick-h" title="Tip vrat">Tip <select id="cp-editor-gate-type" aria-label="Tip vrat"><option value="walk" ${(_cpState.gateType||'walk')==='walk'?'selected':''}>Enokrilna/peš</option><option value="drive" ${_cpState.gateType==='drive'?'selected':''}>Dvokrilna/vozna</option></select></label><label class="cp-editor-quick-h" title="Smer odpiranja vrat">Odpiranje <select id="cp-editor-gate-hinge" aria-label="Odpiranje vrat"><option value="left" ${(_cpState.gateHinge||'left')==='left'?'selected':''}>Levo</option><option value="right" ${_cpState.gateHinge==='right'?'selected':''}>Desno</option></select></label>` : ''}` : ''}
+          </span>` : ''}
+        </div>
+        <p class="cp-editor-hint">Namig: povleci ročice na predogledu za dolžino/segment. Klik na oznako strani izbere segment. ${_cpState._editorTool === 'gate' ? 'Orodje Vrata je aktivno — klik na polje postavi/premakne vrata.' : 'Za postavitev vrat izberi orodje Vrata, nato klikni polje.'}${segKeys.length > 1 ? ' Izberi stranico za urejanje.' : ''}</p>` : '';
+
+  return `
+    <div class="cp-grid ${(step === 2 || step === 3) && isFence && _cpState.editorMode ? 'cp-editor-mode' : ''}">
+      <div class="cp-form-card">
+        <h1 style="margin:0 0 6px;font-size:21px">Hitri izris konstrukcije WoodCore® — ponudba v 1–2 delovnih dneh</h1>
+        <p class="muted" style="margin-top:0">Načrtujte v 4 korakih: sistem, pritrditev, mere in pošiljanje. Predogled in povzetek se posodabljata sproti. ${isFence ? 'Za ograje lahko nastavite tudi obliko, teren in vrata.' : ''}</p>
+        ${resumeHTML}
+        ${stepperHTML}
+        ${body}
+        ${nav}
+        ${actions}
+        ${_cpState.submittedInquiry ? `<div class="cp-success-box" id="cp-success-box" role="status" aria-live="polite"> <b>✓ Povpraševanje ${esc(_cpState.submittedInquiry.id)} je potrjeno v Pisarni Roksal Kranj!</b> <div>Hvala, ${esc(_cpState.submittedInquiry.customerName)}. Naša ekipa bo izračunala optimalen razrez in vam v 1–2 delovnih dneh poslala uradno ponudbo${_cpState.submittedInquiry.wantSample ? ' ter odposlala vzorec izbrane barve' : ''}${_cpState.submittedInquiry.hasSitePhoto || _cpState.submittedInquiry.sitePhotoDataUrl ? ' in pripravila fotomontažo na vaši fotografiji' : ''}.</div> <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"> <a href="/ponudba/${encodeURIComponent(_cpState.submittedInquiry.id)}" class="btn small" id="cp-track-submitted">Spremljaj status (${esc(_cpState.submittedInquiry.id)})</a> <button type="button" class="btn small" id="cp-print-spec-done">Natisni povzetek</button> </div> </div>` : ''}
+      </div>
+
+      <div class="cp-preview-card">
+        <div class="cp-preview-toolbar">
+          <h2 style="margin:0">Živi predogled konstrukcije</h2>
+          <div class="right" style="gap:8px;flex-wrap:wrap">
+            ${(step === 2 || step === 3) && isFence ? `<button type="button" class="btn small ${_cpState.editorMode ? 'primary' : ''}" id="cp-editor-toggle" aria-pressed="${_cpState.editorMode ? 'true' : 'false'}" title="Večji predogled in hitra orodja za mere, vrata, polja, teren in stebre">${_cpState.editorMode ? '🛠 Zapri urejevalnik' : '🛠 Napredni urejevalnik'}</button>` : ''}
+            <div class="cp-view-toggle" aria-label="Pogled predogleda">
+              <button type="button" class="${_cpState.previewMode!=='3d'?'active':''}" data-cp-viewmode="2d">2D</button>
+              <button type="button" class="${_cpState.previewMode==='3d'?'active':''}" data-cp-viewmode="3d">3D</button>
+            </div>
+          </div>
+        </div>
+        ${editorTools}
+        ${_cpState.previewMode === '3d' ? `<div class="cp-3d-panel" style="border:1px solid #e2e8f0;border-radius:12px;background:#0f172a;color:#e2e8f0;padding:12px;min-height:260px;display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+              <div style="font-size:14px;font-weight:700">3D predogled</div>
+              <div style="font-size:11px;color:#94a3b8">${_cpState.hasGate ? 'Povleci za vrtenje · kolesce za približanje · vrata: animacija odpiranja' : 'Povleci za vrtenje · kolesce za približanje'}</div>
+            </div>
+            <div id="cp-3d-wrap" style="position:relative;width:100%;min-height:260px;border-radius:10px;overflow:hidden;background:linear-gradient(180deg,#dbe7f3 0%,#f4f6fa 100%)">
+              <canvas id="cp-3d-canvas" style="display:block;width:100%;height:280px;touch-action:none;cursor:grab"></canvas>
+              <div id="cp-3d-fallback" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;padding:16px;text-align:center;color:#334155;font-size:13px"></div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn small" id="cp-3d-to-2d">← Nazaj na 2D</button>
+              <span style="font-size:11px;color:#94a3b8">Orientacijski 3D prikaz konfiguracije (ne nadomesti tehničnega načrta).</span>
+            </div>
+            <div style="font-size:12px;color:#94a3b8">Konfiguracija: ${esc(cat.label)} · ${dimsOk ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(+_cpState.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'mere še niso vnešene'} · ${esc(col.name)} · ${esc(cpTerrainLabel(_cpState.terrain))}</div>
+          </div>` : buildLiveWoodCoreSVG(_cpState)}
+        <div class="cp-kpis" id="cp-kpis">
+          <div><span>Površina / obseg</span><b>${dimsOk ? `${areaLabel}` : 'Vpišite mere'}</b></div>
+          <div><span>Skupna dolžina</span><b>${dimsOk ? `${(totalL/1000).toFixed(2).replace('.', ',')} m` : '—'}</b></div>
+          <div><span>Št. desk/lamel (ocena)</span><b>${dimsOk ? `${est.boards} kos` : 'Po meri'}</b></div>
+          <div><span>Sestava sistema</span><b>${esc(est.specLabel)}</b></div>
+        </div>
+        ${step < 4 ? `
+        <div class="cp-quote-note" style="margin-top:10px">
+          <b>Brezplačna ponudba v 1–2 delovnih dneh.</b> Končni znesek potrdi svetovalec (teren, podlaga, optimalen razrez).
+        </div>
+        <details class="cp-bom-card" style="margin-top:10px">
+          <summary class="cp-bom-head"><b>Podrobnosti ponudbe in material</b><span class="muted">Prikaži</span></summary>
+          <div class="cp-bom-body">
+            <div class="cp-bom-card" style="margin:0 0 10px;border:none;padding:0">
+              <button type="button" class="cp-bom-head" id="cp-bom-toggle-preview" aria-expanded="${_cpState.showBom ? 'true' : 'false'}" style="padding:0 0 8px">
+                <b>Povzetek materiala</b>
+                <span class="muted">${_cpState.showBom ? 'Skrij' : 'Prikaži'}</span>
+              </button>
+              ${_cpState.showBom ? `<div class="cp-bom-body">
+                <table class="cp-bom-table"><thead><tr><th>Postavka</th><th>Količina</th></tr></thead><tbody>
+                  ${bom.map(r => `<tr><td>${esc(r.name)}<div class="muted" style="font-size:11px">${esc(r.note)}</div></td><td>${esc(r.qty)}</td></tr>`).join('')}
+                </tbody></table>
+                <div class="cp-bom-note">Orientacijsko. Končne količine in cena se potrdijo z Roksal ponudbo.</div>
+              </div>` : ''}
+            </div>
+            <fieldset class="cp-delivery" style="margin:0 0 10px">
+              <legend>Kako želite prejeti naročilo?</legend>
+              <label class="chk-inline" for="cp-del-drug"><input type="radio" id="cp-del-drug" name="cp-delivery" value="delivery" data-cp-delivery ${_cpState.delivery !== 'pickup' ? 'checked' : ''}> Dostava po Sloveniji</label>
+              <label class="chk-inline" for="cp-del-pickup"><input type="radio" id="cp-del-pickup" name="cp-delivery" value="pickup" data-cp-delivery ${_cpState.delivery === 'pickup' ? 'checked' : ''}> Osebni prevzem v salonu Kranj</label>
+            </fieldset>
+            <ul class="cp-perks" style="margin-top:0">
+              <li>✓ <b>15-letna garancija WoodCore®</b> (HDPE vezivo, brez barvanja)</li>
+              <li>✓ Optimalen izkoristek palic <b>4,0 m + 2,2 m</b> (terase) oz. <b>5,8 m</b> (ALU ojačitev)</li>
+              <li>✓ Ogled vzorcev: <b>Savska Loka 21, Kranj</b> · 064 123 020 / 030</li>
+            </ul>
+            <div class="cp-trust-badges" aria-label="Roksal zagotovila">
+              <span><b>20 let</b> na trgu</span>
+              <span><b>15 let</b> garancije</span>
+              <span><b>9.000+</b> strank</span>
+              <span><b>Salon Kranj</b></span>
+            </div>
+          </div>
+        </details>
+        ` : `
+        <div class="cp-bom-card" style="margin-top:10px">
+          <button type="button" class="cp-bom-head" id="cp-bom-toggle-preview" aria-expanded="${_cpState.showBom ? 'true' : 'false'}">
+            <b>Povzetek materiala</b>
+            <span class="muted">${_cpState.showBom ? 'Skrij' : 'Prikaži'}</span>
+          </button>
+          ${_cpState.showBom ? `<div class="cp-bom-body">
+            <table class="cp-bom-table"><thead><tr><th>Postavka</th><th>Količina</th></tr></thead><tbody>
+              ${bom.map(r => `<tr><td>${esc(r.name)}<div class="muted" style="font-size:11px">${esc(r.note)}</div></td><td>${esc(r.qty)}</td></tr>`).join('')}
+            </tbody></table>
+            <div class="cp-bom-note">Orientacijsko. Končne količine in cena se potrdijo z Roksal ponudbo.</div>
+          </div>` : ''}
+        </div>
+        <fieldset class="cp-delivery">
+          <legend>Kako želite prejeti naročilo?</legend>
+          <label class="chk-inline" for="cp-del-drug"><input type="radio" id="cp-del-drug" name="cp-delivery" value="delivery" data-cp-delivery ${_cpState.delivery !== 'pickup' ? 'checked' : ''}> Dostava po Sloveniji</label>
+          <label class="chk-inline" for="cp-del-pickup"><input type="radio" id="cp-del-pickup" name="cp-delivery" value="pickup" data-cp-delivery ${_cpState.delivery === 'pickup' ? 'checked' : ''}> Osebni prevzem v salonu Kranj</label>
+        </fieldset>
+        <div class="cp-quote-note">
+          <b>Osebna ponudba v 1–2 delovnih dneh:</b> končni znesek je odvisen od podlage, terena in optimalnega razreza palic brez nepotrebnega odpada — natančen izračun pripravi svetovalec v Kranju.
+        </div>
+        <div class="cp-trust-badges" aria-label="Roksal zagotovila">
+          <span><b>20 let</b> na trgu</span>
+          <span><b>15 let</b> garancije</span>
+          <span><b>Več kot 9.000</b> strank</span>
+          <span><b>Salon Kranj</b></span>
+        </div>
+        <ul class="cp-perks">
+          <li>✓ <b>15-letna garancija WoodCore®</b> (lesni kompozit s HDPE vezivom, brez trščic in barvanja)</li>
+          <li>✓ Optimalen izkoristek palic <b>4,0 m + 2,2 m</b> (terase) oz. <b>5,8 m</b> z notranjo ALU ojačitvijo (Romb / Kubo)</li>
+          <li>✓ Ogled vzorcev v živo: <b>Savska Loka 21, 4000 Kranj</b> · Terase <b>064 123 020</b> · Ograje/fasade <b>064 123 030</b></li>
+        </ul>
+        <div class="cp-reviews" aria-label="Mnenja naročnikov Roksal">
+          ${ROKSAL_REVIEWS.map((rv) => ` <blockquote class="cp-review"> <p>»${esc(rv.quote)}«</p> <footer><b>${esc(rv.who)}</b> · <span>${esc(rv.where)}</span></footer> </blockquote> `).join('')}
+        </div>
+        `}
+      </div>
+    </div>
+    ${_cpState.submittedInquiry ? '' : `<div class="cp-mobile-sticky cp-mobile-sticky-config" aria-label="Hitri povzetek">
+      <div class="cp-mobile-sticky-meta">
+        <b>${dimsOk ? esc(areaLabel) : 'Vnesite mere'}</b>
+        <span>${dimsOk ? `${est.boards} kos · ${(totalL/1000).toFixed(2).replace('.',',')} m` : 'Korak ' + step + ' / 4'}</span>
+      </div>
+      ${step < 4
+        ? `<button type="button" class="btn primary" id="cp-step-next-mobile">Naprej →</button>`
+        : (submitStep === 1
+          ? `<button type="button" class="btn primary" id="cp-step-next-mobile">Preglej →</button>`
+          : `<button type="button" class="btn primary" id="cp-submit-inq-mobile" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''}>${_cpState.submitting ? 'Pošiljanje…' : 'Pošlji →'}</button>`)}
+    </div>`}`;
+}
+async function renderCp3D() {
+  const token = ++_cp3dRenderToken;
+  const canvas = document.getElementById('cp-3d-canvas');
+  const fallback = document.getElementById('cp-3d-fallback');
+  if (!canvas) return;
+  try {
+    const { wpcFenceGeometry } = await import('./wpcfence.js');
+    const { renderModel, makeCamera, modelBBox } = await import('./model3d.js');
+    if (token !== _cp3dRenderToken) return;
+    const canvas2 = document.getElementById('cp-3d-canvas');
+    const fallback2 = document.getElementById('cp-3d-fallback');
+    if (!canvas2) return;
+    const st = _cpState;
+    const catIsFence = isFenceCategory(st.category);
+    if (!catIsFence) {
+      if (fallback2) { fallback2.style.display = 'flex'; fallback2.textContent = '3D predogled je trenutno na voljo za ograje. Za to kategorijo uporabite 2D predogled ali Studio.'; }
+      canvas2.style.display = 'none';
+      return;
+    }
+    const L = Math.max(500, +st.lengthMm || 5000);
+    const W = Math.max(400, +st.widthOrHeightMm || 1800);
+    const shape = String(st.shape || 'I').toUpperCase();
+    const sideB = Math.max(500, +st.sideBMm || 3600);
+    const sideC = Math.max(500, +st.sideCMm || L);
+    const terrainMode = (st.terrain === 'steps') ? 'step' : 'follow';
+    const slopePct = (deltaMm, segLen) => (segLen > 0 && (st.terrain === 'slope' || st.terrain === 'steps')) ? (Math.max(0, +deltaMm || 0) / segLen) * 100 : 0;
+    const dA = Math.max(0, +st.terrainDeltaMm || 0);
+    const dB = Math.max(0, +st.terrainDeltaBMm || 0);
+    const dC = Math.max(0, +st.terrainDeltaCMm || 0);
+    const segH = [Math.max(0,+st.segHeightMm||0), Math.max(0,+st.segHeightBMm||0), Math.max(0,+st.segHeightCMm||0)];
+    const segBC = [Math.max(0,Math.round(+st.segBayCountA||0)), Math.max(0,Math.round(+st.segBayCountB||0)), Math.max(0,Math.round(+st.segBayCountC||0))];
+    const segBW = [st.segBayWidthsA, st.segBayWidthsB, st.segBayWidthsC];
+    const segBase = (len, idx, angle) => {
+      const o = { length: len, angle, slope: +slopePct([dA,dB,dC][idx] || 0, len).toFixed(3), mode: terrainMode };
+      if (segH[idx] >= 400) o.height = Math.round(segH[idx]);
+      if (Array.isArray(segBW[idx]) && segBW[idx].length) o.bayWidths = segBW[idx].map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0).slice(0,60);
+      else if (segBC[idx] >= 1) o.bayCount = segBC[idx];
+      return o;
+    };
+    const segments = shape === 'U'
+      ? [segBase(L, 0, 90), segBase(sideB, 1, 90), segBase(sideC, 2, 0)]
+      : shape === 'L'
+        ? [segBase(L, 0, 90), segBase(sideB, 1, 0)]
+        : [segBase(L, 0, 0)];
+
+    const info = fenceSegmentsInfo(st);
+    const gateSeg = info.gateSeg;
+    const segLenForGate = Math.max(500, Number(segments[gateSeg]?.length) || L);
+    const gateW = Math.max(600, Math.min(segLenForGate - 200, Number(st.gateWidthMm) || 1000));
+    const segInfoForGate = info.segs[gateSeg] || info.segs[0] || { bays: 1, bayW: info.spacing, len: segLenForGate };
+    const nBaysForGate = Math.max(1, segInfoForGate.bays || 1);
+    // widths from fenceSegmentsInfo already sum to usable (gate-aware)
+    const widthsForGate = (Array.isArray(segInfoForGate.bayWidths) && segInfoForGate.bayWidths.length === nBaysForGate)
+      ? segInfoForGate.bayWidths.slice()
+      : Array.from({ length: nBaysForGate }, () => Math.max(1, (segInfoForGate.usableLen || (segLenForGate - gateW))) / nBaysForGate);
+    const boundariesForGate = [0];
+    for (let k=0;k<nBaysForGate;k++) boundariesForGate.push(boundariesForGate[k] + (widthsForGate[k] || 0));
+    let gatePos = Math.max(100, Math.round((segLenForGate - gateW) / 2));
+    if (Number.isFinite(+st.gateBayIndex) && +st.gateBayIndex >= 0) {
+      const k = Math.max(0, Math.min(nBaysForGate, Math.round(+st.gateBayIndex)));
+      const bayPos = Math.round(boundariesForGate[k] || 0);
+      gatePos = Math.max(100, Math.min(Math.max(100, segLenForGate - gateW - 100), bayPos));
+    }
+    const gatesBase = st.hasGate && segLenForGate >= gateW + 200
+      ? [{ segment: gateSeg, pos: gatePos, width: gateW, type: st.gateType === 'drive' ? 'drive' : 'walk', hinge: st.gateHinge === 'right' ? 'right' : 'left' }]
+      : [];
+
+    const isVert = st.category === 'fence-vert' || st.profileId === 'wc-polna-100' || st.category === 'carport';
+    const mountMap = { concrete: 'ground', plate: 'slab', existing: 'ground' };
+    const mount = mountMap[String(st.mountType || '')] || 'ground';
+
+    const buildElements = (gateOpenDeg = 28) => {
+      const gates = gatesBase.map(g => ({ ...g, openDeg: gateOpenDeg }));
+      const geom = wpcFenceGeometry({
+        name: 'Konfigurator 3D',
+        segments,
+        gates,
+        height: W,
+        existingPosts: !!st.existingPosts || String(st.mountType || '') === 'existing',
+        postProfile: 'wc-alu-steber-60',
+        postSpacingMax: info.spacing,
+        mount,
+        boardProfile: st.profileId || (isVert ? 'wc-polna-100' : 'wc-romb-67x26'),
+        wpcColor: st.wpcColor || 'amazon-wood',
+        boardDir: isVert ? 'vertical' : 'horizontal',
+        gap: st.category === 'carport' ? 12 : 5,
+        handrail: st.category !== 'carport',
+        handrailProfile: 'wc-rocaj-92x45',
+      });
+      return (geom && geom.model) || [];
+    };
+    let elements = buildElements(gatesBase.length ? 0 : 28);
+    if (!elements.length) throw new Error('no model');
+
+    const box = modelBBox(elements);
+    const minx = box?.minx ?? 0, maxx = box?.maxx ?? L, miny = box?.miny ?? 0, maxy = box?.maxy ?? 200, minz = box?.minz ?? 0, maxz = box?.maxz ?? W;
+    const center = { x: (minx + maxx) / 2, y: (miny + maxy) / 2, z: (minz + maxz) / 2 };
+    const size = Math.max(maxx - minx, maxy - miny, maxz - minz, 1000);
+    const baseDist = Math.max(3000, Math.hypot((box?.w ?? (maxx-minx)), (box?.h ?? (maxy-miny)), (maxz - minz)) * 2.4);
+
+    const draw = (az, elv, distMul) => {
+      const c = document.getElementById('cp-3d-canvas');
+      if (!c) return;
+      const rect = c.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const cw = Math.max(320, Math.round((rect.width || 600) * dpr));
+      const ch = Math.max(260, Math.round((rect.height || 280) * dpr));
+      if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+      const ctx = c.getContext('2d');
+      if (!ctx) return;
+      const cam = makeCamera({ az, el: elv, dist: baseDist * distMul, target: center, f: 2200 });
+      ctx.clearRect(0, 0, cw, ch);
+      renderModel(ctx, cw, ch, { elements, cam, hidden: new Set(), selected: null, highlight: [], explode: 0, grid: true, sky: ['#dbe7f3', '#f4f6fa'], shadows: false, gridCenter: { x: center.x, y: center.y }, center });
+    };
+
+    const az0 = Number.isFinite(_cp3dCam.az) ? _cp3dCam.az : 35;
+    const el0 = Number.isFinite(_cp3dCam.el) ? _cp3dCam.el : 28;
+    const dm0 = Number.isFinite(_cp3dCam.distMul) ? _cp3dCam.distMul : 1.0;
+    let az = az0, elv = el0, distMul = dm0;
+    draw(az, elv, distMul);
+    // B2 fine: subtle gate-leaf opening animation (shows 3D leaf geometry)
+    if (gatesBase.length > 0) {
+      const start = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      const dur = 900;
+      const step = (nowTs) => {
+        if (token !== _cp3dRenderToken) return;
+        const now = Number.isFinite(nowTs) ? nowTs : ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now());
+        const t = Math.min(1, (now - start) / dur);
+        const ease = 1 - Math.pow(1 - t, 3);
+        elements = buildElements(ease * 28);
+        draw(az, elv, distMul);
+        if (t < 1 && typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(step);
+      };
+      if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(step);
+    }
+
+    let dragging = false, lastX = 0, lastY = 0;
+    canvas2.onpointerdown = (ev) => { dragging = true; lastX = ev.clientX; lastY = ev.clientY; canvas2.setPointerCapture?.(ev.pointerId); canvas2.style.cursor = 'grabbing'; };
+    canvas2.onpointermove = (ev) => {
+      if (!dragging) return;
+      const dx = ev.clientX - lastX;
+      const dy = ev.clientY - lastY;
+      lastX = ev.clientX; lastY = ev.clientY;
+      az += dx * 0.5;
+      elv = Math.max(5, Math.min(80, elv - dy * 0.3));
+      _cp3dCam = { az, el: elv, distMul };
+      draw(az, elv, distMul);
+    };
+    const stopDrag = (ev) => { dragging = false; canvas2.style.cursor = 'grab'; try { canvas2.releasePointerCapture?.(ev.pointerId); } catch {} };
+    canvas2.onpointerup = stopDrag;
+    canvas2.onpointerleave = stopDrag;
+    canvas2.onpointercancel = stopDrag;
+    canvas2.onwheel = (ev) => { ev.preventDefault(); distMul = Math.max(0.45, Math.min(4.5, distMul + (ev.deltaY > 0 ? 0.12 : -0.12))); _cp3dCam = { az, el: elv, distMul }; draw(az, elv, distMul); };
+  } catch (err) {
+    const fallback3 = document.getElementById('cp-3d-fallback');
+    const canvas3 = document.getElementById('cp-3d-canvas');
+    if (fallback3) { fallback3.style.display = 'flex'; fallback3.textContent = '3D predogled trenutno ni na voljo. Uporabite 2D predogled.'; }
+    if (canvas3) canvas3.style.display = 'none';
+    console.warn('cp3d:', err);
+  }
+}
+
 function renderCustomerPortal() {
   const host = el('customer-portal');
   if (!host) return;
@@ -2472,7 +3927,9 @@ function renderCustomerPortal() {
           <a href="/izris/${esc(cat.slug)}" class="cp-tab ${_cpState.tab === 'config' ? 'active' : ''}" data-cp-tab="config" ${_cpState.tab === 'config' ? 'aria-current="page"' : ''}>Izris konstrukcije</a>
           <a href="/ponudba" class="cp-tab ${_cpState.tab === 'quote' ? 'active' : ''}" data-cp-tab="quote" ${_cpState.tab === 'quote' ? 'aria-current="page"' : ''}>Moja ponudba</a>
           <a href="/projekti" class="cp-tab ${_cpState.tab === 'my' ? 'active' : ''}" data-cp-tab="my" ${_cpState.tab === 'my' ? 'aria-current="page"' : ''}>Moji projekti${gIdent?.email ? ' ✓' : ''}</a>
+          <button type="button" class="cp-tab" id="cp-help-btn" aria-label="Odpri pomoč">? Pomoč</button>
           <a href="tel:+38664123020" class="cp-top-phone" aria-label="Pokličite svetovanje Roksal 064 123 020">📞 064 123 020</a>
+          ${(() => { const s = getPortalSession(); const staff = (s && (s.portal === 'pisarna' || s.portal === 'monter')) ? s : _serverStaffSession; return (staff && (staff.portal === 'pisarna' || staff.portal === 'monter' || staff.role === 'pisarna' || staff.role === 'monter')) ? `<button type="button" class="btn small" id="cp-open-staff" title="Odpri notranji portal">${(staff.portal === 'monter' || staff.role === 'monter') ? '← Monter' : '← Pisarna'}</button>` : ''; })()}
           ${gIdent?.email ? `
             <span class="google-verified-pill" id="cp-header-user" title="Prijavljeni z Googlom">✓ ${esc(gIdent.email)}</span>
             <button type="button" class="btn small" id="cp-logout-btn">Odjava</button>
@@ -2482,150 +3939,7 @@ function renderCustomerPortal() {
 
       <div class="cp-body">
         ${_cpState.tab === 'stairs' ? renderStairsInquiryHTML() : _cpState.tab === 'not-found' ? renderUnknownCategoryHTML(_cpState.unknownCategorySlug) : _cpState.tab === 'home' ? renderPromoHomeHTML() : _cpState.tab === 'quote' || _cpState.tab === 'my' ? '' : `
-            <div class="cp-grid">
-              <div class="cp-form-card">
-                <h1 style="margin:0 0 6px;font-size:21px">Hitri izris konstrukcije WoodCore® — ponudba v 1–2 delovnih dneh</h1>
-                <p class="muted" style="margin-top:0">Izpolnite en obrazec v štirih sklopih: konstrukcija, mere, profil in odtenek. Obrazec je na eni strani, zato lahko sproti pregledate izris in prilagodite svoje izbire. Vaše podatke prejme naša pisarna v Kranju za pripravo osebne ponudbe z optimalnim razrezom.</p>
-
-                <div class="cp-step-label">1. Vrsta konstrukcije</div>
-                <div class="cp-cats" role="radiogroup" aria-label="Vrsta konstrukcije">
-                  ${CP_CATEGORIES.map((c) => `<a href="/izris/${esc(c.slug)}" class="cp-cat-btn ${c.id === _cpState.category ? 'active' : ''}" data-cp-cat="${c.id}">${esc(c.label)}</a>`).join('')}
-                </div>
-
-                ${isFenceCategory(_cpState.category) ? `<div class="cp-step-label" style="margin-top:12px">2. Oblika in obvezne mere postavitve</div><div class="cp-shapes" role="radiogroup" aria-label="Oblika ograje">${CP_SHAPES.map((sh) => `<button type="button" class="cp-shape-btn ${(_cpState.shape || 'I') === sh.id ? 'active' : ''}" data-cp-shape="${sh.id}" aria-pressed="${(_cpState.shape || 'I') === sh.id ? 'true' : 'false'}">${sh.icon}<span><b>${esc(sh.label)}</b><small>${esc(sh.sub)}</small></span></button>`).join('')}</div>` : `<div class="cp-step-label" style="margin-top:12px">2. Vpišite približne mere konstrukcije (obvezno)</div>`}
-
-                <div class="cp-dim-presets">
-                  <span class="muted">Hitra izbira okvirnih mer:</span>
-                  ${(cat.presets || [[4000, 3000], [6000, 3600]]).map(([pL, pW]) => `<button type="button" class="cp-preset-chip ${+_cpState.lengthMm === pL && +_cpState.widthOrHeightMm === pW ? 'active' : ''}" data-cp-preset="${pL}x${pW}">${(pL / 1000).toFixed(1).replace('.', ',')} × ${(pW / 1000).toFixed(1).replace('.', ',')} m</button>`).join('')}
-                </div>
-
-                <div class="row" style="gap:10px;margin-top:8px;flex-wrap:wrap">
-                  <label class="grow" for="cp-len">${isFenceCategory(_cpState.category) && (_cpState.shape === 'L' || _cpState.shape === 'U') ? 'Stranica A (mm) *' : 'Dolžina (mm) *'} ${+_cpState.lengthMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.lengthMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
-                    <input id="cp-len" type="number" required min="300" max="100000" step="100" value="${esc(_cpState.lengthMm)}" placeholder="npr. ${cat.defL} (${(cat.defL / 1000).toFixed(1).replace('.', ',')} m)" aria-describedby="cp-err-len">
-                    <span class="cp-field-err" id="cp-err-len" role="alert" aria-live="polite"></span>
-                  </label>
-                  <label class="grow" for="cp-side-b"${isFenceCategory(_cpState.category) && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'}>Stranica B (mm) * ${+_cpState.sideBMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideBMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
-                    <input id="cp-side-b"${isFenceCategory(_cpState.category) && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'} type="number" required min="300" max="100000" step="100" value="${esc(_cpState.sideBMm)}" placeholder="npr. 3600 (3,6 m)" aria-describedby="cp-err-side-b">
-                    <span class="cp-field-err" id="cp-err-side-b" role="alert" aria-live="polite"></span>
-                  </label>
-                  <label class="grow" for="cp-side-c"${isFenceCategory(_cpState.category) && _cpState.shape === 'U' ? '' : ' hidden'}>Stranica C (mm) * ${+_cpState.sideCMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideCMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
-                    <input id="cp-side-c"${isFenceCategory(_cpState.category) && _cpState.shape === 'U' ? '' : ' hidden'} type="number" required min="300" max="100000" step="100" value="${esc(_cpState.sideCMm)}" placeholder="npr. 5000 (5,0 m)" aria-describedby="cp-err-side-c">
-                    <span class="cp-field-err" id="cp-err-side-c" role="alert" aria-live="polite"></span>
-                  </label>
-                  <label class="grow" for="cp-dim2">${esc(cat.dim2)} * ${+_cpState.widthOrHeightMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.widthOrHeightMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
-                    <input id="cp-dim2" type="number" required min="300" max="50000" step="50" value="${esc(_cpState.widthOrHeightMm)}" placeholder="npr. ${cat.defW} (${(cat.defW / 1000).toFixed(1).replace('.', ',')} m)" aria-describedby="cp-err-dim2">
-                    <span class="cp-field-err" id="cp-err-dim2" role="alert" aria-live="polite"></span>
-                  </label>
-                </div>
-
-                ${isFenceCategory(_cpState.category) ? `<div class="row" style="gap:12px;margin-top:8px;align-items:center;flex-wrap:wrap"><label class="chk-inline" for="cp-has-gate"><input type="checkbox" id="cp-has-gate" ${_cpState.hasGate ? 'checked' : ''}> 🚪 Vključi prehodna vrata v ograji</label>${_cpState.hasGate ? `<label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px" for="cp-gate-width">Širina vrat (mm) <input id="cp-gate-width" type="number" min="600" max="4000" step="50" value="${_cpState.gateWidthMm || 1000}" style="width:96px"></label>` : ''}</div>` : ''}
-
-                <div class="cp-step-label" style="margin-top:12px">3. Izbira WoodCore® profila in teksture</div>
-                <div class="cp-prof-cards" role="radiogroup" aria-label="Vizualna izbira WoodCore profila">
-                  ${cat.profiles.map((pid) => { const info = profileShortDesc(pid); return `<button type="button" class="cp-prof-card ${pid === _cpState.profileId ? 'active' : ''}" data-cp-prof="${esc(pid)}" aria-pressed="${pid === _cpState.profileId ? 'true' : 'false'}"><div class="cp-prof-svg">${buildProfileThumbSVG(pid, col)}</div><div class="cp-prof-meta"><b>${esc(info.badge)}</b><span>${esc(info.sub)}</span></div></button>`; }).join('')}
-                </div>
-                ${_cpState.category === 'deck' ? `
-                  <div class="cp-step-label" style="margin-top:12px">Površina deske WoodCore® <small class="muted" style="font-weight:400;font-size:12px">— izberite, katera stran deske 150 × 25 mm bo vidna; količina desk je pri obeh straneh enaka</small></div>
-                  <div class="cp-surface-cards" role="radiogroup" aria-label="Površina deske WoodCore">
-                    ${cpSurfacesForProfile(_cpState.profileId).map((s) => `<button type="button" class="cp-surface-card ${s.id === _cpState.surface ? 'active' : ''}" data-cp-surface="${s.id}" role="radio" aria-checked="${s.id === _cpState.surface ? 'true' : 'false'}"><b>${esc(s.label)}</b><small>${esc(s.sub)}</small></button>`).join('')}
-                  </div>
-                ` : ''}
-                <div class="sr-only">
-                  <label for="cp-profile">WoodCore® profil
-                    <select id="cp-profile" aria-label="WoodCore profil">
-                      ${cat.profiles.map((pid) => { const p = profileById(pid) || { name: pid }; return `<option value="${esc(pid)}" ${pid === _cpState.profileId ? 'selected' : ''}>${esc(p.name)}</option>`; }).join('')}
-                    </select>
-                  </label>
-                </div>
-
-              <div style="margin-top:12px">
-                  <span style="font-size:12.5px;font-weight:600;display:block;margin-bottom:6px">4. Barvni odtenek WoodCore®: <b>${esc(col.name)}</b> <span class="muted" style="font-weight:400">(${esc(col.family)})</span></span>
-                  <div class="cp-swatches cp-swatches-labeled">
-                    ${WOODCORE_COLORS.filter((c) => !c.fenceOnly || _cpState.profileId === 'wc-polna-100').map((c) => `<button type="button" class="cp-swatch-tile ${c.id === _cpState.wpcColor ? 'active' : ''}" data-cp-col="${c.id}" aria-pressed="${c.id === _cpState.wpcColor ? 'true' : 'false'}" aria-label="Odtenek ${esc(c.name)}"><span class="cp-swatch" style="background-color:${c.hex};background-image:url('${c.tex || c.photo}')"></span><small>${esc(c.name)}</small></button>`).join('')}
-                  </div>
-              </div>
-
-              <div class="row" style="gap:14px;margin-top:12px;flex-wrap:wrap">
-                ${isFenceCategory(_cpState.category) ? `<label class="chk-inline" for="cp-existing-posts"><input type="checkbox" id="cp-existing-posts" ${_cpState.existingPosts ? 'checked' : ''}> Imam že obstoječe stebričke (samo menjava desk)</label>` : ''}
-                <label class="chk-inline" for="cp-want-montage"><input type="checkbox" id="cp-want-montage" ${_cpState.wantMontage ? 'checked' : ''}> Želim ponudbo z montažo Roksal</label>
-                <label class="chk-inline" for="cp-want-sample"><input type="checkbox" id="cp-want-sample" ${_cpState.wantSample ? 'checked' : ''}> Želim vzorec izbrane barve po pošti</label>
-              </div>
-              ${_cpState.wantSample ? `<div style="margin-top:8px"><label for="cp-sample-addr" style="display:block;font-size:12.5px">Naslov za pošiljanje vzorca WoodCore® (ulica, poštna št. in kraj)<input id="cp-sample-addr" autocomplete="street-address" required aria-required="true" aria-describedby="cp-err-sample-addr" value="${esc(_cpState.draftSampleAddr || _cpState.sampleAddr || '')}" placeholder="npr. Prešernova 12, 4000 Kranj"></label><small id="cp-err-sample-addr" class="field-error" hidden></small></div>` : ''}
-
-              <hr style="border:none;border-top:1px solid var(--v2-line,#e2e8f0);margin:14px 0">
-              <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap">
-                <b style="font-size:13px">Kam vam pošljemo osebno ponudbo v 1–2 delovnih dneh?</b>
-                ${gIdent?.email ? `<span class="google-verified-pill" id="cp-google-pill">✓ Preverjen Google račun: <b>${esc(gIdent.email)}</b></span>` : (_googleConfigured ? `<button type="button" class="btn small google-sso-btn" id="cp-google-fill">${GOOGLE_G_SVG} <span>Izpolni z Googlom (1 klik)</span></button>` : '')}
-              </div>
-              <div class="row" style="gap:10px;flex-wrap:wrap">
-                <label class="grow" for="cp-name">Ime in priimek * <input id="cp-name" required autocomplete="name" value="${esc(prefillName)}" placeholder="npr. Maja Novak" aria-describedby="cp-err-name"><span class="cp-field-err" id="cp-err-name" role="alert" aria-live="polite"></span></label>
-                <label class="grow" for="cp-phone">Telefon * <input id="cp-phone" type="tel" required autocomplete="tel" value="${esc(_cpState.draftPhone)}" placeholder="npr. 041 123 456" aria-describedby="cp-err-phone"><span class="cp-field-err" id="cp-err-phone" role="alert" aria-live="polite"></span></label>
-              </div>
-              <div class="row" style="gap:10px;margin-top:8px;flex-wrap:wrap">
-                <label class="grow" for="cp-email">E-pošta <input id="cp-email" type="email" autocomplete="email" value="${esc(prefillEmail)}" ${gIdent?.email ? 'readonly' : ''} placeholder="ime@primer.si" aria-describedby="cp-err-email"><span class="cp-field-err" id="cp-err-email" role="alert" aria-live="polite"></span></label>
-                <label class="grow" for="cp-loc">Kraj objekta <input id="cp-loc" autocomplete="address-level2" value="${esc(_cpState.draftLoc)}" placeholder="npr. Kranj / Ljubljana"></label>
-              </div>
-              <label style="display:block;margin-top:8px" for="cp-note">Opomba ali želje (izbirno)
-                <textarea id="cp-note" rows="2" placeholder="npr. Podlaga je betonska plošča, dostop z dvorišča, ogled v salonu ...">${esc(_cpState.draftNote)}</textarea>
-              </label>
-              <div class="cp-photo-upload-row" style="margin-top:10px">
-                <label class="cp-photo-upload-lbl" for="cp-site-photo">
-                  <b>Fotografija lokacije / obstoječih stebričkov</b> <span class="muted">(neobvezno – za natančnejšo fotomontažo v Kranju)</span>
-                  <input id="cp-site-photo" type="file" accept="image/*" aria-label="Priloži fotografijo lokacije">
-                </label>
-                ${_cpState.sitePhotoDataUrl ? ` <div class="cp-photo-preview" id="cp-site-photo-preview"> <img src="${esc(_cpState.sitePhotoDataUrl)}" alt="Priložena fotografija objekta"> <span>✓ Priložena fotografija (${esc(_cpState.sitePhotoName || 'slika objekta')})</span> <button type="button" class="btn small" id="cp-clear-photo" aria-label="Odstrani priloženo fotografijo">✕ Odstrani</button> </div> ` : ''}
-              </div>
-              <div class="cp-consent-box">
-                <label class="chk-inline cp-consent-lbl" for="cp-consent-privacy">
-                  <input type="checkbox" id="cp-consent-privacy" required ${_cpState.consentPrivacy ? 'checked' : ''}>
-                  <span>Soglašam z obdelavo osebnih podatkov${_cpState.sitePhotoDataUrl ? ' in priložene fotografije objekta' : ''} za pripravo osebne ponudbe ter pošiljanje vzorcev skladno z <a href="https://roksal.com/pravno-obvestilo/" id="cp-open-privacy" target="_blank" rel="noopener">Varstvom osebnih podatkov (ZVOP-2 / GDPR)</a> in <a href="https://roksal.com/splosni-pogoji/" target="_blank" rel="noopener">Splošnimi pogoji</a> podjetja ROKSAL d.o.o. *</span>
-                </label>
-              </div>
-              <div class="pa-err" id="cp-err" ${_cpState.submitErrorMsg ? '' : 'hidden'} style="margin-top:8px">
-                ${_cpState.submitErrorMsg ? ` <div><b>${esc(_cpState.submitErrorMsg)}</b></div> ${_cpState.submitFailed ? `<div style="margin-top:4px;font-size:12.5px">Preverite povezavo in kliknite <b>Poskusi znova</b> ali pokličite Pisarno Kranj na <a href="tel:+38664123020"><b>064 123 020</b></a> (<a href="mailto:info@roksal.com">info@roksal.com</a>).</div>` : ''} ` : ''}
-              </div>
-              <div class="row" style="margin-top:12px;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                <button type="button" class="btn small" id="cp-save-design" title="Shrani konfiguracijo v ta brskalnik brez osebnih podatkov">💾 Shrani zasnovo</button>
-                <button type="button" class="btn small" id="cp-copy-design-link" title="Kopira povezavo samo z nastavitvami konstrukcije, brez osebnih podatkov">🔗 Deli konfiguracijo</button>
-                <button type="button" class="btn small" id="cp-print-spec" title="Natisni ali shrani tehnični povzetek izrisa brez cen">Tehnični list izrisa</button>
-                <button type="button" class="btn primary big" id="cp-submit-inq" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''}>${_cpState.submitting ? 'Pošiljanje v Pisarno Kranj …' : (_cpState.submittedInquiry ? 'Povpraševanje je že oddano ✓' : (_cpState.submitFailed ? 'Poskusi znova →' : 'Pošlji povpraševanje za brezplačno ponudbo →'))}</button>
-              </div>
-              ${_cpState.submittedInquiry ? `<div class="cp-success-box" id="cp-success-box" role="status" aria-live="polite"> <b>✓ Povpraševanje ${esc(_cpState.submittedInquiry.id)} je potrjeno v Pisarni Roksal Kranj!</b> <div>Hvala, ${esc(_cpState.submittedInquiry.customerName)}. Naša ekipa bo izračunala optimalen razrez in vam v 1–2 delovnih dneh poslala uradno ponudbo${_cpState.submittedInquiry.wantSample ? ' ter odposlala vzorec izbrane barve' : ''}${_cpState.submittedInquiry.hasSitePhoto || _cpState.submittedInquiry.sitePhotoDataUrl ? ' in pripravila fotomontažo na vaši fotografiji' : ''}.</div> <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"> <a href="/ponudba/${encodeURIComponent(_cpState.submittedInquiry.id)}" class="btn small" id="cp-track-submitted">Spremljaj status (${esc(_cpState.submittedInquiry.id)})</a> <button type="button" class="btn small" id="cp-print-spec-done">Natisni povzetek</button> </div> </div>` : ''}
-            </div>
-
-
-            <div class="cp-preview-card">
-              <h2>Živi predogled konstrukcije</h2>
-              ${buildLiveWoodCoreSVG(_cpState)}
-              <div class="cp-kpis" id="cp-kpis">
-                <div><span>Površina / obseg</span><b>${+_cpState.lengthMm >= 300 && +_cpState.widthOrHeightMm >= 300 ? `${est.areaM2} m²` : 'Vpišite mere'}</b></div>
-                <div><span>Št. WoodCore® desk</span><b>${+_cpState.lengthMm >= 300 && +_cpState.widthOrHeightMm >= 300 ? `${est.boards} kos` : 'Po meri'}</b></div>
-                <div><span>Sestava sistema</span><b>${esc(est.specLabel)}</b></div>
-              </div>
-              <fieldset class="cp-delivery">
-                <legend>Kako želite prejeti naročilo?</legend>
-                <label class="chk-inline" for="cp-del-drug"><input type="radio" id="cp-del-drug" name="cp-delivery" value="delivery" data-cp-delivery ${_cpState.delivery !== 'pickup' ? 'checked' : ''}> Dostava po Sloveniji</label>
-                <label class="chk-inline" for="cp-del-pickup"><input type="radio" id="cp-del-pickup" name="cp-delivery" value="pickup" data-cp-delivery ${_cpState.delivery === 'pickup' ? 'checked' : ''}> Osebni prevzem v salonu Kranj</label>
-              </fieldset>
-              <div class="cp-quote-note">
-                <b>Osebna ponudba v 1–2 delovnih dneh:</b> končni znesek je odvisen od podlage in optimalnega razreza palic brez nepotrebnega odpada — natančen izračun pripravi svetovalec v Kranju.
-              </div>
-              <div class="cp-trust-badges" aria-label="Roksal zagotovila">
-                <span><b>20 let</b> na trgu</span>
-                <span><b>15 let</b> garancije</span>
-                <span><b>Več kot 9.000</b> strank</span>
-                <span><b>Salon Kranj</b></span>
-              </div>
-              <ul class="cp-perks">
-                <li>✓ <b>15-letna garancija WoodCore®</b> (lesni kompozit s HDPE vezivom, brez trščic in barvanja)</li>
-                <li>✓ Optimalen izkoristek palic <b>4,0 m + 2,2 m</b> (terase) oz. <b>5,8 m</b> z notranjo ALU ojačitvijo (Romb / Kubo)</li>
-                <li>✓ Ogled vzorcev v živo: <b>Savska Loka 21, 4000 Kranj</b> · Terase <b>064 123 020</b> · Ograje/fasade <b>064 123 030</b></li>
-              </ul>
-              <div class="cp-reviews" aria-label="Mnenja naročnikov Roksal">
-                ${ROKSAL_REVIEWS.map((rv) => ` <blockquote class="cp-review"> <p>»${esc(rv.quote)}«</p> <footer><b>${esc(rv.who)}</b> · <span>${esc(rv.where)}</span></footer> </blockquote> `).join('')}
-              </div>
-            </div>
-            </div>
+            ${renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmail})}
         `}
         ${_cpState.tab === 'quote' ? (() => {
           const tr = _cpState.trackedInquiry;
@@ -2635,8 +3949,8 @@ function renderCustomerPortal() {
           const step4 = tr && (tr.hasWorkOrder || ['v izvedbi', 'zaključeno'].includes(stLower));
           return `
           <div class="cp-quote-box">
-            <h1 style="margin:0 0 8px;font-size:22px">Odprite osebno ponudbo ali preverite status povpraševanja</h1>
-            <p class="muted">Vpišite kodo ponudbe (<code>sh-...</code> / povezavo <code>#share=...</code>) za ogled ponudbe, njeno potrditev in podatke za plačilo are — ali kodo povpraševanja (<code>POV-...</code>) za sledenje statusu.</p>
+            <h1 style="margin:0 0 8px;font-size:22px">Odprite osebno ponudbo ali preverite status povpraševanja <button type="button" class="help-q" data-help-id="portals-overview" aria-label="Pomoč: ponudba in sledenje" title="Pomoč">?</button></h1>
+            <p class="muted">Vpišite kodo ponudbe (<code>sh-...</code> / povezavo <code>#share=...</code>) za ogled ponudbe, njeno potrditev in podatke za plačilo are — ali kodo povpraševanja (<code>POV-...</code>) za sledenje statusu. <button type="button" class="help-q" data-help-id="trouble-sync" aria-label="Pomoč: sledenje in sinhronizacija" title="Pomoč">?</button></p>
             <div class="row" style="gap:8px;max-width:600px;margin-top:12px">
               <label for="cp-quote-input" class="sr-only">Koda ponudbe ali povpraševanja</label>
               <input id="cp-quote-input" class="grow" value="${esc(_cpState.quoteCode)}" placeholder="Koda ponudbe (sh-...) ali povpraševanja (POV-...)">
@@ -2676,7 +3990,7 @@ function renderCustomerPortal() {
         })() : ''}
         ${_cpState.tab === 'my' ? `
           <div class="cp-quote-box" id="cp-my-box">
-            <h1 style="margin:0 0 8px;font-size:22px">Moji projekti, povpraševanja in ponudbe</h1>
+            <h1 style="margin:0 0 8px;font-size:22px">Moji projekti, povpraševanja in ponudbe <button type="button" class="help-q" data-help-id="portals-overview" aria-label="Pomoč: moji projekti" title="Pomoč">?</button></h1>
             ${(() => { const saved = getSavedCustomerDesigns(); return `<section class="cp-saved-designs" aria-labelledby="cp-saved-designs-title"><h2 id="cp-saved-designs-title" style="font-size:17px">Moje shranjene zasnove (${saved.length})</h2>${saved.length ? saved.map((item) => `<div class="office-inq-row" style="margin:8px 0"><div><b>${esc(item.name || 'WPC zasnova')}</b><div class="muted">Shranjeno v tem brskalniku · brez osebnih podatkov</div></div><div class="row" style="gap:6px"><a class="btn small" href="${esc(item.url)}">Odpri</a><button type="button" class="btn small" data-share-saved-design="${esc(item.id)}">Deli</button><button type="button" class="btn small danger" data-delete-saved-design="${esc(item.id)}">Izbriši</button></div></div>`).join('') : '<p class="muted">Zasnovo lahko shranite tukaj in jo odprete tudi po zaprtju zavihka. Shrani se samo konfiguracija, ne osebni podatki.</p>'}</section>`; })()}
             ${!gIdent?.email ? `
               ${_googleConfigured ? `
@@ -2717,16 +4031,22 @@ function renderCustomerPortal() {
               `).join('') : '<div class="muted" style="font-size:13px">Ni še povezanih ponudb za ta e-naslov.</div>'}
 
               <h3 style="margin:18px 0 6px;font-size:15px">Oddana povpraševanja (${_myItemsCache.inquiries.length})</h3>
-              ${_myItemsCache.inquiries.length ? _myItemsCache.inquiries.map((inq) => `
+              ${_myItemsCache.inquiries.length ? _myItemsCache.inquiries.map((inq) => {
+                const inqCat = findCategoryByIdOrSlug(inq.category) || CP_CATEGORIES[0];
+                const inqUrl = `/izris/${esc(inqCat.slug)}?${new URLSearchParams({barva:inq.wpcColor||'amazon-wood', l:String(Math.round(+inq.lengthMm||0)||''), w:String(Math.round(+inq.widthOrHeightMm||0)||'')}).toString()}`;
+                return `
                 <div class="office-inq-row" style="margin-bottom:8px">
                   <div>
                     <b><code>${esc(inq.id)}</code> · ${esc(inq.categoryLabel || inq.category)}</b> · <span class="wc-status-pill ${inq.status === 'novo' ? 'warn' : 'ok'}">${esc(inq.status || 'novo')}</span>
                     ${inq.wantSample ? `<span class="wc-status-pill ${inq.sampleSentAt ? 'ok' : 'warn'}">${inq.sampleSentAt ? '✓ Vzorec poslan' : 'Vzorec naročen'}</span>` : ''}
                     <div class="muted">${Math.round(inq.lengthMm)} × ${Math.round(inq.widthOrHeightMm)} mm · barva: <b>${esc(inq.wpcColor)}</b></div>
                   </div>
-                  ${inq.linkedShareId ? `<button type="button" class="btn small" data-open-my-quote="${esc(inq.linkedShareId)}">Odpri ponudbo →</button>` : ''}
-                </div>
-              `).join('') : '<div class="muted" style="font-size:13px">Še nimate oddanih povpraševanj.</div>'}
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <a href="${inqUrl}" class="btn small" data-cp-open-inq-config="${esc(inqCat.slug)}" data-inq-l="${esc(String(Math.round(+inq.lengthMm||0)||''))}" data-inq-w="${esc(String(Math.round(+inq.widthOrHeightMm||0)||''))}" data-inq-color="${esc(inq.wpcColor||'amazon-wood')}" data-inq-shape="${esc(inq.shape||'I')}" data-inq-cat="${esc(inqCat.id)}">Uredi v konfiguratorju</a>
+                    ${inq.linkedShareId ? `<button type="button" class="btn small" data-open-my-quote="${esc(inq.linkedShareId)}">Odpri ponudbo →</button>` : ''}
+                  </div>
+                </div>`;
+              }).join('') : '<div class="muted" style="font-size:13px">Še nimate oddanih povpraševanj.</div>'}
             `}
           </div>
         ` : ''}
@@ -2764,6 +4084,15 @@ function renderCustomerPortal() {
     pushCustomerUrl('/izris/' + cat.slug);
     renderCustomerPortal();
   });
+  el('cp-hero-resume')?.addEventListener('click', (ev) => {
+    if (!isPlainLeftClick(ev)) return;
+    ev.preventDefault();
+    const d = cpLoadDraft();
+    if (d) { cpApplyDraft(d); _cpState._resumeDismissed = true; _cpState.tab = 'config'; }
+    else { _cpState.tab = 'config'; }
+    pushCustomerUrl('/izris/' + ((findCategoryByIdOrSlug(_cpState.category)||CP_CATEGORIES[0]).slug));
+    renderCustomerPortal();
+  });
   el('cp-hero-samples')?.addEventListener('click', (ev) => {
     if (!isPlainLeftClick(ev)) return;
     ev.preventDefault();
@@ -2784,8 +4113,7 @@ function renderCustomerPortal() {
     saveCustomerDraft();
     const next = findCategoryByIdOrSlug(b.dataset.promoCat);
     if (next) {
-      _cpState.category = next.id;
-      _cpState.profileId = next.profiles[0];
+      cpSwitchCategory(next);
       pushCustomerUrl('/izris/' + next.slug);
     }
     _cpState.tab = 'config';
@@ -2795,10 +4123,9 @@ function renderCustomerPortal() {
     if (!isPlainLeftClick(ev)) return;
     ev.preventDefault();
     saveCustomerDraft();
-    _cpState.wpcColor = b.dataset.promoSampleCol || 'amazon-wood';
-    _cpState.wantSample = true;
-    _cpState.tab = 'config';
-    pushCustomerUrl("/izris/" + cat.slug + "?barva=" + encodeURIComponent(_cpState.wpcColor) + "&vzorec=1");
+    const sampleCat = findCategoryByIdOrSlug(b.dataset.promoSampleCat) || CP_CATEGORIES[0];
+    cpSwitchCategory(sampleCat, { keepColor: b.dataset.promoSampleCol || 'amazon-wood', wantSample: true });
+    pushCustomerUrl("/izris/" + sampleCat.slug + "?barva=" + encodeURIComponent(_cpState.wpcColor) + "&vzorec=1");
     renderCustomerPortal();
   }));
   host.querySelectorAll('#cp-footer-portal').forEach((lnk) => lnk.addEventListener('click', (ev) => {
@@ -2845,6 +4172,21 @@ function renderCustomerPortal() {
     renderCustomerPortal();
   });
   el('cp-logout-btn')?.addEventListener('click', () => logoutPortalSession());
+  el('cp-help-btn')?.addEventListener('click', () => {
+    if (typeof window !== 'undefined' && window.__ROKSAL_OPEN_HELP_CENTER__) window.__ROKSAL_OPEN_HELP_CENTER__();
+    else window.__ROKSAL_OPEN_HELP__?.('start-first-project');
+  });
+  el('cp-open-staff')?.addEventListener('click', async () => {
+    const s = getPortalSession();
+    const staff = (s && (s.portal === 'pisarna' || s.portal === 'monter' || s.role === 'pisarna' || s.role === 'monter')) ? s : _serverStaffSession;
+    if (staff?.portal === 'monter' || staff?.role === 'monter') {
+      _serverStaffSession = null;
+      await enterInstallerPortal({ name: staff.name || 'Monter', email: staff.email || '', sub: staff.sub || '', provider: staff.provider || 'pin' });
+      return;
+    }
+    _serverStaffSession = null;
+    await enterOfficePortal({ name: staff?.name || 'Pisarna Kranj', email: staff?.email || '', sub: staff?.sub || '', provider: staff?.provider || 'password' });
+  });
   el('cp-google-fill')?.addEventListener('click', () => startGoogleOAuth('stranka', '/izris/' + cat.slug));
   el('cp-my-google-btn')?.addEventListener('click', () => {
     _cpState.tab = 'my';
@@ -2854,6 +4196,22 @@ function renderCustomerPortal() {
   host.querySelectorAll('[data-open-my-quote]').forEach((b) => b.addEventListener('click', () => {
     openQuoteByCodeOrToken(b.dataset.openMyQuote);
   }));
+  host.querySelectorAll('[data-cp-open-inq-config]').forEach((a) => a.addEventListener('click', (ev) => {
+    if (!isPlainLeftClick(ev)) return;
+    ev.preventDefault();
+    saveCustomerDraft();
+    const cat = findCategoryByIdOrSlug(a.dataset.inqCat || a.dataset.cpOpenInqConfig);
+    if (cat) { _cpState.category = cat.id; _cpState.profileId = cat.profiles[0]; }
+    const l = +a.dataset.inqL; const w = +a.dataset.inqW;
+    if (l >= 300) _cpState.lengthMm = Math.round(l);
+    if (w >= 300) _cpState.widthOrHeightMm = Math.round(w);
+    if (a.dataset.inqColor) _cpState.wpcColor = a.dataset.inqColor;
+    if (a.dataset.inqShape) _cpState.shape = a.dataset.inqShape;
+    _cpState.tab = 'config';
+    _cpState.wizardStep = 3;
+    pushCustomerUrl('/izris/' + ((cat||CP_CATEGORIES[0]).slug));
+    renderCustomerPortal();
+  }));
   el('cp-open-quote-btn')?.addEventListener('click', () => openQuoteByCodeOrToken(el('cp-quote-input')?.value || ''));
 
   host.querySelectorAll('[data-cp-cat]').forEach((b) => b.addEventListener('click', (ev) => {
@@ -2862,41 +4220,48 @@ function renderCustomerPortal() {
     saveCustomerDraft();
     const next = findCategoryByIdOrSlug(b.dataset.cpCat);
     if (!next) return;
-    _cpState.category = next.id;
-    _cpState.profileId = next.profiles[0];
+    if (next.id !== _cpState.category) cpSwitchCategory(next);
+    else { _cpState.wizardStep = 1; _cpState.submitStep = 1; }
     pushCustomerUrl('/izris/' + next.slug);
     renderCustomerPortal();
   }));
   host.querySelectorAll('[data-cp-preset]').forEach((b) => b.addEventListener('click', () => {
+    cpUndoPush();
     saveCustomerDraft();
     const [pL, pW] = String(b.dataset.cpPreset || '').split('x').map(Number);
     if (pL >= 300 && pW >= 300) {
       _cpState.lengthMm = pL;
       _cpState.widthOrHeightMm = pW;
-      if (isFenceCategory(_cpState.category) && !_cpState.sideBMm && (_cpState.shape === 'L' || _cpState.shape === 'U')) _cpState.sideBMm = 3600;
-      if (isFenceCategory(_cpState.category) && !_cpState.sideCMm && _cpState.shape === 'U') _cpState.sideCMm = pL;
       _cpState.submitErrorMsg = '';
       _cpState.submitFailed = false;
       renderCustomerPortal();
     }
   }));
   host.querySelectorAll('[data-cp-shape]').forEach((b) => b.addEventListener('click', () => {
+    cpUndoPush();
     _cpState.shape = b.dataset.cpShape || 'I';
+    const maxSeg = _cpState.shape === 'U' ? 2 : (_cpState.shape === 'L' ? 1 : 0);
+    if ((+_cpState.gateSegment || 0) > maxSeg) { _cpState.gateSegment = 0; _cpState.gateBayIndex = -1; _cpState.hasGate = false; }
+    if (maxSeg < 2) { _cpState.segBayWidthsC = null; _cpState.segBayCountC = 0; _cpState.segHeightCMm = 0; _cpState.terrainDeltaCMm = 0; }
+    if (maxSeg < 1) { _cpState.segBayWidthsB = null; _cpState.segBayCountB = 0; _cpState.segHeightBMm = 0; _cpState.terrainDeltaBMm = 0; }
     saveCustomerDraft();
     renderCustomerPortal();
   }));
   host.querySelectorAll('[data-cp-prof]').forEach((b) => b.addEventListener('click', () => {
+    cpUndoPush();
     _cpState.profileId = b.dataset.cpProf;
     normalizeCpSurface(); // površina izbrane družine profila (gladko samo pri RUSTIC)
     saveCustomerDraft();
     renderCustomerPortal();
   }));
   host.querySelectorAll('[data-cp-col]').forEach((b) => b.addEventListener('click', () => {
+    cpUndoPush();
     _cpState.wpcColor = b.dataset.cpCol;
     saveCustomerDraft();
     renderCustomerPortal();
   }));
   host.querySelectorAll('[data-cp-surface]').forEach((b) => b.addEventListener('click', () => {
+    cpUndoPush();
     _cpState.surface = b.dataset.cpSurface;
     saveCustomerDraft();
     renderCustomerPortal();
@@ -2942,14 +4307,20 @@ function renderCustomerPortal() {
     const next = el(target);
     if (next) next.focus({ preventScroll: true });
   };
-  el('cp-len')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.lengthMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-len'); });
-  el('cp-side-b')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.sideBMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-side-b'); });
-  el('cp-side-c')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.sideCMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-side-c'); });
-  el('cp-dim2')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.widthOrHeightMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-dim2'); });
-  el('cp-has-gate')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.hasGate = !!e.target.checked; rerenderKeepFocus('cp-has-gate'); });
-  el('cp-gate-width')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.gateWidthMm = Math.max(600, Math.min(4000, +e.target.value || 1000)); rerenderKeepFocus('cp-gate-width'); });
+  el('cp-len')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.lengthMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-len'); });
+  el('cp-side-b')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.sideBMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-side-b'); });
+  el('cp-side-c')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.sideCMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-side-c'); });
+  el('cp-dim2')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.widthOrHeightMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-dim2'); });
+  el('cp-has-gate')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.hasGate = !!e.target.checked; rerenderKeepFocus('cp-has-gate'); });
+  el('cp-editor-gate-on')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.hasGate = !!e.target.checked; saveCustomerDraft(); rerenderKeepFocus('cp-editor-gate-on'); });
+  el('cp-gate-width')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.gateWidthMm = Math.max(600, Math.min(4000, +e.target.value || 1000)); rerenderKeepFocus('cp-gate-width'); });
+  el('cp-editor-gate-width')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateWidthMm = Math.max(600, Math.min(4000, +e.target.value || 1000)); saveCustomerDraft(); rerenderKeepFocus('cp-editor-gate-width'); });
+  el('cp-gate-type')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateType = e.target.value === 'drive' ? 'drive' : 'walk'; saveCustomerDraft(); rerenderKeepFocus('cp-gate-type'); });
+  el('cp-gate-hinge')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateHinge = e.target.value === 'right' ? 'right' : 'left'; saveCustomerDraft(); rerenderKeepFocus('cp-gate-hinge'); });
+  el('cp-editor-gate-type')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateType = e.target.value === 'drive' ? 'drive' : 'walk'; saveCustomerDraft(); rerenderKeepFocus('cp-editor-gate-type'); });
+  el('cp-editor-gate-hinge')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.gateHinge = e.target.value === 'right' ? 'right' : 'left'; saveCustomerDraft(); rerenderKeepFocus('cp-editor-gate-hinge'); });
   el('cp-profile')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.profileId = e.target.value; rerenderKeepFocus('cp-profile'); });
-  el('cp-existing-posts')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.existingPosts = !!e.target.checked; rerenderKeepFocus('cp-existing-posts'); });
+  el('cp-existing-posts')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.existingPosts = !!e.target.checked; rerenderKeepFocus('cp-existing-posts'); });
   el('cp-want-montage')?.addEventListener('change', (e) => { _cpState.wantMontage = !!e.target.checked; saveCustomerDraft(); });
   el('cp-want-sample')?.addEventListener('change', (e) => { saveCustomerDraft(); _cpState.wantSample = !!e.target.checked; rerenderKeepFocus('cp-want-sample'); });
   el('cp-consent-privacy')?.addEventListener('change', (e) => { _cpState.consentPrivacy = !!e.target.checked; saveCustomerDraft(); });
@@ -3000,6 +4371,459 @@ function renderCustomerPortal() {
     });
   });
 
+  // A1-C3: wizard / preview / BOM / undo / resume
+  host.querySelectorAll('[data-cp-step]').forEach((b) => b.addEventListener('click', () => {
+    saveCustomerDraft();
+    const target = Math.min(4, Math.max(1, Number(b.dataset.cpStep || 1)));
+    if (target === 4 && (!cpDimsComplete(_cpState) || (_cpState.wantSample && !String(_cpState.draftSampleAddr || '').trim()))) {
+      _cpState.wizardStep = 3;
+      _cpState.submitErrorMsg = 'Najprej vpišite vse mere' + (_cpState.wantSample ? ' in naslov za vzorec.' : '.');
+      renderCustomerPortal();
+      return;
+    }
+    _cpState.wizardStep = target;
+    renderCustomerPortal();
+  }));
+  el('cp-step-next-mobile')?.addEventListener('click', () => el('cp-step-next')?.click());
+  el('cp-submit-inq-mobile')?.addEventListener('click', () => el('cp-submit-inq')?.click());
+
+  // Point 5: canvas-first "Napredni urejevalnik"
+  el('cp-editor-toggle')?.addEventListener('click', () => {
+    saveCustomerDraft();
+    _cpState.editorMode = !_cpState.editorMode;
+    if (!_cpState.editorMode) _cpState._editorTool = '';
+    renderCustomerPortal();
+  });
+  host.querySelectorAll('[data-cp-editor-seg]').forEach((btn) => btn.addEventListener('click', () => {
+    const idx = Math.max(0, Number(btn.dataset.cpEditorSeg || 0));
+    _cpState._editorSeg = idx;
+    const scrollY = window.scrollY;
+    saveCustomerDraft();
+    renderCustomerPortal();
+    window.scrollTo(0, scrollY);
+    // po renderju odpri izbrani segment (če smo na koraku 3)
+    setTimeout(() => {
+      const segs = [...document.querySelectorAll('.cp-seg-advanced')];
+      const target = segs[idx];
+      if (target) { target.open = true; target.scrollIntoView?.({behavior:'smooth', block:'nearest'}); }
+    }, 40);
+  }));
+  host.querySelectorAll('[data-cp-tool]').forEach((btn) => btn.addEventListener('click', () => {
+    const tool = btn.dataset.cpTool;
+    const segIdx = Math.min(2, Math.max(0, Number(_cpState._editorSeg || 0)));
+    const dimId = segIdx === 2 ? 'cp-side-c' : (segIdx === 1 ? 'cp-side-b' : 'cp-len');
+    const focusEl = (id) => { const n = el(id); if (n) { n.scrollIntoView?.({behavior:'smooth', block:'center'}); n.focus?.({preventScroll:true}); return true; } return false; };
+    const scrollTo = (sel) => { const n = document.querySelector(sel); if (n) { n.scrollIntoView?.({behavior:'smooth', block:'center'}); const inp = n.matches('input,select,textarea,button') ? n : n.querySelector('input,select,textarea,button'); inp?.focus?.({preventScroll:true}); return true; } return false; };
+    _cpState._editorTool = (tool === 'reset') ? '' : tool;
+    if (tool === 'reset') { el('cp-reset-config')?.click(); return; }
+    const targetStep = (tool === 'terrain' || tool === 'posts') ? 2 : 3;
+    const stepChanged = (_cpState.wizardStep || 1) !== targetStep;
+    if (stepChanged) _cpState.wizardStep = targetStep;
+    if (tool === 'gate' && !_cpState.hasGate) _cpState.hasGate = true;
+    const scrollY = window.scrollY;
+    saveCustomerDraft();
+    renderCustomerPortal();
+    if (!stepChanged) window.scrollTo(0, scrollY);
+    const afterRender = () => {
+      if (tool === 'dims') { if (!focusEl('cp-editor-seg-len')) { if (!focusEl(dimId)) focusEl('cp-len'); } return; }
+      if (tool === 'gate') { if (!focusEl('cp-editor-gate-width')) focusEl('cp-gate-width'); return; }
+      if (tool === 'fields') {
+        const segs = [...document.querySelectorAll('.cp-seg-advanced')];
+        const target = segs[segIdx] || segs[0];
+        if (target) { target.open = true; target.scrollIntoView?.({behavior:'smooth', block:'center'}); const inp = target.querySelector('input,select,button'); if (inp) inp.focus?.({preventScroll:true}); }
+        return;
+      }
+      if (tool === 'terrain') { if (!scrollTo('[data-cp-terrain]')) scrollTo('#cp-terrain-delta'); return; }
+      if (tool === 'posts') { if (!focusEl('cp-post-spacing')) scrollTo('[data-cp-mount]'); return; }
+    };
+    setTimeout(afterRender, 60);
+  }));
+  el('cp-step-next')?.addEventListener('click', () => {
+    saveCustomerDraft();
+    const setFieldErr = (fieldId, msg = '') => { const errEl = el('cp-err-' + fieldId.replace('cp-', '')); if (errEl) { errEl.textContent = msg; errEl.hidden = !msg; } const inp = el(fieldId); if (inp) { if (msg) inp.setAttribute('aria-invalid','true'); else inp.removeAttribute('aria-invalid'); } };
+    const isFence = isFenceCategory(_cpState.category);
+    const shape = isFence ? (_cpState.shape || 'I') : 'I';
+    const readLen = () => Number((el('cp-len')?.value ?? _cpState.lengthMm) || 0);
+    const readDim2 = () => Number((el('cp-dim2')?.value ?? _cpState.widthOrHeightMm) || 0);
+    const readSideB = () => isFence && (shape === 'L' || shape === 'U') ? Number((el('cp-side-b')?.value ?? _cpState.sideBMm) || 0) : 0;
+    const readSideC = () => isFence && shape === 'U' ? Number((el('cp-side-c')?.value ?? _cpState.sideCMm) || 0) : 0;
+    const validateDims = () => {
+      const errs = {};
+      const lengthMm = readLen();
+      const widthOrHeightMm = readDim2();
+      const sideBMm = readSideB();
+      const sideCMm = readSideC();
+      if (!lengthMm || lengthMm < 300) errs['cp-len'] = 'Vpišite dolžino (najmanj 300 mm).';
+      if (!widthOrHeightMm || widthOrHeightMm < 300) errs['cp-dim2'] = 'Vpišite širino/višino (najmanj 300 mm).';
+      if (isFence && (shape === 'L' || shape === 'U') && (!sideBMm || sideBMm < 300)) errs['cp-side-b'] = 'Vpišite stranico B (najmanj 300 mm).';
+      if (isFence && shape === 'U' && (!sideCMm || sideCMm < 300)) errs['cp-side-c'] = 'Vpišite stranico C (najmanj 300 mm).';
+      return errs;
+    };
+
+    // A5: step 4 first click validates contact and shows confirmation
+    if (_cpState.wizardStep === 4 && (_cpState.submitStep || 1) === 1) {
+      const customerName = (el('cp-name')?.value || '').trim();
+      const phone = (el('cp-phone')?.value || '').trim();
+      const email = (el('cp-email')?.value || '').trim();
+      ['cp-name','cp-phone','cp-email','cp-len','cp-dim2','cp-side-b','cp-side-c','cp-sample-addr'].forEach((id)=>setFieldErr(id,''));
+      const errs = validateDims();
+      if (!customerName) errs['cp-name'] = 'Vpišite ime in priimek.';
+      if (!phone || phone.replace(/\D/g,'').length < 6) errs['cp-phone'] = 'Vpišite telefonsko številko (vsaj 6 števk).';
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errs['cp-email'] = 'E-poštni naslov ni videti pravilen.';
+      if (_cpState.wantSample && !((el('cp-sample-addr')?.value || _cpState.draftSampleAddr || '').trim())) errs['cp-sample-addr'] = 'Vpišite naslov za pošiljanje vzorca.';
+      const badIds = Object.keys(errs);
+      if (badIds.length) {
+        _cpState.submitErrorMsg = 'Preverite označena polja.';
+        _cpState.submitStep = 1;
+        // skoči na korak, kjer je prvo polje
+        const firstBad = badIds[0];
+        if (['cp-len','cp-dim2','cp-side-b','cp-side-c','cp-gate-width'].includes(firstBad)) _cpState.wizardStep = 3;
+        else _cpState.wizardStep = 4;
+        renderCustomerPortal();
+        // po renderju ponovno prikaži VSE napake (render jih počisti)
+        for (const [id,msg] of Object.entries(errs)) {
+          const errEl = el('cp-err-' + id.replace('cp-', ''));
+          if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
+          const inp = el(id);
+          if (inp) inp.setAttribute('aria-invalid','true');
+        }
+        const focusId = badIds.find((id) => el(id));
+        if (focusId) el(focusId)?.focus?.({preventScroll:false});
+        return;
+      }
+      _cpState.submitErrorMsg = '';
+      _cpState.draftName = customerName; _cpState.draftPhone = phone; _cpState.draftEmail = email;
+      _cpState.draftLoc = (el('cp-loc')?.value || '').trim();
+      _cpState.draftNote = (el('cp-note')?.value || '').trim();
+      if (el('cp-sample-addr')) _cpState.draftSampleAddr = (el('cp-sample-addr')?.value || '').trim();
+      _cpState.submitStep = 2;
+      saveCustomerDraft();
+      renderCustomerPortal();
+      return;
+    }
+    // Step 3 -> 4: validate dimensions and sample address before advancing
+    if (_cpState.wizardStep === 3) {
+      const errs = validateDims();
+      if (_cpState.wantSample && !((el('cp-sample-addr')?.value || _cpState.draftSampleAddr || '').trim())) errs['cp-sample-addr'] = 'Vpišite naslov za pošiljanje vzorca.';
+      const badIds = Object.keys(errs);
+      if (badIds.length) {
+        ['cp-len','cp-dim2','cp-side-b','cp-side-c','cp-sample-addr'].forEach((id)=>setFieldErr(id,''));
+        for (const [id,msg] of Object.entries(errs)) setFieldErr(id,msg);
+        const firstBad = badIds[0];
+        const inp = el(firstBad);
+        if (inp) { inp.scrollIntoView?.({ behavior:'smooth', block:'center' }); inp.focus?.({preventScroll:true}); }
+        return;
+      }
+      // persist valid dimensions
+      _cpState.lengthMm = Math.round(readLen());
+      _cpState.widthOrHeightMm = Math.round(readDim2());
+      if (isFence && (shape === 'L' || shape === 'U')) _cpState.sideBMm = Math.round(readSideB());
+      if (isFence && shape === 'U') _cpState.sideCMm = Math.round(readSideC());
+      if (el('cp-sample-addr')) _cpState.draftSampleAddr = (el('cp-sample-addr').value || '').trim();
+    }
+    _cpState.wizardStep = Math.min(4, (_cpState.wizardStep || 1) + 1);
+    renderCustomerPortal();
+  });
+  el('cp-step-prev')?.addEventListener('click', () => {
+    if (_cpState.wizardStep === 4 && (_cpState.submitStep || 1) === 2) { _cpState.submitStep = 1; saveCustomerDraft(); renderCustomerPortal(); return; }
+    _cpState.wizardStep = Math.max(1, (_cpState.wizardStep || 1) - 1);
+    saveCustomerDraft();
+    renderCustomerPortal();
+  });
+  el('cp-submit-back')?.addEventListener('click', () => { _cpState.submitStep = 1; saveCustomerDraft(); renderCustomerPortal(); });
+  host.querySelectorAll('[id="cp-reset-config"]').forEach((b) => b.addEventListener('click', () => {
+    if (confirm('Ponastavim konfiguracijo na začetne vrednosti? (kontaktni podatki ostanejo)')) {
+      const keep = {draftName:_cpState.draftName,draftPhone:_cpState.draftPhone,draftEmail:_cpState.draftEmail,draftLoc:_cpState.draftLoc,draftSampleAddr:_cpState.draftSampleAddr,draftNote:_cpState.draftNote,category:_cpState.category,tab:_cpState.tab};
+      cpResetConfig();
+      Object.assign(_cpState, keep);
+      _cpState.wizardStep = 1;
+      _cpState.submitStep = 1;
+      renderCustomerPortal();
+      cpSaveDraft();
+      try { sessionStorage.setItem(CP_DRAFT_KEY, JSON.stringify({ ..._cpState, sitePhotoDataUrl: '', tab: '', _undo: [], _redo: [] })); } catch (e) { /* tiho */ }
+    }
+  }));
+  el('cp-undo')?.addEventListener('click', () => { if (cpUndo()) { renderCustomerPortal(); saveCustomerDraft(); } });
+  el('cp-redo')?.addEventListener('click', () => { if (cpRedo()) { renderCustomerPortal(); saveCustomerDraft(); } });
+  el('cp-undo-toolbar')?.addEventListener('click', () => { if (cpUndo()) { renderCustomerPortal(); saveCustomerDraft(); } });
+  el('cp-redo-toolbar')?.addEventListener('click', () => { if (cpRedo()) { renderCustomerPortal(); saveCustomerDraft(); } });
+  el('cp-bom-toggle')?.addEventListener('click', () => { _cpState.showBom = !_cpState.showBom; renderCustomerPortal(); });
+  el('cp-bom-toggle-preview')?.addEventListener('click', () => { _cpState.showBom = !_cpState.showBom; renderCustomerPortal(); });
+  el('cp-resume-draft')?.addEventListener('click', () => { const d = cpLoadDraft(); if (d) { cpApplyDraft(d); _cpState._resumeDismissed = true; _cpState.tab = 'config'; saveCustomerDraft(); renderCustomerPortal(); toast('Osnutek naložen.'); } });
+  el('cp-dismiss-resume')?.addEventListener('click', () => { _cpState._resumeDismissed = true; renderCustomerPortal(); });
+  host.querySelectorAll('[data-cp-viewmode]').forEach((b) => b.addEventListener('click', () => { _cpState.previewMode = b.dataset.cpViewmode || '2d'; renderCustomerPortal(); }));
+  el('cp-3d-to-2d')?.addEventListener('click', () => { _cpState.previewMode = '2d'; renderCustomerPortal(); });
+  if (_cpState.previewMode === '3d') { void renderCp3D(); }
+  host.querySelectorAll('[data-cp-mount]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.mountType = b.dataset.cpMount; if (_cpState.mountType === 'existing') _cpState.existingPosts = true; saveCustomerDraft(); renderCustomerPortal(); }));
+  host.querySelectorAll('[data-cp-posttype]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.postType = b.dataset.cpPosttype; saveCustomerDraft(); renderCustomerPortal(); }));
+
+  el('cp-post-spacing')?.addEventListener('change', (e) => {
+    cpUndoPush();
+    _cpState.postSpacingMm = Math.max(1200, Math.min(2400, Math.round(+e.target.value || 1800)));
+    saveCustomerDraft();
+    renderCustomerPortal();
+  });
+  host.querySelectorAll('[data-cp-terrain]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.terrain = b.dataset.cpTerrain; if (_cpState.terrain === 'flat') _cpState.terrainDeltaMm = 0; saveCustomerDraft(); renderCustomerPortal(); }));
+
+  host.querySelectorAll('[data-cp-select-seg]').forEach((b) => b.addEventListener('click', (e) => {
+    e.preventDefault?.();
+    e.stopPropagation?.();
+    const seg = Math.max(0, Math.min(2, Number(b.getAttribute('data-cp-select-seg') || 0)));
+    _cpState._editorSeg = seg;
+    if (_cpState.editorMode) _cpState._editorTool = 'fields';
+    const scrollY = window.scrollY;
+    saveCustomerDraft();
+    renderCustomerPortal();
+    window.scrollTo(0, scrollY);
+    if (_cpState.editorMode) {
+      setTimeout(() => {
+        const segs = [...document.querySelectorAll('.cp-seg-advanced')];
+        const target = segs[seg];
+        if (target) target.open = true;
+      }, 40);
+    }
+  }));
+  host.querySelectorAll('[data-cp-bay]').forEach((b) => b.addEventListener('click', () => {
+    const idx = Number(b.getAttribute('data-cp-bay'));
+    const seg = Number(b.getAttribute('data-cp-seg') || 0);
+    if (!Number.isFinite(idx)) return;
+    const inEditor = !!_cpState.editorMode;
+    const tool = _cpState._editorTool || '';
+    // V editor načinu: samo orodje "Vrata" postavlja/premika vrata; druga orodja izberejo segment/polje.
+    if (inEditor && tool !== 'gate') {
+      _cpState._editorSeg = Math.max(0, Math.min(2, seg));
+      if (!tool) _cpState._editorTool = 'fields';
+      const scrollY = window.scrollY;
+      saveCustomerDraft();
+      renderCustomerPortal();
+      window.scrollTo(0, scrollY);
+      setTimeout(() => {
+        const segs = [...document.querySelectorAll('.cp-seg-advanced')];
+        const target = segs[Math.max(0, Math.min(2, seg))];
+        if (target) { target.open = true; target.scrollIntoView?.({behavior:'smooth', block:'nearest'}); }
+      }, 40);
+      const segName = String.fromCharCode(65 + Math.max(0, Math.min(2, seg)));
+      toast(`Izbrano: stranica ${segName}, P${idx+1}. Za vrata izberi orodje Vrata.`);
+      return;
+    }
+    cpUndoPush();
+    _cpState._editorSeg = Math.max(0, Math.min(2, seg));
+    if (inEditor) _cpState._editorTool = 'gate';
+    const same = _cpState.hasGate && Math.round(+_cpState.gateBayIndex) === idx && Math.round(+_cpState.gateSegment || 0) === seg;
+    if (!same) {
+      _cpState.hasGate = true; _cpState.gateBayIndex = idx; _cpState.gateSegment = Math.max(0, Math.min(2, seg));
+      _cpState.wizardStep = Math.max(_cpState.wizardStep||1, 3);
+      const segName = String.fromCharCode(65 + Math.max(0, Math.min(2, seg)));
+      toast((String(_cpState.shape || 'I') === 'I') ? `Vrata postavljena na polje P${idx+1}.` : `Vrata: stranica ${segName}, polje P${idx+1}.`);
+    } else {
+      _cpState.hasGate = false; _cpState.gateBayIndex = -1; _cpState.gateSegment = 0;
+      toast('Vrata odstranjena.');
+    }
+    saveCustomerDraft();
+    renderCustomerPortal();
+  }));
+
+  const segLenKeys = ['lengthMm','sideBMm','sideCMm'];
+  const segHKeys = ['segHeightMm','segHeightBMm','segHeightCMm'];
+  const segBCKeys = ['segBayCountA','segBayCountB','segBayCountC'];
+  host.querySelectorAll('[data-cp-seg-len]').forEach((inp) => inp.addEventListener('change', (e) => {
+    cpUndoPush();
+    const idx = Math.max(0, Math.min(2, Math.round(+inp.dataset.cpSegLen || 0)));
+    const k = segLenKeys[idx];
+    const v = Math.max(300, Math.min(100000, Math.round(+e.target.value || 0)));
+    _cpState[k] = v;
+    saveCustomerDraft(); renderCustomerPortal();
+  }));
+  host.querySelectorAll('[data-cp-seg-height]').forEach((inp) => inp.addEventListener('change', (e) => {
+    cpUndoPush();
+    const idx = Math.max(0, Math.min(2, Math.round(+inp.dataset.cpSegHeight || 0)));
+    const k = segHKeys[idx];
+    const raw = Math.round(+e.target.value || 0);
+    const globalH = Math.max(300, +_cpState.widthOrHeightMm || 1800);
+    _cpState[k] = (raw >= 400 && Math.abs(raw - globalH) > 1) ? Math.max(400, Math.min(4000, raw)) : 0;
+    saveCustomerDraft(); renderCustomerPortal();
+  }));
+  host.querySelectorAll('[data-cp-baycount]').forEach((inp) => inp.addEventListener('change', (e) => {
+    cpUndoPush();
+    const idx = Math.max(0, Math.min(2, Math.round(+inp.dataset.cpBaycount || 0)));
+    const k = segBCKeys[idx];
+    _cpState[k] = Math.max(1, Math.min(60, Math.round(+e.target.value || 1)));
+    const bwKeys2 = ['segBayWidthsA','segBayWidthsB','segBayWidthsC'];
+    _cpState[bwKeys2[idx]] = null; // reset custom widths when count changes
+    saveCustomerDraft(); renderCustomerPortal();
+  }));
+  host.querySelectorAll('[data-cp-baycount-delta]').forEach((btn) => btn.addEventListener('click', () => {
+    cpUndoPush();
+    const idx = Math.max(0, Math.min(2, Math.round(+btn.dataset.cpBaycountDelta || 0)));
+    const delta = Math.round(+btn.dataset.delta || 0);
+    const k = segBCKeys[idx];
+    const infoSeg = fenceSegmentsInfo(_cpState);
+    const seg = infoSeg.segs[idx];
+    const cur = Math.max(1, seg ? seg.bays : (+_cpState[k] || 1));
+    _cpState[k] = Math.max(1, Math.min(60, cur + delta));
+    const bwKeys2 = ['segBayWidthsA','segBayWidthsB','segBayWidthsC'];
+    _cpState[bwKeys2[idx]] = null; // reset custom widths when count changes
+    saveCustomerDraft(); renderCustomerPortal();
+  }));
+  host.querySelectorAll('[data-cp-seg-reset]').forEach((btn) => btn.addEventListener('click', () => {
+    cpUndoPush();
+    const idx = Math.max(0, Math.min(2, Math.round(+btn.dataset.cpSegReset || 0)));
+    _cpState[segHKeys[idx]] = 0;
+    _cpState[segBCKeys[idx]] = 0;
+    const bwKeys = ['segBayWidthsA','segBayWidthsB','segBayWidthsC'];
+    _cpState[bwKeys[idx]] = null;
+    saveCustomerDraft(); renderCustomerPortal();
+  }));
+
+  const bwKeys = ['segBayWidthsA','segBayWidthsB','segBayWidthsC'];
+  host.querySelectorAll('[data-cp-baywidth]').forEach((inp) => inp.addEventListener('change', (e) => {
+    cpUndoPush();
+    const segIdx = Math.max(0, Math.min(2, Math.round(+inp.dataset.cpBaywidth || 0)));
+    const bayIdx = Math.max(0, Math.min(59, Math.round(+inp.dataset.cpBaywidthIdx || 0)));
+    const infoSeg = fenceSegmentsInfo(_cpState);
+    const seg = infoSeg.segs[segIdx];
+    if (!seg) return;
+    const widths = Array.from({length: seg.bays}, (_, i) => (seg.bayWidths && seg.bayWidths[i]) ? Math.round(seg.bayWidths[i]) : Math.round(seg.bayW));
+    widths[bayIdx] = Math.max(200, Math.min(10000, Math.round(+e.target.value || widths[bayIdx] || 1000)));
+    _cpState[bwKeys[segIdx]] = widths;
+    _cpState[segBCKeys[segIdx]] = widths.length;
+    saveCustomerDraft(); renderCustomerPortal();
+  }));
+  host.querySelectorAll('[data-cp-baywidths-equal]').forEach((btn) => btn.addEventListener('click', () => {
+    cpUndoPush();
+    const segIdx = Math.max(0, Math.min(2, Math.round(+btn.dataset.cpBaywidthsEqual || 0)));
+    _cpState[bwKeys[segIdx]] = null;
+    saveCustomerDraft(); renderCustomerPortal();
+  }));
+
+  // B2: drag post boundary on SVG to resize adjacent fields
+  host.querySelectorAll('[data-cp-boundary-seg]').forEach((handle) => {
+    handle.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      cpUndoPush();
+      const segIdx = Math.max(0, Math.min(2, Math.round(+handle.dataset.cpBoundarySeg || 0)));
+      const leftLocal = Math.max(0, Math.round(+handle.dataset.cpBoundaryLeft || 0));
+      const segX0 = +handle.dataset.cpBoundaryX0 || 0;
+      const segWpx = +handle.dataset.cpBoundaryW || 1;
+      const segLenMm = +handle.dataset.cpBoundaryLen || 1;
+      const infoSeg = fenceSegmentsInfo(_cpState);
+      const seg = infoSeg.segs[segIdx];
+      if (!seg) return;
+      const widths = Array.from({length: seg.bays}, (_, i) => (seg.bayWidths && seg.bayWidths[i]) ? Math.round(seg.bayWidths[i]) : Math.round(seg.bayW));
+      const startX = ev.clientX;
+      const startWidths = widths.slice();
+      const pxPerMm = segWpx / Math.max(1, segLenMm);
+      const svg = handle.closest('svg');
+      const svgRect = svg ? svg.getBoundingClientRect() : null;
+      const svgScale = svgRect ? (400 / Math.max(1, svgRect.width)) : 1;
+      const onMove = (mv) => {
+        const dxPx = (mv.clientX - startX) * svgScale;
+        const dMm = dxPx / Math.max(0.001, pxPerMm);
+        const next = startWidths.slice();
+        const a = leftLocal;
+        const b = leftLocal + 1;
+        if (b >= next.length) return;
+        const sumPair = (startWidths[a] || 0) + (startWidths[b] || 0);
+        let newA = Math.round((startWidths[a] || 0) + dMm);
+        newA = Math.max(200, Math.min(sumPair - 200, newA));
+        next[a] = newA;
+        next[b] = sumPair - newA;
+        const bwKeys2 = ['segBayWidthsA','segBayWidthsB','segBayWidthsC'];
+        const segBCKeys2 = ['segBayCountA','segBayCountB','segBayCountC'];
+        _cpState[bwKeys2[segIdx]] = next;
+        _cpState[segBCKeys2[segIdx]] = next.length;
+        // live width inputs
+        host.querySelectorAll(`[data-cp-baywidth="${segIdx}"]`).forEach((inp) => {
+          const i = Math.round(+inp.dataset.cpBaywidthIdx || 0);
+          if (next[i] != null) inp.value = String(next[i]);
+        });
+        // live handle position
+        const totalMm = next.reduce((acc,v)=>acc+v,0) || segLenMm;
+        let xOffMm = 0;
+        for (let i=0;i<=leftLocal;i++) xOffMm += next[i] || 0;
+        const newHx = segX0 + (xOffMm / Math.max(1,totalMm)) * segWpx;
+        handle.querySelectorAll('line').forEach(line => { line.setAttribute('x1', newHx.toFixed(1)); line.setAttribute('x2', newHx.toFixed(1)); });
+        handle.querySelectorAll('circle').forEach(c => c.setAttribute('cx', newHx.toFixed(1)));
+        handle.querySelectorAll('rect').forEach(r => r.setAttribute('x', (newHx-7).toFixed(1)));
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        saveCustomerDraft();
+        renderCustomerPortal();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+  });
+
+  // B2: drag segment end handle to resize segment length
+  host.querySelectorAll('[data-cp-seg-end]').forEach((handle) => {
+    handle.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      cpUndoPush();
+      const segIdx = Math.max(0, Math.min(2, Math.round(+handle.dataset.cpSegEnd || 0)));
+      const segWpx = +handle.dataset.cpSegEndW || 1;
+      const segLenMm = +handle.dataset.cpSegEndLen || 1;
+      const lenKeys = ['lengthMm', 'sideBMm', 'sideCMm'];
+      const key = lenKeys[segIdx] || 'lengthMm';
+      const startX = ev.clientX;
+      const startLen = Math.max(500, +_cpState[key] || segLenMm || 5000);
+      const pxPerMm = segWpx / Math.max(1, segLenMm);
+      const svg = handle.closest('svg');
+      const svgRect = svg ? svg.getBoundingClientRect() : null;
+      const svgScale = svgRect ? (400 / Math.max(1, svgRect.width)) : 1;
+      const onMove = (mv) => {
+        const dxPx = (mv.clientX - startX) * svgScale;
+        const dMm = dxPx / Math.max(0.001, pxPerMm);
+        const newLen = Math.max(500, Math.min(100000, Math.round(startLen + dMm)));
+        _cpState[key] = newLen;
+        // live length input
+        const inpId = segIdx === 0 ? 'cp-len' : (segIdx === 1 ? 'cp-side-b' : 'cp-side-c');
+        const inp = host.querySelector('#' + inpId);
+        if (inp) inp.value = String(newLen);
+        // live handle position (approximate: scale within original segment box)
+        const newWpx = segWpx * (newLen / Math.max(1, segLenMm));
+        const endX = (+handle.dataset.cpSegEndX || 0) + newWpx;
+        handle.querySelectorAll('line').forEach(line => { line.setAttribute('x1', endX.toFixed(1)); line.setAttribute('x2', endX.toFixed(1)); });
+        handle.querySelectorAll('rect').forEach(r => r.setAttribute('x', (endX-7).toFixed(1)));
+        handle.querySelectorAll('polygon').forEach((p, i) => {
+          const tip = endX + 5;
+          const base = endX - 5;
+          const y0 = i === 0 ? 24 : 198;
+          const y1 = i === 0 ? 28 : 202;
+          const y2 = i === 0 ? 32 : 206;
+          p.setAttribute('points', `${base.toFixed(1)},${y0} ${tip.toFixed(1)},${y1} ${base.toFixed(1)},${y2}`);
+        });
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        saveCustomerDraft();
+        renderCustomerPortal();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+  });
+  el('cp-terrain-delta')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta'); });
+  el('cp-terrain-delta-b')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaBMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta-b'); });
+  el('cp-terrain-delta-c')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.terrainDeltaCMm = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-terrain-delta-c'); });
+  el('cp-editor-seg-len')?.addEventListener('change', (e) => {
+    cpUndoPush();
+    const idx = Math.max(0, Math.min(2, Math.round(+e.target.dataset.cpEditorSegLen || 0)));
+    const keys = ['lengthMm','sideBMm','sideCMm'];
+    const ids = ['cp-len','cp-side-b','cp-side-c'];
+    const val = parseDimInput(e.target.value);
+    _cpState[keys[idx]] = val;
+    const mainEl = el(ids[idx]); if (mainEl) mainEl.value = val === '' ? '' : String(val);
+    saveCustomerDraft();
+    rerenderKeepFocus('cp-editor-seg-len');
+  });
+  el('cp-editor-terrain-delta')?.addEventListener('change', (e) => { cpUndoPush(); const idx = Math.max(0, Math.min(2, Math.round(+e.target.dataset.cpEditorTerrainDelta || 0))); const keys = ['terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm']; _cpState[keys[idx]] = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-editor-terrain-delta'); });
+
   el('cp-submit-inq')?.addEventListener('click', async () => {
     if (_cpState.submitting) return;
     const customerName = (el('cp-name')?.value || '').trim();
@@ -3049,55 +4873,63 @@ function renderCustomerPortal() {
     const _errBox = el('cp-err');
     if (_errBox) { _errBox.hidden = true; _errBox.innerHTML = ''; }
 
+    const jumpToFieldErr = (fieldId, msg) => {
+      const stepFor = ['cp-len','cp-dim2','cp-side-b','cp-side-c','cp-gate-width'].includes(fieldId) ? 3 : 4;
+      if (_cpState.wizardStep !== stepFor || !el(fieldId)) { _cpState.wizardStep = stepFor; _cpState.submitStep = 1; renderCustomerPortal(); }
+      setFieldErr(fieldId, msg);
+      const f = el(fieldId);
+      f?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      f?.focus?.({ preventScroll: true });
+    };
     if (lengthMm < 300 || lengthMm > 100000) {
-      setFieldErr('cp-len', 'Vpišite dolžino v mm (najmanj 300 mm, npr. 5000 za 5 m).');
       showValidationErr('Manjkajo mere: vpišite dolžino v mm (najmanj 300 mm).', 'cp-len');
-      const invalidLength = el('cp-len');
-      invalidLength?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-      invalidLength?.focus?.({ preventScroll: true });
+      jumpToFieldErr('cp-len', 'Vpišite dolžino v mm (najmanj 300 mm, npr. 5000 za 5 m).');
       return;
     }
     if (isFence && (shape === 'L' || shape === 'U') && (sideBMm < 300 || sideBMm > 100000)) {
-      setFieldErr('cp-side-b', 'Vpišite dolžino stranice B v mm (najmanj 300 mm).');
       showValidationErr('Manjkajo mere: vpišite dolžino stranice B v mm (najmanj 300 mm).', 'cp-side-b');
-      el('cp-side-b')?.focus?.();
+      jumpToFieldErr('cp-side-b', 'Vpišite dolžino stranice B v mm (najmanj 300 mm).');
       return;
     }
     if (isFence && shape === 'U' && (sideCMm < 300 || sideCMm > 100000)) {
-      setFieldErr('cp-side-c', 'Vpišite dolžino stranice C v mm (najmanj 300 mm).');
       showValidationErr('Manjkajo mere: vpišite dolžino stranice C v mm (najmanj 300 mm).', 'cp-side-c');
-      el('cp-side-c')?.focus?.();
+      jumpToFieldErr('cp-side-c', 'Vpišite dolžino stranice C v mm (najmanj 300 mm).');
       return;
     }
     if (widthOrHeightMm < 300 || widthOrHeightMm > 50000) {
-      setFieldErr('cp-dim2', `Vpišite polje »${cat.dim2}« v mm (najmanj 300 mm).`);
       showValidationErr('Manjkajo mere: vpišite višino oz. globino v mm (najmanj 300 mm).', 'cp-dim2');
-      el('cp-dim2')?.focus?.();
+      jumpToFieldErr('cp-dim2', `Vpišite polje »${cat.dim2}« v mm (najmanj 300 mm).`);
       return;
     }
     // Per-field validation (contact details)
-    let hasErr = false;
-    if (!customerName) { setFieldErr('cp-name', 'Ime in priimek je obvezen.'); hasErr = true; }
-    const phoneNorm = phone.replace(/\s+/g, '');
     const phoneRe = /^(\+386|0)[1-9][0-9]{7,8}$/;
-    if (!phone) { setFieldErr('cp-phone', 'Telefonska številka je obvezna.'); hasErr = true; }
-    else if (!phoneRe.test(phoneNorm)) { setFieldErr('cp-phone', 'Vpišite veljavno slovensko številko (npr. 041 123 456 ali +386 41 123 456).'); hasErr = true; }
-    const emailVal = (el('cp-email')?.value || '').trim();
-    if (emailVal) {
-      const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-      if (!emailRe.test(emailVal)) { setFieldErr('cp-email', 'Vpišite veljaven e-poštni naslov (npr. ime@primer.si).'); hasErr = true; }
-    }
-    if (_cpState.wantSample && !((el('cp-sample-addr')?.value || _cpState.draftSampleAddr || '').trim())) {
-      setFieldErr('cp-sample-addr', 'Za pošiljanje vzorca vpišite naslov za dostavo.');
-      hasErr = true;
-    }
+    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    const applyContactFieldErrors = () => {
+      const _name = (el('cp-name')?.value || customerName || '').trim();
+      const _phone = (el('cp-phone')?.value || phone || '').trim();
+      const _email = (el('cp-email')?.value || '').trim();
+      const _sample = (el('cp-sample-addr')?.value || _cpState.draftSampleAddr || '').trim();
+      let has = false;
+      if (!_name) { setFieldErr('cp-name', 'Ime in priimek je obvezen.'); has = true; }
+      if (!_phone) { setFieldErr('cp-phone', 'Telefonska številka je obvezna.'); has = true; }
+      else if (!phoneRe.test(_phone.replace(/\s+/g, ''))) { setFieldErr('cp-phone', 'Vpišite veljavno slovensko številko (npr. 041 123 456 ali +386 41 123 456).'); has = true; }
+      if (_email && !emailRe.test(_email)) { setFieldErr('cp-email', 'Vpišite veljaven e-poštni naslov (npr. ime@primer.si).'); has = true; }
+      if (_cpState.wantSample && !_sample) { setFieldErr('cp-sample-addr', 'Za pošiljanje vzorca vpišite naslov za dostavo.'); has = true; }
+      const first = fieldIds.find((id) => el(id)?.getAttribute('aria-invalid') === 'true');
+      return { has, first };
+    };
+    let { has: hasErr, first: firstErr } = applyContactFieldErrors();
     if (!consentPrivacy) {
       showValidationErr('Za oddajo povpraševanja označite soglasje za obdelavo osebnih podatkov (ZVOP-2 / GDPR).', 'cp-consent-privacy');
     }
     if (hasErr || !consentPrivacy) {
       // Fokus vedno na prvo neveljavno polje (ime -> telefon -> e-pošta), šele nato na soglasje.
       if (hasErr && consentPrivacy) showValidationErr('Preverite označena polja (ime, telefon, e-pošta, naslov vzorca).');
-      const firstErr = fieldIds.find((id) => el(id)?.getAttribute('aria-invalid') === 'true');
+      const needsStep4 = firstErr && ['cp-name','cp-phone','cp-email','cp-sample-addr'].includes(firstErr);
+      if (needsStep4 && (_cpState.wizardStep !== 4 || _cpState.submitStep !== 1)) {
+        _cpState.wizardStep = 4; _cpState.submitStep = 1; renderCustomerPortal();
+        ({ has: hasErr, first: firstErr } = applyContactFieldErrors());
+      }
       if (firstErr) el(firstErr)?.focus?.();
       else el('cp-consent-privacy')?.focus?.();
       return;
@@ -3140,6 +4972,26 @@ function renderCustomerPortal() {
       existingPosts: _cpState.existingPosts,
       wantMontage: _cpState.wantMontage,
       consentPrivacy: true,
+      mountType: _cpState.mountType || 'concrete',
+      postType: _cpState.postType || 'alu-antracit',
+      terrain: _cpState.terrain || 'flat',
+      terrainDeltaMm: Math.max(0, +_cpState.terrainDeltaMm || 0),
+      terrainDeltaBMm: Math.max(0, +_cpState.terrainDeltaBMm || 0),
+      terrainDeltaCMm: Math.max(0, +_cpState.terrainDeltaCMm || 0),
+      gateBayIndex: Number.isFinite(+_cpState.gateBayIndex) ? Math.round(+_cpState.gateBayIndex) : -1,
+      gateSegment: Math.max(0, Math.min(2, Math.round(+_cpState.gateSegment || 0))),
+      gateType: _cpState.gateType === 'drive' ? 'drive' : 'walk',
+      gateHinge: _cpState.gateHinge === 'right' ? 'right' : 'left',
+      postSpacingMm: Math.max(1200, Math.min(2400, Math.round(+_cpState.postSpacingMm || 1800))),
+      segHeightMm: Math.max(0, Math.round(+_cpState.segHeightMm || 0)),
+      segHeightBMm: Math.max(0, Math.round(+_cpState.segHeightBMm || 0)),
+      segHeightCMm: Math.max(0, Math.round(+_cpState.segHeightCMm || 0)),
+      segBayCountA: Math.max(0, Math.round(+_cpState.segBayCountA || 0)),
+      segBayCountB: Math.max(0, Math.round(+_cpState.segBayCountB || 0)),
+      segBayCountC: Math.max(0, Math.round(+_cpState.segBayCountC || 0)),
+      segBayWidthsA: Array.isArray(_cpState.segBayWidthsA) ? _cpState.segBayWidthsA.slice(0,60).map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0) : null,
+      segBayWidthsB: Array.isArray(_cpState.segBayWidthsB) ? _cpState.segBayWidthsB.slice(0,60).map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0) : null,
+      segBayWidthsC: Array.isArray(_cpState.segBayWidthsC) ? _cpState.segBayWidthsC.slice(0,60).map(v=>Math.max(100,Math.round(+v||0))).filter(v=>v>0) : null,
     };
 
     try {
@@ -3167,6 +5019,8 @@ function renderCustomerPortal() {
         _cpState.draftLoc = '';
         _cpState.draftNote = '';
         _cpState.consentPrivacy = false;
+        _cpState.submitStep = 1;
+        _cpState.wizardStep = 1;
         const list = readLsList(INQ_LS_KEY).filter((x) => x && x.id !== j.inquiry.id);
         // Sledenje ne vrača površine, dostave in profila; dodamo jih v lokalni zapis.
         list.unshift({
@@ -3299,10 +5153,10 @@ const OAUTH_ERR_MESSAGES = {
 };
 
 async function syncServerAccessSession({ oauthOk = '', oauthErr = '', oauthEmail = '' } = {}) {
-  if (typeof fetch === 'undefined') return;
+  if (typeof fetch === 'undefined') return false;
   try {
     const r = await fetch('/api/access', { credentials: 'same-origin' });
-    if (!r.ok) return;
+    if (!r.ok) return false;
     const j = await r.json().catch(() => ({}));
     const prevGoogle = _googleConfigured;
     _googleConfigured = !!j.googleConfigured;
@@ -3338,27 +5192,51 @@ async function syncServerAccessSession({ oauthOk = '', oauthErr = '', oauthEmail
       });
       bus.emit('google-identity-ready', srvSess);
       if (oauthOk) toast(`✓ Identiteta potrjena z Googlom (${srvSess.email || srvSess.name})`);
-      return;
+      return false;
     }
 
     if (srvSess.role === 'monter') {
-      dismissWelcomeOverlay();
-      await enterInstallerPortal({
-        name: srvSess.name || 'Monter',
-        email: srvSess.email || '',
-        sub: srvSess.sub || '',
-        provider: srvSess.provider || 'google',
-      });
-      return;
+      const explicitMonter = oauthOk === 'monter'
+        || resolvePortalIntent((typeof location !== 'undefined' && location.pathname) || '/', (typeof location !== 'undefined' && location.search) || '', (typeof location !== 'undefined' && location.hash) || '') === 'monter'
+        || /[?&]open=monter\b/i.test((typeof location !== 'undefined' && location.search) || '');
+      if (explicitMonter) {
+        _serverStaffSession = null;
+        dismissWelcomeOverlay();
+        await enterInstallerPortal({
+          name: srvSess.name || 'Monter',
+          email: srvSess.email || '',
+          sub: srvSess.sub || '',
+          provider: srvSess.provider || 'google',
+        });
+        return true;
+      }
+      // Seja monterja obstaja, a uporabnik je odprl javno vstopno stran (npr. Vercel "Odpri aplikacijo")
+      // — pokaži domačo stran in ne vsili Studia. Seja ostane na strežniku; gumb "← Monter" jo odpre namerno.
+      _serverStaffSession = { ...srvSess, role: 'monter', portal: 'monter' };
+      if (oauthOk) toast(`✓ Prijavljeni kot ${srvSess.email || srvSess.name || 'Monter'}`);
+      if (el('customer-portal') && !el('customer-portal').hidden) renderCustomerPortal();
+      return false;
     }
     if (srvSess.role === 'pisarna' && !/[?&]portal=stranka\b/i.test((typeof location !== 'undefined' && location.search) || '')) {
-      enterOfficePortal({
-        name: srvSess.name || 'Pisarna Kranj',
-        email: srvSess.email || '',
-        sub: srvSess.sub || '',
-        provider: srvSess.provider || 'password',
-      });
-      return;
+      const explicitStudio = oauthOk === 'pisarna'
+        || resolvePortalIntent((typeof location !== 'undefined' && location.pathname) || '/', (typeof location !== 'undefined' && location.search) || '', (typeof location !== 'undefined' && location.hash) || '') === 'pisarna'
+        || /[?&]open=pisarna\b/i.test((typeof location !== 'undefined' && location.search) || '');
+      if (explicitStudio) {
+        _serverStaffSession = null;
+        enterOfficePortal({
+          name: srvSess.name || 'Pisarna Kranj',
+          email: srvSess.email || '',
+          sub: srvSess.sub || '',
+          provider: srvSess.provider || 'password',
+        });
+        return true;
+      }
+      // Seja pisarne obstaja, a uporabnik je odprl javno vstopno stran (npr. gumb Vercel "Odpri aplikacijo")
+      // — pokaži domačo stran in ne vsili Studia. Seja ostane na strežniku; gumb "← Pisarna" jo odpre namerno.
+      _serverStaffSession = { ...srvSess, role: 'pisarna', portal: 'pisarna' };
+      if (oauthOk) toast(`✓ Prijavljeni kot ${srvSess.email || srvSess.name || 'Pisarna Kranj'}`);
+      if (el('customer-portal') && !el('customer-portal').hidden) renderCustomerPortal();
+      return false;
     }
     if (srvSess.role === 'stranka') {
       dismissWelcomeOverlay();
@@ -3368,12 +5246,15 @@ async function syncServerAccessSession({ oauthOk = '', oauthErr = '', oauthEmail
         sub: srvSess.sub || '',
         provider: srvSess.provider || 'google',
       });
+      return true;
     }
+    return false;
   } catch (e) { /* lokalno brez strežnika */ }
+  return false;
 }
 
 // ==================== 5. ZAGON IN URL USMERJANJE ====================
-export function initPortals() {
+export async function initPortals() {
   if (_portalsInitialized) return;
   _portalsInitialized = true;
   if (typeof location !== 'undefined') syncPublicSeo(location.pathname || '/');
@@ -3525,19 +5406,45 @@ export function initPortals() {
 
   // Če ni aktivne seje Pisarne ali Monterja, se na '/' VEDNO odpre javna promocijska vstopna stran (CAD Studio je zaklenjen!)
   const existing = getPortalSession();
-  if (existing?.portal === 'monter') {
+  const _pathNow = (typeof location !== 'undefined' ? (location.pathname || '/').replace(/\/+$/, '') || '/' : '/');
+  const _searchNow = (typeof location !== 'undefined' ? (location.search || '') : '');
+  const _hashNow = (typeof location !== 'undefined' ? (location.hash || '') : '');
+  const roleIntentNow = resolvePortalIntent(_pathNow, _searchNow, _hashNow);
+  const explicitStaffIntent = oauthOk === 'pisarna' || oauthOk === 'monter'
+    || roleIntentNow === 'monter' || roleIntentNow === 'pisarna'
+    || /[?&]open=(monter|pisarna)\b/i.test(_searchNow);
+  const publicEntry = typeof window !== 'undefined' && !!window.__ROKSAL_PUBLIC_ENTRY__;
+  const staffLocal = existing?.portal === 'monter' || existing?.portal === 'pisarna';
+  if (existing?.portal === 'monter' && (explicitStaffIntent || !publicEntry)) {
     state.user = { role: 'monter', name: existing.name || 'Monter', sessionLocked: true };
     fetchWorkOrdersForInstaller(existing.name || '').then(() => syncRoleBodyClasses());
-  } else if (existing?.portal === 'pisarna') {
+  } else if (existing?.portal === 'pisarna' && (explicitStaffIntent || !publicEntry)) {
     state.user = { role: 'upravitelj', name: existing.name || 'Pisarna Kranj', ...(existing.email ? { email: existing.email, provider: existing.provider } : {}) };
   } else if (!isShareLink) {
     dismissWelcomeOverlay();
     restoreCustomerDraft();
-    // Na javni vstopni točki '/' vedno odpremo pristajalno stran; zavihek določa pot (/izris, /ponudba, /projekti).
-    enterCustomerPortal('', { tab: 'home' });
+    // Na javni vstopni točki '/' najprej preveri strežniško sejo: prijavljenega
+    // osebja (veljaven cookie, a potekel/izbrisan lokalni zapis) ne sme najprej
+    // utripniti strankarski portal in nato studio (meritve).
+    // Enako velja za lokalno sejo osebja brez eksplicitnega namena (npr. Vercel "Odpri aplikacijo" na '/').
+    const rootShell = el('main-content');
+    if (rootShell) rootShell.style.visibility = 'hidden';
+    const navHandled = await Promise.race([
+      syncServerAccessSession({ oauthOk, oauthErr, oauthEmail }),
+      new Promise((resolve) => setTimeout(() => resolve(false), 2500)),
+    ]);
+    if (rootShell) rootShell.style.visibility = '';
+    if (!navHandled && !staffLocal) {
+      enterCustomerPortal('', { tab: 'home' });
+    } else if (!navHandled && staffLocal && getPortalSession()) {
+      // Lokalna seja osebja ostane shranjena; na javnem vstopu pokaži landing (gumb "← Monter/Pisarna").
+      enterCustomerPortal('', { tab: 'home' });
+    }
+    syncRoleBodyClasses();
+    return;
   } else {
     // Pri #share=... zaklenemo vlogo kot stranko, da zaprtje ponudbe vrne na promocijsko stran in NE v CAD Studio!
-    savePortalSession({ portal: 'stranka', role: 'stranka', name: 'Stranka', exp: Date.now() + 30 * 24 * 3600 * 1000 });
+    if (!staffLocal) savePortalSession({ portal: 'stranka', role: 'stranka', name: 'Stranka', exp: Date.now() + 30 * 24 * 3600 * 1000 });
   }
   syncRoleBodyClasses();
   syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });

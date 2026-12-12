@@ -13,6 +13,8 @@ Parametrična spletna aplikacija za načrtovanje WPC teras, ograj, stopnic, fasa
 ### Projektiranje
 
 - Parametrične konfiguratorje za terase, ograje, stopnice in fasade; v javnem portalu so na voljo tudi konfiguracije za nadstreške, napušče in pregrade.
+- Javni WPC konfigurator (`/izris`): oblika I/L/U, mere po segmentih (dolžina/višina/število polj), ročni vnos širine posameznega polja in **povleci-za-spremembo** (drag) notranjih mej polj v SVG predogledu, vrata (walk/drive, levo/desno odpiranje, pozicija na polju/segmentu), montaža/teren/razmik stebrov, 2D + realni 3D predogled.
+- WPC ograje v Studiu: lomljeni odseki, vrata/prehodi, naklon terena po segmentih z načinom `follow` (sledi terenu) ali `step` (stopničasto), vnos višinskih točk (H0/H konec → samodejni naklon), preračun padca v 2D/3D/profilnem prikazu in opozorila.
 - 2D-risalnik z osnovnimi geometrijskimi orodji, sloji, snapom, kotiranjem in uvozom DXF.
 - 3D-predogled konstrukcije ter prikaz postavitve na fotografiji; slikovne meritve in vizualizacije so informativne.
 - Urejanje mer, profilov, odtenkov in izbranih konstrukcijskih možnosti z izračunom količin.
@@ -20,6 +22,7 @@ Parametrična spletna aplikacija za načrtovanje WPC teras, ograj, stopnic, fasa
 ### Dokumentacija in delavnica
 
 - Kosovnice, tehnične risbe, izračun razreza ter priprava delavniških izpisov.
+- En gumb **“Generiraj + ponudbeni paket (PDF)”** pri ograji, terasi, stopnicah in fasadi (generiranje + tisk/PDF tehničnih risb).
 - Izvozi, ki jih podpirajo posamezni moduli, vključujejo PDF/SVG/DXF, preglednice in CSV ter izbrane 3D/BIM formate. Podrobnosti in obseg posameznega izvoza preverite v vmesniku in testih; ne vsak format je na voljo za vsak tip projekta.
 - Kontrolni seznami za izbrane WoodCore® garancijske pogoje ter informativna orodja za veter in sneg. Ti pregledi niso nadomestilo za projektantski izračun.
 
@@ -27,6 +30,8 @@ Parametrična spletna aplikacija za načrtovanje WPC teras, ograj, stopnic, fasa
 
 Aplikacija vključuje tokove za **Pisarno**, **Monterja** in **Stranko**. Strežniške funkcije v `api/` obravnavajo dostop, deljenje ponudb, povpraševanja, delovne naloge, naročnine na e-novice, AI-zahtevke in izbrane izvoze. Razpoložljivost funkcij je odvisna od nastavitev okolja in centralne hrambe.
 
+- Prijavljena strežniška seja Pisarne ali Monterja na javnem vstopu (`/`) ne vsili Studia; notranji portal se odpre le ob eksplicitnem namenu (npr. `/portal`, `/monter`, `?portal=...`, OAuth povratek) ali prek gumba na domači strani.
+- Povpraševanje (POV) se lahko prenese v Studio (**Prenesi v projekt**) z ohranjenim kontekstom (ID/stranka/kategorija) in fokusom na ustrezen generator/parametre.
 - Deljiva ponudba lahko vsebuje podpisni tok, stanje ponudbe in plačilne podatke; UPN QR se sestavi v `js/share.js`. Stripe je odvisen od konfigurirane povezave.
 - Strežniški API uporablja preverjanje izvora, vloge/seje in omejevanje zahtevkov. To ne pomeni, da je vsak način elektronskega podpisa kvalificiran ali pravno enakovreden lastnoročnemu podpisu.
 - Podatki v lokalnem brskalniku niso zamenjava za konfigurirano produkcijsko centralno hrambo.
@@ -40,7 +45,7 @@ SOMA pomočnik in strežniški AI-posrednik nudita izbrane ukaze, pojasnila, pre
 ```text
 index.html, css/            aplikacijski vstop, slogi in osnovni metapodatki
 js/                         izvorni ES-moduli za UI, geometrijo, konfiguratorje in izvoze
-js/portals.js               portal za stranke, konfigurator in SEO metapodatki javnih poti
+js/portals.js               portal za stranke, /izris konfigurator, handoff POV→Studio in SEO metapodatki
 js/share.js                 deljive povezave, ponudbe in UPN QR
 api/                        Vercel funkcije: dostop, hramba, AI, PDF/A in zdravje/modeli
 server.cjs, server.py        lokalni strežnik za aplikacijo in API
@@ -99,14 +104,21 @@ Za samostojni E2E test lahko zaženete lokalni strežnik in nato:
 BASE=http://127.0.0.1:8000 node test/e2e.mjs
 ```
 
+Ročni Playwright smoke (ni del `npm test`) preveri ključne CAD tokove (ograja s soklom, terasa T/O/krog, stopnice, fasada) na zgrajenem `public/`:
+
+```bash
+npm run build
+PLAYWRIGHT_BROWSERS_PATH=/path/to/playwright-browsers node scripts/e2e-smoke.mjs
+# ali: BASE_URL=http://127.0.0.1:8765 E2E_OUT_DIR=./.e2e-out node scripts/e2e-smoke.mjs
+# realni portal UI (deploy/route z backend prijavo): E2E_REAL_PORTAL=1 E2E_PORTAL_PASSWORD=... BASE_URL=https://... node scripts/e2e-smoke.mjs
+```
+
 ## SEO in javne poti
 
 Javni metapodatki za indeksabilne konfiguracijske poti se nastavljajo v `syncPublicSeo()` v `js/portals.js`; seznam prijavljenih javnih URL-jev je v `sitemap.xml`. Osebne poti ponudb/projektov niso vključene v sitemap in so označene kot neindeksabilne. `/salon` je trenutno navigacijska bližnjica do vsebine domače strani, ne samostojna stran, zato ni v sitemapu.
 
+Ključne poti: `/` (domača), `/izris` (konfigurator izrisa/ponudbe), `/portal`, `/stranka`, `/pisarna`, `/monter` (portalni tokovi; delno za prijavljene uporabnike).
+
 ## Prispevanje in varnost
 
 To je zaseben, lastniški repozitorij. Pred spremembami zaženite ustrezne teste ter `git diff --check`. V poročilih o ranljivostih ne objavljajte osebnih podatkov, poverilnic, deljivih povezav ali produkcijskih zapisov; prijavite jih skrbniku repozitorija po dogovorjenem zasebnem kanalu.
-
----
-
-Vzdržuje se za Roksal d.o.o. · Vse pravice pridržane.

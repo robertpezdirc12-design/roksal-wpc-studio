@@ -376,15 +376,41 @@ export function exportPackage() {
     ...bom.map(r => [r.pos, r.code, r.name, r.spec, r.group, r.pieceLenText, String(r.qty).replace('.', ','), r.unit, r.totalLen, r.mass].join(';'))].join('\n');
   const cutCSV = ['oznaka;profil;koda;dolžina_mm;palica;vrstni_red',
     ...cut.groups.flatMap(g => g.bars.flatMap((b, bi) => b.cuts.map((c, ci) => [c.label, g.profile, g.code, round(c.len, 1), (b.source === 'skladišče' ? 'O' : 'P') + (bi + 1), ci + 1].join(';'))))].join('\n');
+  const fgen = state.generators?.wpcfence;
+  const dgen = state.generators?.deck;
+  const paramLines = [];
+  if (fgen?.params) {
+    const baseH = +fgen.params.baseHeight || 0;
+    const len = (fgen.params.segments || []).reduce((s, x) => s + (+x.length || 0), 0);
+    const gateCount = (fgen.params.gates || []).filter(g => +g.width > 200).length;
+    paramLines.push(`Ograja: H=${Math.round(+fgen.params.height || 1800)} mm, sokl=${Math.round(baseH)} mm, dolžina=${Math.round(len)} mm${gateCount ? `, vrata=${gateCount}` : ''}.`);
+  }
+  if (dgen?.params) {
+    paramLines.push(`Terasa: površina=${Number((dgen.summary && dgen.summary.area) || 0).toFixed(2)} m², višina=${Math.round(+dgen.params.height || 320)} mm, razmik letev=${Math.round(+dgen.params.joistSpacing || 350)} mm.`);
+  }
+  const sgen = state.generators?.stairs;
+  if (sgen?.params || sgen?.summary) {
+    const sp = sgen.params || {};
+    const ss = sgen.summary || {};
+    paramLines.push(`Stopnice: višina=${Math.round(+sp.totalHeight || +ss.height || 0)} mm, širina=${Math.round(+sp.width || +ss.width || 0)} mm, stopnic=${Math.round(+ss.steps || 0)}, stopnica=${Number(ss.riser || 0).toFixed(1)}/${Number(ss.tread || 0).toFixed(1)} mm.`);
+  }
+  const fagen = state.generators?.facade;
+  if (fagen?.params || fagen?.summary) {
+    const fp2 = fagen.params || {};
+    const fs = fagen.summary || {};
+    paramLines.push(`Fasada: dolžina=${Math.round(+fp2.length || +fs.length || 0)} mm, višina=${Math.round(+fp2.height || +fs.height || 0)} mm, površina=${Number(fs.areaM2 || 0).toFixed(2)} m², zračnost=${Math.round(Number(fp2.vent ?? fs.vent ?? 30))} mm.`);
+  }
   const readme = [
     `PAKET ZA NAROČILO – ${p.name} (${p.number || ''})`,
     `Naročilo: ${state.order?.number || '—'} · revizija: ${p.rev || 'A'} · datum: ${new Date().toISOString().slice(0, 10)}`,
     '',
+    ...paramLines,
+    paramLines.length ? '' : null,
     'Vsebine: projekt.json (celoten model), kosovnica.csv, razrez.csv, risbe.dxf (2D), model.stl / model.step (3D).',
     'Mere so v milimetrih (MM).',
     '',
     'OPOZORILO: programska oprema preverja geometrijo; statično zasnovo potrdi pooblaščeni inženir.',
-  ].join('\n');
+  ].filter(v => v !== null).join('\n');
   const zip = zipStore([
     { name: 'projekt.json', content: exportJSONSafe() },
     { name: 'kosovnica.csv', content: bomCSV },
@@ -922,10 +948,19 @@ export function initExport() {
     const t = el('toast');
     if (t) { t.textContent = 'Excel datoteka pripravljena (Povzetek, Kosovnica, Razrez)'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3200); }
   });
+  const runOfferPack = async () => {
+    const docBtn = document.getElementById('doc-pdf');
+    if (docBtn) docBtn.click();
+    await new Promise(r => setTimeout(r, 900));
+    const info = exportPackage();
+    toast(`Paket za ponudbo pripravljen: PDF + ZIP (${info.files} datotek, ${info.bom} pozicij kosovnice)`);
+  };
   el('ex-zip')?.addEventListener('click', () => {
     const info = exportPackage();
     toast(`Paket pripravljen: ${info.files} datotek (${info.bom} pozicij kosovnice, ${info.cuts} kosov razreza)`);
   });
+  el('ex-offer-pack')?.addEventListener('click', runOfferPack);
+  el('doc-offer-pack')?.addEventListener('click', runOfferPack);
   el('ex-preview')?.addEventListener('click', () => {
     document.querySelector('.osub[data-o="doc"]')?.click();
     toast('Tiskalni predogled: strani dokumentacije so pripravljene za tiskanje (PDF)');

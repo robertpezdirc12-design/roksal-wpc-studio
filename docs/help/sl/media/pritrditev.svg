@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 320" font-family="Inter,Arial,sans-serif">
+  <rect width="760" height="320" fill="#f8fafc"/>
+  <text x="30" y="34" font-size="22" font-weight="700" fill="#0f172a">Načini pritrditve stebra (primer)</text>
+  <!-- left: base plate -->
+  <text x="110" y="70" font-size="15" font-weight="700" fill="#0f172a">Na podlago (podstavek)</text>
+  <line x1="60" y1="250" x2="300" y2="250" stroke="#334155" stroke-width="2"/>
+  <path d="M80 250l-12 20M120 250l-12 20M160 250l-12 20M200 250l-12 20M240 250l-12 20M280 250l-12 20" stroke="#64748b"/>
+  <rect x="140" y="230" width="80" height="20" fill="#94a3b8" stroke="#475569"/>
+  <rect x="168" y="110" width="24" height="120" fill="#64748b" stroke="#334155"/>
+  <circle cx="155" cy="240" r="4" fill="#1e293b"/><circle cx="205" cy="240" r="4" fill="#1e293b"/>
+  <text x="95" y="290" font-size="12" fill="#475569">Podstavek privijačen v beton/ploščo</text>
+  <!-- right: concrete in -->
+  <text x="470" y="70" font-size="15" font-weight="700" fill="#0f172a">Vbetoniranje</text>
+  <line x1="420" y1="220" x2="700" y2="220" stroke="#334155" stroke-width="2"/>
+  <path d="M440 220l-12 20M480 220l-12 20M520 220l-12 20M560 220l-12 20M600 220l-12 20M640 220l-12 20M680 220l-12 20" stroke="#64748b"/>
+  <rect x="500" y="220" width="120" height="70" fill="#dbe4ee" stroke="#94a3b8"/>
+  <text x="532" y="262" font-size="12" fill="#475569">beton</text>
+  <rect x="548" y="110" width="24" height="160" fill="#64748b" stroke="#334155"/>
+  <text x="465" y="305" font-size="12" fill="#475569">Steber vkopan in zalit v temelj</text>
+  <rect x="70" y="24" width="0" height="0" fill="none"/>
+  <text x="30" y="310" font-size="12" fill="#64748b">Izberite način, ki ustreza podlagi na objektu. Končna izbira sidranja je odgovornost izvajalca/projektanta.</text>
+</svg>

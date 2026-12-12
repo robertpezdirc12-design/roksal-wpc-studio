@@ -9,6 +9,7 @@ import { DISCLAIMER, DISCL_SHORT } from './norms.js';
 import { qrSVG } from './qr.js';
 import { buildGLBBytes, zipStoreAlignedBytes, buildUSDA } from './export.js';
 import { appendOpLog } from './sync.js';
+import { toast } from './measure.js';
 
 function b64(bytes) {
   let s = '';
@@ -49,6 +50,9 @@ function summaryLabel(k) {
     posts: 'stebrov', boardPieces: 'kosov desk', battenPieces: 'letev', anchorQty: 'sider',
     areaM2: 'površina (m²)', area: 'površina (m²)', zones: 'delovnih površin', joints: 'stikov',
     joistPieces: 'letev', pedestalQty: 'podnožij', slopeDeg: 'naklon (°)', gates: 'vrat',
+    baseHeight: 'sokl/podzidek (mm)', fillHeight: 'višina polnitve (mm)', rows: 'vrst',
+    gateIssues: 'neumeščena vrata', segments: 'odsekov', corners: 'vogalov', bays: 'razponov',
+    boardCount: 'desk (vrst)', step: 'korak (mm)',
   };
   return L[k] || k;
 }
@@ -229,7 +233,7 @@ export function buildShareHTML() {
     <span>Naročnik: <b>${esc(p.client || o.customer || '—')}</b></span>
     <span>Objekt: <b>${esc(p.objekt || o.object || '—')}</b></span>
     <span>Revizija: <b>${esc(p.rev || 'A')}</b></span>
-    <span>Datum: <b>${new Date().toLocaleDateString('sl-SI')}</b></span>
+    <span>Datum: <b>${p.date ? new Date(p.date + 'T00:00:00').toLocaleDateString('sl-SI') : new Date().toLocaleDateString('sl-SI')}</b></span>
   </div>
 </div></header>
 <div class="wrap">
@@ -261,6 +265,21 @@ export function buildShareHTML() {
 
   <div class="warn"><b>Obvezna opomba:</b> ${esc(DESCRIPTION_SAFE())}</div>
 
+  <div class="card">
+    <h2>Pogoji in potrditev</h2>
+    <div style="font-size:12.5px;color:#5b6676;line-height:1.7">
+      Ponudba je informativna in velja po potrditvi končnih meritev na objektu. Cene materiala so izračunane po trenutni konfiguraciji; končna ponudba, dobavni rok in montaža se potrdijo pisno.
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:22px;font-size:12.5px">
+      <div>
+        <div style="border-top:1px solid #94a3b8;margin-top:34px;padding-top:6px">Ponudnik: Roksal / WoodCore®</div>
+      </div>
+      <div>
+        <div style="border-top:1px solid #94a3b8;margin-top:34px;padding-top:6px">Naročnik (podpis): ${esc(p.client || o.customer || '____________________')}</div>
+      </div>
+    </div>
+  </div>
+
   <div class="card qr">
     ${qr}
     <div>
@@ -288,7 +307,18 @@ export function buildShareText() {
   ];
   for (const [key, g] of Object.entries(state.generators || {})) {
     if (!g || !g.summary) continue;
-    lines.push(`• ${g.name || key}`);
+    const s = g.summary;
+    const parts = [];
+    if (s.length) parts.push(`dolžina ${formatNum(s.length)} mm`);
+    if (s.height) parts.push(`višina ${formatNum(s.height)} mm`);
+    if (s.baseHeight) parts.push(`sokl ${formatNum(s.baseHeight)} mm`);
+    const area = s.areaM2 ?? s.area;
+    if (area) parts.push(`površina ${formatNum(area)} m²`);
+    if (s.posts) parts.push(`${formatNum(s.posts)} stebrov`);
+    if (s.boardPieces) parts.push(`${formatNum(s.boardPieces)} kosov desk`);
+    if (s.gates) parts.push(`${formatNum(s.gates)} vrat`);
+    const detail = parts.length ? ` (${parts.join(', ')})` : '';
+    lines.push(`• ${g.name || key}${detail}`);
   }
   lines.push(`Okvirna vrednost materiala z DDV: ${String(offer.total).replace('.', ',')} €`);
   lines.push(DISCL_SHORT);

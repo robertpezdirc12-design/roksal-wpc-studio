@@ -24,7 +24,7 @@ jobs:
       - name: Sintaksa (vsi moduli in zaledne funkcije)
         run: |
           for f in js/*.js api/*.js api/ai/*.js server.cjs; do node --check "$f"; done
-      - name: Testna baterija (26 paketov + gradnja svežnja)
+      - name: Testna baterija (35 paketov + gradnja svežnja)
         run: npm run check
       - name: Sistemska knjižnica za Chromium
         run: |

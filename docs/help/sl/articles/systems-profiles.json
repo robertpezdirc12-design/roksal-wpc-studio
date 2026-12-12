@@ -1,0 +1,49 @@
+{
+  "id": "systems-profiles",
+  "category": "systems",
+  "title": "Sistemi, profili in barve WoodCore®",
+  "summary": "Izbira sistema/profila/odtenka in kaj pomenijo oznake.",
+  "updated": "2026-12-11",
+  "status": "available",
+  "audience": "all",
+  "modules": [
+    "wpc.js",
+    "portals.js",
+    "index.html"
+  ],
+  "ui": [
+    "wf-board",
+    "d-board-profile",
+    "fa-board",
+    "cp-profile"
+  ],
+  "sections": [
+    {
+      "title": "Izbira sistema",
+      "body": [
+        "Izberite sistem glede na uporabo: ograja, terasa, stopnice ali fasada. Vsak sistem uporablja ustrezne profile in privzete nastavitve."
+      ]
+    },
+    {
+      "title": "Profili",
+      "body": [
+        "Profil določa širino/višino in način polaganja. V ponudbi so WoodCore/WPC profili glede na izbrani modul (npr. deske, letve, klasični/rustic profili)."
+      ],
+      "tips": [
+        "Če niste prepričani, izberite privzeti profil in dodajte opombo; Roksal potrdi ustreznost pri obdelavi."
+      ]
+    },
+    {
+      "title": "Barve/odtenki",
+      "body": [
+        "Odtenek izberete v konfiguratorju. Prikaz je vizualna orientacija; končni odtenek potrdite po vzorcu/ponudbi."
+      ],
+      "warning": "Ne obljubljajte identičnega prikaza na vseh zaslonih – barve se lahko razlikujejo glede na monitor."
+    }
+  ],
+  "related": [
+    "config-fence",
+    "config-terrace",
+    "config-stairs-facade"
+  ]
+}

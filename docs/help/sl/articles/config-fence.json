@@ -1,0 +1,86 @@
+{
+  "id": "config-fence",
+  "category": "sections",
+  "title": "Konfigurator ograje (koraki 1–4)",
+  "summary": "Nastavitev sistema, montaže, mer, vrat in povzetka za WPC ograjo.",
+  "keywords": [
+    "ograja",
+    "fence",
+    "vrata",
+    "steber",
+    "razmik",
+    "polje",
+    "segment",
+    "L",
+    "U",
+    "I"
+  ],
+  "modules": [
+    "config",
+    "wpcfence"
+  ],
+  "ui": [
+    "#wf-segments",
+    "#wf-post-spacing",
+    "#wf-mount",
+    "#wf-gate-width"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "1. Sistem",
+      "steps": [
+        "Izberite vrsto ograje (prečna/pokončna) in profil/teksturo/barvo.",
+        "Profilne kartice prikazujejo pravi WoodCore profil; barvo izberete v naboru barv."
+      ]
+    },
+    {
+      "title": "2. Montaža",
+      "steps": [
+        "Izberite način pritrditve stebrov glede na podlago (npr. podstavek/plošča ali druga podprta možnost).",
+        "Vnesite teren/višinsko razliko, če podlaga ni ravna."
+      ],
+      "image": "/docs/help/sl/media/pritrditev.svg"
+    },
+    {
+      "title": "Oblike I / L / U",
+      "body": [
+        "Pri L/U obliki vnesite stranice A, B (in C). Vrata postavite na pravilno stranico in polje."
+      ],
+      "image": "/docs/help/sl/media/oblika-lu.svg",
+      "tips": [
+        "Za vsako stranico preverite smer in dolžino.",
+        "Naklon lahko nastavite po segmentih."
+      ]
+    },
+    {
+      "title": "3. Mere in razpored",
+      "steps": [
+        "Izberite obliko (I / L / U) in vnesite dolžine odsekov (mm).",
+        "Nastavite višino, višino sokla in največji razmik stebrov.",
+        "Dodajte vrata (peš 1000 / vozna 3000 ali druga širina po potrebi) in jih premaknite na pravi odsek/polje.",
+        "V predogledu preverite oznake polj in skupne dolžine."
+      ],
+      "image": "/docs/help/sl/media/razmik-stebrov.svg",
+      "tips": [
+        "Gumb 2D/3D preklopi predogled.",
+        "Razveljavi/Ponovi uporabite pri urejanju vrat in mer."
+      ]
+    },
+    {
+      "title": "4. Povzetek",
+      "steps": [
+        "Preverite povzetek sistema in mer.",
+        "Pošljite povpraševanje ali prenesite PDF/povzetek."
+      ]
+    }
+  ],
+  "related": [
+    "measure-basics",
+    "measure-height-slope",
+    "output-pdf-share",
+    "trouble-preview",
+    "config-gates"
+  ]
+}

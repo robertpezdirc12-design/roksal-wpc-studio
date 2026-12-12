@@ -34,6 +34,7 @@ const ROLE_PREFIX = {
   joist: 'N', pedestal: 'P', fascia: 'O', stringer: 'N', tread: 'D', riser: 'C',
   starter: 'O', finish: 'O', corner: 'O', flash: 'O', mesh: 'O', carrier: 'N',
   anchor: 'T', bracket: 'K', substrate: 'Z', 'base-plate': 'K', plate: 'D', step: 'D',
+  base: 'B',
 };
 
 // ---- tovarna elementa ----
@@ -375,9 +376,58 @@ function visibleElements() {
   return base.filter(e => (e.pos?.[ax] ?? 0) <= limit);
 }
 
+const ROLE_LABELS = {
+  post: 'Stebri', board: 'Deske/obloge', rail: 'Nosilci/letev', carrier: 'Nosilci', handrail: 'Ročaji',
+  gate: 'Vrata', base: 'Sokl/podzidek', footing: 'Temelji', joist: 'Legarji/nosilci', batten: 'Letve',
+  fascia: 'Zaključne letve', tread: 'Pohodne plošče', riser: 'Čelnice', stringer: 'Policniki',
+  anchor: 'Sidra', screw: 'Vijaki', clip: 'Sponke', panel: 'Paneli', flashing: 'Obrobe',
+  mesh: 'Mrežica', other: 'Drugo'
+};
+
+export function render3DLegend() {
+  if (typeof document === 'undefined') return;
+  const body = document.getElementById('m3-legend-body');
+  if (!body) return;
+  const els = visibleElements().filter(e => !ui.hidden.has(e.id));
+  const matCounts = new Map();
+  const roleCounts = new Map();
+  for (const e of els) {
+    const m = e.material || 'drugo';
+    matCounts.set(m, (matCounts.get(m) || 0) + 1);
+    const r = e.role || 'other';
+    roleCounts.set(r, (roleCounts.get(r) || 0) + 1);
+  }
+  const matRows = [...matCounts.entries()].sort((a,b)=>b[1]-a[1]).map(([k, n]) => {
+    const m = MATERIALS[k] || MATERIALS.drugo;
+    const c = m.color || [170,170,175];
+    return `<div style="display:flex;align-items:center;gap:6px;margin:2px 0"><span style="display:inline-block;width:10px;height:10px;background:rgb(${c.join(',')});border-radius:2px;flex:0 0 10px"></span><span style="flex:1">${m.label || k}</span><span style="color:#64748b">${n}</span></div>`;
+  }).join('');
+  const topRoles = [...roleCounts.entries()].sort((a,b)=>b[1]-a[1]).slice(0, 6);
+  const roleRows = topRoles.map(([k,n]) => `<span style="display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border:1px solid var(--line);border-radius:999px;background:#f8fafc">${ROLE_LABELS[k] || k}: <b>${n}</b></span>`).join('');
+  body.innerHTML = `
+    <div style="margin-bottom:6px">${matRows || '<div class="muted">Ni vidnih elementov.</div>'}</div>
+    <div style="font-weight:600;margin:6px 0 2px">Vidne vloge</div>
+    <div>${roleRows || '<span class="muted">—</span>'}</div>
+    <div class="muted" style="margin-top:6px">Skupaj vidnih: <b>${els.length}</b>${ui.hidden.size ? ` · skritih: ${ui.hidden.size}` : ''}${ui.clipAxis !== 'none' && ui.clipPct < 100 ? ` · prerez: ${ui.clipAxis.toUpperCase()} ${ui.clipPct}%` : ''}</div>
+  `;
+}
+
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!t || (typeof Element !== 'undefined' && !(t instanceof Element)) || t.id !== 'm3-legend-toggle') return;
+    const body = document.getElementById('m3-legend-body');
+    if (!body) return;
+    const hidden = body.style.display === 'none';
+    body.style.display = hidden ? '' : 'none';
+    t.textContent = hidden ? 'Skrij' : 'Pokaži';
+  });
+}
+
 export function refreshModel3D() {
   renderTree();
   renderData();
+  render3DLegend();
   if (ui.resize) ui.resize(); else draw3D();
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { if (ui.resize) ui.resize(); });
   setTimeout(() => { if (ui.resize) ui.resize(); }, 60);
@@ -772,6 +822,7 @@ function renderTree() {
   }
   host.innerHTML = html || '<div class="muted">Ni elementov – generirajte konstrukcijo.</div>';
   m3Rendered = els.length > 0;
+  render3DLegend();
   host.querySelectorAll('[data-hide]').forEach(b => b.addEventListener('click', () => {
     const id = b.dataset.hide;
     ui.hidden.has(id) ? ui.hidden.delete(id) : ui.hidden.add(id);

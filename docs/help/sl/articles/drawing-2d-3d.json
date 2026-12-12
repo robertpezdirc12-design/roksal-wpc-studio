@@ -1,0 +1,46 @@
+{
+  "id": "drawing-2d-3d",
+  "category": "drawing",
+  "title": "2D risba, 3D pogled in fotografija",
+  "summary": "Kdaj uporabiti 2D/3D in kako uporabiti fotovizualizacijo.",
+  "keywords": [
+    "2D",
+    "3D",
+    "risba",
+    "fotovizualizacija",
+    "fotografija",
+    "kalibracija",
+    "predogled"
+  ],
+  "modules": [
+    "drawing",
+    "model3d",
+    "photo"
+  ],
+  "status": "available",
+  "updated": "2026-12-11",
+  "sections": [
+    {
+      "title": "2D / 3D predogled",
+      "body": [
+        "V konfiguratorju preklopite 2D/3D za hitro preverjanje razporeda. V studiu so na voljo tudi tehnični pogledi (tloris/pogled/prerez) glede na modul."
+      ]
+    },
+    {
+      "title": "Fotovizualizacija",
+      "steps": [
+        "Odprite orodje za fotografijo/fotovizualizacijo.",
+        "Naložite fotografijo objekta.",
+        "Konstrukcijo postavite in prilagodite velikost/prosojnost.",
+        "Če je uporabljena kalibracija, upoštevajte, da je rezultat informativen."
+      ],
+      "warning": "Vizualizacija na fotografiji je informativna. Merodajne so izmerjene mere in tehnična dokumentacija."
+    }
+  ],
+  "related": [
+    "measure-basics",
+    "output-pdf-share",
+    "trouble-preview",
+    "drawing-dimensions"
+  ]
+}
