@@ -255,7 +255,10 @@ export function syncRoleBodyClasses() {
   const role = state.user?.role || 'upravitelj';
   const sess = getPortalSession();
   const isMonter = role === 'monter' || sess?.portal === 'monter';
-  const isStranka = sess?.portal === 'stranka';
+  const cpHost = el('customer-portal');
+  // Razred portal-stranka skrije CAD Studio (CSS display:none). Če je portal zaprt,
+  // razreda NE smemo dodati – sicer ostaneta skrita oba pogleda in stran je prazna.
+  const isStranka = sess?.portal === 'stranka' && !!cpHost && !cpHost.hidden;
 
   document.body.classList.toggle('role-monter', isMonter);
   document.body.classList.toggle('portal-monter', sess?.portal === 'monter');
@@ -1988,8 +1991,8 @@ export function enterCustomerPortal(quoteCode = '', { name = '', email = '', sub
   } else if (!_cpState.tab) {
     _cpState.tab = 'home';
   }
-  syncRoleBodyClasses();
   openCustomerPortalUI();
+  syncRoleBodyClasses();
   if (resolvedEmail) {
     fetchMyCustomerItems().then(() => { if (_cpState.tab === 'my') renderCustomerPortal(); });
   }

@@ -2735,6 +2735,8 @@ body.theme-dark .modal-box input[type=checkbox]{accent-color:#6366f1}
   .m3-canvas-wrap{flex:0 0 auto;height:100%;min-height:320px}
 }
 @media(max-width:700px){
+  /* Kosovnica ne sme razširiti strani: panel ostane v širini zaslona, tabela drsi znotraj njega. */
+  #bom-panel{max-width:100%;min-width:0;overflow-x:auto;}
   #bom-panel table.data{display:block!important;width:100%;max-width:100%;overflow-x:auto!important;overflow-y:visible;white-space:nowrap;}
   #bom-panel table.data thead,#bom-panel table.data tbody{display:table!important;width:max-content!important;min-width:100%;table-layout:auto!important}
   #bom-panel table.data th,#bom-panel table.data td{display:table-cell!important;white-space:nowrap;min-width:64px;max-width:240px;}

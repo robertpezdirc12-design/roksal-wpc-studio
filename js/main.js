@@ -2326,7 +2326,13 @@ function initTopbarFit() {
       }
     }, 60);
   });
-  window.addEventListener('resize', () => { clearTimeout(fit._t); fit._t = setTimeout(fit, 100); });
+  // Enkrat po spremembi širine ni dovolj: ob hitrem preklapljanju širin (npr. obračanje telefona,
+  // odpiranje orodne vrstice) se postavitev lahko usede pozneje, zato preverimo še enkrat.
+  window.addEventListener('resize', () => { clearTimeout(fit._t); fit._t = setTimeout(fit, 100); setTimeout(fit, 400); });
+  // Prehod čez mejo 700 px (mobilni ⋯ meni) mora takoj preložiti elemente.
+  try {
+    window.matchMedia?.('(max-width: 700px)')?.addEventListener?.('change', () => setTimeout(fit, 0));
+  } catch (e) { /* starejši brskalniki */ }
   bus.on('change', () => { clearTimeout(fit._c); fit._c = setTimeout(fit, 100); });
 }
 
