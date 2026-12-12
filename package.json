@@ -17,14 +17,24 @@
     "check:js": "node -e \"const{execSync}=require('child_process');const fs=require('fs');for(const f of fs.readdirSync('js').filter(x=>x.endsWith('.js'))){try{execSync('node --check js/'+f,{stdio:'inherit'});}catch(e){process.exit(1);}}\"",
     "build": "node scripts/build.mjs",
     "test:ui-browser": "node scripts/ui-browser-audit.mjs",
-    "test:ui-a11y": "UI_A11Y=1 node scripts/ui-browser-audit.mjs"
+    "test:ui-a11y": "UI_A11Y=1 node scripts/ui-browser-audit.mjs",
+    "scan:security": "eslint js api server.cjs scripts",
+    "test:ui-playwright": "node scripts/playwright-ui-audit.mjs",
+    "test:ui-playwright-a11y": "UI_A11Y=1 node scripts/playwright-ui-audit.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@axe-core/puppeteer": "^4.14.1",
+    "@eslint/js": "^10.0.1",
     "@napi-rs/canvas": "^1.2.1",
+    "@playwright/test": "^1.66.0",
     "@sparticuz/chromium": "^158.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-security": "^4.2.1",
+    "globals": "^17.15.0",
     "jsdom": "^31.0.1",
     "jsqr": "^1.4.0",
+    "lighthouse": "^13.8.0",
     "puppeteer": "^26.0.0",
     "sharp": "^0.35.6"
   },

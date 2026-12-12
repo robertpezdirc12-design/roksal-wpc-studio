@@ -138,6 +138,11 @@ console.log('6) Kraki T/X (enosegmentni odcep) – 3D/BOM/povzetek');
   const base = { name: 'Krak', segments: [{ length: 5000, angle: 0, slope: 0, mode: 'follow' }], height: 1800, postSpacingMax: 2000, gates: [] };
   const no = wpcFenceGeometry({ ...base, branches: [] });
   const gen = wpcFenceGeometry({ ...base, branches: [{ atSegment: 1, atPos: 2500, length: 3000, angle: 90, slope: 0, mode: 'follow' }] });
+  const defaultAngle = wpcFenceGeometry({ ...base, branches: [{ atSegment: 1, atPos: 2500, length: 3000 }] });
+  const defaultBranchElements = defaultAngle.model.filter((item) => String(item.name || '').includes('krak'));
+  ok(defaultAngle.summary.branchCount === 1 && defaultBranchElements.length > 0 && defaultBranchElements.every((item) =>
+    [...Object.values(item.pos || {}), ...Object.values(item.rot || {})].every(Number.isFinite)),
+  'krak: manjkajoč kot varno privzeto ustvari končne 3D koordinate');
   ok((gen.summary.branchCount || 0) === 1, `krak: branchCount=1 (dobimo ${gen.summary.branchCount})`);
   ok(gen.summary.length > no.summary.length, `krak: skupna dolžina večja (${gen.summary.length} > ${no.summary.length})`);
   ok(gen.summary.posts > no.summary.posts, `krak: več stebrov (${gen.summary.posts} > ${no.summary.posts})`);

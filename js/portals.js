@@ -3145,7 +3145,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         const photo = profileThumbPhoto(pid, _cpState.wpcColor);
         const svg = buildProfileThumbSVG(pid, col);
         const thumb = photo
-          ? `<div class="cp-prof-thumb has-photo"><img class="cp-prof-photo" src="${esc(photo)}" alt="${esc(info.badge)} – pravi WoodCore profil" loading="lazy" decoding="async" onerror="this.style.display='none';var f=this.nextElementSibling;if(f){f.style.display='flex';}this.parentNode.classList.remove('has-photo');this.parentNode.classList.add('has-svg');"><div class="cp-prof-svg cp-prof-svg-fallback" style="display:none" aria-hidden="true">${svg}</div></div>`
+          ? `<div class="cp-prof-thumb has-photo"><img class="cp-prof-photo" src="${esc(photo)}" alt="${esc(info.badge)} – pravi WoodCore profil" loading="lazy" decoding="async"><div class="cp-prof-svg cp-prof-svg-fallback" style="display:none" aria-hidden="true">${svg}</div></div>`
           : `<div class="cp-prof-thumb has-svg"><div class="cp-prof-svg" aria-hidden="true">${svg}</div></div>`;
         return `<button type="button" class="cp-prof-card ${pid === _cpState.profileId ? 'active' : ''}" data-cp-prof="${esc(pid)}" aria-pressed="${pid === _cpState.profileId ? 'true' : 'false'}">${thumb}<div class="cp-prof-meta"><b>${esc(info.badge)}</b><span>${esc(info.sub)}</span></div></button>`;
       }).join('')}
@@ -3822,7 +3822,7 @@ function renderCustomerPortal() {
   host.innerHTML = `
     <div class="cp-shell">
       <header class="cp-top">
-        <a href="/" class="cp-brand" id="cp-brand-home" aria-label="Roksal WoodCore – na domačo stran">
+        <a href="/" class="cp-brand" id="cp-brand-home">
           <span class="cp-logo">R</span>
           <div>
             <b>Roksal · WoodCore®</b>
@@ -3963,6 +3963,17 @@ function renderCustomerPortal() {
     ${_cpState.tab === 'home' ? `<div class="cp-mobile-sticky" aria-label="Hitri mobilni ukrepi"><a href="/izris" class="cp-sticky-cta" id="cp-sticky-start">Začni izris →</a><a href="tel:+38664123020" class="cp-sticky-call" aria-label="Pokliči 064 123 020">📞 064 123 020</a></div>` : ''}
     </div>
   `;
+  host.querySelectorAll('.cp-prof-photo').forEach((img) => {
+    img.addEventListener('error', () => {
+      const thumb = img.closest('.cp-prof-thumb');
+      if (!thumb) return;
+      img.style.display = 'none';
+      const fallback = img.nextElementSibling;
+      if (fallback) fallback.style.display = 'flex';
+      thumb.classList.remove('has-photo');
+      thumb.classList.add('has-svg');
+    }, { once: true });
+  });
   el('cp-brand-home')?.addEventListener('click', (ev) => {
     if (!isPlainLeftClick(ev)) return;
     ev.preventDefault();
