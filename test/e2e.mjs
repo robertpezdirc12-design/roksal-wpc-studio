@@ -1222,20 +1222,25 @@ if (dbDown) {
   await custPortalPage.waitForSelector('#cp-site-photo-preview', { timeout: 8000 }).catch(() => {});
 
   // v2.0 P0: 1) Brez mer blokirano; 2) Brez ZVOP-2 soglasja blokirano; 3) Ob napaki strežnika 500 NI lažnega uspeha, prikaže Poskusi znova + 064 123 020!
+  // Mere so v 3. koraku, kontakt v 4. – nastavimo mere in se vrnemo na kontakt.
+  await custPortalPage.evaluate(async () => {
+    document.querySelector('#customer-portal [data-cp-step="3"]')?.click();
+    await new Promise(r => setTimeout(r, 250));
+    const set = (id, v) => { const n = document.getElementById(id); if (n) { n.value = v; n.dispatchEvent(new Event('change', { bubbles: true })); } };
+    set('cp-len', '7500'); set('cp-side-b', '3400'); set('cp-dim2', '1600');
+    document.querySelector('#customer-portal [data-cp-step="4"]')?.click();
+    await new Promise(r => setTimeout(r, 250));
+  });
   const p0GuardsOk = await custPortalPage.evaluate(async () => {
-    if (!document.getElementById('cp-submit-inq') || !document.getElementById('cp-len') || !document.getElementById('cp-name')) return null;
+    if (!document.getElementById('cp-submit-inq') || !document.getElementById('cp-name')) return null;
     document.getElementById('cp-name').value = 'Janez Kranjski';
     document.getElementById('cp-phone').value = '040 123 456';
     document.getElementById('cp-loc').value = 'Kranj';
     document.getElementById('cp-submit-inq').click();
     const blockedNoDims = !document.getElementById('cp-err')?.hidden && !document.getElementById('cp-success-box');
 
-    const lenInp = document.getElementById('cp-len');
-    const sbInp = document.getElementById('cp-side-b');
-    const dim2Inp = document.getElementById('cp-dim2');
-    lenInp.value = '7500'; lenInp.dispatchEvent(new Event('change'));
-    sbInp.value = '3400'; sbInp.dispatchEvent(new Event('change'));
-    dim2Inp.value = '1600'; dim2Inp.dispatchEvent(new Event('change'));
+    const setV = (id, v) => { const n = document.getElementById(id); if (n) { n.value = v; n.dispatchEvent(new Event('change', { bubbles: true })); } };
+    setV('cp-len', '7500'); setV('cp-side-b', '3400'); setV('cp-dim2', '1600');
     document.getElementById('cp-name').value = 'Janez Kranjski';
     document.getElementById('cp-phone').value = '040 123 456';
     document.getElementById('cp-loc').value = 'Kranj';
