@@ -1,11 +1,11 @@
 // TEST ROKSAL PISARNE: enoten sistem (naročilo → meritve → projekt → risbe → poslovni del),
 // potrjeni rezultati se vračajo v Roksal, povezava naročila z revizijo risb.
 import { round } from '../js/geometry.js';
-import { state, newState, setState, applyGenerated, addMeasurement, profileById } from '../js/state.js';
+import { state, newState, setState, hasProjectWork, applyGenerated, addMeasurement, profileById } from '../js/state.js';
 import { wpcFenceGeometry } from '../js/wpcfence.js';
 import { deckGeometry, buildDemo } from '../js/deck.js';
-import { resetProjectForInquiry } from '../js/portals.js';
-import { phaseStatus, computeOffer, computeProcurement, workOrderCustomerLocation } from '../js/pisarna.js';
+import { resetProjectForInquiry, shouldReuseWorkOrderId } from '../js/portals.js';
+import { phaseStatus, computeOffer, computeProcurement, workOrderCustomerLocation, sortWorkOrdersForOffice } from '../js/pisarna.js';
 import { titleBlockHTML, buildDocSet } from '../js/dokumentacija.js';
 import { computeBOM } from '../js/output.js';
 
@@ -182,6 +182,27 @@ ok(woFromOrder.customer === 'Druga Stranka' && woFromOrder.location === 'Kranj',
   'vneseno naročilo ima prednost pred povpraševanjem');
 const woEmpty = workOrderCustomerLocation({ order: { customer: '  ' }, project: {}, inquiry: null });
 ok(woEmpty.customer === '' && woEmpty.location === '', 'brez podatkov ostaneta polji prazni (izdaja opozori na manjkajoče polje)');
+
+// ================= 9. CELOTEN TOK POV-275A6FCE =================
+console.log('9) Celoten tok: povpraševanje → ponudba samo ograja → viden delovni nalog');
+// Prenesen projekt brez entitet v risbi (samo generator + vezava na POV)
+// ob zagonu ne sme biti prepisan z demo projektom.
+const transferred = newState();
+transferred.order.sourceInquiryId = 'POV-275A6FCE';
+transferred.generators = { wpcfence: { params: { segments: [{ length: 6000 }], height: 1000 } } };
+ok(hasProjectWork(transferred), 'prenesen projekt iz povpraševanja je delo (demo ga ne prepiše)');
+ok(!hasProjectWork(newState()), 'prazen Nov projekt ni delo (demo se lahko naloži)');
+// Star delovni nalog iz drugega projekta ne sme požreti novega naloga.
+ok(!shouldReuseWorkOrderId({ workOrderId: 'DN-0123456789abcdef', workOrderSourceInquiryId: '', sourceInquiryId: 'POV-275A6FCE' }),
+  'star nalog brez vezave se za novo povpraševanje ne uporabi znova');
+ok(shouldReuseWorkOrderId({ workOrderId: 'DN-0123456789abcdef', workOrderSourceInquiryId: 'POV-275A6FCE', sourceInquiryId: 'POV-275A6FCE' }),
+  'isti nalog za isto povpraševanje se posodobi');
+// Nov aktivni nalog je na seznamu pred starim zaključenim.
+const sortedWo = sortWorkOrdersForOffice([
+  { id: 'DN-OLD', status: 'zaključeno', customer: 'Nov projekt', updatedAt: '2026-12-12T20:00:00Z' },
+  { id: 'DN-NEW', status: 'dodeljen', customer: 'Test Stranka 2', updatedAt: '2026-12-12T19:00:00Z' },
+]);
+ok(sortedWo[0].id === 'DN-NEW', 'nov aktivni delovni nalog je viden pred starim zaključenim');
 
 console.log(checks === 0 ? 'ni kontrol!' : failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST ROKSAL PISARNE: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

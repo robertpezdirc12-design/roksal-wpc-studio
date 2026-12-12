@@ -738,7 +738,6 @@ function renderPisarna() {
       el(missing[0])?.focus();
       return;
     }
-    if (!window.confirm(`Izdati delovni nalog za ${customer} · ${location} dne ${plannedDate}?`)) return;
     state.order.plannedDate = plannedDate;
     state.order.woNote = note;
     const orderId = String(state.order.id || state.order.number || '').trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);
@@ -751,6 +750,9 @@ function renderPisarna() {
     const link = `${base}#nalog=${encodeURIComponent(wo.id)}`;
     try { await navigator.clipboard?.writeText(link); } catch (e) { /* tiho */ }
     toast(`Izdani delovni nalog ${wo.id} za monterja ${wo.installer} (brez cen) – povezava kopirana!`);
+    // Nov nalog mora biti viden takoj, tudi če strežniški seznam še ni osvežen.
+    _cachedWorkorders = [wo, ..._cachedWorkorders.filter((w) => w.id !== wo.id)];
+    paintOfficePortalDom(_cachedInquiries, _cachedWorkorders);
     renderOfficePortalBoxes(true);
   });
   el('ord-refresh-inquiries')?.addEventListener('click', () => renderOfficePortalBoxes(true));
@@ -767,6 +769,13 @@ let _lastPortalFetchAt = 0;
 let _inqFilter = 'all'; // 'all' | 'new' | 'sample' | 'photo'
 let _selectedInquiryId = '';
 
+export function sortWorkOrdersForOffice(workorders = []) {
+  return [...workorders].sort((a, b) => {
+    const closed = (w) => (w.status === 'zaključeno' ? 1 : 0);
+    return closed(a) - closed(b)
+      || String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
+  });
+}
 function paintOfficePortalDom(inquiries, workorders) {
   const inqHost = el('office-inquiries-list');
   const woHost = el('office-wo-list');
@@ -926,7 +935,7 @@ function paintOfficePortalDom(inquiries, workorders) {
     if (!workorders.length) {
       woHost.innerHTML = '<div class="muted" style="font-size:12.5px">Ni aktivnih delovnih nalogov. Izberite monterja in kliknite <b>Izdaj nalog monterju</b>.</div>';
     } else {
-      woHost.innerHTML = workorders.slice(0, 6).map((w) => `
+      woHost.innerHTML = sortWorkOrdersForOffice(workorders).slice(0, 10).map((w) => `
         <div class="office-inq-row">
           <div>
             <b><code class="wo-code-id">${esc(w.id)}</code> · ${esc(w.installer)}</b> · <span class="wc-status-pill ${w.status === 'zaključeno' ? 'ok' : 'warn'}">${esc(w.status || 'dodeljen')}</span>

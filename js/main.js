@@ -1,6 +1,6 @@
 // Roksal WPC Studio – zagon in vezava vmesnika.
 import {
-  state, bus, newState, setState, loadLocal, saveLocal, exportJSON, importJSON,
+  state, bus, newState, hasProjectWork, setState, loadLocal, saveLocal, exportJSON, importJSON,
   undo, redo, undoCount, redoCount, peekUndoLabel, peekRedoLabel,
   commit, pushUndo, activeView, layerById, findEntity, findDim, entityLength,
   fmtM, PROFILES, profileById, annotateLatestChangePrice, WOODCORE_COLORS, woodcoreColorsForProfile,
@@ -156,7 +156,7 @@ function boot() {
   el('cv-close')?.addEventListener('click', () => closeCustomerView());
   setCustomerQuoteOpener((snap) => openCustomerView(snap));
   setOfficeUnlockHandler(() => {
-    if (!loadLocal() && !(state.views || []).some(v => (v.entities || []).length)) {
+    if (!loadLocal() && !hasProjectWork(state)) {
       buildDemo();
     }
     updateValueBadge();
@@ -190,7 +190,7 @@ function boot() {
   );
   if (hasStaffPortalSession() && !isDirectExternalLink) {
     const loaded = loadLocal();
-    if (!loaded || !(state.views || []).some(view => (view.entities || []).length)) {
+    if (!loaded && !hasProjectWork(state)) {
       buildDemo();
       setTimeout(() => toast('Naložen demo projekt: WPC ograja + terasa. Raziščite zavihke 1–4.'), 400);
     }

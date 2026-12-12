@@ -201,6 +201,18 @@ export function newState() {
 }
 
 export let state = newState();
+// Ali je v stanju resnično delo (tudi če risba še nima entitet)?
+// Prenesen projekt iz povpraševanja ima generator in vezavo na POV, zato
+// ga ob zagonu ne sme prepisati demo projekt.
+export function hasProjectWork(s = state) {
+  if (!s) return false;
+  if (s.order?.sourceInquiryId) return true;
+  if (Object.values(s.generators || {}).some(g => g && g.params)) return true;
+  if (Object.values(s.models || {}).some(m => (m?.elements || []).length > 0)) return true;
+  if ((s.components || []).length > 0) return true;
+  if ((s.views || []).some(v => (v.entities || []).length > 0)) return true;
+  return !!(s.project?.name && s.project.name !== 'Nov projekt' && (s.project.client || s.order?.customer));
+}
 export function setState(s) { state = s; bus.emit('change'); }
 
 export function activeView() { return state.views.find(v => v.id === state.activeView) || state.views[0]; }
@@ -431,7 +443,7 @@ export function loadLocal() {
   if (!applied) {
     // osvežitev iz IndexedDB (npr. ko je bila kvota polna) – asinhrono
     idbGet(LS_KEY).then((raw) => {
-      if (raw && (state.views || []).every(v => !(v.entities || []).length)) applyRaw(raw);
+      if (raw && !hasProjectWork(state)) applyRaw(raw);
     }).catch(() => { /* tiho */ });
   }
   return applied;
