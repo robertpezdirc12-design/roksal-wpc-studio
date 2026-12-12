@@ -11,12 +11,50 @@ function originAllowed(origin) {
   return !!appOrigin && origin === appOrigin;
 }
 
-const MODEL_ALLOWLIST = {
-  kado: ['kado', 'kado-overflow'],
-  crow: ['nemotron-3.5-bolt-e4b:free', 'nemotron-3.5-super-vl:free'],
+// Modeli, ki jih posrednik DEJANSKO sprejme – en vir resnice za /api/ai/models, chat in UI.
+// Bytez je krovni katalog (100.000+ modelov); naloge usmerjamo na najkakovostnejši BREZPLAČNI model:
+//   intent/review/explain/customer → Qwen/Qwen3-4B (odprt, brezplačen, dovolj zmogljiv za JSON in slovenščino)
+//   vision (skice/fotografije)      → Qwen/Qwen2.5-VL-7B-Instruct (odprt, brezplačen, večmodalni)
+// Zaporedje je tudi vrstni red padcev: najprej primarni brezplačni model, nato zanesljiva zaledja.
+const MODELS = {
+  intent: ['Qwen/Qwen3-4B', 'nemotron-3.5-bolt-e4b:free', 'kado-overflow'],
+  review: ['Qwen/Qwen3-4B', 'nemotron-3.5-bolt-e4b:free', 'kado-overflow'],
+  explain: ['Qwen/Qwen3-4B', 'nemotron-3.5-bolt-e4b:free', 'kado-overflow'],
+  customer: ['Qwen/Qwen3-4B', 'nemotron-3.5-bolt-e4b:free', 'kado-overflow'],
+  vision: ['Qwen/Qwen2.5-VL-7B-Instruct', 'nemotron-3.5-super-vl:free'],
 };
 
-module.exports = async function handler(req, res) {
+const BYTEZ_BASE = 'https://api.bytez.com/models/v2';
+
+const MODEL_ALLOWLIST = {
+  kado: new Set(['kado', 'kado-overflow']),
+  crow: new Set(['nemotron-3.5-bolt-e4b:free', 'nemotron-3.5-super-vl:free']),
+};
+
+function providerFor(model) {
+  if (MODEL_ALLOWLIST.kado.has(model)) return 'kado';
+  if (MODEL_ALLOWLIST.crow.has(model)) return 'crow';
+  return 'bytez';
+}
+
+// Iz berljive oznake 'provider:model' (npr. 'bytez:Qwen/Qwen3-4B') naredi { provider, model }.
+function parseModelRef(ref) {
+  const s = String(ref || '');
+  const i = s.indexOf(':');
+  if (i < 0) return { provider: providerFor(s), model: s };
+  return { provider: s.slice(0, i), model: s.slice(i + 1) };
+}
+
+// Človeku berljiv katalog dovoljenih modelov za /api/ai/models (brez razkritja ključev).
+function modelCatalog() {
+  return {
+    bytez: [...new Set([...MODELS.intent, ...MODELS.vision].filter((mm) => providerFor(mm) === 'bytez'))],
+    crow: [...MODEL_ALLOWLIST.crow],
+    kado: [...MODEL_ALLOWLIST.kado],
+  };
+}
+
+module.exports.handler = async function handler(req, res) {
   const h = (req && req.headers) || {};
   const origin = h.origin;
   if (origin) {
@@ -27,5 +65,14 @@ module.exports = async function handler(req, res) {
     return res.status(403).json({ error: 'nedovoljen izvor' });
   }
   res.setHeader('Cache-Control', 'private, max-age=300');
-  res.status(200).json({ kado: MODEL_ALLOWLIST.kado, crow: MODEL_ALLOWLIST.crow, allowlist: true });
+  res.status(200).json({ ...modelCatalog(), allowlist: true });
 };
+
+// Vir resnice in krmilnik za api/ai/chat.js (CommonJS): modeli, usmerjanje in katalog.
+module.exports.BYTEZ_BASE = BYTEZ_BASE;
+module.exports.MODELS = MODELS;
+module.exports.MODEL_ALLOWLIST = MODEL_ALLOWLIST;
+module.exports.providerFor = providerFor;
+module.exports.parseModelRef = parseModelRef;
+module.exports.modelCatalog = modelCatalog;
+module.exports.originAllowed = originAllowed;
