@@ -49,7 +49,7 @@ test('ROKSAL help system: manifest, articles, contextual ids, wiring', () => {
   }
 
   // Key media exist
-  for (const img of ['docs/help/sl/media/merjenje-visina.svg','docs/help/sl/media/razmik-stebrov.svg','docs/help/sl/media/pritrditev.svg','docs/help/sl/media/mera-notranja-zunanja.svg','docs/help/sl/media/pritrditev-tla-stran.svg','docs/help/sl/media/oblika-lu.svg']) {
+  for (const img of ['docs/help/sl/media/merjenje-visina.svg','docs/help/sl/media/razmik-stebrov.svg','docs/help/sl/media/pritrditev.svg','docs/help/sl/media/mera-notranja-zunanja.svg','docs/help/sl/media/pritrditev-tla-stran.svg','docs/help/sl/media/oblika-lu.svg','docs/help/sl/media/kot-stopinje.svg','docs/help/sl/media/naklon-raven.svg','docs/help/sl/media/vrata-odprtina.svg']) {
     assert.ok(exists(img), `missing ${img}`);
   }
 
@@ -99,7 +99,7 @@ test('ROKSAL help system: manifest, articles, contextual ids, wiring', () => {
   const sw = read('sw.js');
   assert.match(sw, /docs\/help\/sl\/manifest\.json/);
   assert.match(sw, /docs\/help\/sl\/tutorials\.json/);
-  assert.match(sw, /roksal-wpc-v213/);
+  assert.match(sw, /roksal-wpc-v214/);
   // all help articles should be precached for offline
   for (const a of manifest.articles) {
     assert.match(sw, new RegExp(`docs/help/sl/articles/${a.id}\\.json`), `SW missing precache for ${a.id}`);
@@ -124,6 +124,15 @@ test('ROKSAL help system: manifest, articles, contextual ids, wiring', () => {
       assert.ok(step.selector, `tutorial ${t.id} step missing selector`);
     }
   }
+  // First-fence walkthrough must point to real, statically rendered studio controls.
+  const firstFence = tutorials.tutorials.find(t => t.id === 't-first-fence');
+  assert.ok(firstFence, 'missing t-first-fence');
+  const studioHtml = read('index.html');
+  for (const selector of ['#wf-shape-presets', '#wf-segments', '#wf-height', '#wf-mount', '#wf-generate']) {
+    assert.ok(studioHtml.includes(selector.slice(1)), `tutorial selector missing from studio HTML: ${selector}`);
+  }
+  for (const step of firstFence.steps) assert.ok(step.selector, `t-first-fence step ${step.id} missing selector`);
+
   const tutSrc = read('js/tutorials.js');
   assert.match(tutSrc, /startTutorial/);
   assert.match(tutSrc, /__ROKSAL_START_TUTORIAL__/);
@@ -136,7 +145,7 @@ test('ROKSAL help system: manifest, articles, contextual ids, wiring', () => {
   // Public build contains help (after build)
   assert.ok(exists('public/docs/help/sl/manifest.json'), 'public help manifest missing');
   assert.ok(exists('public/docs/help/sl/media/merjenje-visina.svg'), 'public help media missing');
-  for (const img of ['mera-notranja-zunanja.svg','pritrditev-tla-stran.svg','oblika-lu.svg']) {
+  for (const img of ['mera-notranja-zunanja.svg','pritrditev-tla-stran.svg','oblika-lu.svg','kot-stopinje.svg','naklon-raven.svg','vrata-odprtina.svg']) {
     assert.ok(exists(`public/docs/help/sl/media/${img}`), `public help media ${img} missing`);
   }
   assert.ok(exists('public/docs/help/sl/tutorials.json'), 'public tutorials.json missing');

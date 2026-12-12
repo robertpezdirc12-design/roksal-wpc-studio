@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-11.3",
+  "version": "2026-12-11.4",
   "language": "sl",
   "app": "ROKSAL WPC Studio",
   "title": "ROKSAL Pomoč",
@@ -144,13 +144,17 @@
       "title": "Višina, naklon in višinska razlika",
       "summary": "Kako vnesti višino ograje, sokl/podzidek in naklon terena.",
       "keywords": [
-        "višina",
+        "kot",
+        "nagnjen teren",
         "naklon",
-        "sokl",
         "podzidek",
+        "raven teren",
+        "slope",
+        "sokl",
+        "stopinje",
         "teren",
-        "višinska razlika",
-        "slope"
+        "višina",
+        "višinska razlika"
       ],
       "modules": [
         "config",
@@ -456,15 +460,19 @@
       "title": "Vrata, prehodi in polja na ograji",
       "summary": "Kako dodati peš/vozna vrata, izbrati polje in razumeti vpliv na stebre.",
       "keywords": [
-        "vrata",
-        "prehodi",
-        "polje",
-        "enokrilna",
-        "dvokrilna",
-        "vožnja",
-        "walk",
         "drive",
-        "gate"
+        "dvokrilna",
+        "enokrilna",
+        "gate",
+        "odpiranje",
+        "odprtina",
+        "polje",
+        "prehodi",
+        "svetla širina",
+        "tečaj",
+        "vožnja",
+        "vrata",
+        "walk"
       ],
       "modules": [
         "portals.js",

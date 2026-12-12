@@ -59,6 +59,14 @@
         "Pri L/U najprej izberite pravo stranico (A/B/C), nato polje.",
         "Če vrata ne želite, jih izklopite ali odstranite."
       ]
+    },
+    {
+      "title": "Merjenje odprtine za vrata",
+      "body": [
+        "Odprtino izmerite med notranjima ploskvama stebrov. Preverite širino na več višinah ter upoštevajte tečaje in smer odpiranja."
+      ],
+      "image": "/docs/help/sl/media/vrata-odprtina.svg",
+      "warning": "Končne mere vrat in pogoje vgradnje pred izvedbo preverite na objektu."
     }
   ],
   "related": [

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="330" viewBox="0 0 900 330" role="img" aria-label="Prikaz kota v stopinjah med dvema odsekoma">
+<style>.t{font:20px Arial,sans-serif;fill:#1f2937}.s{font:15px Arial,sans-serif;fill:#475569}.l{fill:none;stroke:#334155;stroke-width:6;stroke-linecap:round}.a{fill:none;stroke:#0f766e;stroke-width:3}.arc{fill:none;stroke:#b45309;stroke-width:3}</style>
+<text x="55" y="48" class="t">Kot med odsekoma (°)</text>
+<line x1="120" y1="240" x2="410" y2="240" class="l"/><line x1="410" y1="240" x2="610" y2="105" class="l"/>
+<circle cx="410" cy="240" r="7" fill="#dc2626"/><path d="M330 240 A80 80 0 0 1 344 194" class="arc"/>
+<text x="330" y="190" class="t" fill="#b45309">θ</text>
+<line x1="120" y1="275" x2="410" y2="275" class="a"/><text x="235" y="305" class="s">odsek A</text>
+<text x="640" y="120" class="t">Vnos</text><text x="640" y="155" class="s">Vrednost kota je v stopinjah (°).</text><text x="640" y="182" class="s">Preverite, ali polje pričakuje kot</text><text x="640" y="207" class="s">odklona ali smer naslednjega odseka.</text><text x="640" y="247" class="s">V risbi preverite smer pred potrditvijo.</text>
+</svg>

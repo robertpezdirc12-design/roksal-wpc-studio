@@ -41,6 +41,25 @@
       "tips": [
         "Če niste prepričani, izmerite višino na začetku in koncu odseka ter razliko sporočite v opombi."
       ]
+    },
+    {
+      "title": "Kot in naklon",
+      "body": [
+        "Kot je izražen v stopinjah (°), naklon pa je lahko izražen kot odstotek (%) ali višinska razlika, odvisno od polja."
+      ],
+      "image": "/docs/help/sl/media/kot-stopinje.svg",
+      "tips": [
+        "Pred potrditvijo preverite, ali polje pričakuje kot odklona ali naklon terena.",
+        "Vrednosti ne zamenjujte med stopinjami in odstotki."
+      ]
+    },
+    {
+      "title": "Raven ali nagnjen teren",
+      "body": [
+        "Če teren ni raven, vnesite dejansko izmerjene višine oziroma razlike za posamezne odseke. Program omogoča prikaz/obdelavo naklona v ustreznih modulih."
+      ],
+      "image": "/docs/help/sl/media/naklon-raven.svg",
+      "warning": "Shema je razlagalna in ni statični ali izvedbeni načrt."
     }
   ],
   "related": [

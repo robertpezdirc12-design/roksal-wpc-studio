@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="360" viewBox="0 0 900 360" role="img" aria-label="Merjenje odprtine za prehodna vrata">
+<style>.t{font:19px Arial,sans-serif;fill:#1f2937}.s{font:15px Arial,sans-serif;fill:#475569}.p{fill:#cbd5e1;stroke:#334155;stroke-width:2}.d{stroke:#0f766e;stroke-width:3;fill:none}.g{fill:#e0f2fe;stroke:#0369a1;stroke-width:3}</style>
+<text x="70" y="45" class="t">Svetla odprtina med stebri</text>
+<rect x="150" y="90" width="50" height="200" class="p"/><rect x="520" y="90" width="50" height="200" class="p"/><rect x="200" y="120" width="320" height="150" class="g"/>
+<line x1="200" y1="305" x2="520" y2="305" class="d"/><line x1="200" y1="294" x2="200" y2="316" class="d"/><line x1="520" y1="294" x2="520" y2="316" class="d"/><text x="270" y="338" class="s">izmerite svetlo odprtino (mm)</text>
+<text x="620" y="115" class="t">Pred vnosom</text><text x="620" y="150" class="s">• Izmerite med notranjima ploskvama.</text><text x="620" y="180" class="s">• Preverite širino na več višinah.</text><text x="620" y="210" class="s">• Upoštevajte tečaje in smer odpiranja.</text><text x="620" y="250" class="s">Končno izvedbo preverite z izvajalcem.</text>
+</svg>

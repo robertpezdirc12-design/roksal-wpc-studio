@@ -1,70 +1,83 @@
 {
-  "version": "2026-12-11",
+  "version": "2026-12-11.4",
   "language": "sl",
   "tutorials": [
     {
       "id": "t-first-fence",
-      "title": "Prva ograja (korak za korakom)",
-      "summary": "Vodeni izris ograje v konfiguratorju: vrsta, mere, pritrditev, teren in pošiljanje povpraševanja.",
-      "audience": "stranka",
+      "title": "Prva ograja v studiu (korak za korakom)",
+      "summary": "Vodeni pregled realnih kontrol v modulu WPC ograje: odseki, višina, pritrditev, teren in generiranje.",
+      "audience": "studio",
       "estMinutes": 4,
-      "entryRoute": "/izris",
       "steps": [
         {
           "id": "fence-open",
           "title": "Odprite izris ograje",
-          "body": "Za začetek odprite konfigurator. Če ste že na strani izrisa, nadaljujte.",
-          "selector": "#cp-hero-start, .cp-tab[data-cp-tab='config'], #cp-canvas-2d",
+          "body": "Odprite modul WPC ograje v studiu.",
+          "selector": "[data-b='fence']",
           "placement": "bottom",
-          "action": "observe"
+          "action": "observe",
+          "tab": "build",
+          "subtab": "fence"
         },
         {
           "id": "fence-category",
-          "title": "Izberite vrsto ograje",
-          "body": "V koraku 1 izberite sistem (npr. Prečna ali Pokončna ograja). Izbira vpliva na profile in privzete mere.",
-          "selector": "[data-cp-cat], .cp-cat-card",
+          "title": "Izberite obliko ograje",
+          "body": "Izberite ravno, L- ali U-obliko v hitri izbiri oblik.",
+          "selector": "#wf-shape-presets",
           "placement": "bottom",
-          "action": "observe"
+          "action": "observe",
+          "tab": "build",
+          "subtab": "fence"
         },
         {
           "id": "fence-length",
-          "title": "Vnesite dolžino",
-          "body": "Vpišite skupno dolžino ograje v milimetrih (mm). Primer: 7200 mm = 7,2 m. Če imate več stranic, uporabite obliko L/U in posamezne stranice.",
-          "selector": "#cp-len",
+          "title": "Vnesite odseke",
+          "body": "Vnesite dolžino odsekov (mm) v polje ali uporabite tabelo segmentov.",
+          "selector": "#wf-segments",
           "placement": "right",
-          "action": "input"
+          "action": "input",
+          "tab": "build",
+          "subtab": "fence"
         },
         {
           "id": "fence-height",
           "title": "Vnesite višino ograje",
-          "body": "Višina se meri od končne talne površine do vrha ograje. Vnesite vrednost v mm (npr. 1200 ali 1500).",
-          "selector": "#cp-dim2",
+          "body": "Vnesite višino ograje v milimetrih.",
+          "selector": "#wf-height",
           "placement": "right",
-          "action": "input"
+          "action": "input",
+          "tab": "build",
+          "subtab": "fence"
         },
         {
           "id": "fence-mount",
           "title": "Izberite pritrditev in teren",
-          "body": "V koraku 2 izberite način pritrditve (vbetoniranje/plošča/obstoječa podkonstrukcija) in teren. Pri naklonu/stopnicah vnesite višinsko razliko.",
-          "selector": "[data-cp-mount], #cp-post-spacing",
+          "body": "Izberite način pritrditve v dejanskem polju modula.",
+          "selector": "#wf-mount",
           "placement": "top",
-          "action": "observe"
+          "action": "observe",
+          "tab": "build",
+          "subtab": "fence"
         },
         {
           "id": "fence-next",
-          "title": "Napredujte po korakih",
-          "body": "Z gumbom Naprej preglejte obliko/mere in nato povzetek. Pred oddajo lahko dodate še fotografijo, opombo ali želen datum ogleda.",
-          "selector": "#cp-step-next, #cp-step-next-mobile",
+          "title": "Ustvarite izris",
+          "body": "Kliknite Generiraj ograjo v model, ko ste preverili vnesene mere.",
+          "selector": "#wf-generate",
           "placement": "top",
-          "action": "observe"
+          "action": "observe",
+          "tab": "build",
+          "subtab": "fence"
         },
         {
           "id": "fence-send",
-          "title": "Oddajte povpraševanje",
-          "body": "V koraku 4 vnesite kontaktne podatke in pošljite povpraševanje. Roksal prejme izris in pripravi tehnično ponudbo. Cene se potrjujejo pisarniško.",
-          "selector": "#cp-submit-inq, #cp-step-next",
+          "title": "Preverite generirani model",
+          "body": "Preglejte ustvarjeni izris in izhode. Oddaja povpraševanja poteka ločeno prek konfiguratorja/portala.",
+          "selector": "#wf-generate",
           "placement": "top",
-          "action": "observe"
+          "action": "observe",
+          "tab": "build",
+          "subtab": "fence"
         }
       ]
     },

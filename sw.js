@@ -1,7 +1,7 @@
 // Service worker: delovanje brez povezave (offline-first za teren, network-first za posodobitve).
 // Ob vsaki novi izdaji se predpomnilnik zamenja (CACHE verzija), navigacija in glavni JS/CSS
 // pa najprej preverijo omrežje, da uporabnik takoj prejme najnovejšo vstopno stran in varnostne popravke.
-const CACHE = 'roksal-wpc-v213';
+const CACHE = 'roksal-wpc-v214';
 const SHELL = [
   '/',
   '/index.html',
@@ -39,12 +39,15 @@ const SHELL = [
   '/docs/help/sl/articles/updates-feedback.json',
   '/docs/help/sl/articles/view-3d.json',
   '/docs/help/sl/manifest.json',
+  '/docs/help/sl/media/kot-stopinje.svg',
   '/docs/help/sl/media/mera-notranja-zunanja.svg',
   '/docs/help/sl/media/merjenje-visina.svg',
+  '/docs/help/sl/media/naklon-raven.svg',
   '/docs/help/sl/media/oblika-lu.svg',
   '/docs/help/sl/media/pritrditev-tla-stran.svg',
   '/docs/help/sl/media/pritrditev.svg',
   '/docs/help/sl/media/razmik-stebrov.svg',
+  '/docs/help/sl/media/vrata-odprtina.svg',
   '/docs/help/sl/tutorials.json',
 ];
 
