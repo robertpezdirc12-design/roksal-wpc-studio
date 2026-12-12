@@ -790,6 +790,11 @@ function paintOfficePortalDom(inquiries, workorders) {
           ${selectedHasPhoto ? `<button type="button" class="btn small" data-photoview-inq="${esc(selectedInquiry.id)}">Odpri fotomontažo</button>` : ''}
           <a class="btn small" href="/izris?cat=${encodeURIComponent(selectedInquiry.category || 'fence')}&l=${Math.round(+selectedInquiry.lengthMm||0)}&w=${Math.round(+selectedInquiry.widthOrHeightMm||0)}&barva=${encodeURIComponent(selectedInquiry.wpcColor || 'amazon-wood')}&oblika=${encodeURIComponent(selectedInquiry.shape || 'I')}${selectedInquiry.hasGate ? `&vrata=${Math.round(+selectedInquiry.gateWidthMm||1000)}` : ''}" target="_blank" rel="noopener" title="Odpri strankarski konfigurator s parametri tega povpraševanja">Odpri v konfiguratorju</a>
           <button type="button" class="btn primary small" data-load-inq="${esc(selectedInquiry.id)}">Prenesi v projekt</button>
+          <label>Status
+            <select data-inq-status="${esc(selectedInquiry.id)}" aria-label="Status povpraševanja">
+              ${['novo', 'v obdelavi', 'ponudba pripravljena', 'v izvedbi', 'zaključeno'].map((st) => `<option value="${st}" ${(selectedInquiry.status || 'novo') === st ? 'selected' : ''}>${st}</option>`).join('')}
+            </select>
+          </label>
         </div>
       ` : '<p class="muted">Izberi povpraševanje za podrobnosti.</p>';
       inqHost.innerHTML = filterBar + `<div class="office-inquiries-layout"><div class="office-inquiries-list">${rowsHtml}</div><aside class="office-inquiry-detail" aria-label="Podrobnosti izbranega povpraševanja">${detailHtml}</aside></div>`;
@@ -821,6 +826,24 @@ function paintOfficePortalDom(inquiries, workorders) {
         b.addEventListener('click', () => {
           const hit = inquiries.find((x) => x.id === b.dataset.photoviewInq);
           if (hit) loadInquiryIntoStudio(hit, { openPhotoview: true });
+        });
+      });
+      inqHost.querySelectorAll('[data-inq-status]').forEach((sel) => {
+        sel.addEventListener('change', async () => {
+          const hit = inquiries.find((x) => x.id === sel.dataset.inqStatus);
+          if (!hit) return;
+          const previous = hit.status || 'novo';
+          const next = sel.value;
+          sel.disabled = true;
+          const ok = await updateOfficeInquiryStatus(hit.id, { status: next });
+          if (ok) {
+            hit.status = next;
+            toast(`Status povpraševanja ${hit.id}: ${next}`);
+          } else {
+            toast(`Statusa povpraševanja ${hit.id} ni bilo mogoče spremeniti. Poskusi znova.`);
+          }
+          paintOfficePortalDom(inquiries, workorders);
+          if (!ok) { const s2 = inqHost.querySelector('[data-inq-status]'); if (s2) s2.value = previous; }
         });
       });
       inqHost.querySelectorAll('[data-load-inq]').forEach((b) => {
