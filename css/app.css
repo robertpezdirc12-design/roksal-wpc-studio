@@ -118,7 +118,7 @@ main { padding: 14px 16px 40px; }
 .cp-newsletter > label.grow { min-width: 0; }
 .cp-newsletter .cp-nl-consent { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 8px; line-height: 1.5; }
 .cp-newsletter .cp-nl-consent input { width: 16px; height: 16px; margin: 2px 0 0; }
-.cp-newsletter > button { align-self: flex-start; }
+.cp-newsletter > button { align-self: flex-start; flex: 0 0 auto; }
 .cp-newsletter .cp-nl-consent { margin-top: 4px; }
 .cp-promo-footer a { color: var(--v2-ink-2, #334155); text-decoration: underline; text-underline-offset: 2px; }
 #cp-contractor-open { display: inline-block; vertical-align: middle; line-height: 1.4; }
@@ -1932,6 +1932,12 @@ body.theme-dark .pa-tab.active { background: #1e2940; border-color: #60a5fa; }
 body.theme-dark .pa-scard { background: #182132; border-color: #2d3a52; }
 .pa-err { padding: 8px 10px; border-radius: 8px; background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; font-size: 12.5px; margin-top: 8px; }
 .cp-field-err { display: block; color: #dc2626; font-size: 12px; margin-top: 3px; min-height: 1em; font-weight: 600; }
+/* Oznake mer: gumb "?" ne sme poriniti vhodnega polja navzdol (prej sta bili
+   "Dolžina" in "Višina ograje" na različnih višinah, polji pa zamaknjeni). */
+.cp-measure-label { position: relative; display: block; }
+.cp-measure-label > .cp-measure-label-txt { display: block; padding-right: 26px; }
+.cp-measure-label > .cp-measure-help { position: absolute; top: 0; right: 0; margin-left: 0; }
+.cp-measure-label > input { width: 100%; }
 .cp-field-err:empty { display: none; }
 .cp-soft-warn { margin: 10px 0 2px; padding: 10px 12px; border-radius: 10px; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; font-size: 12.5px; line-height: 1.5; }
 .cp-soft-warn[hidden] { display: none; }
@@ -2033,8 +2039,12 @@ body.theme-dark .cp-shape-btn { background: #1e293b; border-color: #334155; colo
 body.theme-dark .cp-prof-card { background: #1e293b; border-color: #334155; color: #f1f5f9; }
 .cp-prof-card.active { border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,.22); background: #eff6ff; color: #0f172a; }
 body.theme-dark .cp-prof-card.active { background: #1e3a5f; border-color: #60a5fa; color: #f8fafc; }
+/* Vse sličice profilov enake velikosti. Prej: 96×68 za fotografijo, 76×42 za SVG,
+   zato kartice niso bile poravnane in so se slike zdele različnih velikosti. */
 .cp-prof-thumb { flex: 0 0 96px; width: 96px; height: 68px; border-radius: 8px; overflow: hidden; background: #e9ecef; display: flex; align-items: center; justify-content: center; }
-.cp-prof-thumb.has-svg { flex-basis: 76px; width: 76px; height: 42px; background: transparent; border-radius: 6px; }
+.cp-prof-thumb.has-svg { flex-basis: 96px; width: 96px; height: 68px; background: #f1f5f9; border-radius: 8px; }
+.cp-prof-thumb.has-svg .cp-prof-svg { width: 100%; height: 100%; }
+.cp-prof-thumb.has-svg .cp-prof-svg svg { width: 100%; height: 100%; max-width: 100%; max-height: 100%; }
 body.theme-dark .cp-prof-thumb { background: #0f172a; }
 body.theme-dark .cp-prof-thumb.has-svg { background: transparent; }
 .cp-prof-photo { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -2472,6 +2482,48 @@ body.theme-dark .cp-lp-path b { color: #f1f5f9; }
 .cp-lp-facts span { display: block; margin-top: 3px; font-size: 12px; opacity: .68; }
 
 .cp-lp-section { margin-top: 38px; }
+
+/* FAQ: prej brez oblike — 7 golih <details> elementov je izgledalo nedokončano. */
+.cp-faq { display: grid; gap: 8px; margin-top: 14px; }
+.cp-faq details {
+  background: var(--v2-surface-2, #f8fafc);
+  border: 1px solid var(--v2-line, #e2e8f0);
+  border-radius: 10px;
+  padding: 0;
+  overflow: hidden;
+}
+.cp-faq details[open] { background: #fff; border-color: #bfdbfe; }
+.cp-faq summary {
+  cursor: pointer; font-weight: 600; font-size: 14px;
+  padding: 12px 14px; display: flex; align-items: center; gap: 10px;
+  min-height: 44px; list-style: none;
+}
+.cp-faq summary::-webkit-details-marker { display: none; }
+.cp-faq summary::before {
+  content: '+'; flex: 0 0 20px; width: 20px; height: 20px; border-radius: 999px;
+  background: #dbeafe; color: #1d4ed8; font-weight: 800; font-size: 14px;
+  display: inline-flex; align-items: center; justify-content: center; line-height: 1;
+}
+.cp-faq details[open] summary::before { content: '−'; background: #2563eb; color: #fff; }
+.cp-faq summary:hover { color: #1d4ed8; }
+.cp-faq summary:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+.cp-faq details > p { margin: 0; padding: 0 14px 13px 44px; font-size: 13.5px; line-height: 1.55; color: #334155; }
+
+/* E-novice: obrazec naj bo kartica, ne raztegnjen čez celo stran. */
+.cp-newsletter {
+  display: flex; flex-direction: column; align-items: stretch; gap: 12px;
+  max-width: 520px; margin-top: 14px;
+  padding: 16px; border: 1px solid var(--v2-line, #e2e8f0); border-radius: 12px;
+  background: var(--v2-surface, #fff);
+}
+.cp-newsletter > label.grow { font-size: 13px; font-weight: 600; flex: 0 0 auto; align-self: stretch; }
+.cp-newsletter input[type=email] { width: 100%; margin-top: 4px; }
+.cp-newsletter > button { align-self: flex-start; }
+
+@media (max-width: 620px) {
+  .cp-faq details > p { padding-left: 14px; }
+  .cp-newsletter { max-width: none; padding: 14px; }
+}
 .cp-lp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 24px; margin-bottom: 20px; }
 .cp-lp-eyebrow { margin: 0 0 7px; font-size: 10.5px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; color: #7a4e2a; }
 body.theme-dark .cp-lp-eyebrow { color: #e2ab6d; }
@@ -2602,10 +2654,20 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 }
 
 @media (max-width: 620px) {
-  /* Mobilno: štirje zavihki v dveh vrsticah, brez vodoravnega drsenja */
-  .cp-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; padding-bottom: 4px; }
-  .cp-nav .cp-tab { text-align: center; padding: 8px 6px; font-size: 12px; }
+  /* Mobilno: navigacija v ENI vrstici z vodoravnim drsenjem.
+     Prej je bila mreža 2×2 in je pet zavihkov zlomila v tri vrstice,
+     "Pomoč" pa je obvisela sama — glava je bila visoka 189 px. */
+  .cp-nav {
+    display: flex; flex-wrap: nowrap; gap: 6px; width: 100%;
+    overflow-x: auto; overflow-y: hidden; padding: 2px 0 6px;
+    scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .cp-nav::-webkit-scrollbar { display: none; }
+  .cp-nav .cp-tab { flex: 0 0 auto; text-align: center; padding: 8px 12px; font-size: 12px; scroll-snap-align: start; }
   .cp-nav > * { min-width: 0; }
+  .cp-top { gap: 8px; padding-bottom: 10px; }
+  .cp-brand div span { font-size: 11px; }
 }
 
 /* mobilni popravki konfiguratorja (vsebina > 390 px) */
@@ -2985,19 +3047,53 @@ body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{mi
 .m3-import-focus{outline:2px solid #1e63d8 !important; outline-offset:3px; box-shadow:0 0 0 4px rgba(30,99,216,.12); transition:box-shadow .2s ease;}
 .m3-import-focus-input{outline:2px solid #1e63d8 !important; outline-offset:2px;}
 
+/* Pisarna: drugotna dejanja ponudbe v meniju "Več dejanj", da ni treh vrst gumbov. */
+.office-more-actions { position: relative; display: inline-block; }
+.office-more-actions > summary { list-style: none; cursor: pointer; user-select: none; }
+.office-more-actions > summary::-webkit-details-marker { display: none; }
+.office-more-actions[open] > summary { border-color: #2563eb; color: #2563eb; }
+.office-more-actions-body {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 60;
+  display: flex; flex-direction: column; gap: 6px; min-width: 240px;
+  padding: 8px; border: 1px solid var(--v2-line, #e2e8f0); border-radius: 10px;
+  background: var(--v2-surface, #fff); box-shadow: 0 12px 28px rgba(15, 23, 42, .16);
+}
+.office-more-actions-body .btn { text-align: left; justify-content: flex-start; min-height: 38px; }
+body.theme-dark .office-more-actions-body { background: #1e293b; border-color: #334155; }
+@media (max-width: 700px) {
+  .office-more-actions { display: block; width: 100%; }
+  .office-more-actions > summary { width: 100%; text-align: center; min-height: 44px; }
+  .office-more-actions-body { position: static; margin-top: 6px; min-width: 0; width: 100%; }
+}
+
 /* UX declutter: compact stepper + mobile */
 @media (max-width: 700px){
-  .cp-stepper{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 10px}
-  .cp-stepper-btn{padding:8px 6px;gap:6px;align-items:center;min-height:44px}
+  /* Na telefonu 4 kartice v 2×2 mreži. Prej so bile 4 v eni vrstici (po ~67 px),
+     kjer je za besedilo ostalo 36 px in so se imena odrezala ("Povzetek in povpra…").
+     V 2×2 ima vsaka kartica ~140 px in cela imena se prilegajo. */
+  .cp-stepper{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0 10px}
+  .cp-stepper-btn{padding:9px 10px;gap:8px;align-items:center;min-height:46px;min-width:0}
+  .cp-stepper-meta{min-width:0}
   .cp-stepper-meta small{display:none}
-  .cp-stepper-meta b{font-size:11px;line-height:1.15}
+  .cp-stepper-meta b{font-size:12px;line-height:1.2}
   .cp-stepper-num{flex-basis:22px;width:22px;height:22px;font-size:11px}
   .cp-field-editor{padding:10px}
   .cp-seg-advanced summary{font-size:12px}
 }
 @media (max-width: 420px){
-  .cp-stepper-meta b{font-size:10px}
-  .cp-stepper-btn{padding:7px 4px}
+  .cp-stepper-meta b{font-size:11.5px}
+  .cp-stepper-btn{padding:8px 8px;gap:6px}
+  .cp-stepper-num{flex-basis:20px;width:20px;height:20px;font-size:10px}
+}
+/* Koraki na ozkem zaslonu: dolga imena se prej odrežejo kot prelomijo v 3 vrstice.
+   Namesto odrezanih besed ("Povzetek in povpraša…") pokažemo kratko oznako. */
+.cp-step-short{display:none}
+@media (max-width: 760px){
+  .cp-step-full{display:none}
+  .cp-step-short{display:inline}
+  /* Kratke oznake so kratke — besed NE lomimo na pol ("Siste m").
+     Če je predolga, se raje skrči pisava; vizualno nič ne uhaja iz kartice. */
+  .cp-stepper-meta b{overflow-wrap:normal;word-break:normal;hyphens:none}
 }
 /* Fix: ensure closed configurator details hide content (UA rule can be overridden by layout styles) */
 details.cp-seg-advanced:not([open]) > :not(summary),

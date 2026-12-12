@@ -326,12 +326,17 @@ function renderPisarna() {
     <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
       <h4 style="margin:0">Prodajni tok ponudbe (Poslano → Ogledano → Podpisano → Araba plačana)</h4>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin:0">
-        <button type="button" class="btn small" id="ord-save-quote-draft">Shrani osnutek</button>
-        <button type="button" class="btn small" id="ord-send-share">📤 Pošlji / kopiraj prodajno povezavo</button>
-        <button type="button" class="btn small" id="ord-preview-cv">👁 Odpri pogled kupca</button>
-        <button type="button" class="btn small" id="ord-sync-share">🔄 Osveži stanje</button>
-        <button type="button" class="btn small" id="ord-mark-paid">💶 Označi arabo kot plačano</button>
-        ${state.project?.shareId ? `<button type="button" class="btn small" id="ord-revoke-share">🚫 Prekliči povezavo</button>` : ''}
+        <button type="button" class="btn small primary" id="ord-send-share">📤 Pošlji ponudbo</button>
+        <details class="office-more-actions">
+          <summary class="btn small" aria-label="Več dejanj ponudbe">Več dejanj ▾</summary>
+          <div class="office-more-actions-body">
+            <button type="button" class="btn small" id="ord-save-quote-draft">💾 Shrani osnutek</button>
+            <button type="button" class="btn small" id="ord-preview-cv">👁 Odpri pogled kupca</button>
+            <button type="button" class="btn small" id="ord-sync-share">🔄 Osveži stanje</button>
+            <button type="button" class="btn small" id="ord-mark-paid">💶 Označi arabo kot plačano</button>
+            ${state.project?.shareId ? `<button type="button" class="btn small" id="ord-revoke-share">🚫 Prekliči povezavo</button>` : ''}
+          </div>
+        </details>
       </div>
     </div>
     <div class="cv-pipeline" style="margin-bottom:10px">

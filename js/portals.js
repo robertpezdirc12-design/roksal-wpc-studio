@@ -2765,7 +2765,7 @@ function buildLiveWoodCoreSVG(st) {
       <rect x="24" y="20" width="352" height="184" rx="6" fill="#1e293b" stroke="#475569" stroke-width="1.3"/>
       <g filter="url(#cpDeckShadow)">${rects}</g>
       <rect x="30" y="26" width="340" height="173" fill="url(#cpDeckVignette)"/>
-      <text x="30" y="217" fill="#cbd5e1" font-size="10.6" font-family="system-ui,sans-serif">${+st.lengthMm >= 300 && +st.widthOrHeightMm >= 300 ? `${(L / 1000).toFixed(2).replace('.', ',')} m × ${(W / 1000).toFixed(2).replace('.', ',')} m` : 'Vzorčni prikaz · vpišite mere'} · ${esc(col.name)} · 15 let garancije</text>
+      <text x="30" y="217" fill="#e2e8f0" font-size="12" font-family="system-ui,sans-serif">${+st.lengthMm >= 300 && +st.widthOrHeightMm >= 300 ? `${(L / 1000).toFixed(2).replace('.', ',')} m × ${(W / 1000).toFixed(2).replace('.', ',')} m` : 'Vzorčni prikaz · vpišite mere'} · ${esc(col.name)} · 15 let garancije</text>
     </svg>`;
   }
   const info = fenceSegmentsInfo(st);
@@ -2865,7 +2865,7 @@ function buildLiveWoodCoreSVG(st) {
       }
       // per-segment height label if different
       if (sl.heightMm >= 400 && Math.abs(sl.heightMm - globalH) > 5) {
-        slats += `<text x="${(sl.x + sl.w/2).toFixed(1)}" y="${Math.max(10, yTop - 4).toFixed(1)}" text-anchor="middle" fill="#fbbf24" font-size="6.5" font-family="system-ui,sans-serif">${(sl.heightMm/1000).toFixed(2).replace('.',',')} m</text>`;
+        slats += `<text x="${(sl.x + sl.w/2).toFixed(1)}" y="${Math.max(10, yTop - 4).toFixed(1)}" text-anchor="middle" fill="#fbbf24" font-size="8" font-family="system-ui,sans-serif">${(sl.heightMm/1000).toFixed(2).replace('.',',')} m</text>`;
       }
     }
   }
@@ -2942,8 +2942,8 @@ function buildLiveWoodCoreSVG(st) {
     if (b < bays) {
       const bx = g.x + g.w / 2;
       const isGate = b === gateBayIdx;
-      bayLabels += `<text x="${bx.toFixed(1)}" y="207" text-anchor="middle" fill="${isGate ? '#fbbf24' : '#e2e8f0'}" font-size="9" font-weight="700" font-family="system-ui,sans-serif">${isGate ? '🚪 P'+(g.local+1) : 'P'+(g.local+1)}</text>`;
-      bayLabels += `<text x="${bx.toFixed(1)}" y="217" text-anchor="middle" fill="${isGate ? '#fde68a' : '#94a3b8'}" font-size="7.5" font-family="system-ui,sans-serif">${isGate ? (g.actualMm || g.seg.bayW)+' mm · vrata' : (g.actualMm || g.seg.bayW)+' mm'}</text>`;
+      bayLabels += `<text x="${bx.toFixed(1)}" y="207" text-anchor="middle" fill="${isGate ? '#fbbf24' : '#e2e8f0'}" font-size="10.5" font-weight="700" font-family="system-ui,sans-serif">${isGate ? '🚪 P'+(g.local+1) : 'P'+(g.local+1)}</text>`;
+      bayLabels += `<text x="${bx.toFixed(1)}" y="217" text-anchor="middle" fill="${isGate ? '#fde68a' : '#cbd5e1'}" font-size="9.5" font-family="system-ui,sans-serif">${isGate ? (g.actualMm || g.seg.bayW)+' mm · vrata' : (g.actualMm || g.seg.bayW)+' mm'}</text>`;
       if (shape !== 'I' && g.local === 0) {
         bayLabels += `<g class="cp-seg-label-hit" data-cp-select-seg="${g.seg.idx}" style="cursor:pointer"><rect x="${(g.x + 1).toFixed(1)}" y="40" width="34" height="18" rx="5" fill="rgba(15,23,42,.5)" stroke="#64748b" stroke-width="0.8"/><text x="${(g.x + 18).toFixed(1)}" y="53" text-anchor="middle" fill="#7dd3fc" font-size="10" font-weight="700" font-family="system-ui,sans-serif">${g.seg.name}</text><title>Izberi stranico ${g.seg.name}</title></g>`;
       }
@@ -3014,15 +3014,15 @@ function buildLiveWoodCoreSVG(st) {
     <line x1="27" y1="24" x2="367" y2="24" stroke="#60a5fa" stroke-width="0.8"/>
     <line x1="27" y1="21" x2="27" y2="27" stroke="#60a5fa" stroke-width="0.8"/>
     <line x1="367" y1="21" x2="367" y2="27" stroke="#60a5fa" stroke-width="0.8"/>
-    <text x="197" y="21" text-anchor="middle" fill="#93c5fd" font-size="8" font-family="system-ui,sans-serif">${dimsKnown ? m(totalL) : 'skupna dolžina'}</text>
+    <text x="197" y="19" text-anchor="middle" fill="#bfdbfe" font-size="11" font-weight="700" font-family="system-ui,sans-serif">${dimsKnown ? m(totalL) : 'skupna dolžina'}</text>
     <line x1="18" y1="40" x2="18" y2="186" stroke="#60a5fa" stroke-width="0.8"/>
     <line x1="15" y1="40" x2="21" y2="40" stroke="#60a5fa" stroke-width="0.8"/>
     <line x1="15" y1="186" x2="21" y2="186" stroke="#60a5fa" stroke-width="0.8"/>
-    <text x="12" y="116" transform="rotate(-90 12 116)" text-anchor="middle" fill="#93c5fd" font-size="8" font-family="system-ui,sans-serif">${dimsKnown ? m(W) : 'višina'}</text>
+    <text x="12" y="116" transform="rotate(-90 12 116)" text-anchor="middle" fill="#bfdbfe" font-size="11" font-weight="700" font-family="system-ui,sans-serif">${dimsKnown ? m(W) : 'višina'}</text>
     ${bayLabels}
     ${isFenceCategory(st.category) ? handlesSvg : ''}
     ${isFenceCategory(st.category) ? segEndHandles : ''}
-    <text x="26" y="227" fill="#cbd5e1" font-size="10" font-family="system-ui,sans-serif">${totalLabel} · ${esc(shapeLabel)}${segLabel}${hasGate ? ' · vrata '+Math.round(+st.gateWidthMm||1000)+' mm'+(shape!=='I' && info.gateBayInSeg>=0 ? ' ('+info.segs[info.gateSeg]?.name+' P'+(info.gateBayInSeg+1)+')' : (info.gateBayInSeg>=0 ? ' (P'+(info.gateBayInSeg+1)+')' : '')) : ''} · ${esc(col.name)} · ${esc(mountLabel)}</text>
+    <text x="26" y="227" fill="#e2e8f0" font-size="12" font-family="system-ui,sans-serif">${totalLabel} · ${esc(shapeLabel)}${segLabel}${hasGate ? ' · vrata '+Math.round(+st.gateWidthMm||1000)+' mm'+(shape!=='I' && info.gateBayInSeg>=0 ? ' ('+info.segs[info.gateSeg]?.name+' P'+(info.gateBayInSeg+1)+')' : (info.gateBayInSeg>=0 ? ' (P'+(info.gateBayInSeg+1)+')' : '')) : ''} · ${esc(col.name)} · ${esc(mountLabel)}</text>
   </svg>`;
 }
 
@@ -3449,7 +3449,7 @@ function renderPromoHomeHTML() {
       </div>
     </section>
 
-    <section class="cp-lp-section" aria-label="Newsletter in podizvajalci">
+    <section class="cp-lp-section" aria-label="E-novice">
       <div class="cp-lp-head">
         <div>
           <p class="cp-lp-eyebrow">E-novice</p>
@@ -3465,7 +3465,17 @@ function renderPromoHomeHTML() {
         <button type="submit" class="btn" id="cp-nl-btn">Prijavi se</button>
       </form>
       <div id="cp-nl-status" class="muted" style="font-size:12px;margin-top:6px" aria-live="polite"></div>
-      <p class="muted" style="font-size:12px;margin-top:8px">Iščemo podizvajalce in montažne ekipe: <a href="mailto:info@roksal.com?subject=Podizvajalec%20Roksal">pošljite nam svojo predstavitev</a> ali <button type="button" class="btn small" id="cp-contractor-open">Prijava podizvajalca →</button>. Poslovni partnerji in distributerji: <a href="mailto:info@roksal.com?subject=Poslovno%20partnerstvo">kontaktirajte nas</a>.</p>
+    </section>
+
+    <section class="cp-lp-section" aria-label="Podizvajalci in poslovni partnerji">
+      <div class="cp-lp-head">
+        <div>
+          <p class="cp-lp-eyebrow">Sodelovanje</p>
+          <h2>Podizvajalci in poslovni partnerji</h2>
+        </div>
+        <p class="cp-lp-sub">Iščemo montažne ekipe po Sloveniji. Pošljite predstavitev ali se prijavite spodaj.</p>
+      </div>
+      <p class="muted" style="font-size:13px;margin:0 0 4px">Iščemo podizvajalce in montažne ekipe: <a href="mailto:info@roksal.com?subject=Podizvajalec%20Roksal">pošljite nam svojo predstavitev</a> ali <button type="button" class="btn small" id="cp-contractor-open">Prijava podizvajalca →</button>. Poslovni partnerji in distributerji: <a href="mailto:info@roksal.com?subject=Poslovno%20partnerstvo">kontaktirajte nas</a>.</p>
       <div id="cp-contractor-form" hidden style="margin-top:10px;padding:12px;border:1.5px solid var(--v2-line,#e2e8f0);border-radius:10px;background:var(--v2-surface-2,#f8fafc)">
         <div class="row" style="gap:10px;flex-wrap:wrap">
           <label class="grow">Ime in priimek * <input id="cp-ctr-name" placeholder="npr. Janez Novak"></label>
@@ -3579,17 +3589,17 @@ function renderStairsInquiryHTML() {
 function cpWizardStepsForCategory(catId) {
   if (isFenceCategory(catId)) {
     return [
-      { n: 1, id: 'system', label: 'Sistem', sub: 'profil in barva' },
-      { n: 2, id: 'mount', label: 'Stebri in pritrditev', sub: 'montaža/teren' },
-      { n: 3, id: 'shape', label: 'Oblika in mere', sub: 'razpored/vrata' },
-      { n: 4, id: 'details', label: 'Povzetek in povpraševanje', sub: 'kontakt/pošiljanje' },
+      { n: 1, id: 'system', label: 'Sistem', short: 'Sistem', sub: 'profil in barva' },
+      { n: 2, id: 'mount', label: 'Stebri in pritrditev', short: 'Stebri', sub: 'montaža/teren' },
+      { n: 3, id: 'shape', label: 'Oblika in mere', short: 'Oblika', sub: 'razpored/vrata' },
+      { n: 4, id: 'details', label: 'Povzetek in povpraševanje', short: 'Povzetek', sub: 'kontakt/pošiljanje' },
     ];
   }
   return [
-    { n: 1, id: 'system', label: 'Sistem', sub: 'profil in barva' },
-    { n: 2, id: 'mount', label: 'Montaža', sub: 'način izvedbe' },
-    { n: 3, id: 'shape', label: 'Mere', sub: 'dimenzije' },
-    { n: 4, id: 'details', label: 'Povzetek in povpraševanje', sub: 'kontakt/pošiljanje' },
+    { n: 1, id: 'system', label: 'Sistem', short: 'Sistem', sub: 'profil in barva' },
+    { n: 2, id: 'mount', label: 'Montaža', short: 'Montaža', sub: 'način izvedbe' },
+    { n: 3, id: 'shape', label: 'Mere', short: 'Mere', sub: 'dimenzije' },
+    { n: 4, id: 'details', label: 'Povzetek in povpraševanje', short: 'Povzetek', sub: 'kontakt/pošiljanje' },
   ];
 }
 
@@ -3647,7 +3657,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     <div class="cp-stepper" aria-label="Koraki konfiguratorja">
       ${steps.map(s => `<button type="button" class="cp-stepper-btn ${step===s.n?'active':''} ${step>s.n?'done':''}" data-cp-step="${s.n}" aria-current="${step===s.n?'step':'false'}">
         <span class="cp-stepper-num">${step>s.n ? '✓' : s.n}</span>
-        <span class="cp-stepper-meta"><b>${esc(s.label)}</b><small>${esc(s.sub)}</small></span>
+        <span class="cp-stepper-meta"><b><span class="cp-step-full">${esc(s.label)}</span><span class="cp-step-short" aria-hidden="true">${esc(s.short || s.label)}</span></b><small>${esc(s.sub)}</small></span>
       </button>`).join('')}
     </div>`;
 
@@ -3674,7 +3684,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         const photo = profileThumbPhoto(pid, _cpState.wpcColor);
         const svg = buildProfileThumbSVG(pid, col);
         const thumb = photo
-          ? `<div class="cp-prof-thumb has-photo"><img class="cp-prof-photo" src="${esc(photo)}" alt="${esc(info.badge)} – pravi WoodCore profil" loading="lazy" decoding="async" onerror="this.style.display='none';var f=this.nextElementSibling;if(f){f.style.display='flex';}this.parentNode.classList.remove('has-photo');this.parentNode.classList.add('has-svg');"><div class="cp-prof-svg cp-prof-svg-fallback" style="display:none" aria-hidden="true">${svg}</div></div>`
+          ? `<div class="cp-prof-thumb has-photo"><img class="cp-prof-photo" src="${esc(photo)}" alt="${esc(info.badge)} – pravi WoodCore profil" loading="lazy" decoding="async" data-cp-prof-photo><div class="cp-prof-svg cp-prof-svg-fallback" style="display:none" aria-hidden="true">${svg}</div></div>`
           : `<div class="cp-prof-thumb has-svg"><div class="cp-prof-svg" aria-hidden="true">${svg}</div></div>`;
         return `<button type="button" class="cp-prof-card ${pid === _cpState.profileId ? 'active' : ''}" data-cp-prof="${esc(pid)}" aria-pressed="${pid === _cpState.profileId ? 'true' : 'false'}">${thumb}<div class="cp-prof-meta"><b>${esc(info.badge)}</b><span>${esc(info.sub)}</span></div></button>`;
       }).join('')}
@@ -3787,7 +3797,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <input id="cp-side-c"${isFence && _cpState.shape === 'U' ? '' : ' hidden'} type="text" inputmode="decimal" class="cp-measure" data-label="Stranica C" required min="300" max="100000" step="100" value="${esc(_cpState.sideCMm)}" placeholder="npr. 5000 (5,0 m)" aria-describedby="cp-err-side-c">
         <span class="cp-field-err" id="cp-err-side-c" role="alert" aria-live="polite"></span>
       </label>
-      <label class="grow" for="cp-dim2">${esc(cat.dim2)} * ${+_cpState.widthOrHeightMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.widthOrHeightMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''} <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: višina" title="Pomoč">?</button>
+      <label class="grow cp-measure-label" for="cp-dim2"><span class="cp-measure-label-txt">${esc(cat.dim2)} * ${+_cpState.widthOrHeightMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.widthOrHeightMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}</span><button type="button" class="help-q cp-measure-help" data-help-id="measure-height-slope" aria-label="Pomoč: višina" title="Pomoč">?</button>
         <input id="cp-dim2" type="text" inputmode="decimal" class="cp-measure" data-label="${isFence ? 'Višina' : 'Širina'}" required min="300" max="50000" step="50" value="${esc(_cpState.widthOrHeightMm)}" placeholder="npr. ${cat.defW} (${(cat.defW / 1000).toFixed(1).replace('.', ',')} m)" aria-describedby="cp-err-dim2">
         <span class="cp-field-err" id="cp-err-dim2" role="alert" aria-live="polite"></span>
       </label>
@@ -3829,12 +3839,14 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
             <b>${segLabel}</b>
             <span>${(seg.len/1000).toFixed(2).replace('.',',')} m · ${seg.bays} polj · ~${seg.bayW} mm${_terrainNote}${hIsCustom ? ` · višina ${Math.round(shownH)} mm` : ''}</span>
           </div>
-          <div class="cp-seg-controls" aria-label="Nastavitve ${segLabel}" style="gap:10px;align-items:flex-end">
-            <label class="cp-seg-ctrl">Dolžina (mm)
-              <input type="text" inputmode="decimal" class="cp-measure" data-label="Dolžina" min="300" max="100000" step="50" value="${Math.round(seg.len)}" data-cp-seg-len="${seg.idx}" data-cp-seg-key="${segLenKey}" style="width:110px">
+          ${_info.segs.length > 1 ? `<div class="cp-seg-controls" aria-label="Nastavitve ${segLabel}" style="gap:10px;align-items:flex-end">
+            <label class="cp-seg-ctrl">Dolžina stranice ${seg.name} (mm)
+              <input type="text" inputmode="decimal" class="cp-measure" data-label="Dolžina stranice ${seg.name}" min="300" max="100000" step="50" value="${Math.round(seg.len)}" data-cp-seg-len="${seg.idx}" data-cp-seg-key="${segLenKey}" style="width:110px">
             </label>
             <span class="muted" style="font-size:12px;padding-bottom:8px">Višina/število polj: ${_advOpen ? 'prilagojeno' : 'samodejno'}.</span>
-          </div>
+          </div>` : `<div class="cp-seg-controls" aria-label="Nastavitve ${segLabel}">
+            <span class="muted" style="font-size:12px">Višina/število polj: ${_advOpen ? 'prilagojeno' : 'samodejno'}.</span>
+          </div>`}
           <div class="cp-fields-grid" aria-label="Polja ${segLabel}">${chips}</div>
           <details class="cp-baywidths cp-seg-advanced" ${_advOpen ? 'open' : ''}>
             <summary>Prilagodi polja / višino (napredno) ${_advOpen ? '<em>· prilagojeno</em>' : '<span class="muted">· samodejno</span>'}</summary>
@@ -4806,6 +4818,21 @@ function renderCustomerPortal() {
     saveCustomerDraft();
     renderCustomerPortal();
   }));
+  // Nadomestni SVG, če fotografija profila ne naloži. Prej je to delal inline
+  // onerror, ki ga CSP (script-src 'self') blokira — zato je ob napaki ostala prazna sličica.
+  host.querySelectorAll('[data-cp-prof-photo]').forEach((img) => {
+    const showFallback = () => {
+      const thumb = img.closest('.cp-prof-thumb');
+      if (!thumb) return;
+      img.style.display = 'none';
+      const fb = thumb.querySelector('.cp-prof-svg-fallback');
+      if (fb) fb.style.display = 'flex';
+      thumb.classList.remove('has-photo');
+      thumb.classList.add('has-svg');
+    };
+    if (img.complete && img.naturalWidth === 0) showFallback();
+    else img.addEventListener('error', showFallback, { once: true });
+  });
   host.querySelectorAll('[data-cp-prof]').forEach((b) => b.addEventListener('click', () => {
     cpUndoPush();
     _cpState.profileId = b.dataset.cpProf;
