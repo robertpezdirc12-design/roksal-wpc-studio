@@ -5,7 +5,7 @@
 //   3) STRANKA (javni WoodCore konfigurator povpraševanja + osebni portal ponudbe s kodo/#share=...) –
 //      popolnoma ločeno od pisarniškega CAD vmesnika in cenika surovih palic.
 
-import { state, commit, bus, WOODCORE_COLORS, woodcoreColorById, woodcoreColorsForProfile, woodcoreColorAvailable, profileById, importJSON, exportJSON } from './state.js';
+import { state, newState, commit, flushLocalSave, bus, WOODCORE_COLORS, woodcoreColorById, woodcoreColorsForProfile, woodcoreColorAvailable, profileById, importJSON, exportJSON } from './state.js';
 import { dismissWelcomeOverlay } from './welcome.js';
 
 let _studioBridge = {};
@@ -1137,6 +1137,37 @@ export function renderImportContextBanner(ctx = null) {
   }));
 }
 
+// Prenos povpraševanja mora začeti ČIST projekt: Pisarna ob prijavi naloži
+// demo projekt (ograja + terasa + stopnice + fasada), generator povpraševanja
+// pa zamenja le svoj modul – ostali demo moduli bi ostali v kosovnici in
+// ponudba bi pokazala splošen projekt namesto strankinega izdelka.
+// Ohrani se le, kar ni del projekta: nastavitve plačila (araba/IBAN),
+// skladišče in vloga uporabnika.
+export function resetProjectForInquiry(inq) {
+  const arabaCfg = state.order?.arabaCfg;
+  const stock = state.stock;
+  const user = state.user;
+  Object.assign(state, newState());
+  for (const key of ['photoCalib', 'photoview', 'snow', 'wind', 'spanProps', 'uiSelectedComp']) delete state[key];
+  if (Array.isArray(stock)) state.stock = stock;
+  if (user) state.user = user;
+  state.project.name = `${inq.categoryLabel || 'WPC'} – ${inq.customerName}`;
+  state.project.client = inq.customerName || '';
+  state.project.clientEmail = inq.verifiedEmail || inq.email || '';
+  state.project.location = inq.location || '';
+  state.project.objekt = inq.location || '';
+  state.order.sourceInquiryId = inq.id;
+  state.order.number = 'NAR-' + String(inq.id || '').replace(/^POV-/, '');
+  state.order.customer = inq.customerName || '';
+  state.order.object = inq.location || '';
+  state.order.phone = inq.phone || '';
+  state.order.email = inq.email || '';
+  state.order.notes = inq.note || '';
+  state.order.productType = inq.categoryLabel || state.order.productType;
+  if (arabaCfg) state.order.arabaCfg = arabaCfg;
+  return state;
+}
+
 export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {}) {
   if (!inq) return;
   const hasWork = !!(state.project?.name && state.project.name !== 'Nov projekt')
@@ -1151,18 +1182,7 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
     if (accepted) inq.status = 'v obdelavi';
     else toast(`Opozorilo: statusa povpraševanja ${inq.id} ni bilo mogoče spremeniti v »v obdelavi«.`);
   }
-  state.project.name = `${inq.categoryLabel || 'WPC'} – ${inq.customerName}`;
-  state.project.client = inq.customerName || '';
-  state.project.clientEmail = inq.verifiedEmail || inq.email || '';
-  state.project.location = inq.location || '';
-  state.order = state.order || {};
-  state.order.sourceInquiryId = inq.id;
-  state.order.number = state.order.number || ('NAR-' + inq.id.replace(/^POV-/, ''));
-  state.order.customer = inq.customerName || '';
-  state.order.object = inq.location || '';
-  state.order.phone = inq.phone || '';
-  state.order.email = inq.email || '';
-  state.order.notes = inq.note || '';
+  resetProjectForInquiry(inq);
 
   const L = Number(inq.lengthMm) || 5000;
   const W = Number(inq.widthOrHeightMm) || 3000;
@@ -1281,6 +1301,7 @@ export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {})
   }
 
   commit();
+  flushLocalSave(); // prehod /pisarna → /portal ne sme izgubiti prenesenega projekta
   const projectNameInput = document.getElementById('project-name');
   if (projectNameInput) projectNameInput.value = state.project.name || '';
   const projectClientInput = document.getElementById('proj-client');
