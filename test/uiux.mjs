@@ -754,8 +754,9 @@ ok(typeof C.TASK_ROUTES === 'object', 'task routing: tabela usmerjanja prisotna'
 for (const t of ['intent', 'explain', 'customer', 'review']) {
   ok(Array.isArray(C.TASK_ROUTES[t]) && C.TASK_ROUTES[t].length >= 3, `task routing: ${t} ima ≥ 3 modele`);
 }
-ok(C.TASK_ROUTES.intent[0].includes('bolt') || C.TASK_ROUTES.intent[0].includes('kado'), 'task routing: prvi izbor iz benchmarka');
-ok(C.TASK_ROUTES.intent.every(s => /^[a-z]+:[\w.:-]+$/.test(s)), 'task routing: pravilna oblika ponudnik:model');
+ok(/^bytez:/.test(C.TASK_ROUTES.intent[0]), 'task routing: prvi izbor je brezplačni Bytez model (' + C.TASK_ROUTES.intent[0] + ')');
+// Modeli iz kataloga Bytez so v obliki 'organizacija/ime', zato poleg črk/številk dovolimo še '/' in '-'.
+ok(C.TASK_ROUTES.intent.every(s => /^[a-z]+:[\w.:/\-]+$/.test(s)), 'task routing: pravilna oblika ponudnik:model');
 
 // ================= 20. GLASOVNI VNOS, PWA, AI GLAGOL, MIKROINTERAKCIJE =================
 console.log('20) Glasovni vnos, PWA, AI glagol v meniju, mikrointerakcije');
@@ -830,7 +831,7 @@ const deltas = [];
 const streamed = await C.aiStream('intent', 'pozdrav', (full, done, source) => deltas.push({ full, done, source }));
 ok(streamed.text === 'Pozdravljen, kako vam pomagam?', 'pretakanje: sestavljeno besedilo (' + streamed.text + ')');
 ok(deltas.length >= 3 && deltas[deltas.length - 1].done === true, 'pretakanje: vmesni deli in zaključek');
-ok(/Kado|CrowLLM/.test(deltas[deltas.length - 1].source || ''), 'pretakanje: vir naveden');
+ok(/Bytez|Kado|CrowLLM/.test(deltas[deltas.length - 1].source || ''), 'pretakanje: vir naveden');
 // sledi pogovora v kartici
 ci = 0;
 const sseJson = 'data: {"delta":{"content":"{\"module\":null,\"title\":\"Odgovor\",\"params\":{},\"explain\":\"V redu.\"}"}}\n\ndata: [DONE]\n\n';
@@ -986,7 +987,7 @@ global.fetch = async (url, opts) => {
 };
 const vRes = await C.visionInterpret('data:image/jpeg;base64,AAAA', '');
 ok(vRes && vRes.title === 'Ograja s skice', 'vizija: predlog iz skice sestavljen');
-ok(vRes.source && /super-vl|CrowLLM/.test(vRes.source), 'vizija: vizualni model naveden (' + vRes.source + ')');
+ok(vRes.source && /super-vl|CrowLLM|VL/.test(vRes.source), 'vizija: vizualni model naveden (' + vRes.source + ')');
 ok(Array.isArray(capturedBody.messages[0].content), 'vizija: vsebina poslana kot niz (slika)');
 const imgPart = capturedBody.messages[0].content.find(x => x.type === 'image_url');
 ok(imgPart && imgPart.image_url.url.startsWith('data:image/'), 'vizija: slika vključena v zahtevek');

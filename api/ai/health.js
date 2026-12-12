@@ -38,6 +38,7 @@ module.exports = async function handler(req, res) {
   if (trusted) {
     out.providers = {
       kado: !!process.env.KADO_API_KEY,
+      bytez: !!process.env.BYTEZ_API_KEY,
       crow: !!process.env.CROW_API_KEY,
     };
   }

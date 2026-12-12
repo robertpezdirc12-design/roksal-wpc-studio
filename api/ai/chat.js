@@ -1,9 +1,15 @@
-// Vercel serverless funkcija: poenoten AI posrednik (Kado + CrowLLM).
-// Ključa sta izključno v okoljskih spremenljivkah (KADO_API_KEY, CROW_API_KEY)
-// in se nikoli ne vrneta odjemalcu. Vsi odgovori so sanitizirani.
+// Vercel serverless funkcija: poenoten AI posrednik (Bytez + Kado + CrowLLM).
+// Ključi so izključno v okoljskih spremenljivkah (BYTEZ_API_KEY, KADO_API_KEY, CROW_API_KEY)
+// in se nikoli ne vrnejo odjemalcu. Vsi odgovori so sanitizirani.
 const crypto = require('crypto');
 
 const PROVIDERS = {
+  bytez: {
+    base: 'https://api.bytez.com/models/v2',
+    key: process.env.BYTEZ_API_KEY || '',
+    needsSid: false,
+    defaultModel: 'Qwen/Qwen3-4B',
+  },
   kado: {
     base: 'https://api.kado.so/v1',
     key: process.env.KADO_API_KEY || '',
@@ -33,10 +39,8 @@ function originAllowed(origin) {
   return !!appOrigin && origin === appOrigin;
 }
 
-const MODEL_ALLOWLIST = {
-  kado: new Set(['kado', 'kado-overflow']),
-  crow: new Set(['nemotron-3.5-bolt-e4b:free', 'nemotron-3.5-super-vl:free']),
-};
+// En vir resnice za dovoljene modele in usmerjanje nalog (api/ai/models.js)
+const { MODELS, MODEL_ALLOWLIST, providerFor, parseModelRef } = require('./models.js');
 
 const MAX_TOKENS_CAP = 1200;
 const MAX_REVIEW_TOKENS_CAP = 1800;
@@ -292,15 +296,15 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: 'manjka veljaven safety_id (ne-PII oznaka uporabnika)' });
   }
 
-  // model: LE dovoljeni (allowlist) + zaščita naloge (super-vl nikoli za besedilo!)
+  // model: LE dovoljeni (allowlist iz api/ai/models.js) + zaščita naloge (vizualni model nikoli za besedilo!)
   const requestedModel = String(body.model || '');
-  let model = (MODEL_ALLOWLIST[provider] && MODEL_ALLOWLIST[provider].has(requestedModel))
-    ? requestedModel
-    : p.defaultModel;
+  const allowed = MODEL_ALLOWLIST[provider];
+  let model = (allowed && allowed.has(requestedModel)) ? requestedModel : p.defaultModel;
   if (promptId === 'vision') {
-    if (provider === 'crow') model = 'nemotron-3.5-super-vl:free';
-  } else if (model === 'nemotron-3.5-super-vl:free') {
-    model = 'nemotron-3.5-bolt-e4b:free';
+    if (provider === 'bytez' && !MODELS.vision.includes(model)) model = MODELS.vision[0];
+    else if (provider === 'crow') model = 'nemotron-3.5-super-vl:free';
+  } else if (MODEL_ALLOWLIST.crow.has(model) && model !== 'nemotron-3.5-bolt-e4b:free') {
+    model = 'nemotron-3.5-bolt-e4b:free'; // edini besedilni CrowLLM model – vizualni se nikoli ne uporablja za besedilo
   }
 
   const tokenCap = promptId === 'review' ? MAX_REVIEW_TOKENS_CAP : MAX_TOKENS_CAP;
@@ -327,8 +331,12 @@ module.exports = async function handler(req, res) {
 
   const wantStream = !!body.stream;
   if (wantStream) payload.stream = true;
+  // Bytez ima OpenAI-združljivo pot za modele v obliki 'organizacija/model' in ključ v glavi Authorization.
+  const upstreamUrl = provider === 'bytez'
+    ? p.base + '/openai/v1/chat/completions'
+    : p.base + '/chat/completions';
   try {
-    const upstream = await fetch(p.base + '/chat/completions', {
+    const upstream = await fetch(upstreamUrl, {
       method: 'POST',
       headers: { ...HTTP_HEADERS, Authorization: 'Bearer ' + p.key },
       body: JSON.stringify(payload),
@@ -340,8 +348,10 @@ module.exports = async function handler(req, res) {
     }
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
+      // Bytez vrne napako kot niz (data.error) ali kot objekt ({ message }).
+      const upstreamMsg = (data && data.error && (data.error.message || data.error)) || 'napaka pri ponudniku';
       return res.status(upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502)
-        .json({ error: { message: String((data && data.error && data.error.message) || 'napaka pri ponudniku').slice(0, 300), upstream: upstream.status, provider } });
+        .json({ error: { message: String(upstreamMsg).slice(0, 300), upstream: upstream.status, provider } });
     }
     const out = sanitizePayload(data);
     out._provider = provider;

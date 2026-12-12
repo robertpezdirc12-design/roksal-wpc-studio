@@ -669,7 +669,8 @@ function closeCustomerView() {
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* tiho */ }
   }
   // Če je stranka v zaklenjenem portalu (ali prišla prek #share=), je NE spustimo v pisarniški CAD studio!
-  if (isLockedCustomerSession() || (_activeSharedSnap && wasSharedUrl)) {
+  // Zaposleni, ki si ogleda lastno povezavo, se vrne v studio; stranka ostane v svojem portalu.
+  if (isLockedCustomerSession() || (_activeSharedSnap && wasSharedUrl && !hasStaffPortalSession())) {
     enterCustomerPortal('');
     return;
   }
