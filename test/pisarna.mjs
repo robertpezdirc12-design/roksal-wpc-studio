@@ -5,7 +5,7 @@ import { state, newState, setState, applyGenerated, addMeasurement, profileById 
 import { wpcFenceGeometry } from '../js/wpcfence.js';
 import { deckGeometry, buildDemo } from '../js/deck.js';
 import { resetProjectForInquiry } from '../js/portals.js';
-import { phaseStatus, computeOffer, computeProcurement } from '../js/pisarna.js';
+import { phaseStatus, computeOffer, computeProcurement, workOrderCustomerLocation } from '../js/pisarna.js';
 import { titleBlockHTML, buildDocSet } from '../js/dokumentacija.js';
 import { computeBOM } from '../js/output.js';
 
@@ -162,6 +162,26 @@ const inqPostRow = inqBom.find(r => r.name === 'Stebri ograje');
 ok(inqPostRow && inqPostRow.qty === 5, `stebri: ${inqPostRow?.qty} kos (pričakovano 5)`);
 const inqOffer = computeOffer();
 ok(inqOffer.total > 0 && inqOffer.total < demoOffer.total, `ponudba ograje ${inqOffer.total} € < demo ponudba ${demoOffer.total} €`);
+
+// ================= 8. DODELITEV MONTERJA IZ POVPRAŠEVANJA =================
+console.log('8) Delovni nalog: stranka in lokacija iz povpraševanja');
+const woFromInquiry = workOrderCustomerLocation({
+  order: {}, project: {},
+  inquiry: { id: 'POV-B2CACE4E', customerName: 'Test Stranka', location: 'Ljubljana', phone: '040 000 000' },
+});
+ok(woFromInquiry.customer === 'Test Stranka' && woFromInquiry.location === 'Ljubljana',
+  'brez prenosa v projekt: stranka in lokacija prideta iz povpraševanja');
+ok(woFromInquiry.sourceInquiryId === 'POV-B2CACE4E' && woFromInquiry.phone === '040 000 000',
+  'delovni nalog ohrani vezavo na povpraševanje in telefon');
+const woFromOrder = workOrderCustomerLocation({
+  order: { customer: 'Druga Stranka', object: 'Kranj', sourceInquiryId: 'POV-B2CACE4E' },
+  project: { client: 'Test Stranka', objekt: 'Ljubljana' },
+  inquiry: { id: 'POV-B2CACE4E', customerName: 'Test Stranka', location: 'Ljubljana' },
+});
+ok(woFromOrder.customer === 'Druga Stranka' && woFromOrder.location === 'Kranj',
+  'vneseno naročilo ima prednost pred povpraševanjem');
+const woEmpty = workOrderCustomerLocation({ order: { customer: '  ' }, project: {}, inquiry: null });
+ok(woEmpty.customer === '' && woEmpty.location === '', 'brez podatkov ostaneta polji prazni (izdaja opozori na manjkajoče polje)');
 
 console.log(checks === 0 ? 'ni kontrol!' : failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST ROKSAL PISARNE: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

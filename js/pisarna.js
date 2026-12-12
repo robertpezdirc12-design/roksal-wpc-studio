@@ -21,6 +21,23 @@ import {
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
+// Stranka in lokacija za delovni nalog: najprej naročilo/projekt (po prenosu
+// povpraševanja), sicer neposredno iz izbranega povpraševanja. Pogled
+// »Monterji in nalogi« je ločen od pogleda »Naročilo«, zato teh dveh podatkov
+// tam ni bilo mogoče niti videti niti vnesti in izdaja naloga je padla.
+export function workOrderCustomerLocation({ order = {}, project = {}, inquiry = null } = {}) {
+  const pick = (...vals) => {
+    for (const v of vals) { const t = String(v ?? '').trim(); if (t) return t; }
+    return '';
+  };
+  return {
+    customer: pick(order.customer, project.client, inquiry?.customerName),
+    location: pick(order.object, project.objekt, project.location, inquiry?.location),
+    sourceInquiryId: pick(order.sourceInquiryId, inquiry?.id),
+    phone: pick(order.phone, inquiry?.phone),
+  };
+}
+
 // ---- faze poteka (samodejno zaznavanje) ----
 export function phaseStatus() {
   const o = state.order || {};
@@ -356,6 +373,10 @@ function renderPisarna() {
         <button type="button" class="btn small" id="ord-refresh-wo">🔄 Osveži teren</button>
       </div>
       <div class="row" style="gap:6px;flex-wrap:wrap">
+        <label class="grow">Stranka <input id="ord-wo-customer" value="${esc(workOrderCustomerLocation({ order: o, project: p, inquiry: _cachedInquiries.find((q) => q.id === (o.sourceInquiryId || _selectedInquiryId)) }).customer)}" placeholder="Ime stranke"></label>
+        <label class="grow">Lokacija objekta <input id="ord-wo-location" value="${esc(workOrderCustomerLocation({ order: o, project: p, inquiry: _cachedInquiries.find((q) => q.id === (o.sourceInquiryId || _selectedInquiryId)) }).location)}" placeholder="Kraj / naslov objekta"></label>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
         <label class="grow">Monter
           <select id="ord-wo-installer">
             ${(ROKSAL_INSTALLERS.length ? ROKSAL_INSTALLERS : [o.installer || 'Monter']).map((nm) => `<option value="${esc(nm)}" ${(o.installer || '') === nm ? 'selected' : ''}>${esc(nm)}</option>`).join('')}
@@ -554,8 +575,8 @@ function renderPisarna() {
   const saveOrder = () => {
     state.order.number = el('ord-number')?.value || state.order.number;
     state.order.date = el('ord-date')?.value || state.order.date;
-    state.order.customer = el('ord-customer')?.value || '';
-    state.order.object = el('ord-object')?.value || '';
+    state.order.customer = el('ord-wo-customer')?.value?.trim() || el('ord-customer')?.value?.trim() || state.order.customer || '';
+    state.order.object = el('ord-wo-location')?.value?.trim() || el('ord-object')?.value?.trim() || state.order.object || '';
     state.order.productType = el('ord-product')?.value || '';
     state.order.status = el('ord-status')?.value || '';
     if (state.order.customer) state.project.client = state.order.customer;
@@ -687,10 +708,25 @@ function renderPisarna() {
     const installer = el('ord-wo-installer')?.value || ROKSAL_INSTALLERS[0];
     const plannedDate = el('ord-wo-date')?.value || '';
     const note = el('ord-wo-note')?.value || '';
-    const customer = String(state.order.customer || state.project?.client || '').trim();
-    const location = String(state.order.object || state.project?.location || '').trim();
-    if (!customer || !plannedDate || !location || !String(installer || '').trim()) {
-      toast('Za izdajo naloga vnesite stranko, lokacijo objekta, termin in monterja.');
+    // Če projekt še ni bil prenesen iz povpraševanja, stranko in lokacijo
+    // vzamemo iz izbranega povpraševanja, namesto da izdaja pade brez polj.
+    const inquiry = _cachedInquiries.find((q) => q.id === (state.order.sourceInquiryId || _selectedInquiryId)) || null;
+    const filled = workOrderCustomerLocation({ order: state.order, project: state.project, inquiry });
+    const customer = filled.customer;
+    const location = filled.location;
+    if (customer && !state.order.customer) state.order.customer = customer;
+    if (location && !state.order.object) state.order.object = location;
+    if (filled.sourceInquiryId && !state.order.sourceInquiryId) state.order.sourceInquiryId = filled.sourceInquiryId;
+    if (filled.phone && !state.order.phone) state.order.phone = filled.phone;
+    if (customer) state.project.client = customer;
+    if (location) { state.project.objekt = location; state.project.location = location; }
+    const missing = !customer ? ['ord-wo-customer', 'stranko']
+      : !location ? ['ord-wo-location', 'lokacijo objekta']
+      : !plannedDate ? ['ord-wo-date', 'termin montaže']
+      : !String(installer || '').trim() ? ['ord-wo-installer', 'monterja'] : null;
+    if (missing) {
+      toast(`Za izdajo naloga vnesite ${missing[1]}.`);
+      el(missing[0])?.focus();
       return;
     }
     if (!window.confirm(`Izdati delovni nalog za ${customer} · ${location} dne ${plannedDate}?`)) return;
@@ -790,6 +826,7 @@ function paintOfficePortalDom(inquiries, workorders) {
           ${selectedHasPhoto ? `<button type="button" class="btn small" data-photoview-inq="${esc(selectedInquiry.id)}">Odpri fotomontažo</button>` : ''}
           <a class="btn small" href="/izris?cat=${encodeURIComponent(selectedInquiry.category || 'fence')}&l=${Math.round(+selectedInquiry.lengthMm||0)}&w=${Math.round(+selectedInquiry.widthOrHeightMm||0)}&barva=${encodeURIComponent(selectedInquiry.wpcColor || 'amazon-wood')}&oblika=${encodeURIComponent(selectedInquiry.shape || 'I')}${selectedInquiry.hasGate ? `&vrata=${Math.round(+selectedInquiry.gateWidthMm||1000)}` : ''}" target="_blank" rel="noopener" title="Odpri strankarski konfigurator s parametri tega povpraševanja">Odpri v konfiguratorju</a>
           <button type="button" class="btn primary small" data-load-inq="${esc(selectedInquiry.id)}">Prenesi v projekt</button>
+          <button type="button" class="btn small" data-assign-inq="${esc(selectedInquiry.id)}" title="Stranko in lokacijo iz tega povpraševanja prenesi v delovni nalog">🔧 Dodeli monterja</button>
           <label>Status
             <select data-inq-status="${esc(selectedInquiry.id)}" aria-label="Status povpraševanja">
               ${['novo', 'v obdelavi', 'ponudba pripravljena', 'v izvedbi', 'zaključeno'].map((st) => `<option value="${st}" ${(selectedInquiry.status || 'novo') === st ? 'selected' : ''}>${st}</option>`).join('')}
@@ -850,6 +887,28 @@ function paintOfficePortalDom(inquiries, workorders) {
         b.addEventListener('click', () => {
           const hit = inquiries.find((x) => x.id === b.dataset.loadInq);
           if (hit) loadInquiryIntoStudio(hit);
+        });
+      });
+      inqHost.querySelectorAll('[data-assign-inq]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const hit = inquiries.find((x) => x.id === b.dataset.assignInq);
+          if (!hit) return;
+          const filled = workOrderCustomerLocation({ inquiry: hit });
+          state.order = state.order || {};
+          state.order.customer = filled.customer;
+          state.order.object = filled.location;
+          state.order.sourceInquiryId = filled.sourceInquiryId;
+          if (filled.phone) state.order.phone = filled.phone;
+          if (filled.customer) state.project.client = filled.customer;
+          if (filled.location) { state.project.objekt = filled.location; state.project.location = filled.location; }
+          commit();
+          const custInput = el('ord-wo-customer');
+          const locInput = el('ord-wo-location');
+          if (custInput) custInput.value = filled.customer;
+          if (locInput) locInput.value = filled.location;
+          document.querySelector('[data-office-view="installers"]')?.click();
+          toast(`Stranka in lokacija iz povpraševanja ${hit.id} sta v delovnem nalogu. Izberi monterja in termin.`);
+          el('ord-wo-date')?.focus();
         });
       });
     }
