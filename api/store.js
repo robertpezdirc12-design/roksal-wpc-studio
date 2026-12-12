@@ -160,11 +160,21 @@ async function notifyNewInquiry(record) {
     const fromEmail = String(process.env.NOTIFY_FROM_EMAIL || 'Roksal WoodCore <onboarding@resend.dev>').trim();
     const baseUrl = String(process.env.PUBLIC_BASE_URL || 'https://roksal-wpc-studio.vercel.app').replace(/\/+$/, '');
     const trackUrl = `${baseUrl}/ponudba/${encodeURIComponent(record.id)}`;
+    const constructionLines = (rec) => {
+      const list = Array.isArray(rec.constructions) && rec.constructions.length
+        ? rec.constructions
+        : [{ categoryLabel: rec.categoryLabel, shape: rec.shape, lengthMm: rec.lengthMm, widthOrHeightMm: rec.widthOrHeightMm, sideBMm: rec.sideBMm, sideCMm: rec.sideCMm, profileId: rec.profileId, wpcColor: rec.wpcColor, surface: rec.surface }];
+      return list.map((c, i) => {
+        const prefix = list.length > 1 ? `Konstrukcija ${i + 1}/${list.length}: ` : 'Konstrukcija: ';
+        const sides = c.sideBMm ? ` (B: ${c.sideBMm} mm${c.sideCMm ? `, C: ${c.sideCMm} mm` : ''})` : '';
+        return `  ${prefix}${c.categoryLabel || c.category} (${c.shape}-oblika) · ${c.lengthMm} × ${c.widthOrHeightMm} mm${sides} · ${c.profileId} / ${c.wpcColor}${c.surface ? ' / ' + c.surface : ''}`;
+      });
+    };
     const lines = [
       `Novo povpraševanje ${record.id} (${record.categoryLabel})`,
       `Stranka: ${record.customerName} · Tel: ${record.phone}${record.email ? ' · E-pošta: ' + record.email : ''}`,
       `Kraj: ${record.location || 'ni naveden'}`,
-      `Konstrukcija: ${record.categoryLabel} (${record.shape}-oblika) · ${record.lengthMm} × ${record.widthOrHeightMm} mm${record.sideBMm ? ` (B: ${record.sideBMm} mm${record.sideCMm ? `, C: ${record.sideCMm} mm` : ''})` : ''}`,
+      ...constructionLines(record),
       `Profil: ${record.profileId} · Barva: ${record.wpcColor}${record.surface ? ` · Površina: ${record.surface}` : ''}`,
       `Dostava: ${record.delivery === 'pickup' ? 'Osebni prevzem v salonu Kranj' : 'Dostava po Sloveniji (cena po naslovu in teži)'}`,
       `Vzorec po pošti: ${record.wantSample ? ('DA – ' + (record.sampleAddress || 'naslov ob klicu')) : 'NE'}`,
@@ -189,8 +199,15 @@ async function notifyNewInquiry(record) {
         '',
         `Povzetek vašega izrisa:`,
         `• Številka povpraševanja: ${record.id}`,
-        `• Konstrukcija: ${record.categoryLabel} (${record.shape}-oblika)`,
-        `• Mere: ${record.lengthMm} × ${record.widthOrHeightMm} mm${record.sideBMm ? ` (stranica B: ${record.sideBMm} mm${record.sideCMm ? `, stranica C: ${record.sideCMm} mm` : ''})` : ''}`,
+        ...(Array.isArray(record.constructions) && record.constructions.length > 1
+          ? record.constructions.map((c, i) => {
+            const sides = c.sideBMm ? ` (stranica B: ${c.sideBMm} mm${c.sideCMm ? `, stranica C: ${c.sideCMm} mm` : ''})` : '';
+            return `• Konstrukcija ${i + 1}: ${c.categoryLabel || c.category} (${c.shape}-oblika) – ${c.lengthMm} × ${c.widthOrHeightMm} mm${sides}`;
+          })
+          : [
+            `• Konstrukcija: ${record.categoryLabel} (${record.shape}-oblika)`,
+            `• Mere: ${record.lengthMm} × ${record.widthOrHeightMm} mm${record.sideBMm ? ` (stranica B: ${record.sideBMm} mm${record.sideCMm ? `, stranica C: ${record.sideCMm} mm` : ''})` : ''}`,
+          ]),
         `• Odtenek WoodCore®: ${record.wpcColor}`,
         record.wantSample ? `• Brezplačen vzorec barve: naročen za pošiljanje iz salona Kranj` : '',
         '',
@@ -584,6 +601,60 @@ module.exports = async function handler(req, res) {
       return cur;
     };
 
+    // Združeni konfigurator: eno povpraševanje lahko vsebuje več konstrukcij
+    // (npr. terasa + ograja). Vsako normaliziramo enako strogo kot glavno.
+    const INQ_CATEGORIES = {
+      deck: 'Terasa WoodCore®',
+      'fence-horiz': 'Prečna ograja',
+      'fence-vert': 'Pokončna ograja',
+      carport: 'Zapiranje nadstreška / stena',
+      soffit: 'WPC napušč / strop',
+      facade: 'Prezračevana fasada',
+      partition: 'Pregradna stena (notranja/zunanja)',
+    };
+    const INQ_FENCE_CATS = new Set(['fence-horiz', 'fence-vert', 'carport', 'partition']);
+    const normalizeConstruction = (raw) => {
+      if (!raw || typeof raw !== 'object') return null;
+      const cat = String(raw.category || '').trim().slice(0, 32);
+      if (!INQ_CATEGORIES[cat]) return null;
+      const shape = ['I', 'L', 'U'].includes(String(raw.shape || 'I').toUpperCase())
+        ? String(raw.shape || 'I').toUpperCase() : 'I';
+      const len = Number(raw.lengthMm);
+      const dim2 = Number(raw.widthOrHeightMm);
+      const fenceLike = INQ_FENCE_CATS.has(cat);
+      const useShape = fenceLike ? shape : 'I';
+      const sideB = useShape === 'L' || useShape === 'U' ? Number(raw.sideBMm) : 0;
+      const sideC = useShape === 'U' ? Number(raw.sideCMm) : 0;
+      if (
+        !Number.isFinite(len) || len < 300 || len > 100000 ||
+        !Number.isFinite(dim2) || dim2 < 300 || dim2 > 50000 ||
+        ((useShape === 'L' || useShape === 'U') && (!Number.isFinite(sideB) || sideB < 300 || sideB > 100000)) ||
+        (useShape === 'U' && (!Number.isFinite(sideC) || sideC < 300 || sideC > 100000))
+      ) return null;
+      const hasGate = fenceLike ? !!raw.hasGate : false;
+      return {
+        category: cat,
+        categoryLabel: String(raw.categoryLabel || INQ_CATEGORIES[cat]).slice(0, 80),
+        profileId: String(raw.profileId || 'wc-klasik-4000').slice(0, 64),
+        wpcColor: String(raw.wpcColor || 'amazon-wood').slice(0, 40),
+        surface: cat === 'deck' ? String(raw.surface || '').slice(0, 40) : '',
+        shape: useShape,
+        lengthMm: Math.round(len),
+        sideBMm: useShape === 'L' || useShape === 'U' ? Math.round(sideB) : 0,
+        sideCMm: useShape === 'U' ? Math.round(sideC) : 0,
+        widthOrHeightMm: Math.round(dim2),
+        hasGate,
+        gateWidthMm: hasGate ? Math.max(600, Math.min(4000, Number(raw.gateWidthMm) || 1000)) : 0,
+        gateType: raw.gateType === 'drive' ? 'drive' : 'walk',
+        gateHinge: raw.gateHinge === 'right' ? 'right' : 'left',
+        postSpacingMm: fenceLike ? Math.max(1200, Math.min(2400, Math.round(+raw.postSpacingMm || 1800))) : 0,
+        existingPosts: fenceLike ? !!raw.existingPosts : false,
+        mountType: String(raw.mountType || 'concrete').slice(0, 32),
+        postType: String(raw.postType || 'alu-antracit').slice(0, 40),
+        terrain: String(raw.terrain || 'flat').slice(0, 16),
+      };
+    };
+
     if (action === 'inquiry.submit') {
       // Povpraševanja vsebujejo osebne podatke in so poslovni zapisi: produkcija jih ne sme
       // potrditi, če ni trajnega backend-a (ali če je backend nedosegljiv).
@@ -618,6 +689,19 @@ module.exports = async function handler(req, res) {
         (shape === 'U' && (!Number.isFinite(rawSideC) || rawSideC < 300 || rawSideC > 100000))
       ) {
         return res.status(400).json({ ok: false, error: 'Prosimo, vpišite veljavne mere konstrukcije v milimetrih (dolžina najmanj 300 mm in širina/višina najmanj 300 mm).' });
+      }
+
+      // Dodatne konstrukcije v isti ponudbi (največ 4, vključno z glavno).
+      let extraConstructions = [];
+      if (Array.isArray(inqIn.constructions) && inqIn.constructions.length) {
+        if (inqIn.constructions.length > 4) {
+          return res.status(400).json({ ok: false, error: 'V eni ponudbi je lahko največ 4 konstrukcije.' });
+        }
+        const norm = inqIn.constructions.slice(0, 4).map(normalizeConstruction);
+        if (norm.some((c) => !c)) {
+          return res.status(400).json({ ok: false, error: 'Ena od konstrukcij nima veljavnih mer (najmanj 300 mm). Preverite mere in poskusite znova.' });
+        }
+        extraConstructions = norm;
       }
 
       const verifiedEmail = callerSess && callerSess.email ? String(callerSess.email).trim().toLowerCase() : '';
@@ -689,6 +773,32 @@ module.exports = async function handler(req, res) {
           segBayWidthsC: Array.isArray(inqIn.segBayWidthsC) ? inqIn.segBayWidthsC.slice(0,60).map(v=>Math.max(100,Math.min(10000,Math.round(+v||0)))).filter(v=>v>0) : null,
           note: String(inqIn.note || '').trim().slice(0, 1000),
         };
+        // Seznam vseh konstrukcij (glavna + dodatne) za pisarno in izpis ponudbe.
+        candidateRec.constructions = (extraConstructions.length ? extraConstructions : []).slice();
+        if (!candidateRec.constructions.length) {
+          candidateRec.constructions = [{
+            category: candidateRec.category,
+            categoryLabel: candidateRec.categoryLabel,
+            profileId: candidateRec.profileId,
+            wpcColor: candidateRec.wpcColor,
+            surface: candidateRec.surface,
+            shape: candidateRec.shape,
+            lengthMm: candidateRec.lengthMm,
+            sideBMm: candidateRec.sideBMm,
+            sideCMm: candidateRec.sideCMm,
+            widthOrHeightMm: candidateRec.widthOrHeightMm,
+            hasGate: candidateRec.hasGate,
+            gateWidthMm: candidateRec.hasGate ? candidateRec.gateWidthMm : 0,
+            gateType: candidateRec.gateType,
+            gateHinge: candidateRec.gateHinge,
+            postSpacingMm: candidateRec.postSpacingMm,
+            existingPosts: candidateRec.existingPosts,
+            mountType: candidateRec.mountType,
+            postType: candidateRec.postType,
+            terrain: candidateRec.terrain,
+          }];
+        }
+        candidateRec.constructionsCount = candidateRec.constructions.length;
         if (pool) {
           await ensurePortalSchema(pool);
           const ins = await pool.query(
@@ -743,6 +853,7 @@ module.exports = async function handler(req, res) {
           id: cur.id,
           maskedCustomer: maskInitials(cur.customerName),
           categoryLabel: cur.categoryLabel || cur.category || 'WoodCore® projekt',
+          constructionsCount: Array.isArray(cur.constructions) ? cur.constructions.length : 1,
           shape: cur.shape || 'I',
           wpcColor: cur.wpcColor || 'amazon-wood',
           hasGate: !!cur.hasGate,
