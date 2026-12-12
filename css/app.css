@@ -1978,6 +1978,24 @@ body.theme-dark .cp-cat-btn { background: #1e293b; border-color: #334155; }
 .cp-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
 .cp-swatch { width: 32px; height: 32px; min-width: 32px; min-height: 32px; border-radius: 999px; border: 2px solid rgba(255,255,255,.7); box-shadow: 0 0 0 1px rgba(15,23,42,.25); cursor: pointer; background-size: cover; background-position: center; background-repeat: no-repeat; }
 .cp-swatch.active { box-shadow: 0 0 0 3px #2563eb; transform: scale(1.08); }
+/* Kartice konstrukcij v konfiguratorju (UX poročilo, točka 5).
+   Neaktivna konstrukcija se skrči v povzetek, aktivna ostane odprta. */
+.cp-construction-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.cp-construction-card { border: 1px solid var(--v2-line, #dbe3ef); border-radius: 12px; background: var(--v2-surface-2, #f8fafc); overflow: hidden; }
+body.theme-dark .cp-construction-card { background: #1e293b; border-color: #334155; }
+.cp-construction-card.active { border-color: #9a3412; box-shadow: 0 0 0 1px rgba(154, 52, 18, .35); }
+.cp-construction-card-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; background: none; border: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.cp-construction-card-head:hover { background: rgba(148, 163, 184, .12); }
+.cp-cc-index { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: #94a3b8; color: #fff; }
+.cp-construction-card.active .cp-cc-index { background: #9a3412; }
+.cp-cc-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cp-cc-title b { font-size: 13px; }
+.cp-cc-title small { font-size: 11.5px; opacity: .75; }
+.cp-cc-action { flex: 0 0 auto; font-size: 11.5px; font-weight: 600; color: #9a3412; white-space: nowrap; }
+.cp-construction-card:not(.active) .cp-cc-action { opacity: .85; }
+.cp-construction-card-body { padding: 0 12px 12px; }
+.cp-live-dims-note { margin-top: 6px; font-size: 11.5px; opacity: .7; text-align: center; }
+
 .cp-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
 .cp-kpis > div { background: var(--v2-surface-2, #f8fafc); border: 1px solid var(--v2-line, #dbe3ef); border-radius: 10px; padding: 9px 10px; text-align: center; }
 body.theme-dark .cp-kpis > div { background: #1e293b; border-color: #334155; }

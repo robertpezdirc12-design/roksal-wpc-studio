@@ -1738,10 +1738,58 @@ console.log('REGRESIJA: izris portala za stranke');
     ok(false, 'ponudba: gumb in polje za dolžino morata obstajati za test vezav');
   }
 
+  // ---------- Živi predogled med tipkanjem (UX poročilo, točka 1) ----------
+  console.log('Živi predogled med tipkanjem');
+  portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
+  await sleep(200);
+  host.querySelector('[data-cp-step="3"]')?.click();
+  await sleep(200);
+  {
+    const lenI = host.querySelector('#cp-len');
+    const dimI = host.querySelector('#cp-dim2');
+    const svgOf = () => host.querySelector('.cp-preview-svg svg')?.outerHTML || '';
+    const before = svgOf();
+    dimI.value = '3600';
+    dimI.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    await sleep(320);
+    lenI.value = '6200';
+    lenI.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    await sleep(320);
+    const after = svgOf();
+    ok(after !== before && after.length > 100,
+      'živi predogled: SVG se posodobi že med tipkanjem (brez change/blur)');
+    ok(/6,20/.test(after), 'živi predogled: nova dolžina je izpisana v risbi');
+    const note = host.querySelector('#cp-live-dims')?.textContent || '';
+    ok(/6,20 m × 3,60 m/.test(note), 'živi predogled: oznaka mer se posodobi v živo (' + note.trim() + ')');
+    ok(host.querySelector('#cp-len') === lenI && lenI.value === '6200',
+      'živi predogled: polje in fokus ostaneta nedotaknjena (brez prekreslitve obrazca)');
+  }
+
+  // ---------- Prijazna validacija z razlago (UX poročilo, točka 3) ----------
+  console.log('Prijazna validacijska sporočila');
+  {
+    const lenI = host.querySelector('#cp-len');
+    lenI.value = '100';
+    lenI.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    await sleep(300);
+    const msg = host.querySelector('#cp-err-len')?.textContent || '';
+    ok(/Vsaj 0,3 m/.test(msg) && /stabilno/.test(msg), 'validacija: premajhna dolžina pove RAZLOGO, ne le "najmanj 300 mm" (' + msg.trim().slice(0, 80) + ')');
+    ok(host.querySelector('#cp-len')?.getAttribute('aria-invalid') === 'true',
+      'validacija: sporočilo preživi prekreslitev polja (aria-invalid ostane)');
+    const lenJ = host.querySelector('#cp-len');
+    lenJ.value = '120000';
+    lenJ.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    await sleep(300);
+    const msg2 = host.querySelector('#cp-err-len')?.textContent || '';
+    ok(/večji objekt|ogled/i.test(msg2), 'validacija: prevelika mera ponudi pot naprej (ogled/ponudba) (' + msg2.trim().slice(0, 70) + ')');
+  }
+
   // ---------- Združeni konfigurator: terasa + ograja v eni ponudbi ----------
   console.log('Združeni konfigurator (druga konstrukcija)');
   try { sessionStorage.removeItem('roksal-cp-draft-v1'); } catch {}
-  try { localStorage.removeItem('roksal-cp-draft-v1-ls'); } catch {}
+  try { localStorage.removeItem('roksal-cp-draft-ls-v1'); } catch {}
+  // svež vstop: brez osnutka in z novim stanjem, da prejšnji bloki ne vplivajo
+  portalMod.resetCustomerDraftForTest?.();
   portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
   await sleep(150);
   host.querySelector('[data-cp-step="1"]')?.click();
@@ -1760,22 +1808,38 @@ console.log('REGRESIJA: izris portala za stranke');
     ok(!!sp && [...sp.options].some((o) => o.value === 'wc-romb-67x26'),
       'združeno: profili druge konstrukcije se ujemanjo z izbrano vrsto');
     host.querySelector('[data-cp-step="3"]')?.click();
+    await sleep(150);
+    // Kartice konstrukcij: dokler prva nima mer, ostane odprta, druga je skrčena.
+    const cards = host.querySelectorAll('.cp-construction-card');
+    ok(cards.length === 2, 'združeno: korak 3 prikaže dve kartici konstrukcij (' + cards.length + ')');
+    const primaryOpen = !!host.querySelector('#cp-len') && !host.querySelector('#cp-second-len');
+    ok(primaryOpen, 'združeno: prva konstrukcija ostane odprta, dokler nima vnesenih mer');
+    // vnesi mere prve
+    const l1 = host.querySelector('#cp-len');
+    const w1 = host.querySelector('#cp-dim2');
+    if (l1) { l1.value = '6000'; l1.dispatchEvent(new dom.window.Event('change', { bubbles: true })); }
     await sleep(120);
+    if (w1) { w1.value = '3600'; w1.dispatchEvent(new dom.window.Event('change', { bubbles: true })); }
+    await sleep(150);
+    // preklop na drugo konstrukcijo prek kartice
+    host.querySelector('[data-cp-construction="second"]')?.click();
+    await sleep(200);
+    ok(!host.querySelector('#cp-len') && !!host.querySelector('#cp-second-len'),
+      'združeno: klik na kartico 2 odpre drugo konstrukcijo in skrči prvo');
     const l2 = host.querySelector('#cp-second-len');
     const w2 = host.querySelector('#cp-second-dim2');
     ok(!!l2 && !!w2, 'združeno: merilni polji druge konstrukcije sta na koraku 3');
     if (l2 && w2) {
-      // glavna konstrukcija (terasa) mora imeti veljavne mere, da je korak 4 dosegljiv
-      const l1 = host.querySelector('#cp-len');
-      const w1 = host.querySelector('#cp-dim2');
-      if (l1) { l1.value = '6000'; l1.dispatchEvent(new dom.window.Event('change', { bubbles: true })); }
-      await sleep(80);
-      if (w1) { w1.value = '3600'; w1.dispatchEvent(new dom.window.Event('change', { bubbles: true })); }
-      await sleep(120);
       l2.value = '8000'; l2.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-      await sleep(80);
-      w2.value = '1400'; w2.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
       await sleep(120);
+      w2.value = '1400'; w2.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+      await sleep(150);
+      // nazaj na prvo kartico: povzetek druge se mora prikazati v glavi kartice
+      host.querySelector('[data-cp-construction="primary"]')?.click();
+      await sleep(200);
+      const head2 = [...host.querySelectorAll('.cp-construction-card-head')].map((h) => h.textContent.replace(/\s+/g, ' ').trim());
+      ok(head2.some((t) => /8 × 1,40 m/.test(t)) && head2.some((t) => /6 × 3,60 m/.test(t)),
+        'združeno: skrčeni kartici pokažeta povzetek mer (' + head2.join(' | ').slice(0, 90) + ')');
       host.querySelector('[data-cp-step="4"]')?.click();
       await sleep(150);
       const summaryTxt = host.querySelector('.cp-summary-box')?.textContent || '';
