@@ -4,7 +4,7 @@ import { round } from '../js/geometry.js';
 import { state, newState, setState, hasProjectWork, applyGenerated, addMeasurement, profileById } from '../js/state.js';
 import { wpcFenceGeometry } from '../js/wpcfence.js';
 import { deckGeometry, buildDemo } from '../js/deck.js';
-import { resetProjectForInquiry, shouldReuseWorkOrderId } from '../js/portals.js';
+import { resetProjectForInquiry, shouldReuseWorkOrderId, slimWorkOrderState } from '../js/portals.js';
 import { phaseStatus, computeOffer, computeProcurement, workOrderCustomerLocation, sortWorkOrdersForOffice } from '../js/pisarna.js';
 import { titleBlockHTML, buildDocSet } from '../js/dokumentacija.js';
 import { computeBOM } from '../js/output.js';
@@ -203,6 +203,34 @@ const sortedWo = sortWorkOrdersForOffice([
   { id: 'DN-NEW', status: 'dodeljen', customer: 'Test Stranka 2', updatedAt: '2026-12-12T19:00:00Z' },
 ]);
 ok(sortedWo[0].id === 'DN-NEW', 'nov aktivni delovni nalog je viden pred starim zaključenim');
+
+// Čist projekt iz povpraševanja: enolična številka/cloud ID, brez ostankov demo stanja.
+state.photoCalib = { img: 'data:image/jpeg;base64,AAAA' };
+state.snow = { load: 1 };
+resetProjectForInquiry({
+  id: 'POV-8737C236', category: 'fence-vert', categoryLabel: 'Pokončna ograja',
+  customerName: 'Test Stranka 3', phone: '040 000 000', email: 'test@example.com',
+  location: 'Ljubljana', note: 'TEST', lengthMm: 6000, widthOrHeightMm: 1000,
+});
+ok(state.project.number.endsWith('-8737C236') && state.project.number !== 'RS-2026-001',
+  `čist projekt ima enolično številko (${state.project.number}), ne demo RS-2026-001`);
+ok(state.project.cloudId === 'POV-8737C236', 'čist projekt ima enoličen cloud ID iz povpraševanja');
+ok(!('photoCalib' in state) && !('snow' in state), 'prenos izbriše vse dodatne ključe starega stanja');
+ok(Object.values(state.generators).every(g => !g) && state.components.length === 0,
+  'čist projekt: brez demo generatorjev in komponent');
+// Vitek delovni nalog: brez verzij/fotografij/modelov, pod mejo 2 MB.
+const dirty = JSON.parse(JSON.stringify(state));
+dirty.generators = { wpcfence: { params: { segments: [{ length: 6000 }], height: 1000 } } };
+dirty.models = { wpcfence: { elements: Array.from({ length: 5000 }, (_, i) => ({ id: i, blob: 'x'.repeat(500) })) } };
+dirty.versions = [{ data: 'y'.repeat(1000000) }];
+dirty.photoCalib = { img: 'data:image/jpeg;base64,' + 'A'.repeat(1000000) };
+dirty.reports = { photo: 'data:image/png;base64,' + 'B'.repeat(500000) };
+const slimWo = slimWorkOrderState(dirty);
+const slimWoJson = JSON.stringify({ action: 'workorder.save', workorder: { projectState: slimWo } });
+ok(slimWoJson.length < 1900000, `vitek delovni nalog ${slimWoJson.length} B < meja 2 MB`);
+ok(!slimWoJson.includes('data:image'), 'vitek delovni nalog: brez fotografij v base64');
+ok(!slimWo.versions && !slimWo.models.wpcfence, 'vitek delovni nalog: brez verzij in regenerabilnih modelov');
+ok(slimWo.generators.wpcfence.params.segments[0].length === 6000, 'vitek delovni nalog ohrani parametre ograje (model se obnovi)');
 
 console.log(checks === 0 ? 'ni kontrol!' : failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST ROKSAL PISARNE: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

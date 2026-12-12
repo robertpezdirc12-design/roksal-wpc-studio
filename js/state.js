@@ -393,11 +393,18 @@ async function idbGet(key) {
   });
 }
 function persistNow() {
-  const data = JSON.stringify(slimState(state));
+  // Časovni žig: ob nalaganju zmaga novejši zapis (localStorage ali IndexedDB).
+  // Brez tega je star umazan projekt v localStorage prepisal čist projekt,
+  // ki se je zaradi polne kvote shranil samo v IndexedDB.
+  const data = JSON.stringify({ ...slimState(state), _savedAt: Date.now() });
   let lsOk = true;
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(LS_KEY, data);
-  } catch (e) { lsOk = false; }
+  } catch (e) {
+    lsOk = false;
+    // Zastarel zapis odstranimo, da ob naslednjem zagonu ne povozi novejšega iz IndexedDB.
+    try { localStorage.removeItem(LS_KEY); } catch (e2) { /* tiho */ }
+  }
   idbSet(LS_KEY, data).then((idbOk) => {
     if (!lsOk && !idbOk && !diskFullNotified) {
       diskFullNotified = true;
@@ -426,26 +433,32 @@ function applyRaw(raw) {
   try {
     const s = migrateState(JSON.parse(raw));
     if (!s || !Array.isArray(s.views)) return false;
+    delete s._savedAt;
     state = s;
     bus.emit('change');
     restoreModels();
     return true;
   } catch (e) { return false; }
 }
+function savedAtOf(raw) {
+  try { return Number(JSON.parse(raw)?._savedAt) || 0; } catch (e) { return 0; }
+}
 export function loadLocal() {
   let applied = false;
+  let lsSavedAt = 0;
   try {
     if (typeof localStorage !== 'undefined') {
       const raw = localStorage.getItem(LS_KEY);
-      if (raw) applied = applyRaw(raw);
+      if (raw) { lsSavedAt = savedAtOf(raw); applied = applyRaw(raw); }
     }
   } catch (e) { /* tiho */ }
-  if (!applied) {
-    // osvežitev iz IndexedDB (npr. ko je bila kvota polna) – asinhrono
-    idbGet(LS_KEY).then((raw) => {
-      if (raw && !hasProjectWork(state)) applyRaw(raw);
-    }).catch(() => { /* tiho */ });
-  }
+  // IndexedDB vedno preverimo: če je zapis tam novejši (localStorage je bil
+  // poln in je ostal star projekt), novejši čist projekt povozi starega.
+  idbGet(LS_KEY).then((raw) => {
+    if (!raw) return;
+    if (savedAtOf(raw) > lsSavedAt) applyRaw(raw);
+    else if (!applied && !hasProjectWork(state)) applyRaw(raw);
+  }).catch(() => { /* tiho */ });
   return applied;
 }
 export function exportJSON() { return JSON.stringify(state, null, 2); }
