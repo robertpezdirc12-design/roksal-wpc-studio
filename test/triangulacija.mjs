@@ -192,6 +192,42 @@ console.log('5) 3D mreže iz prereza in poljubnega obrisa');
   }
   ok(enotske, 'vse normale enotske');
 
+  // KLJUCNO (dodano 2026-12-12): normale morajo biti SKLADNE z usmerjenostjo
+  // trikotnikov, ne le enotske. Prejsnji test je preverjal samo dolzino, zato
+  // je napaka v prism3d.js ostala neujeta: 8 od 12 trikotnikov kocke je bilo
+  // obrnjenih (back-face culling bi v brskalniku pokazal luknje v modelu).
+  // Zunanji obris mora imeti VSE trikotnike skladne (dot > 0.5).
+  {
+    const p = m1.positions, nrm = m1.normals, idx = m1.indices;
+    let neskladnih = 0, testiranih = 0;
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
+      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+      const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+      const gx = uy * vz - uz * vy, gy = uz * vx - ux * vz, gz = ux * vy - uy * vx;
+      const gl = Math.hypot(gx, gy, gz);
+      if (gl < 1e-12) continue;
+      testiranih++;
+      const dx = (nrm[a] + nrm[b] + nrm[c]) / 3;
+      const dy = (nrm[a + 1] + nrm[b + 1] + nrm[c + 1]) / 3;
+      const dz = (nrm[a + 2] + nrm[b + 2] + nrm[c + 2]) / 3;
+      const dot = (gx / gl) * dx + (gy / gl) * dy + (gz / gl) * dz;
+      if (dot < 0.5) neskladnih++;
+    }
+    ok(neskladnih === 0, `normale skladne z usmerjenostjo trikotnikov (0 od ${testiranih} neskladnih, dobi ${neskladnih})`);
+
+    // divergenca (Gauss) mora dati volumen, ki ga javi program
+    let vol = 0;
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
+      vol += (p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1])
+            - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c])
+            + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])) / 6;
+    }
+    ok(Math.abs(Math.abs(vol) - m1.volume) < Math.max(1, m1.volume * 1e-9),
+      `volumen iz trikotnikov (Gauss) = ${Math.abs(vol).toFixed(0)} = program ${m1.volume.toFixed(0)}`);
+  }
+
   // ROMB
   const romb = [{ x: 0, y: -13 }, { x: 33.5, y: 0 }, { x: 0, y: 13 }, { x: -33.5, y: 0 }];
   const m2 = prismMeshFromPolygon(romb, [], 4000);

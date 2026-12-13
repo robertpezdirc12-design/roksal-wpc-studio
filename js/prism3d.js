@@ -184,8 +184,27 @@ export function prismMeshFromPolygon(outer, holes, L) {
       let nx = ey / el, ny = -ex / el;
       if (flipNormal) { nx = -nx; ny = -ny; }
       const base = positions.length / 3;
-      // 4 vogali kvada: p(-X), p(+X), q(+X), q(-X)
-      positions.push(-hx, p.x, p.y, hx, p.x, p.y, hx, q.x, q.y, -hx, q.x, q.y);
+      // 4 vogali kvada. Vrstni red MORA dati geometrijsko normalo enako
+      // deklarirani (0,nx,ny); sicer so trikotniki obrnjeni.
+      //
+      // POZOR - napaka, ki jo je ujel sele test FAZE 7 (2026-12-12):
+      // prejsnji vrstni red p(-X),p(+X),q(+X),q(-X) je dal normalo
+      // NASPROTNO deklarirani. Posledice:
+      //   - predznacena vsota trikotnikov kocke = -333 333 namesto +1 000 000
+      //   - 8 od 12 trikotnikov kocke je bilo obrnjenih (back-face culling
+      //     v brskalniku bi pokazal luknje v modelu)
+      // Stari test je preverjal le, da so normale ENOTSKE (dolzina 1), ne pa
+      // ali so SKLADNE z usmerjenostjo trikotnikov - zato napaka ni bila ujeta.
+      //
+      // Zunanji obris (flipNormal=false): p(-X),q(-X),q(+X),p(+X) -> normala (0,nx,ny)
+      // Luknja  (flipNormal=true):       p(-X),p(+X),q(+X),q(-X) -> normala (0,nx,ny)
+      // Oba primera preverjena analiticno za vse 4 mozne postavitve; ker
+      // luknja ze pride obrnjena (hCW + flip), se vrstni red NE sme obrniti.
+      if (flipNormal) {
+        positions.push(-hx, p.x, p.y, hx, p.x, p.y, hx, q.x, q.y, -hx, q.x, q.y);
+      } else {
+        positions.push(-hx, p.x, p.y, -hx, q.x, q.y, hx, q.x, q.y, hx, p.x, p.y);
+      }
       for (let k = 0; k < 4; k++) normals.push(0, nx, ny);
       indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }

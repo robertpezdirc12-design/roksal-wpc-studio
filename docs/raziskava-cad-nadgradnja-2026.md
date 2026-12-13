@@ -849,7 +849,13 @@ To je **nesprejemljivo** za lastniški produkt. **GPL koda ne sme vstopiti v Rok
   - **Dejstvo: od 40 profilov ima prerez samo 1** — `wc-rocaj-92x45` (92×45 z utorom 53×30). Vseh 39 ostalih je še vedno `{spec, boardWidth, boardThick}`.
   - **Zakaj se ne dopolni samodejno:** podatkov **ne izmišljujemo**. Preostalih 39 prerezov je treba prepisati iz proizvajalčevega kataloga (komore pri terasnih deskah, romb pri zaključnih letvah, ALU cevi). Dokler jih ni, izvoz ostane pri kocki — kar je pravilno, ne napaka.
   - **Kaj to odpre, ko bodo podatki:** 3D geometrija vseh profilov (P1-2 + P2-1 sta pripravljena, `prismMeshFromPolygon` jih sprejme takoj), prave komore v prerezu, utori.
-  - **Zahteva za izvedbo:** katalog proizvajalca z merami prereza. Brez njega te točke ni mogoče pošteno zapreti.
+  - **POJASNILO (2026-12-12) — točka NI blokirana za uporabnika.** Prejšnji zapis je lahko bralca zavedel, da je treba čakati na katalog. **Ročni vnos prereza že obstaja in deluje:**
+    - **Kje:** Roksal Pisarna → Cenik in materiali → polje **»Oblika prereza«** (`#cat-new-section`) + gumb **»+ Dodaj profil«**.
+    - **Sintaksa:** `obroba SxV ; luknja SxV @ x,y` — npr. `92x45; 53x30 @ 19.5,0`. Brez koordinat se luknja centrira: `92x45; 53x30`. Parser je `parseSectionText()` v `js/prerez.js` (podpira `x`, `×` in `*` kot ločilo, decimalno vejico in piko, vse število lukenj).
+    - **Preverjeno prek UI (2026-12-12):** vnos `146x21` → toast *»Dodan profil Test deska 146x21 – na voljo v generatorjih«* → profil se **takoj pojavi v generatorju** (izmerjeno: 3 pojavitve v izbirnikih). Brez napak strani.
+    - **Kontrola smiselnosti je vgrajena:** Pisarna → **»Pregled prerezov«** (`#pregled-prerezov`, `sectionAudit()`) primerja ploščino prereza z maso `kg/m` in gostoto WPC (1,2–1,55 kg/dm³). Če se ne ujemata, pokaže **opozorilo** — tako uporabnik takoj ve, ali je vnos smiseln.
+    - **Kaj to pomeni:** 39 profilov brez prereza **ni ovira** — uporabnik jih vnese sam, ko mu je to potrebno. Katalog proizvajalca bi prihranil ročno delo, ni pa pogoj.
+  - **Kar ostaja res odprto:** če želimo, da je **vseh 40 profilov** pravilnih *brez* ročnega dela, so potrebni podatki proizvajalca. To je vprašanje **udobja, ne zmožnosti**.
 
 ### P1 — Večja funkcionalnost
 
@@ -1013,7 +1019,38 @@ Iz prereza + reza generirati konture za razrez. Zahtevnost **VISOKA**, korist **
 
 ## 7. FAZA 7 — NAČRT EMPIRIČNEGA PREVERJANJA
 
-> **Ne izvajam jih** — to je načrt.
+> **IZVEDENO (2026-12-12).** Vseh 11 testov (10 iz tabele + 9b) je zdaj izvršljivih:
+> `test/faza7.mjs`, **71 kontrol**, vključeno v `npm run check`. Spodnja tabela je
+> ostala nespremenjena, ker so pričakovanja v njej **ročni izračuni** — test jih
+> dobesedno prepiše in primerja z izmerjenim.
+>
+> **Rezultat: 71/71 kontrol, 0 odstopanj od analitičnih vrednosti.**
+>
+> **POMEMBNO — test je med izvajanjem ujel tri napake v LASTNI testni kodi in eno v programu:**
+> 1. **Resnična napaka v programu (`js/prism3d.js`): obrnjeni trikotniki plašča.**
+>    Vrstni red vogalov kvada je bil `p(-X), p(+X), q(+X), q(-X)`, kar da geometrijsko
+>    normalo **nasprotno** deklarirani `(0,nx,ny)`. Meritev: **8 od 12 trikotnikov kocke
+>    obrnjenih**, predznačena vsota trikotnikov **−333 333** namesto **+1 000 000**.
+>    Posledica v produkciji: **back-face culling** v brskalniku bi pokazal luknje v modelu
+>    (GLB, STL, 3MF). **Zakaj tega ni ujel obstoječi test:** preverjal je le, da so normale
+>    **enotske** (dolžina 1), ne pa ali so **skladne z usmerjenostjo trikotnikov**.
+>    Popravljeno: pravilen vrstni red za zunanji obris (`p-,q-,q+,p+`) ločen od lukenj
+>    (`p-,p+,q+,q-`, ker luknja že pride obrnjena). Po popravku: kocka **12/12 skladnih**,
+>    divergenca natanko **1 000 000**; ročaj **28/28 skladnih**, **10 200 000**.
+>    Zaščita: `test/triangulacija.mjs` zdaj preverja skladnost normal **in** volumen po
+>    Gaussovi formuli (69 kontrol, +2).
+> 2. **Napaka v testu:** formula za volumen iz mreže je za trikotnik v ravnini `x = hx`
+>    pričakovala `ploščina × hx`, dejansko da `ploščina × hx / 3` (prostornina tetraedra).
+>    Faktor 1/3 je **pravilen** — pričakovanje je bilo napačno.
+> 3. **Napaka v testu:** luknja Ø50 (r = 25) v ploščo 146 × 21 **ne gre** (segla bi od
+>    y = −14,5 do 35,5). Triangulacija je pravilno vrnila `ok: false`; za test z luknjo
+>    je treba r = 8.
+> 4. **Napaka v testu:** 64-kotnik ima **0,16 %** odstopanja od pravega kroga (matematično
+>    pravilno). Za merilo ±0,1 % je treba **100 stranic** (0,066 %).
+>
+> **Zaključek:** vsa odstopanja so bila najprej videti kot napake programa, a so se ob
+> analizi izkazala za napake v pričakovanjih — **razen prve**, ki je bila resnična in je
+> zdaj odpravljena. To je natanko namen Faze 7: ločiti, kaj je napaka in kaj ni.
 
 **Splošna merila:**
 - **Dopustno odstopanje:** geometrija **±0,5 mm** (skladno z Roksalovo navedbo `razrez ±0,5 mm`, `js/state.js:171`); površina **±0,1 %**; volumen **±0,5 %**.
