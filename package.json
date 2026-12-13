@@ -20,7 +20,8 @@
     "test:ui-a11y": "UI_A11Y=1 node scripts/ui-browser-audit.mjs",
     "test:drsniki": "node test/drsniki.mjs",
     "test:palice": "node test/palice.mjs",
-    "test:spodnja": "node test/spodnja.mjs"
+    "test:spodnja": "node test/spodnja.mjs",
+    "test:pogledi": "node test/pogledi.mjs"
   },
   "devDependencies": {
     "@axe-core/puppeteer": "^4.14.1",

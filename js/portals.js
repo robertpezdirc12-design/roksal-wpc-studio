@@ -2144,7 +2144,11 @@ function cpRefreshPreviewOnly() {
   const totalL = isFence ? totalFenceLengthMm(st) : (+st.lengthMm || 0);
   const ok = cpDimsComplete(st);
   if (svgBox && _cpState.previewMode !== '3d') {
-    try { svgBox.innerHTML = buildLiveWoodCoreSVG(st); } catch (e) { /* tiho */ }
+    try {
+      const pMode = ['tloris', 'celo', 'stran'].includes(_cpState.previewMode) ? _cpState.previewMode : 'tloris';
+      svgBox.innerHTML = cpRenderView(st, profileById(st.profileId) || {}, pMode);
+      svgBox.setAttribute('data-cp-view', pMode);
+    } catch (e) { /* tiho */ }
   }
   if (kpiBox) {
     const est = estimateCustomerPreview(st);
@@ -3771,6 +3775,164 @@ function cpTerrainLabel(v) {
 // na terasi. Zato sta v tabeli VEDNO oba podatka.
 //
 // Vraca HTML ali '' (ce ni dveh dolzin - takrat ni cesa primerjati).
+// POGLEDI: TLORIS · CELO · STRAN (FAZA V4)
+//
+// Vzorec: isti izris, trije pogledi, preklop z zavihki. Obstojeci 2D SVG je
+// lep, a NE uposteva mer (fiksna sirina 340 px, vedno 11 vrst) - zato ni
+// mogel sluziti kot tloris. Ti pogledi so merjeni: izris se prilagodi
+// dejanskim merah in prikaze kote.
+//
+// Zakaj trije pogledi: stranka pred narocilom potrebuje tloris (koliko
+// desk, kje so spoji), celo (visina, smer desk) in stran (globina, lega
+// glede na tla). Brez tega mora verjeti stevilkam na besedo.
+//
+// Vse meritve so v mm, pretvorba v px je enotna (fit v 360 x 240 okno).
+const CP_VIEW_BOX = { w: 400, h: 250, pad: 34 };
+
+function cpViewScale(realW, realH) {
+  const aw = CP_VIEW_BOX.w - CP_VIEW_BOX.pad * 2;
+  const ah = CP_VIEW_BOX.h - CP_VIEW_BOX.pad * 2 - 14; // 14 px za kote
+  const k = Math.min(aw / Math.max(1, realW), ah / Math.max(1, realH));
+  return { k, w: realW * k, h: realH * k };
+}
+
+function cpViewFrame(inner, label) {
+  const { w, h, pad } = CP_VIEW_BOX;
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="235" role="img" aria-label="${esc(label)}">
+    <rect width="${w}" height="${h}" rx="12" fill="#0f172a"/>${inner}</svg>`;
+}
+
+// Kota: crta z oznako meritve v mm -> m.
+function cpDimLine(x1, y1, x2, y2, mm, side = 'h') {
+  const mid = side === 'h' ? (x1 + x2) / 2 : null;
+  const my = side === 'h' ? y1 / 1 : null;
+  const txt = (mm / 1000).toFixed(2).replace('.', ',') + ' m';
+  const ox = side === 'h' ? 0 : -8;
+  return `<g stroke="#7dd3fc" stroke-width="1" fill="none" opacity=".85">
+      <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>
+      <line x1="${x1}" y1="${y1 - 4}" x2="${x1}" y2="${y1 + 4}"/>
+      <line x1="${x2}" y1="${y2 - 4}" x2="${x2}" y2="${y2 + 4}"/>
+    </g>
+    <text x="${side === 'h' ? mid : x1 + ox}" y="${side === 'h' ? my - 6 : (y1 + y2) / 2}" fill="#7dd3fc" font-size="10.5" text-anchor="${side === 'h' ? 'middle' : 'end'}" font-family="system-ui,sans-serif">${txt}</text>`;
+}
+
+// --- TLORIS: pogled od zgoraj, deske po dolzini ---
+function cpViewTloris(st, prof) {
+  const L = Math.max(300, +st.lengthMm || 0);
+  const W = Math.max(300, +st.widthOrHeightMm || 0);
+  const bW = Number(prof.w) || Number(prof.boardWidth) || 150;
+  const gap = 5;
+  const { k, w, h } = cpViewScale(L, W);
+  const x0 = (CP_VIEW_BOX.w - w) / 2;
+  const y0 = (CP_VIEW_BOX.h - h) / 2 - 6;
+  const vrst = Math.max(1, Math.ceil(W / (bW + gap)));
+  const vrH = h / vrst;
+  let deske = '';
+  for (let i = 0; i < vrst; i++) {
+    const y = y0 + i * vrH;
+    deske += `<rect x="${x0.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0.8, vrH - 0.9).toFixed(1)}" fill="url(#cpVP)"/>`;
+    // Spoj na polovici dolzine, ce je palica krajsa od terase.
+    if (L > 4000) {
+      const sx = x0 + w * 0.64;
+      deske += `<line x1="${sx.toFixed(1)}" y1="${y.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${(y + vrH - 0.9).toFixed(1)}" stroke="#0f172a" stroke-width="1.1" opacity=".55"/>`;
+    }
+  }
+  const label = `Tloris terase ${(L / 1000).toFixed(2).replace('.', ',')} × ${(W / 1000).toFixed(2).replace('.', ',')} m`;
+  return cpViewFrame(`
+    <defs><linearGradient id="cpVP" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c9a27a"/>
+      <stop offset="55%" stop-color="#a87f56"/>
+      <stop offset="100%" stop-color="#8b6642"/>
+    </linearGradient></defs>
+    <g>${deske}</g>
+    ${cpDimLine(x0, y0 + h + 14, x0 + w, y0 + h + 14, L, 'h')}
+    ${`<g stroke="#7dd3fc" stroke-width="1" fill="none" opacity=".85">
+      <line x1="${x0 - 12}" y1="${y0}" x2="${x0 - 12}" y2="${y0 + h}"/>
+      <line x1="${x0 - 16}" y1="${y0}" x2="${x0 - 8}" y2="${y0}"/>
+      <line x1="${x0 - 16}" y1="${y0 + h}" x2="${x0 - 8}" y2="${y0 + h}"/>
+    </g>
+    <text x="${x0 - 18}" y="${y0 + h / 2}" fill="#7dd3fc" font-size="10.5" text-anchor="end" font-family="system-ui,sans-serif">${(W / 1000).toFixed(2).replace('.', ',')} m</text>`}
+    <text x="${CP_VIEW_BOX.w / 2}" y="16" fill="#cbd5e1" font-size="11" text-anchor="middle" font-family="system-ui,sans-serif">${vrst} vrst × ${(bW + gap)} mm</text>
+  `, label);
+}
+
+// --- CELO: pogled spredaj ---
+//
+// POZOR: za terase je widthOrHeightMm GLOBINA, ne visina. Prej je celo
+// kazalo 3,60 m kot visino, kar bi stranko zavedlo. Visina terase ni
+// vnesena - zato za terase narisemo pogled spredaj s pravim visinskim
+// razponom (debelina konstrukcije) in globino oznacimo loceno.
+function cpViewCelo(st) {
+  const L = Math.max(300, +st.lengthMm || 0);
+  const rawH = Math.max(300, +st.widthOrHeightMm || 0);
+  const isFenceCat = isFenceCategory(st.category);
+  const H = isFenceCat ? rawH : Math.max(220, Math.min(rawH * 0.22, 620)); // terasa: nizka konstrukcija
+  const globina = isFenceCat ? null : rawH;
+  const { k, w, h } = cpViewScale(L, H);
+  const x0 = (CP_VIEW_BOX.w - w) / 2;
+  const y0 = (CP_VIEW_BOX.h - h) / 2 - 6;
+  const isFence = isFenceCat;
+  let fill = `<rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="#3f3a33" stroke="#6b6459"/>`;
+  if (isFence) {
+    // Pokoncna ograja: navpicne lamele.
+    const lam = Math.max(1, Math.round(w / 9));
+    for (let i = 0; i < lam; i++) {
+      fill += `<line x1="${(x0 + i * (w / lam)).toFixed(1)}" y1="${y0.toFixed(1)}" x2="${(x0 + i * (w / lam)).toFixed(1)}" y2="${(y0 + h).toFixed(1)}" stroke="#1c1917" stroke-width="1.4" opacity=".6"/>`;
+    }
+  } else {
+    // Terasa spredaj: vodoravna linija desk (rob) + spodnji rob.
+    fill += `<line x1="${x0.toFixed(1)}" y1="${(y0 + h * 0.18).toFixed(1)}" x2="${(x0 + w).toFixed(1)}" y2="${(y0 + h * 0.18).toFixed(1)}" stroke="#1c1917" stroke-width="2" opacity=".55"/>`;
+  }
+  const visTxt = isFenceCat ? `${(H / 1000).toFixed(2).replace('.', ',')} m` : `konstr. ${(H / 1000).toFixed(2).replace('.', ',')} m`;
+  const label = isFenceCat
+    ? `Celni pogled ${(L / 1000).toFixed(2).replace('.', ',')} × ${(H / 1000).toFixed(2).replace('.', ',')} m`
+    : `Celni pogled dolzina ${(L / 1000).toFixed(2).replace('.', ',')} m, globina ${(globina / 1000).toFixed(2).replace('.', ',')} m`;
+  return cpViewFrame(`
+    <line x1="18" y1="${(y0 + h + 6).toFixed(1)}" x2="${CP_VIEW_BOX.w - 18}" y2="${(y0 + h + 6).toFixed(1)}" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4 3"/>
+    ${fill}
+    ${cpDimLine(x0, y0 + h + 18, x0 + w, y0 + h + 18, L, 'h')}
+    <g stroke="#7dd3fc" stroke-width="1" fill="none" opacity=".85">
+      <line x1="${x0 - 12}" y1="${y0}" x2="${x0 - 12}" y2="${y0 + h}"/>
+      <line x1="${x0 - 16}" y1="${y0}" x2="${x0 - 8}" y2="${y0}"/>
+      <line x1="${x0 - 16}" y1="${y0 + h}" x2="${x0 - 8}" y2="${y0 + h}"/>
+    </g>
+    <text x="${x0 - 18}" y="${y0 + h / 2}" fill="#7dd3fc" font-size="10.5" text-anchor="end" font-family="system-ui,sans-serif">${visTxt}</text>
+    <text x="${CP_VIEW_BOX.w / 2}" y="16" fill="#cbd5e1" font-size="11" text-anchor="middle" font-family="system-ui,sans-serif">${isFence ? 'pokončno' : `globina ${(globina / 1000).toFixed(2).replace('.', ',')} m · pogled s čela`}</text>
+  `, label);
+}
+
+// --- STRAN: pogled s strani, globina ---
+function cpViewStran(st, prof) {
+  const W = Math.max(300, +st.widthOrHeightMm || 0);
+  const H = Math.max(300, +st.widthOrHeightMm || 0);
+  const bW = Number(prof.w) || Number(prof.boardWidth) || 150;
+  const { k, w, h } = cpViewScale(W, Math.max(300, H));
+  const x0 = (CP_VIEW_BOX.w - w) / 2;
+  const y0 = (CP_VIEW_BOX.h - h) / 2 - 6;
+  // Sirina = globina terase; debelina deske je tanka crta (graficno pretirana).
+  const deb = Math.max(3, Math.min(10, h * 0.06));
+  const vrst = Math.max(1, Math.ceil(W / (bW + 5)));
+  let lamel = '';
+  for (let i = 0; i < vrst; i++) {
+    lamel += `<rect x="${x0.toFixed(1)}" y="${(y0 + (h - deb) * (i / Math.max(1, vrst - 1))).toFixed(1)}" width="${w.toFixed(1)}" height="${deb.toFixed(1)}" fill="#4a4238" stroke="#1c1917" stroke-width="0.6"/>`;
+  }
+  const label = `Stranski pogled globina ${(W / 1000).toFixed(2).replace('.', ',')} m`;
+  return cpViewFrame(`
+    <line x1="18" y1="${(y0 + h + 6).toFixed(1)}" x2="${CP_VIEW_BOX.w - 18}" y2="${(y0 + h + 6).toFixed(1)}" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4 3"/>
+    ${lamel}
+    ${cpDimLine(x0, y0 + h + 18, x0 + w, y0 + h + 18, W, 'h')}
+    <text x="${CP_VIEW_BOX.w / 2}" y="16" fill="#cbd5e1" font-size="11" text-anchor="middle" font-family="system-ui,sans-serif">${vrst} desk · debelina ${deb} px</text>
+  `, label);
+}
+
+// Preklop pogledov: vrne HTML za izbrani pogled.
+function cpRenderView(st, prof, mode) {
+  if (mode === 'celo') return cpViewCelo(st);
+  if (mode === 'stran') return cpViewStran(st, prof);
+  if (mode === 'tloris') return cpViewTloris(st, prof);
+  return buildLiveWoodCoreSVG(st); // '2d' = obstojeci izris
+}
+
 function cpStockLengthCompareHTML(st) {
   try {
     const prof = profileById(st.profileId) || {};
@@ -4399,8 +4561,12 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <div class="right" style="gap:8px;flex-wrap:wrap">
             ${(step === 2 || step === 3) && isFence ? `<button type="button" class="btn small ${_cpState.editorMode ? 'primary' : ''}" id="cp-editor-toggle" aria-pressed="${_cpState.editorMode ? 'true' : 'false'}" title="Večji predogled in hitra orodja za mere, vrata, polja, teren in stebre">${_cpState.editorMode ? '🛠 Zapri urejevalnik' : '🛠 Napredni urejevalnik'}</button>` : ''}
             <div class="cp-view-toggle" aria-label="Pogled predogleda">
-              <button type="button" class="${_cpState.previewMode!=='3d'?'active':''}" data-cp-viewmode="2d">2D</button>
+              ${/* 3D je samo za ograje: renderCp3D uporablja wpcFenceGeometry.
+                   Za terase bi bil 3D laz - zato gumba tam ne kazemo. */''}
               ${previewIsFence ? `<button type="button" class="${_cpState.previewMode==='3d'?'active':''}" data-cp-viewmode="3d">3D</button>` : ''}
+              <button type="button" class="${(!previewIsFence || !['3d','celo','stran'].includes(_cpState.previewMode)) && !['celo','stran'].includes(_cpState.previewMode)?'active':''}" data-cp-viewmode="tloris">Tloris</button>
+              <button type="button" class="${_cpState.previewMode==='celo'?'active':''}" data-cp-viewmode="celo">Čelo</button>
+              <button type="button" class="${_cpState.previewMode==='stran'?'active':''}" data-cp-viewmode="stran">Stran</button>
             </div>
           </div>
         </div>
@@ -4419,7 +4585,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
               <span style="font-size:11px;color:#94a3b8">Orientacijski 3D prikaz konfiguracije (ne nadomesti tehničnega načrta).</span>
             </div>
             <div style="font-size:12px;color:#94a3b8">Konfiguracija: ${esc(cat.label)} · ${dimsOk ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(+_cpState.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'mere še niso vnešene'} · ${esc(col.name)} · ${esc(cpTerrainLabel(_cpState.terrain))}</div>
-          </div>` : `<div class="cp-preview-svg">${buildLiveWoodCoreSVG(previewSt)}</div>`}
+          </div>` : `<div class="cp-preview-svg" data-cp-view="${esc(_cpState.previewMode || 'tloris')}">${cpRenderView(previewSt, profileById(previewSt.profileId) || {}, _cpState.previewMode === '3d' ? 'tloris' : _cpState.previewMode)}</div>`}
         <div class="cp-live-dims-note" id="cp-live-dims" aria-live="polite">${previewDimsOk ? `Meri se v živo: ${(previewTotalL/1000).toFixed(2).replace('.', ',')} m × ${(+previewSt.widthOrHeightMm/1000).toFixed(2).replace('.', ',')} m` : 'Vnesite mere za takojšen prikaz geometrije.'}</div>
         <div class="cp-kpis" id="cp-kpis">
           <div><span>Površina / obseg</span><b>${previewDimsOk ? `${((previewTotalL/1000) * (+previewSt.widthOrHeightMm/1000)).toFixed(1).replace('.', ',')} m²` : 'Vpišite mere'}</b></div>

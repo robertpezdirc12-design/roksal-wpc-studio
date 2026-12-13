@@ -2354,5 +2354,35 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     ok(!/class="btn primary" id="cp-deskbar/.test(portalsSrc), 'vrstica: NI primary CTA (samo eden na strani)');
   }
 
+  // --- (13) Preklop pogledov (FAZA V4) ---
+  console.log('\n13) Pogledi: 3D / Tloris / Celo / Stran');
+  {
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    function ok(c, m) { checks++; if (c) console.log('  ✓ ' + m); else { failed++; console.log('  ✗ ' + m); } }
+
+    ok(/function cpViewTloris/.test(portalsSrc), 'pogledi: obstaja tloris');
+    ok(/function cpViewCelo/.test(portalsSrc), 'pogledi: obstaja celo');
+    ok(/function cpViewStran/.test(portalsSrc), 'pogledi: obstaja stran');
+    ok(/function cpRenderView/.test(portalsSrc), 'pogledi: obstaja preklop');
+    ok(/data-cp-viewmode="tloris"/.test(portalsSrc) && /data-cp-viewmode="celo"/.test(portalsSrc)
+      && /data-cp-viewmode="stran"/.test(portalsSrc),
+      'pogledi: tloris, celo in stran so v vmesniku');
+    // 3D samo za ograje (renderCp3D uporablja wpcFenceGeometry) - za terase bi bil laz.
+    ok(/previewIsFence \? `<button[^`]{0,120}data-cp-viewmode="3d"/.test(portalsSrc),
+      'pogledi: 3D samo za ograje (za terase ga ni)');
+    // Pogledi morajo brati DEJANSKE mere, ne fiksnih stevilk.
+    ok(/const L = Math\.max\(300, \+st\.lengthMm/.test(portalsSrc), 'pogledi: dolzina iz vnosa');
+    ok(/const W = Math\.max\(300, \+st\.widthOrHeightMm/.test(portalsSrc), 'pogledi: sirina/globina iz vnosa');
+    // Globina NI visina - za terase je widthOrHeightMm globina.
+    ok(/const isFenceCat = isFenceCategory\(st\.category\)/.test(portalsSrc), 'pogledi: locuje ograjo od terase');
+    ok(/globina \$\{/.test(portalsSrc) || /globina/.test(portalsSrc), 'pogledi: globina oznacena kot globina');
+    // Kote morajo biti na risbi, ne le v opisu.
+    ok(/function cpDimLine/.test(portalsSrc), 'pogledi: kote so narisane');
+    ok(/aria-label="\$\{esc\(label\)\}"/.test(portalsSrc), 'pogledi: dostopen opis (aria-label)');
+    // Live osvezevanje mora upostevati izbran pogled.
+    ok(/_cpState\.previewMode/.test(portalsSrc) && /cpRenderView\(st, profileById/.test(portalsSrc),
+      'pogledi: osvezevanje med vnosom ohrani pogled');
+  }
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

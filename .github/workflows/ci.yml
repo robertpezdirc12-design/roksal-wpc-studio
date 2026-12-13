@@ -51,6 +51,9 @@ jobs:
       - name: Spodnja vrstica (Chromium)
         shell: bash
         run: node test/spodnja.mjs
+      - name: Pogledi (Chromium)
+        shell: bash
+        run: node test/pogledi.mjs
       - name: Shrani E2E dnevnik za diagnostiko
         if: always()
         uses: actions/upload-artifact@v4
