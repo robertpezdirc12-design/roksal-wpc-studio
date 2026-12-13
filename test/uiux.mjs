@@ -2053,6 +2053,25 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   ok(/\.cp-second-summary \{ display: flex;/.test(cssSrc) && /\.cp-second-toggle \{ padding: 12px;/.test(cssSrc),
     'druga konstrukcija: povzetek in stikalo imata svoj slog');
 
+  // --- (6a-3) Podnaslov risbe: ne sme vec prekoraciti platna ---
+  // Izmerjeno na main: "Vzorčni prikaz · vpišite mere · Ravna linija · Amazon wood ·
+  // vbetoniranje" je segel 454 enot v polje 400 -> odrezalo je na sredi besede
+  // ("vbe"). Pri L-obliki z vrati se slabs: 562. Zdaj so tri kratke vrstice.
+  ok(!/y="227"[^>]*>\$\{totalLabel\} · \$\{esc\(shapeLabel\)\}\$\{segLabel\}/.test(portalsSrc),
+    'risba: podnaslov ni vec ena dolga vrstica (prej 454/400 = odrezano)');
+  ok(/<text x="26" y="234"[^>]*>\$\{totalLabel\}/.test(portalsSrc)
+    && /<text x="26" y="246"[^>]*>Stranice:/.test(portalsSrc)
+    && /<text x="26" y="258"[^>]*>\$\{esc\(col\.name\)\}/.test(portalsSrc),
+    'risba: podnaslov je razdeljen na tri vrstice (mere / stranice / material)');
+  // Platno mora biti dovolj visoko, da tretja vrstica (y=258) ni odrezana.
+  ok(/viewBox="0 0 400 266" width="100%" height="266"/.test(portalsSrc),
+    'risba: platno ograje je visoko 266 (tretja vrstica pri 258 se prilega)');
+  ok(/viewBox="0 0 400 240" width="100%" height="220"/.test(portalsSrc),
+    'risba: platno terase je visoko 240 (druga vrstica pri 228 se prilega)');
+  // Oznaka "· vrata" pri stevilki polja se je prekrivala s sosednjim poljem (9 enot).
+  ok(!/\+' mm · vrata'/.test(portalsSrc),
+    'risba: pripona "· vrata" odstranjena (prekrivala se je s sosednjo oznako polja)');
+
   // --- (6b) Telefon po vrsti izdelka: Roksal ima dve stevilki (020 terase, 030 ograje/fasade) ---
   ok(/CP_PHONE_DECK[\s\S]{0,120}064 123 020/.test(portalsSrc) && /CP_PHONE_FENCE[\s\S]{0,120}064 123 030/.test(portalsSrc),
     'telefon: definirani sta obe uradni stevilki (020 terase, 030 ograje/fasade)');
