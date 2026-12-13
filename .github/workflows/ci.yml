@@ -44,9 +44,16 @@ jobs:
           exit "$test_status"
       - name: Drsniki mer (Chromium)
         shell: bash
-        run: node test/drsniki.mjs
         env:
           TEST_PORT: '8016'
+        run: |
+          set +e
+          node test/drsniki.mjs 2>&1 | tee /tmp/drsniki.log
+          st=${PIPESTATUS[0]}
+          if [ "$st" -ne 0 ]; then
+            echo "::error title=Drsniki diagnostika::$(grep -E '✗|NAPAKE|Error|undefined|Strežnik' /tmp/drsniki.log | head -n 12 | tr '\n' ' ' | cut -c1-3500)"
+          fi
+          exit "$st"
       - name: Palice (Chromium)
         shell: bash
         run: node test/palice.mjs
