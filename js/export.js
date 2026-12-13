@@ -66,13 +66,26 @@ export function parseDXF(text) {
   const pairs = [];
   for (let i = 0; i + 1 < lines.length; i += 2) pairs.push([lines[i].trim(), lines[i + 1]]);
   const ents = [];
+  const KNOWN = ['LINE', 'CIRCLE', 'ARC', 'TEXT', 'LWPOLYLINE', 'POLYLINE'];
   let cur = null;
+  let section = null;        // 'ENTITIES' | 'BLOCKS' | 'HEADER' | ...
+  let wantSectionName = false;
   for (const [codeS, value] of pairs) {
     const code = parseInt(codeS, 10);
     if (code === 0) {
-      if (cur) ents.push(cur);
       const t = value.trim().toUpperCase();
-      cur = ['LINE', 'CIRCLE', 'ARC', 'TEXT', 'LWPOLYLINE', 'POLYLINE'].includes(t) ? { type: t, data: {} } : null;
+      if (cur) { ents.push(cur); cur = null; }
+      if (t === 'SECTION') { wantSectionName = true; continue; }
+      if (t === 'ENDSEC') { section = null; continue; }
+      if (t === 'EOF') break;
+      // Entitete beremo SAMO iz sekcije ENTITIES. Vsebina BLOCKS so definicije
+      // blokov (puscice, simboli) velikosti ~1 enote, ne risba. Ce datoteka nima
+      // nobene sekcije (rocno sestavljen DXF), ostane section === null in beremo.
+      const inEntities = section === 'ENTITIES' || section === null;
+      cur = (inEntities && KNOWN.includes(t)) ? { type: t, data: {} } : null;
+    } else if (wantSectionName && code === 2) {
+      section = value.trim().toUpperCase();
+      wantSectionName = false;
     } else if (cur) {
       if (!cur.data[code]) cur.data[code] = [];
       cur.data[code].push(value);

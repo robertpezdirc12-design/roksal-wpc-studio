@@ -1,5 +1,5 @@
 // TEST IZVOZA/UVOZA: DXF, STL, 3MF, STEP, SVG – krožni testi (izvoz → uvoz → enake mere).
-import { round, dist } from '../js/geometry.js';
+import { round, dist, polyArea } from '../js/geometry.js';
 import { state, newState, setState, applyGenerated, entityLength } from '../js/state.js';
 import { wpcFenceGeometry } from '../js/wpcfence.js';
 import { deckGeometry } from '../js/deck.js';
@@ -8,6 +8,7 @@ import {
   parseSTEP, importSTEPText, zipStore, allElements3D,
 } from '../js/export.js';
 import { sheetSVG } from '../js/output.js';
+import { readFileSync } from 'node:fs';
 
 let failed = 0, checks = 0;
 const ok = (c, m) => { checks++; if (!c) { console.error('  ✗', m); failed++; } };
@@ -106,6 +107,57 @@ console.log('8) PDF: zapis, strani, iskalno besedilo, struktura');
   ok(txt.includes('/Root') && txt.includes('startxref') && txt.includes('/Producer (Roksal WPC Studio)'), 'PDF: katalog, xref, producer');
   ok(/\/MediaBox \[0 0 1190\.5[0-9] 841\./.test(txt), 'PDF: format A3 v točkah (1190,55×841,89 pt = 420×297 mm)');
   ok(txt.includes('Helvetica'), 'PDF: standardna pisava (brez zunanjih virov)');
+}
+
+// ================= 8b. TUJ DXF (neodvisno orodje) =================
+// Roksalov DXF se testira SAM S SEBOJ: exportDXF -> parseDXF. Taksen test ne
+// more pasti, tudi ce datoteke ne odpre noben drug program na svetu.
+// Tukaj beremo datoteko, ki jo je zapisalo ZUNANJE orodje (ezdxf, MIT),
+// torej Roksalov bralec ni bil nikoli vpleten v njeno nastajanje.
+console.log('8b) TUJ DXF: branje datoteke, ki je Roksal ni zapisal');
+
+function readFixture(name) {
+  return readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+}
+
+// --- 8b.1 pravi DXF (HEADER + TABLES + BLOCKS + ENTITIES, R2010) ---
+{
+  const ents = parseDXF(readFixture('tuj-dxf.dxf'));
+  const polys = ents.filter(e => e.type === 'poly');
+  ok(polys.length === 1, `tuj DXF: najdena natanko 1 polilinija (najdenih ${polys.length})`);
+  const p = polys[0];
+  ok(p && p.pts.length === 4, `tuj DXF: polilinija ima 4 tocke (${p?.pts.length})`);
+  ok(p && p.closed === true, 'tuj DXF: zastavica "closed" (koda 70) prebrana');
+  ok(p && p.layer === '0', `tuj DXF: sloj prebran (${p?.layer})`);
+
+  if (p && p.pts.length === 4) {
+    // Y je v Roksalu obrnjen (SVG konvencija: y navzdol), zato je -1200.
+    const xs = p.pts.map(q => q.x), ys = p.pts.map(q => -q.y);
+    ok(near(Math.min(...xs), 0, 0.001) && near(Math.max(...xs), 5000, 0.001),
+      `tuj DXF: sirina 5000 mm (${Math.max(...xs) - Math.min(...xs)})`);
+    ok(near(Math.min(...ys), 0, 0.001) && near(Math.max(...ys), 1200, 0.001),
+      `tuj DXF: visina 1200 mm (${Math.max(...ys) - Math.min(...ys)})`);
+    // ploscina: 5000 x 1200 = 6.000.000 mm2
+    const a = Math.abs(polyArea(p.pts));
+    ok(near(a, 5000 * 1200, 1), `tuj DXF: ploscina 6.000.000 mm2 (${Math.round(a)})`);
+  }
+}
+
+// --- 8b.2 REGRESIJA: bralec ne sme brati vsebine BLOCKS ---
+// V DXF so entitete tudi v BLOCKS (definicije blokov). Bralec, ki tega ne
+// loci, prebere simbole s velikostjo ~1 enote, ki jih nihce ni narisal.
+// Ta kontrola obstane tudi potem, ko se DXF izvoz popravi (to je DRUGA napaka).
+{
+  const ents = parseDXF(readFixture('tuj-dxf-z-bloki.dxf'));
+  const polys = ents.filter(e => e.type === 'poly');
+  ok(polys.length === 1,
+    `tuj DXF z BLOCKS: samo 1 entiteta iz ENTITIES (prebranih ${polys.length}; vec = branje definicij blokov)`);
+  const big = polys.filter(e => Math.abs(polyArea(e.pts)) > 1000);
+  ok(big.length === 1, `tuj DXF z BLOCKS: natanko 1 entiteta s ploscino > 1000 mm2 (${big.length})`);
+  if (big.length === 1) {
+    ok(near(Math.abs(polyArea(big[0].pts)), 5000 * 1200, 1),
+      `tuj DXF z BLOCKS: velika entiteta je prava (${Math.round(Math.abs(polyArea(big[0].pts)))} mm2)`);
+  }
 }
 
 // ================= 9. PDF projektni paket (kazalo + tabele) =================
