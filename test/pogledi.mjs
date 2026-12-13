@@ -15,6 +15,8 @@ const check = (ok, msg) => { checks++; if (ok) console.log('  ✓ ' + msg); else
 const b = await puppeteer.launch({
   executablePath: await chromium.executablePath(),
   headless: true,
+  // Pocasen CI: evaluate() lahko caka dlje od privzetih 180 s (kot E2E).
+  protocolTimeout: 300000,
   args: [...chromium.args, '--no-sandbox', '--disable-setuid-sandbox'],
 });
 const page = await b.newPage();

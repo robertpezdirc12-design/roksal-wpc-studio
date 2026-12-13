@@ -23,7 +23,7 @@ const check = (c, m) => { const r = ok(c, m); checks++; if (!r) failed++; };
 
 const browser = await puppeteer.launch({
   executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || await chromium.executablePath(),
-  headless: true, args: [...chromium.args, '--no-sandbox', '--disable-setuid-sandbox'], protocolTimeout: 120000,
+  headless: true, args: [...chromium.args, '--no-sandbox', '--disable-setuid-sandbox'], protocolTimeout: 300000,
 });
 const page = await browser.newPage();
 const napake = [];
@@ -110,4 +110,5 @@ console.log('5) Oznaka na zaslonu se ujema z dejanskim vedenjem');
 
 await browser.close();
 console.log(`\n${failed ? `NAPAKE: ${failed} / ${checks} kontrol` : `TEST DRSNIKOV: vseh ${checks} kontrol uspesnih.`}`);
+if (failed) console.error('NEUSPELE:', failed, 'od', checks);
 process.exit(failed ? 1 : 0);
