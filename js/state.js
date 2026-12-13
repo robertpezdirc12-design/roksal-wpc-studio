@@ -175,8 +175,10 @@ export function applyCatalogData(data, persist = true) {
       if (isFinite(+ov.kgPerM) && +ov.kgPerM >= 0) p.kgPerM = +ov.kgPerM;
       if (isFinite(+ov.kgPerPc) && +ov.kgPerPc >= 0) p.kgPerPc = +ov.kgPerPc;
       // Prerez profila (obroba + luknje) lahko uporabnik vpise rocno.
+      // section: null pomeni "ni podatka" – lastnost mora ostati (ne delete), ker se
+      // profil gradi iz DEFAULT_PROFILES s {...d} in bi izbrisana lastnost spet oživela.
       if (ov.section && typeof ov.section === 'object') p.section = normalizeSection(ov.section);
-      else if (ov.section === null) delete p.section;
+      else if (ov.section === null) p.section = null;
     }
   }
   for (const cp of custom) {

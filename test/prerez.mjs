@@ -8,7 +8,7 @@
 // podatkov napacen - in to je natanko tisto, kar mora orodje pokazati.
 import {
   profileById, sectionCheck, sectionArea, normalizeSection, sectionDensityRange,
-  PROFILES, newState, setState,
+  PROFILES, newState, setState, applyCatalogData,
 } from '../js/state.js';
 import { parseSectionText, sectionToText, sectionAudit, sectionGaps, sectionConflicts } from '../js/prerez.js';
 
@@ -146,6 +146,40 @@ console.log('6) Rocni vnos: besedilo iz obrazca se shrani kot prerez');
   ok(normalizeSection(parseSectionText('')) === null, 'prazen vnos -> brez prereza');
   ok(normalizeSection(parseSectionText('to-ni-prerez')) === null, 'neveljaven vnos -> brez prereza');
   ok(normalizeSection(null) === null, 'null -> brez prereza');
+}
+
+// ================= 7. pregled v Pisarni: vsak profil dobi rocni vnos =================
+console.log('7) Pregled: profili brez podatka dobijo rocni vnos in shranijo v cenik');
+{
+  setState(newState());
+  const rows = sectionAudit();
+  // vsaka vrstica pregleda mora imeti profil, na katerega se vnos veze
+  for (const r of rows) {
+    ok(!!profileById(r.id), `pregled: profil ${r.id} obstaja (vnos se ima kam vezati)`);
+  }
+  // profili brez prereza so natanko tisti, ki potrebujejo rocni vnos
+  const gaps = rows.filter(r => !r.hasSection);
+  ok(gaps.length >= 6, `brez podatka: ${gaps.length} profilov dobi prazno polje`);
+  for (const g of gaps) {
+    ok(g.hasSection === false && g.boxArea > 0,
+      `${g.id}: brez prereza, a ima mere skatle (${g.boxArea} mm2) – vnos je smiseln`);
+  }
+
+  // rocni vnos spremeni samo prerez, mase in mer ne
+  const romb = profileById('wc-romb-67x26');
+  const kgBefore = romb.kgPerM;
+  const wBefore = romb.boardWidth, hBefore = romb.boardThick;
+  applyCatalogData({ overrides: { 'wc-romb-67x26': { section: parseSectionText('67x26; 50x18 @ 8.5,0') } }, custom: [] }, false);
+  const after = profileById('wc-romb-67x26');
+  ok(after.section && after.section.holes.length === 1, 'vnos: prerez se shrani z luknjo');
+  ok(sectionArea(after.section) === 67 * 26 - 50 * 18, `vnos: ploscina ${sectionArea(after.section)}`);
+  ok(after.kgPerM === kgBefore, 'vnos: masa ostane nespremenjena');
+  ok(after.boardWidth === wBefore && after.boardThick === hBefore, 'vnos: mere skatle ostanejo nespremenjene');
+
+  // prazen vnos zbrisе prerez in profil se vrne na "skatlo"
+  applyCatalogData({ overrides: { 'wc-romb-67x26': { section: null } }, custom: [] }, false);
+  ok(profileById('wc-romb-67x26').section === null, 'prazen vnos zbrisе prerez');
+  setState(newState());
 }
 
 console.log(checks === 0 ? 'ni kontrol!' : failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST PREREZOV: vseh ${checks} kontrol uspesnih.`);
