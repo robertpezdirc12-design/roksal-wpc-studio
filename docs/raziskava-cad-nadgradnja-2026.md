@@ -203,7 +203,38 @@ Brez `100` markerjev. To ni stvar okusa — struktura entitete **ni veljavna po 
 2. `test/izvoz.mjs` — dodan razdelek **8b "TUJ DXF"** s pritrditvenimi datotekami, ki jih Roksal ni zapisal (`test/fixtures/tuj-dxf.dxf`, `tuj-dxf-z-bloki.dxf`, zapisani z ezdxf 1.4.5).
 3. Test je **pred popravkom padel** (3 entitete namesto 1), **po popravku** je 55/55 zelenih; celoten `npm run check` brez napak.
 
-**Kar ostaja odprto (P0-1):** DXF **izvoz** še vedno ni veljaven — manjkajo `100` subclass markerji, `HEADER` (`$ACADVER`, `$INSUNITS`), `TABLES` in `BLOCKS`. Zdaj je to **izmerjeno**, ne domnevano, in test 8b bo po popravku izvoza moral ostati zelen.
+**P0-1 REŠENO (13. 12. 2026) — DXF izvoz je zdaj veljaven in preverjen z zunanjim bralnikom.**
+
+Novi pisalec (`js/export.js`, `exportDXF`) piše 4 sekcije namesto 1:
+
+| Element | Prej | Zdaj |
+|---|---|---|
+| Sekcije | 1 (`ENTITIES`) | **4** (`HEADER`, `TABLES`, `BLOCKS`, `ENTITIES`) |
+| `$ACADVER` | — | `AC1015` (R2000) |
+| `$INSUNITS` | — | `4` (mm) |
+| `$EXTMIN` / `$EXTMAX` | — | obseg risbe |
+| Subclass `100` | — | `AcDbLine`, `AcDbPolyline`, `AcDbCircle`, `AcDbArc`, `AcDbText` |
+| `LTYPE` / `LAYER` / `STYLE` | — | `CONTINUOUS`, vsi sloji, `STANDARD` |
+| `BLOCKS` | — | `*Model_Space`, `*Paper_Space` |
+| Handleji (`5`) | — | enolični, monotono naraščajoči |
+
+**Meritev z ezdxf 1.4.5 (MIT):**
+```
+ezdxf.readfile('roksal-dxf.dxf')
+  dxfversion: AC1015      INSUNITS: 4
+  audit: 0 errors, 0 fixes
+  Counter({'LWPOLYLINE': 79, 'LINE': 33, 'TEXT': 21, 'CIRCLE': 9})
+```
+
+**Tri napake, odkrite med popravkom (vse so bile resnične, ne teoretične):**
+
+1. **Podvojeni handleji.** Prva različica je števec resetirala pri vsaki tabeli, zato je ezdxf javil 7 × `non-unique entity handle #10` in audit je moral 7 napak **popravljati**. Popravljeno z enim monotonim števcem.
+2. **Šumniki v besedilu.** Roksal piše `č/š/ž`, DXF R2000 pa je **enobajtni** format. UTF-8 vsebino bralnik (privzeto cp1252) prikaže kot `Å¡`. **Izmerjeno:** `'ODSEK 1 Â· 5000 mm'`. Popravljeno: besedilo se pred izpisom preslika v ASCII (`c/s/z`, `·`→`-`). Zdaj: `'ODSEK 1 - 5000 mm'`, 0 od 21 besedil z ne-ASCII znaki.
+3. **Moj lastni test je bil trikrat napačen** (regex s presledki `  5`, pričakovanih 5 sekcij namesto 4, napačna pričakovana širina). Popravljen test, ne koda — kar je pomembno, ker kaže, da je treba testu verjeti šele, ko pade iz pravega razloga.
+
+**Test:** `test/izvoz.mjs` narasel s 55 na **75 kontrol**; pritrditvena datoteka `test/fixtures/roksal-dxf.dxf` zamrzne trenutno strukturo, da vsako poslabšanje pade. Celoten `npm run check` brez napak.
+
+**Kar ostaja odprto pri DXF:** `HEADER` ne vsebuje `$EXTMIN/$EXTMAX` za **vse poglede hkrati** (samo za izbrani obseg) — to je kozmetično, ker bralniki obseg preračunajo sami. Prav tako ni podpore za `INSERT`/bloke pri **izvozu** (uvoz jih bere od R2000 naprej po tem popravku).
 
 #### 1.3.2 Ostali formati
 

@@ -19,38 +19,165 @@ const dl = (name, content, mime = 'text/plain') => {
 };
 
 // ================= DXF (izvoz 2D) =================
+// Izvoz je skladen z DXF R2000 (AC1015) in preverjen z zunanjim bralnikom
+// (ezdxf, MIT): biti mora berljiv v CAD-u, ki ni Roksal.
+// Kljucno: vsaka entiteta mora imeti subclass markerje (100). Brez njih
+// bralniki zavrnejo datoteko z "missing 'AcDbPolyline' subclass".
 function dxfPair(code, value) { return `${code}\n${value}\n`; }
+
+// Roksalovi sloji: interni 'l-stebri' -> DXF 'L-STEBRI'.
+const DXF_LAYER_NAMES = {
+  'l-stebri': 'L-STEBRI', 'l-deske': 'L-DESKE', 'l-letve': 'L-LETVE',
+  'l-konstr': 'L-KONSTR', 'l-podkon': 'L-PODKON', 'l-izrezi': 'L-IZREZI',
+  'l-pritrditev': 'L-PRITRDITEV', 'l-kote': 'L-KOTE', 'l-oznake': 'L-OZNAKE',
+  'l-objekt': 'L-OBJEKT', 'l-tla': 'L-TLA', 'l-foto': 'L-FOTO',
+};
+function dxfLayer(name) {
+  const key = String(name || '').toLowerCase();
+  if (DXF_LAYER_NAMES[key]) return DXF_LAYER_NAMES[key];
+  return (String(name || '0').replace(/[^A-Za-z0-9_-]/g, '').toUpperCase().slice(0, 31)) || '0';
+}
+
+// DXF R2000 je enobajtni format. Ce vanj zapisemo UTF-8, bralniki (ki privzeto
+// berejo cp1252) prikazejo 'Å¡' namesto 's'. Zato sumnike preslikamo v ASCII:
+// risba je delovni dokument in mora biti berljiva v vsakem CAD-u in CNC.
+const DXF_ASCII = { 'č': 'c', 'Č': 'C', 'š': 's', 'Š': 'S', 'ž': 'z', 'Ž': 'Z',
+  'ć': 'c', 'Ć': 'C', 'đ': 'd', 'Đ': 'D', '·': '-', '—': '-', '–': '-',
+  '≥': '>=', '≤': '<=', '±': '+/-', '×': 'x', '°': 'deg', '≈': '~' };
+function dxfText(s) {
+  return String(s ?? '').replace(/[^\x20-\x7E]/g, (ch) => (DXF_ASCII[ch] !== undefined ? DXF_ASCII[ch] : '?'));
+}
+
+function dxfHeader(extMin, extMax) {
+  const num = (v) => (Number.isFinite(v) ? round(v, 4) : 0);
+  return dxfPair(0, 'SECTION') + dxfPair(2, 'HEADER')
+    + dxfPair(9, '$ACADVER') + dxfPair(1, 'AC1015')      // R2000: LWPOLYLINE je vgrajen
+    + dxfPair(9, '$INSUNITS') + dxfPair(70, 4)            // 4 = milimetri
+    + dxfPair(9, '$MEASUREMENT') + dxfPair(70, 1)         // 1 = metrično
+    + dxfPair(9, '$LUNITS') + dxfPair(70, 2)              // decimalno
+    + dxfPair(9, '$LUPREC') + dxfPair(70, 2)
+    + dxfPair(9, '$DWGCODEPAGE') + dxfPair(3, 'ANSI_1252')   // vsebina je ASCII, zato varno
+    + dxfPair(9, '$EXTMIN') + dxfPair(10, num(extMin.x)) + dxfPair(20, num(extMin.y)) + dxfPair(30, 0)
+    + dxfPair(9, '$EXTMAX') + dxfPair(10, num(extMax.x)) + dxfPair(20, num(extMax.y)) + dxfPair(30, 0)
+    + dxfPair(0, 'ENDSEC');
+}
+
+function dxfTables(handseed, layerNames) {
+  // LTYPE: CONTINUOUS mora obstajati, ker se LAYER nanj sklicuje.
+  let t = dxfPair(0, 'SECTION') + dxfPair(2, 'TABLES');
+  t += dxfPair(0, 'TABLE') + dxfPair(2, 'LTYPE') + dxfPair(5, 5) + dxfPair(100, 'AcDbSymbolTable')
+    + dxfPair(70, 1)
+    + dxfPair(0, 'LTYPE') + dxfPair(5, 14) + dxfPair(100, 'AcDbSymbolTableRecord')
+    + dxfPair(100, 'AcDbLinetypeTableRecord') + dxfPair(2, 'CONTINUOUS') + dxfPair(70, 0)
+    + dxfPair(3, 'Solid line') + dxfPair(72, 65) + dxfPair(73, 0) + dxfPair(40, 0.0)
+    + dxfPair(0, 'ENDTAB');
+  // LAYER: sloji, ki jih entitete res uporabljajo (+ sloj 0).
+  const names = ['0', ...layerNames];
+  t += dxfPair(0, 'TABLE') + dxfPair(2, 'LAYER') + dxfPair(5, 2) + dxfPair(100, 'AcDbSymbolTable')
+    + dxfPair(70, names.length);
+  for (const name of names) {
+    t += dxfPair(0, 'LAYER') + dxfPair(5, handseed())
+      + dxfPair(100, 'AcDbSymbolTableRecord') + dxfPair(100, 'AcDbLayerTableRecord')
+      + dxfPair(2, name) + dxfPair(70, 0) + dxfPair(62, 7) + dxfPair(6, 'CONTINUOUS');
+  }
+  t += dxfPair(0, 'ENDTAB');
+  // STYLE: obvezen za TEXT entitete.
+  t += dxfPair(0, 'TABLE') + dxfPair(2, 'STYLE') + dxfPair(5, 3) + dxfPair(100, 'AcDbSymbolTable')
+    + dxfPair(70, 1)
+    + dxfPair(0, 'STYLE') + dxfPair(5, 11) + dxfPair(100, 'AcDbSymbolTableRecord')
+    + dxfPair(100, 'AcDbTextStyleTableRecord') + dxfPair(2, 'STANDARD') + dxfPair(70, 0)
+    + dxfPair(40, 0.0) + dxfPair(41, 1.0) + dxfPair(50, 0.0) + dxfPair(71, 0) + dxfPair(42, 2.5)
+    + dxfPair(3, 'txt') + dxfPair(4, '')
+    + dxfPair(0, 'ENDTAB');
+  return t + dxfPair(0, 'ENDSEC');
+}
+
+// BLOCKS s *Model_Space in *Paper_Space (DXF jih pricakuje).
+function dxfBlocks(handseed) {
+  let b = dxfPair(0, 'SECTION') + dxfPair(2, 'BLOCKS');
+  for (const [name, isPaper] of [['*Model_Space', false], ['*Paper_Space', true]]) {
+    b += dxfPair(0, 'BLOCK') + dxfPair(5, handseed())
+      + dxfPair(100, 'AcDbEntity') + (isPaper ? dxfPair(67, 1) : '')
+      + dxfPair(8, '0') + dxfPair(100, 'AcDbBlockBegin')
+      + dxfPair(2, name) + dxfPair(70, 0)
+      + dxfPair(10, 0.0) + dxfPair(20, 0.0) + dxfPair(30, 0.0)
+      + dxfPair(3, name) + dxfPair(1, '')
+      + dxfPair(0, 'ENDBLK') + dxfPair(5, handseed())
+      + dxfPair(100, 'AcDbEntity') + (isPaper ? dxfPair(67, 1) : '')
+      + dxfPair(8, '0') + dxfPair(100, 'AcDbBlockEnd');
+  }
+  return b + dxfPair(0, 'ENDSEC');
+}
+
 export function exportDXF(viewId = null, download = true) {
   const views = viewId ? [state.views.find(v => v.id === viewId)] : state.views;
-  let out = dxfPair(0, 'SECTION') + dxfPair(2, 'ENTITIES');
+
+  // 1. prehod: zberi sloje in obseg risbe (za $EXTMIN/$EXTMAX)
+  const layerSet = new Set();
+  const ext = { minx: Infinity, miny: Infinity, maxx: -Infinity, maxy: -Infinity };
+  const see = (x, y) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (x < ext.minx) ext.minx = x; if (x > ext.maxx) ext.maxx = x;
+    if (y < ext.miny) ext.miny = y; if (y > ext.maxy) ext.maxy = y;
+  };
   for (const v of views) {
     if (!v) continue;
     for (const e of v.entities) {
-      const layer = (e.layer || '0').replace(/[^A-Za-z0-9_-]/g, '').toUpperCase().slice(0, 31) || '0';
+      layerSet.add(dxfLayer(e.layer));
+      if (e.type === 'line') { see(-e.pts[0].y === 0 ? e.pts[0].x : e.pts[0].x, -e.pts[0].y); see(e.pts[1].x, -e.pts[1].y); }
+      else if (e.type === 'circle' || e.type === 'text') { see(e.pts[0].x, -e.pts[0].y); }
+      else if (e.type === 'arc') { see(e.pts[0].x, -e.pts[0].y); see(e.pts[1].x, -e.pts[1].y); }
+      else if (e.type === 'poly' || e.type === 'rect') { for (const p of e.pts) see(p.x, -p.y); }
+    }
+  }
+  const extMin = Number.isFinite(ext.minx) ? { x: ext.minx, y: ext.miny } : { x: 0, y: 0 };
+  const extMax = Number.isFinite(ext.maxx) ? { x: ext.maxx, y: ext.maxy } : { x: 0, y: 0 };
+
+  // 2. prehod: entitete
+  const layerNames = [...layerSet].filter(n => n !== '0');
+  // En sam, monotono narascajoc stevec. Podvojeni handleji so napaka v DXF.
+  let handle = 0x100;
+  const handseed = (fixed) => {
+    if (fixed !== undefined) { handle = Math.max(handle, fixed + 1); return fixed.toString(16).toUpperCase(); }
+    return (handle++).toString(16).toUpperCase();
+  };
+
+  let out = dxfHeader(extMin, extMax) + dxfTables(handseed, layerNames) + dxfBlocks(handseed);
+  out += dxfPair(0, 'SECTION') + dxfPair(2, 'ENTITIES');
+
+  for (const v of views) {
+    if (!v) continue;
+    for (const e of v.entities) {
+      const layer = dxfLayer(e.layer);
+      const ent = () => dxfPair(5, handseed()) + dxfPair(100, 'AcDbEntity') + dxfPair(8, layer);
       if (e.type === 'line') {
-        out += dxfPair(0, 'LINE') + dxfPair(8, layer)
-          + dxfPair(10, e.pts[0].x) + dxfPair(20, -e.pts[0].y)
-          + dxfPair(11, e.pts[1].x) + dxfPair(21, -e.pts[1].y);
+        out += dxfPair(0, 'LINE') + ent() + dxfPair(100, 'AcDbLine')
+          + dxfPair(10, e.pts[0].x) + dxfPair(20, -e.pts[0].y) + dxfPair(30, 0.0)
+          + dxfPair(11, e.pts[1].x) + dxfPair(21, -e.pts[1].y) + dxfPair(31, 0.0);
       } else if (e.type === 'circle') {
-        out += dxfPair(0, 'CIRCLE') + dxfPair(8, layer)
-          + dxfPair(10, e.pts[0].x) + dxfPair(20, -e.pts[0].y) + dxfPair(40, e.r);
+        out += dxfPair(0, 'CIRCLE') + ent() + dxfPair(100, 'AcDbCircle')
+          + dxfPair(10, e.pts[0].x) + dxfPair(20, -e.pts[0].y) + dxfPair(30, 0.0)
+          + dxfPair(40, e.r);
       } else if (e.type === 'arc') {
         const g = circleFrom3(e.pts);
         if (g) {
-          out += dxfPair(0, 'ARC') + dxfPair(8, layer)
-            + dxfPair(10, g.c.x) + dxfPair(20, -g.c.y) + dxfPair(40, g.r)
-            + dxfPair(50, g.a0) + dxfPair(51, g.a1);
+          out += dxfPair(0, 'ARC') + ent() + dxfPair(100, 'AcDbCircle')
+            + dxfPair(10, g.c.x) + dxfPair(20, -g.c.y) + dxfPair(30, 0.0) + dxfPair(40, g.r)
+            + dxfPair(100, 'AcDbArc') + dxfPair(50, g.a0) + dxfPair(51, g.a1);
         }
       } else if (e.type === 'text') {
-        out += dxfPair(0, 'TEXT') + dxfPair(8, layer)
-          + dxfPair(10, e.pts[0].x) + dxfPair(20, -e.pts[0].y)
-          + dxfPair(40, e.height || 150) + dxfPair(1, e.text || '');
+        out += dxfPair(0, 'TEXT') + ent() + dxfPair(100, 'AcDbText')
+          + dxfPair(10, e.pts[0].x) + dxfPair(20, -e.pts[0].y) + dxfPair(30, 0.0)
+          + dxfPair(40, e.height || 150) + dxfPair(1, dxfText(e.text))
+          + dxfPair(7, 'STANDARD')
+          + dxfPair(100, 'AcDbText');
       } else if (e.type === 'poly' || e.type === 'rect') {
         const pts = e.type === 'rect'
           ? [e.pts[0], { x: e.pts[1].x, y: e.pts[0].y }, e.pts[1], { x: e.pts[0].x, y: e.pts[1].y }]
           : e.pts;
-        out += dxfPair(0, 'LWPOLYLINE') + dxfPair(8, layer) + dxfPair(90, pts.length)
-          + dxfPair(70, e.closed || e.type === 'rect' ? 1 : 0);
+        out += dxfPair(0, 'LWPOLYLINE') + ent() + dxfPair(100, 'AcDbPolyline')
+          + dxfPair(90, pts.length) + dxfPair(70, e.closed || e.type === 'rect' ? 1 : 0)
+          + dxfPair(43, 0.0);
         for (const p of pts) out += dxfPair(10, p.x) + dxfPair(20, -p.y);
       }
     }

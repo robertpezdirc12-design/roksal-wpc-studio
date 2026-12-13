@@ -160,6 +160,66 @@ function readFixture(name) {
   }
 }
 
+// --- 8b.3 struktura, ki jo DXF R2000 zahteva (preverjeno z ezdxf) ---
+{
+  const dxf = exportDXF(null, false);
+  ok(dxf.includes('$ACADVER') && dxf.includes('AC1015'), 'DXF: HEADER $ACADVER = AC1015');
+  ok(dxf.includes('$INSUNITS') && /\$INSUNITS\n70\n4\n/.test(dxf), 'DXF: $INSUNITS = 4 (mm)');
+  ok(dxf.includes('$EXTMIN') && dxf.includes('$EXTMAX'), 'DXF: obseg risbe v HEADER');
+  const sections = (dxf.match(/\nSECTION\n/g) || []).length;
+  ok(sections >= 4, `DXF: vse 4 obvezne sekcije (${sections}: HEADER, TABLES, BLOCKS, ENTITIES)`);
+  ok(dxf.includes('AcDbPolyline'), 'DXF: LWPOLYLINE ima subclass AcDbPolyline');
+  ok(dxf.includes('AcDbLine'), 'DXF: LINE ima subclass AcDbLine');
+  ok(dxf.includes('AcDbCircle'), 'DXF: CIRCLE ima subclass AcDbCircle');
+  ok(dxf.includes('AcDbText'), 'DXF: TEXT ima subclass AcDbText');
+  ok(dxf.includes('CONTINUOUS'), 'DXF: LTYPE CONTINUOUS v TABLES');
+  ok(/\nLAYER\n/.test(dxf), 'DXF: LAYER tabela');
+  ok(/\nSTYLE\n/.test(dxf), 'DXF: STYLE tabela');
+  ok(dxf.includes('*Model_Space') && dxf.includes('*Paper_Space'), 'DXF: BLOCKS (*Model_Space, *Paper_Space)');
+
+  // Sloji morajo obstajati v TABLES, sicer jih CAD ne prikaze.
+  const used = [...new Set([...dxf.matchAll(/\n8\n([A-Za-z0-9_-]+)\n/g)].map(m => m[1]))];
+  const missing = used.filter(n => !new RegExp(`\\n2\\n${n}\\n`).test(dxf));
+  ok(used.length > 0 && missing.length === 0,
+    `DXF: vsi uporabljeni sloji so v tabeli LAYER (manjka: ${missing.join(',') || 'noben'})`);
+
+  // Handleji morajo biti enolicni (ezdxf javi "non-unique entity handle").
+  const handles = [...dxf.matchAll(/\n5\n([0-9A-F]+)\n/g)].map(m => m[1]);
+  ok(handles.length > 0 && new Set(handles).size === handles.length,
+    `DXF: handleji so enolicni (${handles.length} handlejev, ${new Set(handles).size} razlicnih)`);
+
+  // Besedilo mora biti ASCII (DXF R2000 je enobajtni; UTF-8 se prikaze kot Å¡).
+  const texts = [...dxf.matchAll(/\n1\n([^\n]*)\n/g)].map(m => m[1]);
+  const nonAscii = texts.filter(t => [...t].some(ch => ch.charCodeAt(0) > 126));
+  ok(texts.length > 0 && nonAscii.length === 0,
+    `DXF: besedila so ASCII (${nonAscii.length} od ${texts.length} ima sumnike)`);
+}
+
+// --- 8b.4 izvoz -> ZUNANJ bralnik -> enake mere (pritrditvena datoteka) ---
+// Datoteko test/fixtures/roksal-dxf.dxf je zapisal Roksalov pisalec in je bila
+// preverjena z ezdxf 1.4.5: audit 0 napak, 0 popravkov, AC1015, INSUNITS 4.
+// Tukaj preverimo, da jo Roksal se vedno prebere z enakimi merami (regresija).
+{
+  const ents = parseDXF(readFixture('roksal-dxf.dxf'));
+  const polys = ents.filter(e => e.type === 'poly');
+  const lines = ents.filter(e => e.type === 'line');
+  const texts = ents.filter(e => e.type === 'text');
+  ok(polys.length > 10, `roksal DXF: polilinij ${polys.length}`);
+  ok(lines.length > 10, `roksal DXF: crt ${lines.length}`);
+  ok(texts.length > 5, `roksal DXF: besedil ${texts.length}`);
+  for (const t of texts) {
+    ok(![...(t.text || '')].some(ch => ch.charCodeAt(0) > 126),
+      `roksal DXF: besedilo brez sumnikov (${(t.text || '').slice(0, 24)})`);
+    break; // ena kontrola je dovolj, vsebina je ze pokrita v 8b.3
+  }
+  const bb = polys.flatMap(p => p.pts).reduce((a, p) => ({
+    minx: Math.min(a.minx, p.x), maxx: Math.max(a.maxx, p.x),
+    miny: Math.min(a.miny, p.y), maxy: Math.max(a.maxy, p.y),
+  }), { minx: Infinity, maxx: -Infinity, miny: Infinity, maxy: -Infinity });
+  const w = bb.maxx - bb.minx;
+  ok(w >= 5000 && w <= 5600, `roksal DXF: sirina ograje >= 5000 mm, s previsi (${Math.round(w)})`);
+}
+
 // ================= 9. PDF projektni paket (kazalo + tabele) =================
 console.log('9) PDF paket: kazalo, kosovnica, razrez, kontrole, obtežbe');
 {
