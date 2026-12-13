@@ -10,21 +10,16 @@
 // Zagon: node test/drsniki.mjs [naslov]
 import puppeteer from 'puppeteer';
 import chromium from '@sparticuz/chromium';
+import { zagotoviStreznik } from './_streznik.mjs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const BASE = process.argv[2] || 'http://127.0.0.1:8000';
-let srv = null;
+const { base: BASE, ustavi } = await zagotoviStreznik(process.argv[2]);
 const ok = (c, m) => { if (c) { console.log('  ✓', m); return 1; } console.log('  ✗', m); return 0; };
 let checks = 0, failed = 0;
 const check = (c, m) => { const r = ok(c, m); checks++; if (!r) failed++; };
 
-const ready = async (n) => { for (let i = 0; i < n; i++) { try { const r = await fetch(BASE + '/api/ai/health'); if (r.ok) return true; } catch (e) { /* caka */ } await new Promise(r => setTimeout(r, 300)); } return false; };
-if (!(await ready(4))) {
-  srv = spawn(process.execPath, ['server.cjs'], { cwd: fileURLToPath(new URL('..', import.meta.url)), stdio: 'ignore', env: { ...process.env, PORT: new URL(BASE).port || '8000', NODE_ENV: 'test' } });
-  if (!(await ready(40))) { console.error('Strežnik se ni zagnal.'); process.exit(1); }
-}
-process.on('exit', () => { try { srv && srv.kill(); } catch (e) { /* tiho */ } });
+// Zagon streznika je v _streznik.mjs (skupni modul) - tu ga ne podvajamo.
 
 const browser = await puppeteer.launch({
   executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || await chromium.executablePath(),

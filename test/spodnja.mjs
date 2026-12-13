@@ -5,8 +5,9 @@
 // prikazeta obe hkrati (podvojen CTA) in da namizna ne prekrije vsebine.
 import puppeteer from 'puppeteer';
 import chromium from '@sparticuz/chromium';
+import { zagotoviStreznik } from './_streznik.mjs';
 
-const BASE = process.argv[2] || 'http://127.0.0.1:8016';
+const { base: BASE, ustavi } = await zagotoviStreznik(process.argv[2]);
 let checks = 0, failed = 0;
 const check = (ok, msg) => { checks++; if (ok) console.log('  ✓ ' + msg); else { failed++; console.log('  ✗ ' + msg); } };
 
@@ -100,5 +101,6 @@ console.log('\n6) Brez napak');
 check(errs.length === 0, `brez JS napak (${errs.length})${errs.length ? ': ' + errs[0] : ''}`);
 
 await b.close();
+ustavi();
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST SPODNJE VRSTICE: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
