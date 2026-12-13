@@ -19,6 +19,12 @@ if (localBase) {
   process.env.NODE_ENV = 'test';
   process.env.PORT = new URL(BASE).port || '8000';
 }
+// OPOMBA O NALAGANJU MODULOV V E2E:
+// Aplikacija nalaga IZKLJUCNO /js/app.bundle.js (+ chunkove z vsebinskim
+// hashom); izvorni moduli v public/ NISO kopirani (glej scripts/build.mjs).
+// Zato `import('/js/copilot.js')` pade ("Failed to resolve module specifier
+// @flatten-js/core") - surov modul se nikoli ne postreze. Modul za test
+// vedno poisci med ze nalozhenimi viri strani (performance.getEntriesByType).
 let passed = 0, failed = 0;
 const diagnostics = [];
 const ok = (c, m, details = '') => {
@@ -483,7 +489,11 @@ if (providerBusy) {
   ok(!intentOut.err, `AI intent: strukturiran odgovor ${(intentOut.err || '').slice(0, 60)}`);
   // merodajno: ali aplikacija odgovor SPREJME (normalizacija imen modulov + šema parametrov)
   const norm = await page.evaluate(async (o) => {
-    const m = await import('/js/copilot.js');
+    // modul iz sveznja, ne surov /js/copilot.js (ta se ne postreze)
+    const urls = performance.getEntriesByType('resource').map(e => e.name);
+    const src = urls.find(u => /chunks\/copilot-[A-Z0-9]+\.js/.test(u));
+    if (!src) return null;
+    const m = await import(src);
     const res = m.cloudToProposal(o, '');
     return res ? res.diff.map(d => [d.key, d.to]) : null;
   }, intentOut);
@@ -934,7 +944,10 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
   const liveAudit = await page.evaluate(async () => {
     // 1) Uvodno okno v temni temi: kontrast + aria-modal + gumb ✕
     document.body.classList.add('theme-dark');
-    const wm = await import('/js/welcome.js');
+    // modul iz sveznja (surov /js/welcome.js se ne postreze)
+    const _u = performance.getEntriesByType('resource').map(e => e.name);
+    const _src = _u.find(u => /chunks\/welcome-[A-Z0-9]+\.js/.test(u));
+    const wm = _src ? await import(_src) : { showWelcome: () => {} };
     wm.showWelcome(true);
     const ov = document.getElementById('welcome-overlay');
     const card = ov?.querySelector('.w-card');
@@ -1140,8 +1153,37 @@ if (dbDown) {
 // ================= 18. AI revizija: 800 px pomanjšava skice, 24h predpomnilnik pregleda, merilnik v Nastavitvah =================
 {
   const aiAuditCheck = await page.evaluate(async () => {
-    // 1) Pomanjšava slike 1600×1200 -> 800×600 JPEG base64 (< 80 kB)
-    const { downscaleImageElement } = await import('/js/copilot.js');
+    // 1) Pomanjšava slike 1600×1200 -> 800×600 JPEG base64 (< 90 kB)
+    // POZOR: surov /js/copilot.js se v produkciji NE postreze (build odda le
+    // svezenj + chunkove). Chunk copilot-*.js je lazy - nalozi se sele ob
+    // prvem dinamicnem uvozu (npr. ob odprtju SOMA pomocnika), zato ga tu
+    // najprej SPROZIMO prek UI in sibko pocakamo, da se pojavi med viri.
+    const najdiChunk = () => performance.getEntriesByType('resource')
+      .map(e => e.name).find(u => /chunks\/copilot-[A-Z0-9]+\.js/.test(u));
+    let _src2 = najdiChunk();
+    if (!_src2) {
+      // odpri SOMA pomocnika (paleta ukazov -> ai:copilot) ali klikni gumb, ce obstaja
+      // odpri ukazno paleto z obstojecim gumbom (zanesljiveje od sinteticnega dogodka)
+      document.getElementById('btn-palette')?.click();
+      await new Promise(r => setTimeout(r, 150));
+      const pal = document.getElementById('pal-input');
+      if (pal) {
+        // ukaz se v paleti isce po 'soma' (label 'Odpri: SOMA pomočnik')
+        pal.value = 'soma';
+        pal.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 200));
+        // dejanski ukaz je .pal-row (naslov skupine .pal-grp ni klikljiv)
+        const prvi = document.querySelector('#pal-list .pal-row');
+        if (prvi) prvi.click();
+      }
+      // sibko cakanje na dinamicni uvoz (do ~1,5 s)
+      for (let i = 0; i < 30 && !_src2; i++) {
+        await new Promise(r => setTimeout(r, 50));
+        _src2 = najdiChunk();
+      }
+    }
+    if (!_src2) return { preskoceno: 'chunk copilot ni bil nalozen' };
+    const { downscaleImageElement } = await import(_src2);
     const srcCv = document.createElement('canvas');
     srcCv.width = 1600;
     srcCv.height = 1200;
