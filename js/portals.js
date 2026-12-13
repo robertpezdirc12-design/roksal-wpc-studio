@@ -1436,13 +1436,13 @@ function normalizeCpSurface() {
 }
 
 const CP_CATEGORIES = [
-  { id: 'deck', slug: 'terasa', label: 'Terasa WoodCore®', dim2: 'Širina terase (mm)', defL: 6000, defW: 3600, presets: [[4000, 3000], [5000, 3500], [6000, 3600]], profiles: ['wc-klasik-4000', 'wc-rustic-4000'] },
-  { id: 'fence-horiz', slug: 'ograja-precna', label: 'Prečna ograja', dim2: 'Višina ograje (mm)', defL: 7200, defW: 1200, presets: [[5400, 1200], [7200, 1400], [10800, 1600]], profiles: ['wc-romb-67x26', 'wc-polna-128', 'wc-klasik-4000'] },
-  { id: 'fence-vert', slug: 'ograja-pokoncna', label: 'Pokončna ograja', dim2: 'Višina ograje (mm)', defL: 8000, defW: 1500, presets: [[6000, 1400], [8000, 1500], [12000, 1800]], profiles: ['wc-polna-100', 'wc-polna-128'] },
-  { id: 'carport', slug: 'nadstresek', label: 'Zapiranje nadstreška / stena', dim2: 'Višina stene (mm)', defL: 4200, defW: 2200, presets: [[3000, 2200], [4200, 2200], [5800, 2400]], profiles: ['wc-kubo-80x42', 'wc-romb-67x26'] },
-  { id: 'soffit', slug: 'napusc', label: 'WPC napušč / strop', dim2: 'Širina napušča (mm)', defL: 9000, defW: 900, presets: [[6000, 800], [9000, 900], [12000, 1000]], profiles: ['wc-polna-100'] },
-  { id: 'facade', slug: 'fasada', label: 'Prezračevana fasada', dim2: 'Višina fasade (mm)', defL: 6000, defW: 2800, presets: [[4000, 2600], [6000, 2800], [8000, 3000]], profiles: ['wc-romb-67x26', 'wc-kubo-80x42', 'wc-polna-100'] },
-  { id: 'partition', slug: 'pregrada', label: 'Pregradna stena (notranja/zunanja)', dim2: 'Višina pregrade (mm)', defL: 4000, defW: 2000, presets: [[3000, 1800], [4000, 2000], [6000, 2200]], profiles: ['wc-romb-67x26', 'wc-polna-100', 'wc-polna-128', 'wc-kubo-80x42'] },
+  { id: 'deck', slug: 'terasa', label: 'Terasa WoodCore®', dim2: 'Širina terase (mm)', defL: 6000, defW: 3600, presets: [[4000, 3000], [5000, 3500], [6000, 3600]], icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h18M3 12h18M3 16h18"/><path d="M5 6v14M19 6v14"/></svg>', profiles: ['wc-klasik-4000', 'wc-rustic-4000'] },
+  { id: 'fence-horiz', slug: 'ograja-precna', label: 'Prečna ograja', dim2: 'Višina ograje (mm)', defL: 7200, defW: 1200, presets: [[5400, 1200], [7200, 1400], [10800, 1600]], icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><path d="M7 4v16M17 4v16"/></svg>', profiles: ['wc-romb-67x26', 'wc-polna-128', 'wc-klasik-4000'] },
+  { id: 'fence-vert', slug: 'ograja-pokoncna', label: 'Pokončna ograja', dim2: 'Višina ograje (mm)', defL: 8000, defW: 1500, presets: [[6000, 1400], [8000, 1500], [12000, 1800]], icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v16M10 4v16M14 4v16M18 4v16"/><path d="M4 8h16M4 16h16"/></svg>', profiles: ['wc-polna-100', 'wc-polna-128'] },
+  { id: 'carport', slug: 'nadstresek', label: 'Zapiranje nadstreška / stena', dim2: 'Višina stene (mm)', defL: 4200, defW: 2200, presets: [[3000, 2200], [4200, 2200], [5800, 2400]], icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6"/><path d="M5 10v9M19 10v9"/><path d="M9 19v-5h6v5"/></svg>', profiles: ['wc-kubo-80x42', 'wc-romb-67x26'] },
+  { id: 'soffit', slug: 'napusc', label: 'WPC napušč / strop', dim2: 'Širina napušča (mm)', defL: 9000, defW: 900, presets: [[6000, 800], [9000, 900], [12000, 1000]], icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18"/><path d="M3 7v4M7 7v2M11 7v2M15 7v2M19 7v2"/><path d="M3 15h18"/></svg>', profiles: ['wc-polna-100'] },
+  { id: 'facade', slug: 'fasada', label: 'Prezračevana fasada', dim2: 'Višina fasade (mm)', defL: 6000, defW: 2800, presets: [[4000, 2600], [6000, 2800], [8000, 3000]], icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 8h16M4 13h16M4 18h16"/></svg>', profiles: ['wc-romb-67x26', 'wc-kubo-80x42', 'wc-polna-100'] },
+  { id: 'partition', slug: 'pregrada', label: 'Pregradna stena (notranja/zunanja)', dim2: 'Višina pregrade (mm)', defL: 4000, defW: 2000, presets: [[3000, 1800], [4000, 2000], [6000, 2200]], icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V6l8-3 8 3v14"/><path d="M4 20h16"/><path d="M12 3v17"/></svg>', profiles: ['wc-romb-67x26', 'wc-polna-100', 'wc-polna-128', 'wc-kubo-80x42'] },
 ];
 
 function findCategoryByIdOrSlug(raw) {
@@ -3711,9 +3711,11 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     </div>` : '';
 
   const step1 = `
+    <div class="cp-cats-block">
     <div class="cp-step-label">1. Vrsta konstrukcije</div>
     <div class="cp-cats" role="radiogroup" aria-label="Vrsta konstrukcije">
       ${CP_CATEGORIES.map((c) => `<a href="/izris/${esc(c.slug)}" class="cp-cat-btn ${c.id === _cpState.category ? 'active' : ''}" data-cp-cat="${c.id}">${esc(c.label)}</a>`).join('')}
+    </div>
     </div>
     <p class="cp-microcopy">To lahko kasneje spremeniš — predogled in povzetek se posodobita sproti.</p>
 
@@ -4508,6 +4510,69 @@ async function renderCp3D() {
   }
 }
 
+// LEVA NAVIGACIJA KONFIGURATORJA
+//
+// Vzorec prevzet po pregledu BuildPlot3D (posnetki 2026-12-13): orodja so
+// zbrana v trajnem levem stolpcu, razvrscena v skupine, aktivno je oznaceno.
+// Koda in postavitev sta LASTNI - od vzorca je prevzet samo princip
+// (orodje -> skupina -> aktivno stanje), ne izraz. Glej
+// docs/vmesnik-buildplot-vzor-2026-12-13.md §0.
+//
+// Zakaj to pomaga: v prejsnji postavitvi je bila izbira tipa konstrukcije
+// v 1. koraku desne plosce, zato je stranka ob vsakem premiku koraka
+// izgubila pogled na to, kaj vse lahko izrise. Tu je seznam vedno viden.
+// Kateri zavihki so "delovni" in dobijo levo navigacijo.
+// Domov je promocijska stran - tam leva navigacija ne pomaga in bi jo
+// podrla; zato jo dobijo le izris, stopnice, ponudba in projekti.
+function cpIsWorkTab() {
+  return ['config', 'stairs', 'quote', 'my'].includes(_cpState.tab);
+}
+
+function cpRenderSideRail(cat, gIdent) {
+  const orodja = CP_CATEGORIES.map((c) => `
+    <a href="/izris/${esc(c.slug)}" class="cp-rail-item ${c.id === cat.id ? 'active' : ''}"
+       ${c.id === cat.id ? 'aria-current="page"' : ''} title="${esc(c.label)}">
+      <span class="cp-rail-ico" aria-hidden="true">${c.icon || ''}</span>
+      <span class="cp-rail-label">${esc(cpRailShortLabel(c))}</span>
+    </a>`).join('');
+  return `
+    <aside class="cp-rail" aria-label="Orodja za izris">
+      <div class="cp-rail-group">
+        <span class="cp-rail-head">Izris</span>
+        ${orodja}
+        <a href="/izris/stopnice" class="cp-rail-item ${_cpState.tab === 'stairs' ? 'active' : ''}" title="Zunanje stopnice">
+          <span class="cp-rail-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h4v-4h4v-4h4V8h4V4"/></svg></span>
+          <span class="cp-rail-label">Stopnice</span>
+        </a>
+      </div>
+      <div class="cp-rail-group">
+        <span class="cp-rail-head">Moje delo</span>
+        <a href="/ponudba" class="cp-rail-item ${_cpState.tab === 'quote' ? 'active' : ''}" title="Moja ponudba">
+          <span class="cp-rail-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l5 5v13H6z"/><path d="M15 3v5h5"/><path d="M9 13h6M9 17h6"/></svg></span>
+          <span class="cp-rail-label">Moja ponudba</span>
+        </a>
+        <a href="/projekti" class="cp-rail-item ${_cpState.tab === 'my' ? 'active' : ''}" title="Moji projekti">
+          <span class="cp-rail-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+          <span class="cp-rail-label">Moji projekti</span>
+        </a>
+      </div>
+      <div class="cp-rail-group cp-rail-account">
+        ${gIdent?.email
+          ? `<span class="cp-rail-user" title="${esc(gIdent.email)}">✓ ${esc(gIdent.email.split('@')[0])}</span>`
+          : `<a href="/osebje" class="cp-rail-item cp-rail-muted" title="Prijava za osebje"><span class="cp-rail-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/></svg></span><span class="cp-rail-label">Prijava</span></a>`}
+      </div>
+    </aside>`;
+}
+
+// Kratke oznake za levo navigacijo - polna imena so predolga za 200 px steber.
+function cpRailShortLabel(c) {
+  const kratko = {
+    deck: 'Terasa', 'fence-horiz': 'Prečna ograja', 'fence-vert': 'Pokončna ograja',
+    carport: 'Nadstrešek', soffit: 'Napušč', facade: 'Fasada', partition: 'Pregrada',
+  };
+  return kratko[c.id] || c.label;
+}
+
 function renderCustomerPortal() {
   const host = el('customer-portal');
   if (!host) return;
@@ -4562,7 +4627,9 @@ function renderCustomerPortal() {
         </nav>
       </header>
 
-      <div class="cp-body">
+      <div class="cp-body ${cpIsWorkTab() ? 'cp-body--work' : ''}">
+        ${cpIsWorkTab() ? cpRenderSideRail(cat, gIdent) : ''}
+        <div class="cp-work-main">
         ${_cpState.tab === 'stairs' ? renderStairsInquiryHTML() : _cpState.tab === 'not-found' ? renderUnknownCategoryHTML(_cpState.unknownCategorySlug) : _cpState.tab === 'home' ? renderPromoHomeHTML() : _cpState.tab === 'quote' || _cpState.tab === 'my' ? '' : `
             ${renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmail})}
         `}
@@ -4696,6 +4763,7 @@ function renderCustomerPortal() {
           </div>
         ` : ''}
       </div>
+        </div>
     </div>
     ${renderPrivacyModalHTML()}
     ${_cpState.tab === 'home' ? `<div class="cp-mobile-sticky" aria-label="Hitri mobilni ukrepi"><a href="/izris" class="cp-sticky-cta" id="cp-sticky-start">Konfigurator: izračunaj ceno →</a><a href="tel:+38664123020" class="cp-sticky-call" aria-label="Terase: pokliči 064 123 020; ograje: 064 123 030; fasade: 064 120 969">📞 064 123 020</a></div>` : ''}

@@ -2204,5 +2204,54 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
       'pisave: dvig velja samo znotraj media query za telefon');
   }
 
+  // --- (9) Delovna postavitev z levim trakom orodij (vzorec BuildPlot3D) ---
+  console.log('\n9) Levi trak orodij: skupine, aktivno stanje, brez podvajanja');
+  {
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    const appCss = readFileSync('css/app.css', 'utf8');
+
+    ok(/function cpRenderSideRail\(cat, gIdent\)/.test(portalsSrc),
+      'trak: leva navigacija je funkcija z lastnim imenom (ne vgrajena v obrazec)');
+    // Skupine, kot jih ima vzorec: orodja / moje delo / racun.
+    ok(/cp-rail-head">Izris/.test(portalsSrc), 'trak: skupina "Izris"');
+    ok(/cp-rail-head">Moje delo/.test(portalsSrc), 'trak: skupina "Moje delo"');
+    // Vseh 7 kategorij mora imeti ikono, sicer je trak neenakomeren.
+    const zIkono = (portalsSrc.match(/icon: '<svg viewBox="0 0 24 24"/g) || []).length;
+    ok(zIkono === 7, `trak: vseh 7 kategorij ima ikono (${zIkono}/7)`);
+    // Aktivno stanje mora biti oznaceno tudi za bralnike zaslona.
+    ok(/cp-rail-item \$\{c\.id === cat\.id \? 'active' : ''\}/.test(portalsSrc)
+      || /cp-rail-item \$\{c\.id === cat\.id \? 'active' : ''\}/.test(portalsSrc.replace(/\\/g,'')),
+      'trak: aktivna postavka ima razred active');
+    ok(/aria-current="page"/.test(portalsSrc), 'trak: aktivna postavka ima aria-current="page"');
+
+    // Trak dobijo le delovni zavihki, ne promocijska domaca stran.
+    ok(/function cpIsWorkTab\(\)/.test(portalsSrc), 'trak: obstaja seznam delovnih zavihkov');
+    ok(/\['config', 'stairs', 'quote', 'my'\]\.includes\(_cpState\.tab\)/.test(portalsSrc),
+      'trak: delovni zavihki so config, stairs, quote, my (domov ne)');
+
+    // Bistveno: ko je trak viden, izbira vrste konstrukcije v obrazcu NE sme
+    // biti prikazana dvakrat (porocilo pregleda je to izricno omenjalo).
+    ok(/\.cp-body--work \.cp-cats-block \{ display: none; \}/.test(appCss),
+      'trak: podvojen blok vrste konstrukcije se skrije, ko je trak viden');
+    ok(/@media \(min-width: 721px\)/.test(appCss),
+      'trak: skrivanje velja le na namizju, na telefonu blok ostane');
+
+    // Postavitev: 208px trak, sticky, in umik pod 720px.
+    ok(/grid-template-columns: 208px minmax\(0, 1fr\)/.test(appCss),
+      'trak: namizna postavitev je 208px + preostanek');
+    ok(/\.cp-rail \{\s*position: sticky/.test(appCss), 'trak: ostane viden ob drsenju (sticky)');
+    ok(/@media \(max-width: 720px\)[\s\S]{0,200}\.cp-rail \{/.test(appCss),
+      'trak: pod 720px se umakne v vodoravno vrstico');
+    ok(/@media \(max-width: 1100px\)[\s\S]{0,300}\.cp-rail-label, \.cp-rail-head, \.cp-rail-user \{ display: none; \}/.test(appCss),
+      'trak: med 720 in 1100px se skrci na ikone');
+
+    // Stepper se v ožjem obrazcu ne sme lomiti.
+    ok(/\.cp-body--work \.cp-stepper-btn \{ padding: 8px 8px/.test(appCss),
+      'stepper: v delovni postavitvi ima manjsi odmerek (prej se je rezal)');
+    ok(/\.cp-body--work \.cp-step-full \{ display: none; \}/.test(appCss)
+      && /\.cp-body--work \.cp-step-short \{ display: inline; \}/.test(appCss),
+      'stepper: v delovni postavitvi velja kratka oznaka');
+  }
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

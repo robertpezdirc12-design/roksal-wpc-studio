@@ -1971,6 +1971,95 @@ body.theme-dark .wc-warranty-item { background: #161f30; border-color: #2d3a52; 
 .customer-portal { position: fixed; inset: 0; z-index: 210; background: var(--bg, #f1f5f9); color: var(--ink, #0f172a); overflow-y: auto; }
 body.theme-dark .customer-portal { background: #0b1120; color: #f1f5f9; }
 .cp-shell { max-width: 1140px; margin: 0 auto; padding: 16px 20px 40px; }
+/* ---------- Delovna postavitev z levim trakom orodij ----------
+   Vzorec: orodja so v trajnem levem stolpcu, razvrscena v skupine, aktivno
+   je oznaceno (pregled BuildPlot3D 2026-12-13). Postavitev in barve so
+   Roksalove: cedra #8b5a34, obstojece spremenljivke --v2-*, brez oranzne.
+
+   Zakaj stolpec in ne vodoravne vrstice: pri 8 orodjih je vodoravna vrstica
+   zavzela 3 vrstice in potisnila izris iz prvega zaslona. V stolpcu je
+   seznam vedno viden, ne glede na to, v katerem koraku je stranka. */
+.cp-body--work {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+  margin-top: 18px;
+}
+.cp-rail {
+  position: sticky;
+  top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 12px 10px;
+  border: 1px solid var(--v2-line, #dbe3ef);
+  border-radius: 14px;
+  background: var(--panel, #fff);
+}
+body.theme-dark .cp-rail { background: #141c2e; border-color: #2a364f; }
+.cp-rail-group { display: flex; flex-direction: column; gap: 3px; }
+.cp-rail-head {
+  font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
+  color: #94a3b8; padding: 2px 8px 6px;
+}
+.cp-rail-item {
+  display: flex; align-items: center; gap: 9px;
+  padding: 8px 9px; border-radius: 9px;
+  color: inherit; text-decoration: none; font-size: 13px; font-weight: 600;
+  border: 1px solid transparent; min-height: 40px;
+  transition: background-color .12s ease, border-color .12s ease;
+}
+.cp-rail-item:hover { background: #f8fafc; border-color: var(--v2-line, #e2e8f0); }
+body.theme-dark .cp-rail-item:hover { background: #1e293b; border-color: #334155; }
+.cp-rail-item.active {
+  background: #fdf6ec;
+  border-color: #e7c9a4;
+  color: #7c4a24;
+  font-weight: 700;
+}
+body.theme-dark .cp-rail-item.active { background: #3b2609; border-color: #a16207; color: #fcd34d; }
+.cp-rail-ico { flex: 0 0 22px; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; opacity: .8; }
+.cp-rail-ico svg { width: 20px; height: 20px; }
+.cp-rail-item.active .cp-rail-ico { opacity: 1; }
+.cp-rail-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-rail-muted { opacity: .7; }
+.cp-rail-user {
+  display: block; padding: 6px 9px; font-size: 12px; color: #64748b;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cp-work-main { min-width: 0; }
+/* Ko je levi trak viden, je izbira vrste konstrukcije v obrazcu PODVOJENA
+   (trak ze ponuja iste moznosti). Dvakrat je zmeda - zato se v tem stanju
+   skrije, trak pa prevzame vlogo. Na telefonu trak ni viden, zato se blok
+   tam pokaze naprej (glej media query spodaj). */
+@media (min-width: 721px) {
+  .cp-body--work .cp-cats-block { display: none; }
+}
+
+/* Pod 1100 px se trak skrci na ikone - besedila ne gredo v 3 vrstice. */
+@media (max-width: 1100px) {
+  .cp-body--work { grid-template-columns: 60px minmax(0, 1fr); gap: 14px; }
+  .cp-rail { padding: 8px 6px; align-items: center; }
+  .cp-rail-label, .cp-rail-head, .cp-rail-user { display: none; }
+  .cp-rail-item { justify-content: center; padding: 9px 0; width: 42px; min-height: 42px; }
+  .cp-rail-group { gap: 4px; align-items: center; width: 100%; }
+  .cp-rail-group + .cp-rail-group { border-top: 1px solid var(--v2-line, #e2e8f0); padding-top: 10px; }
+}
+/* Pod 720 px se trak umakne - na telefonu je vsebina pomembnejsa. */
+@media (max-width: 720px) {
+  .cp-body--work { grid-template-columns: minmax(0, 1fr); }
+  .cp-rail {
+    position: static; flex-direction: row; overflow-x: auto; gap: 4px;
+    padding: 6px; scrollbar-width: none;
+  }
+  .cp-rail::-webkit-scrollbar { display: none; }
+  .cp-rail-group { flex-direction: row; gap: 4px; border-top: 0 !important; padding-top: 0 !important; }
+  .cp-rail-group + .cp-rail-group { border-left: 1px solid var(--v2-line, #e2e8f0); padding-left: 6px; }
+  .cp-rail-account { display: none; }
+}
+
+
 .cp-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--v2-line, #cbd5e1); }
 .cp-brand { display: flex; align-items: center; gap: 10px; }
 .cp-logo, .cp-brand .cp-logo { width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px; background: linear-gradient(135deg, #8b5a34, #b45309); color: #fff; font-weight: 800; font-size: 18px; opacity: 1; display: inline-flex; align-items: center; justify-content: center; }
@@ -3016,6 +3105,25 @@ body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{mi
 .cp-resume-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .cp-microcopy{font-size:12px;color:#64748b;margin:6px 0 0;line-height:1.45}
 .cp-stepper{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 14px}
+/* Ko levi trak vzame 208 px, je obrazec ozji in se 4 stolpci zlomijo
+   ("Povzetek in povpraševanje" se je rezalo sredi besede). V delovni
+   postavitvi zato stepper dobi manjši odmerek: ožje celice, manj pisave,
+   in prelom besede se ne dovoli. */
+.cp-body--work .cp-stepper { gap: 6px; }
+.cp-body--work .cp-stepper-btn { padding: 8px 8px; gap: 6px; }
+.cp-body--work .cp-stepper-num { flex: 0 0 20px; width: 20px; height: 20px; }
+.cp-body--work .cp-stepper-meta b { font-size: 12px; }
+.cp-body--work .cp-stepper-meta small { display: none; }
+/* V delovni postavitvi (levi trak + ozji obrazec) veljata ISTA pravila kot
+   na ozkem zaslonu: kratka oznaka, ne dolga. Brez tega sta bili obe hkrati
+   ("SistemSistem"), ker je pravilo iz @media (max-width:760px) pobralo
+   cp-step-full sele pod 760 px. Tu je odlocitev vezana na postavitev, ne na
+   sirino okna - zato !important ni potreben, le dovolj specificen selektor. */
+.cp-body--work .cp-step-full { display: none; }
+.cp-body--work .cp-step-short { display: inline; }
+@media (max-width: 1240px) {
+  .cp-body--work .cp-stepper { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
 .cp-stepper-btn{display:flex;align-items:flex-start;gap:8px;padding:10px 10px;border:1px solid var(--v2-line,#e2e8f0);background:#fff;border-radius:12px;cursor:pointer;text-align:left;min-width:0}
 .cp-stepper-btn:hover{border-color:#93c5fd;background:#f8fbff}
 .cp-stepper-btn.active{border-color:#2563eb;background:#eff6ff;box-shadow:0 0 0 2px rgba(37,99,235,.08)}
