@@ -2036,6 +2036,19 @@ body.theme-dark .cp-kpis > div { background: #1e293b; border-color: #334155; }
 .cp-kpis b { display: block; font-size: 15px; margin-top: 2px; }
 .cp-perks { list-style: none; padding: 0; margin: 14px 0 0; font-size: 12.5px; line-height: 1.55; display: flex; flex-direction: column; gap: 6px; }
 .cp-success-box { margin-top: 12px; padding: 11px 14px; border-radius: 10px; background: #dcfce7; border: 1px solid #86efac; color: #14532d; font-size: 13px; }
+/* Prazno stanje na /ponudba: prej je pod poljem za kodo ostal skoraj cel zaslon
+   prazen. Zdaj pove postopek v treh korakih in pokaže obliko kode. */
+.cp-quote-empty { display: grid; gap: 14px; margin-top: 18px; max-width: 680px; }
+.cp-qe-steps { border: 1px solid var(--v2-line, #dbe3ef); border-radius: 12px; padding: 14px 16px; background: var(--v2-surface-2, #f8fafc); }
+body.theme-dark .cp-qe-steps { background: #1e293b; border-color: #334155; }
+.cp-qe-steps ol { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 9px; }
+.cp-qe-steps li { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 1.5; }
+.cp-qe-steps li > span { flex: 0 0 22px; height: 22px; border-radius: 50%; background: #8b5a34; color: #fff; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.cp-qe-example { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px dashed var(--v2-line, #cbd5e1); border-radius: 12px; padding: 12px 14px; }
+.cp-qe-example .muted { font-size: 12.5px; flex: 1 1 220px; }
+.cp-qe-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; font-weight: 700; letter-spacing: .02em; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; border-radius: 8px; padding: 4px 9px; }
+body.theme-dark .cp-qe-chip { background: #1e1b4b; color: #c7d2fe; border-color: #3730a3; }
+
 .cp-contact-strip { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; }
 
 /* Google OAuth 2.0 + PKCE hibridna prijava in značke preverjene identitete */
@@ -2676,6 +2689,14 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
   .cp-lp-cta__btn, .cp-lp-cta__tel { flex: 1 1 auto; text-align: center; }
 }
 @media (max-width: 620px) {
+  /* Berljivost na telefonu: oznake kartic in družine odtenkov so bile 10 px
+     (poročilo pregleda 390x844). Dvig na 11,5 px je dovolj za branje, hkrati
+     pa ne podre postavitve - oznaka je pill z lastnim paddingom, ne v toku. */
+  .cp-lp-card__tag { font-size: 11.5px; letter-spacing: .04em; padding: 5px 10px; }
+  .cp-lp-color__family { font-size: 11.5px; letter-spacing: .08em; }
+  .cp-lp-color__body small { font-size: 12.5px; }
+}
+@media (max-width: 620px) {
   .cp-lp-colors { display: grid; grid-auto-flow: column; grid-auto-columns: 76%; grid-template-columns: none; gap: 12px; overflow-x: auto; padding-bottom: 10px; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
   .cp-lp-color { scroll-snap-align: start; }
   .cp-lp-products { grid-template-columns: 1fr; }
@@ -2695,6 +2716,13 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
     scrollbar-width: none;
   }
   .cp-nav::-webkit-scrollbar { display: none; }
+  /* Odkritljivost drsenja: brez tega uporabnik ne ve, da sta "Moji projekti"
+     in "Pomoč" desno za robom (izmerjeno: 551 px vsebine v 346 px okvirju).
+     Senca na robu je vizualni namig, da seznam gre naprej. */
+  .cp-nav { position: relative; }
+  .cp-nav.is-scrollable:not(.at-end) {
+    box-shadow: inset -18px 0 14px -14px rgba(15, 23, 42, .45);
+  }
   .cp-nav .cp-tab { flex: 0 0 auto; text-align: center; padding: 8px 12px; font-size: 12px; scroll-snap-align: start; }
   .cp-nav > * { min-width: 0; }
   .cp-top { gap: 8px; padding-bottom: 10px; }
@@ -2710,7 +2738,14 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 }
 
 /* cilji 24 px (WCAG 2.2 SC 2.5.8) v nogi in na povezavah */
-.cp-contact-strip a, .cp-contact-strip span, .cp-lp-outlink { display: inline-flex; align-items: center; min-height: 24px; }
+/* `display: inline-flex` na <span> je delal dve napaki: (1) besedilo spana postane
+   flex item, zato se presledek na koncu ("Terase: ") odreze in v oznaki "Terase:064"
+   ni bilo razmika; (2) dolga vsebina se ni mogla prelomiti. Zato je span zdaj navaden
+   inline, <a> pa ostane inline-flex zaradi min-height 24 px (WCAG 2.2 SC 2.5.8).
+   Presledek v oznaki je zdaj izrecno zagotovljen z `margin-right` na <a> v spanu. */
+.cp-contact-strip a, .cp-lp-outlink { display: inline-flex; align-items: center; min-height: 24px; }
+.cp-contact-strip span { display: inline; min-height: 24px; }
+.cp-contact-strip span > a { margin-left: 4px; }
 .cp-contact-strip a { color: #1d4ed8; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .cp-contact-strip a:hover, .cp-contact-strip a:focus-visible { color: #1e3a8a; text-decoration-thickness: 2px; }
 #cp-contractor-open { display: inline-block; vertical-align: middle; line-height: 1.35; margin: 2px 0; }

@@ -2180,7 +2180,7 @@ function printCustomerSpecSheet() {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #9a3412;padding-bottom:12px;margin-bottom:16px">
           <div>
             <h1 style="margin:0;font-size:20px">Roksal WoodCore® · Tehnični list izrisa stranke</h1>
-            <div style="font-size:12.5px;color:#475569;margin-top:4px">Savska Loka 21, 4000 Kranj · 064 123 020 / 064 123 030 · info@roksal.com</div>
+            <div style="font-size:12.5px;color:#475569;margin-top:4px">Savska Loka 21, 4000 Kranj · terase 064 123 020 · ograje 064 123 030 · fasade 064 120 969 · info@roksal.com</div>
           </div>
           <div style="text-align:right;font-size:12.5px">
             ${inq?.id ? `<div><b>Št. povpraševanja:</b> ${esc(inq.id)}</div>` : ''}
@@ -2629,12 +2629,17 @@ function isFenceCategory(catId) {
   return catId === 'fence-horiz' || catId === 'fence-vert' || catId === 'carport' || catId === 'partition';
 }
 
-// ---- Telefon po vrsti izdelka (roksal.com: Irena 030 = ograje/fasade, Aljaž 020 = terase) ----
-// Terase in napušči -> 020, vse ostalo (ograje, fasade, pregrade, nadstreški) -> 030.
+// ---- Telefon po vrsti izdelka ----
+// Vir: roksal.com/o-nas (preverjeno 2026-12-13) navaja TRI številke:
+//   064 123 020 – terase, 064 123 030 – ograje, 064 120 969 – fasade.
+// Prej je koda fasade vodila na 030 ("ograje in fasade"), kar je bilo napačno:
+// stranka s fasado je klicala svetovalca za ograje. Fasada ima svojo številko.
 const CP_PHONE_DECK = { number: '064 123 020', tel: '+38664123020', contact: 'Aljaž', scope: 'terase' };
-const CP_PHONE_FENCE = { number: '064 123 030', tel: '+38664123030', contact: 'Irena', scope: 'ograje in fasade' };
+const CP_PHONE_FENCE = { number: '064 123 030', tel: '+38664123030', contact: 'Irena', scope: 'ograje' };
+const CP_PHONE_FACADE = { number: '064 120 969', tel: '+38664120969', contact: 'Roksal', scope: 'fasade' };
 
 function cpPhoneForCategory(catId) {
+  if (catId === 'facade') return CP_PHONE_FACADE;
   const deckLike = catId === 'deck' || catId === 'soffit' || !catId;
   return deckLike ? CP_PHONE_DECK : CP_PHONE_FENCE;
 }
@@ -3213,7 +3218,8 @@ function renderLegalFooterHTML(includeId = false) {
       </div>
       <div class="cp-contact-strip">
         <span>Terase: <a href="tel:+38664123020">064 123 020</a></span>
-        <span>Ograje in fasade: <a href="tel:+38664123030">064 123 030</a></span>
+        <span>Ograje: <a href="tel:+38664123030">064 123 030</a></span>
+        <span>Fasade: <a href="tel:+38664120969">064 120 969</a></span>
         <span><a href="mailto:info@roksal.com">info@roksal.com</a></span>
         <a href="https://www.google.com/maps/search/?api=1&amp;query=Roksal+Savska+loka+21+Kranj" target="_blank" rel="noopener" class="cp-legal-link">Pokaži pot ↗</a>
         <a href="https://www.facebook.com/roksal" target="_blank" rel="noopener" class="cp-legal-link">Facebook</a>
@@ -3581,7 +3587,8 @@ function renderPromoHomeHTML() {
         <div class="cp-lp-cta__actions">
           <a href="/izris" class="cp-lp-cta__btn">Konfigurator: izračunaj ceno →</a>
           <a href="tel:+38664123020" class="cp-lp-cta__tel cp-lp-cta__tel--deck" aria-label="Pokličite za terase 064 123 020">📞 Terase 064 123 020</a>
-          <a href="tel:+38664123030" class="cp-lp-cta__tel cp-lp-cta__tel--fence" aria-label="Pokličite za ograje in fasade 064 123 030">📞 Ograje in fasade 064 123 030</a>
+          <a href="tel:+38664123030" class="cp-lp-cta__tel cp-lp-cta__tel--fence" aria-label="Pokličite za ograje 064 123 030">📞 Ograje 064 123 030</a>
+          <a href="tel:+38664120969" class="cp-lp-cta__tel" aria-label="Pokličite za fasade 064 120 969">📞 Fasade 064 120 969</a>
         </div>
       </div>
 
@@ -4276,7 +4283,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
             <ul class="cp-perks" style="margin-top:0">
               <li>✓ <b>15-letna garancija WoodCore®</b> (HDPE vezivo, brez barvanja)</li>
               <li>✓ Optimalen izkoristek palic <b>4,0 m + 2,2 m</b> (terase) oz. <b>5,8 m</b> (ALU ojačitev)</li>
-              <li>✓ Ogled vzorcev: <b>Savska Loka 21, Kranj</b> · 064 123 020 / 030</li>
+              <li>✓ Ogled vzorcev: <b>Savska Loka 21, Kranj</b> · 064 123 020 / 030 / 969</li>
             </ul>
             <div class="cp-trust-badges" aria-label="Roksal zagotovila">
               <span><b>20 let</b> na trgu</span>
@@ -4576,6 +4583,25 @@ function renderCustomerPortal() {
             </div>
             <div class="pa-err" id="cp-quote-err" hidden style="max-width:600px;margin-top:10px"></div>
 
+            ${!tr ? `
+            <div class="cp-quote-empty" id="cp-quote-empty">
+              <div class="cp-qe-steps">
+                <b>Kako poteka?</b>
+                <ol>
+                  <li><span>1</span> Izpolnite <a href="/izris">izris konstrukcije</a> in oddajte povpraševanje.</li>
+                  <li><span>2</span> Na e-pošto prejmete kodo povpraševanja <code>POV-…</code> in nato ponudbe <code>sh-…</code>.</li>
+                  <li><span>3</span> Kodo vpišete zgoraj — tukaj vidite status, ponudbo in podatke za are.</li>
+                </ol>
+              </div>
+              <div class="cp-qe-example">
+                <b>Primer kode</b>
+                <span class="cp-qe-chip" aria-hidden="true">sh-8f3a2c14</span>
+                <span class="muted">Ponudba <code>sh-…</code> ali povpraševanje <code>POV-…</code>. Koda je v e-pošti in SMS-u.</span>
+                <button type="button" class="btn small" id="cp-fill-example" aria-describedby="cp-qe-example-note">Vpiši primer</button>
+              </div>
+              <p class="muted" id="cp-qe-example-note" style="margin:10px 0 0">Primer služi samo prikazu oblike kode — ne odpre ponudbe. Če kode ne najdete, pokličite <a href="tel:+38664123020">064 123 020</a> (terase) ali <a href="tel:+38664123030">064 123 030</a> (ograje in fasade).</p>
+            </div>` : ''}
+
             ${tr ? `
               <div class="cp-tracker-card" id="cp-tracked-box" aria-live="polite">
                 <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
@@ -4600,8 +4626,9 @@ function renderCustomerPortal() {
             ` : ''}
 
             <div class="cp-contact-strip" style="margin-top:22px">
-              <span>Terase: <a href="tel:064123020">064 123 020</a></span>
-              <span>Ograje in fasade (Irena): <a href="tel:064123030">064 123 030</a></span>
+              <span>Terase: <a href="tel:+38664123020">064 123 020</a></span>
+              <span>Ograje (Irena): <a href="tel:+38664123030">064 123 030</a></span>
+              <span>Fasade: <a href="tel:+38664120969">064 120 969</a></span>
               <span><a href="mailto:info@roksal.com">info@roksal.com</a></span>
             </div>
           </div>`;
@@ -4671,7 +4698,7 @@ function renderCustomerPortal() {
       </div>
     </div>
     ${renderPrivacyModalHTML()}
-    ${_cpState.tab === 'home' ? `<div class="cp-mobile-sticky" aria-label="Hitri mobilni ukrepi"><a href="/izris" class="cp-sticky-cta" id="cp-sticky-start">Konfigurator: izračunaj ceno →</a><a href="tel:+38664123020" class="cp-sticky-call" aria-label="Terase: pokliči 064 123 020; ograje in fasade: 064 123 030">📞 064 123 020</a></div>` : ''}
+    ${_cpState.tab === 'home' ? `<div class="cp-mobile-sticky" aria-label="Hitri mobilni ukrepi"><a href="/izris" class="cp-sticky-cta" id="cp-sticky-start">Konfigurator: izračunaj ceno →</a><a href="tel:+38664123020" class="cp-sticky-call" aria-label="Terase: pokliči 064 123 020; ograje: 064 123 030; fasade: 064 120 969">📞 064 123 020</a></div>` : ''}
     </div>
   `;
   cpBindMeasureInputs(host);
@@ -4833,6 +4860,18 @@ function renderCustomerPortal() {
     renderCustomerPortal();
   }));
   el('cp-open-quote-btn')?.addEventListener('click', () => openQuoteByCodeOrToken(el('cp-quote-input')?.value || ''));
+  // Prazno stanje: "Vpiši primer" samo pokaže OBLIKO kode. Ne sme klicati
+  // openQuoteByCodeOrToken, ker bi sicer poslal zahtevo za neobstoječo kodo
+  // in uporabniku prikazal napako, čeprav je hotel le primer.
+  el('cp-fill-example')?.addEventListener('click', () => {
+    const inp = el('cp-quote-input');
+    if (!inp) return;
+    inp.value = 'sh-8f3a2c14';
+    inp.focus();
+    if (typeof inp.setSelectionRange === 'function') { try { inp.setSelectionRange(0, inp.value.length); } catch (e) { /* tiho */ } }
+    const err = el('cp-quote-err');
+    if (err) { err.hidden = true; err.textContent = ''; }
+  });
 
   host.querySelectorAll('[data-cp-cat]').forEach((b) => b.addEventListener('click', (ev) => {
     if (b.tagName === 'A' && !isPlainLeftClick(ev)) return;
@@ -5917,6 +5956,30 @@ function renderCustomerPortal() {
       if (btn) { btn.disabled = false; btn.textContent = 'Pošlji prijavo'; }
     }
   });
+  cpSyncNavScrollHint();
+}
+
+// Odkritljivost vodoravnega drsenja v mobilni navigaciji.
+// Izmerjeno pri 390 px: .cp-nav ima 346 px okvirja in 551 px vsebine, zato sta
+// "Moji projekti" in "Pomoč" za robom. Senca na desnem robu pove, da seznam gre
+// naprej; ko uporabnik pride do konca, senca izgine (brez lažnega namiga).
+function cpSyncNavScrollHint() {
+  const nav = document.querySelector('#customer-portal .cp-nav');
+  if (!nav) return;
+  const sync = () => {
+    const drsno = nav.scrollWidth > nav.clientWidth + 4;
+    const naKoncu = nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 4;
+    nav.classList.toggle('is-scrollable', drsno);
+    nav.classList.toggle('at-end', naKoncu);
+  };
+  sync();
+  if (!nav._cpScrollBound) {
+    nav._cpScrollBound = true;
+    nav.addEventListener('scroll', sync, { passive: true });
+    if (typeof ResizeObserver !== 'undefined') {
+      try { new ResizeObserver(sync).observe(nav); } catch (e) { /* tiho */ }
+    }
+  }
 }
 
 const OAUTH_ERR_MESSAGES = {
