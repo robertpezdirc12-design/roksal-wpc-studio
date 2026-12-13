@@ -22,6 +22,7 @@
 // (središče v izhodišču, dolžina po X, prerez v ravnini Y-Z).
 
 import { normalizeSection } from './state.js';
+import { triangulate, sectionToBands } from './triangulate.js';
 
 const EPS = 1e-6;
 
@@ -131,6 +132,111 @@ export function sectionForElement(e) {
 
 // ---- pomožno: volumen prizme za preverjanje ----
 export function prismVolume(section, L) {
-  const m = prismMesh(section, L);
-  return m ? m.volume : 0;
+  // P2-1: uporabi triangulacijo, ki je pravilna za POLJUBNO stevilo lukenj.
+  // Stara pot (sectionToRects) je znala le eno luknjo; pri dveh je vrnila
+  // polno kocko in s tem napacen volumen.
+  const m = prismMeshFromSection(section, L);
+  if (m) return m.volume;
+  const fallback = prismMesh(section, L);
+  return fallback ? fallback.volume : 0;
 }
+
+// ============================================================
+// POLJUBNI PREREZ (P2-1): triangulacija z luknjami
+// ============================================================
+// Prejsnja razlicica je znala samo PRAVOKOTNIKE (sectionToRects). Ta
+// funkcija podpira poljuben zunanji obris + luknje, zato dobijo 3D
+// geometrijo tudi ROMB, KROG in oblikovani profili.
+//
+// Vhod: { outer:[{x,y}], holes:[[{x,y}]] } v mm (lokalne koordinate prereza)
+// Vrne: { positions, normals, indices, volume } ali null
+export function prismMeshFromPolygon(outer, holes, L) {
+  if (!Array.isArray(outer) || outer.length < 3 || !(L > 0)) return null;
+  const tri = triangulate(outer, holes || []);
+  if (!tri.ok || !tri.triangles.length) return null;
+
+  const hx = L / 2;
+  const positions = [], normals = [], indices = [];
+
+  // ---- 1. čela prizme (triangulirana ploskev na obeh koncih) ----
+  // Sprednje čelo (+X) gleda v +X, zadnje (-X) v -X.
+  for (const t of tri.triangles) {
+    // +X
+    let base = positions.length / 3;
+    positions.push(hx, t.a.x, t.a.y, hx, t.b.x, t.b.y, hx, t.c.x, t.c.y);
+    normals.push(1, 0, 0, 1, 0, 0, 1, 0, 0);
+    indices.push(base, base + 1, base + 2);
+    // -X (obrni vrstni red, da normala gleda ven)
+    base = positions.length / 3;
+    positions.push(-hx, t.a.x, t.a.y, -hx, t.c.x, t.c.y, -hx, t.b.x, t.b.y);
+    normals.push(-1, 0, 0, -1, 0, 0, -1, 0, 0);
+    indices.push(base, base + 1, base + 2);
+  }
+
+  // ---- 2. plašč: vsak rob obrisa in vsake luknje dobi kvad ----
+  const addSkirt = (ring, flipNormal) => {
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i], q = ring[(i + 1) % ring.length];
+      const ex = q.x - p.x, ey = q.y - p.y;
+      const el = Math.hypot(ex, ey);
+      if (el < EPS) continue;
+      // normala roba v ravnini prereza (y,z), pravokotna na rob
+      let nx = ey / el, ny = -ex / el;
+      if (flipNormal) { nx = -nx; ny = -ny; }
+      const base = positions.length / 3;
+      // 4 vogali kvada: p(-X), p(+X), q(+X), q(-X)
+      positions.push(-hx, p.x, p.y, hx, p.x, p.y, hx, q.x, q.y, -hx, q.x, q.y);
+      for (let k = 0; k < 4; k++) normals.push(0, nx, ny);
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  };
+  // zunanji obris: normala ven
+  const outerCCW = tri.triangles.length ? (function () {
+    // orientacijo doloci iz ploscine
+    let a2 = 0;
+    for (let i = 0; i < outer.length; i++) {
+      const j = (i + 1) % outer.length;
+      a2 += outer[i].x * outer[j].y - outer[j].x * outer[i].y;
+    }
+    return a2 > 0 ? outer : outer.slice().reverse();
+  })() : outer;
+  addSkirt(outerCCW, false);
+  // luknje: normala navznoter v luknjo (obrnjena)
+  for (const h of (holes || [])) {
+    let a2 = 0;
+    for (let i = 0; i < h.length; i++) {
+      const j = (i + 1) % h.length;
+      a2 += h[i].x * h[j].y - h[j].x * h[i].y;
+    }
+    const hCW = a2 > 0 ? h.slice().reverse() : h;
+    addSkirt(hCW, true);
+  }
+
+  if (!positions.length) return null;
+  return {
+    positions, normals, indices,
+    volume: tri.area * L,
+    triangles: tri.triangles.length,
+  };
+}
+
+// ---- prerez -> poljubna mreza (uporabi pasove, da podpre utore na robu) ----
+export function prismMeshFromSection(section, L) {
+  const bands = sectionToBands(section);
+  if (!bands || !bands.length || !(L > 0)) return null;
+  const positions = [], normals = [], indices = [];
+  let volume = 0, tris = 0;
+  for (const band of bands) {
+    const m = prismMeshFromPolygon(band.outer, band.holes, L);
+    if (!m) continue;
+    const off = positions.length / 3;
+    positions.push(...m.positions);
+    normals.push(...m.normals);
+    for (const ix of m.indices) indices.push(ix + off);
+    volume += m.volume;
+    tris += m.triangles;
+  }
+  if (!positions.length) return null;
+  return { positions, normals, indices, volume, triangles: tris };
+}
+

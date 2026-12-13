@@ -4,7 +4,7 @@
 import { uid, round } from './geometry.js';
 import { state, activeView, addEntities, commit } from './state.js';
 import { MATERIALS } from './model3d.js';
-import { prismMesh } from './prism3d.js';
+import { prismMeshFromSection } from './prism3d.js';
 import { computeBOM, computeCut } from './output.js';
 import { computeOffer } from './pisarna.js';
 
@@ -664,7 +664,7 @@ export function buildGLTF() {
       translation: [e.pos.x * 0.001, e.pos.y * 0.001, e.pos.z * 0.001],
       rotation: q,
     };
-    const pm = e.section ? prismMesh(e.section, e.L) : null;
+    const pm = e.section ? prismMeshFromSection(e.section, e.L) : null;
     if (!pm) {
       return { ...base, mesh: matOf(e.material), scale: [e.L * 0.001, e.W * 0.001, e.H * 0.001] };
     }
