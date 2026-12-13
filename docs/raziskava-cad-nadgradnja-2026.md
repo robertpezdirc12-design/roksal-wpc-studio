@@ -819,6 +819,16 @@ To je **nesprejemljivo** za lastniški produkt. **GPL koda ne sme vstopiti v Rok
 - **Implementacija:** ~30 vrstic.
 - **Preverjanje:** **najprej izmeriti** obstoj napake (test 9, §7); nato primerjava rezultatov pred/po na 1000 naključnih parih.
 - **Zahtevnost:** **NIZKA**.
+
+- **ZAKLJUČENO (2026-12-12) — MERITEV POKAZALA, DA POSEG NI POTREBEN.** Plan sam predvideva to pot ("najprej izmeriti obstoj napake"). Meritve so zaklenjene v `test/tolerance.mjs` (22 kontrol); **če ta test pade, je treba P0-3 ponovno odpreti.**
+  - **Presečišče odsekov, realne mere ≥ 100 mm** (75 kombinacij dolžin 100–20000 mm × kotov 1e-3–1e-9 × odmikov): **0 zgrešitev**.
+  - **Velike koordinate** (do 10⁶ mm) + majhni odseki (50–200 mm): **0 zgrešitev**.
+  - **Natančnost točke presečišča** v primerjavi z relativno referenčno implementacijo: razlika **< 1e-6 mm** na 300 naključnih parih.
+  - **Homografija** (`gaussianSolve` pivot 1e-12): relativna napaka **~1e-16** pri merilih 100, 5 000, 10⁶ in 10⁷ — to je strojna meja, neodvisno od merila.
+  - **Risanje lokov**: pri odmikih 1000 → 1e-4 mm se nobena točka loka ne oddalji od pričakovane; pravi lok (odmik 3000 mm) da r = 2541,67 mm.
+  - **Zakaj poseg ne bi pomagal:** absolutna toleranca 1e-9 mm pri delovni meri 5000 mm pomeni **relativno natančnost 2e-13**, kar je **strožje** od predlagane relativne 1e-12. Predlog iz plana bi v Roksalovem obsegu toleranco **razrahljal**, ne zaostril.
+  - **Zmana meja veljavnosti:** absolutna toleranca odpove šele pri odsekih **pod ~1 mm** (npr. L = 0,01 mm, kot 1e-5). Roksal dela v mm z merami 1000–50000 mm, zato te meje ne doseže. Meja je dokumentirana v testu, ne skrita.
+  - **Posledica:** `js/geometry.js` ostaja **nespremenjen**. Tveganje regresije v 77 + 637 + 49 obstoječih testov je bilo realno, korist popravka pa nična.
 - **Korist:** **srednja–visoka** (odvisno od meritve).
 
 #### P0-4 · Dejanski prerez profila (podatkovni model)
