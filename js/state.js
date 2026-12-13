@@ -11,6 +11,7 @@ export const bus = {
 // ---- Barvni odtenki WoodCore® (60 % bambusova vlakna + 30 % recikliran HDPE + 10 % aditivi) ----
 // Uradna barvna lestvica Roksal: 5 x KLASIK + 2 x RUSTIK za terase, ograje in fasade
 // + White, ki je na voljo samo za pokončno POLNO DESKO-100 (roksal.com/woodcore-wpc-deske/barvni-odtenki)
+// Fotografija White prikazuje POLNO desko (brez komor), ker te barve za terasni profil ni — alt besedilo to pove.
 // profiles = seznam profilov (id iz PROFILES), za katere je odtenek na voljo (roksal.com barvni odtenki)
 export const WOODCORE_COLORS = [
   { id: 'amazon-wood', name: 'Amazon wood', family: 'KLASIK', hex: '#4d4a47', grain: '#383533', photo: '/docs/photos/odtenki/amazon-wood.webp', tex: '/docs/photos/tex/amazon-wood.webp', note: 'Grafitno siva – terase, Romb, Kubo', profiles: ['wc-klasik-4000', 'wc-klasik-2200', 'wc-rustic-4000', 'wc-romb-67x26', 'wc-kubo-80x42'] },

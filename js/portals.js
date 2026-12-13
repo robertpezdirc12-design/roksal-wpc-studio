@@ -2574,7 +2574,7 @@ function profileThumbPhoto(pid, colorId) {
   // Real product photos (docs/photos/odtenki) — used instead of SVG illustrations for a realistic feel.
   // Falls back to SVG thumb when no photo is mapped.
   const rusticColors = new Set(['rustic-oak', 'rustic-walnut']);
-  const klasikColors = new Set(['amazon-wood', 'ash-wood', 'burma-teak', 'golden-teak', 'oak-wood', 'white']);
+  const klasikColors = new Set(['amazon-wood', 'ash-wood', 'burma-teak', 'golden-teak', 'oak-wood']);
   if (pid.includes('rustic')) {
     const c = rusticColors.has(colorId) ? colorId : 'rustic-oak';
     return `/docs/photos/odtenki/${c}.webp`;
@@ -3307,7 +3307,7 @@ function renderPromoHomeHTML() {
         ${WOODCORE_COLORS.map((c) => `
           <a href="/izris/${c.fenceOnly ? 'ograja-pokoncna' : 'terasa'}?barva=${encodeURIComponent(c.id)}&vzorec=1" class="cp-lp-color" data-promo-sample-col="${esc(c.id)}" data-promo-sample-cat="${c.fenceOnly ? 'fence-vert' : 'deck'}" aria-label="Izriši v odtenku ${esc(c.name)} in naroči brezplačen vzorec">
             <span class="cp-lp-color__photo">
-              <img src="${esc(c.photo || '')}" alt="WoodCore ${esc(c.name)} – površina in prerez deske" width="768" height="415" loading="lazy" decoding="async">
+              <img src="${esc(c.photo || '')}" alt="WoodCore ${esc(c.name)} – ${c.fenceOnly ? 'polna deska-100, prerez brez komor' : 'terasna deska, prerez s komorami'}" width="720" height="389" loading="lazy" decoding="async">
             </span>
             <span class="cp-lp-color__body">
               <span class="cp-lp-color__family">${esc(c.family || 'WoodCore')}</span>
