@@ -45,15 +45,23 @@ jobs:
       - name: Drsniki mer (Chromium)
         shell: bash
         run: node test/drsniki.mjs
+        env:
+          TEST_PORT: '8016'
       - name: Palice (Chromium)
         shell: bash
         run: node test/palice.mjs
+        env:
+          TEST_PORT: '8017'
       - name: Spodnja vrstica (Chromium)
         shell: bash
         run: node test/spodnja.mjs
+        env:
+          TEST_PORT: '8018'
       - name: Pogledi (Chromium)
         shell: bash
         run: node test/pogledi.mjs
+        env:
+          TEST_PORT: '8019'
       - name: Shrani E2E dnevnik za diagnostiko
         if: always()
         uses: actions/upload-artifact@v4
