@@ -17,7 +17,8 @@ import { fileURLToPath } from 'node:url';
 const { base: BASE, ustavi } = await zagotoviStreznik(process.argv[2]);
 const ok = (c, m) => { if (c) { console.log('  ✓', m); return 1; } console.log('  ✗', m); return 0; };
 let checks = 0, failed = 0;
-const check = (c, m) => { const r = ok(c, m); checks++; if (!r) failed++; };
+globalThis.__neuspele = [];
+const check = (c, m) => { const r = ok(c, m); checks++; if (!r) { failed++; globalThis.__neuspele.push(m); } };
 
 // Zagon streznika je v _streznik.mjs (skupni modul) - tu ga ne podvajamo.
 
@@ -109,5 +110,14 @@ console.log('5) Oznaka na zaslonu se ujema z dejanskim vedenjem');
 
 await browser.close();
 console.log(`\n${failed ? `NAPAKE: ${failed} / ${checks} kontrol` : `TEST DRSNIKOV: vseh ${checks} kontrol uspesnih.`}`);
-if (failed) console.error('NEUSPELE:', failed, 'od', checks);
+// Anotacija za GitHub Actions: ::error:: gre v zavihkek 'Annotations' tudi,
+// ko dnevnik teka ni dostopen. Brez tega vzrok padca v CI ni viden.
+if (failed) {
+  const neuspele = [];
+  console.error('NEUSPELE:', failed, 'od', checks);
+  console.error('::error::Drsniki: ' + failed + ' od ' + checks + ' kontrol ni uspelo');
+}
+if (typeof globalThis.__neuspele === 'object' && globalThis.__neuspele.length) {
+  console.error('::error::Podrobnosti: ' + globalThis.__neuspele.join(' | ').slice(0, 800));
+}
 process.exit(failed ? 1 : 0);
