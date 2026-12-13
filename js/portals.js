@@ -3626,20 +3626,33 @@ function renderStairsInquiryHTML() {
 }
 
 
+// ZAVIHKI KONFIGURATORJA
+//
+// Vzorec: obrazec je razdeljen na zavihke, ki jih stranka preklaplja, namesto
+// na korake, skozi katere mora naprej (pregled BuildPlot3D 2026-12-13).
+// Razlika za stranko: pri korakih mora priti do konca, da vidi kosovnico;
+// pri zavihkih lahko pogleda karkoli, kadarkoli.
+//
+// NAMENOMA BREZ ZAVIHKA 'CENA'. Roksal v strankarskem portalu ne prikazuje
+// cen (test 'model BREZ javnih cen'); ceno potrdi svetovalec. Zavihki so
+// zato: Mere, Konstrukcija, Material in razrez, Povpraševanje.
+//
+// Zaporedje n je enako kot prej (1-4), da ostane zdruzljivo z wizardStep in
+// data-cp-step - logika se ne spreminja, le predstavitev.
 function cpWizardStepsForCategory(catId) {
   if (isFenceCategory(catId)) {
     return [
-      { n: 1, id: 'system', label: 'Sistem', short: 'Sistem', sub: 'profil in barva' },
-      { n: 2, id: 'mount', label: 'Stebri in pritrditev', short: 'Stebri', sub: 'montaža/teren' },
-      { n: 3, id: 'shape', label: 'Oblika in mere', short: 'Oblika', sub: 'razpored/vrata' },
-      { n: 4, id: 'details', label: 'Povzetek in povpraševanje', short: 'Povzetek', sub: 'kontakt/pošiljanje' },
+      { n: 1, id: 'system', label: 'Profil in barva', short: 'Profil', sub: 'WoodCore sistem' },
+      { n: 2, id: 'mount', label: 'Konstrukcija', short: 'Konstrukcija', sub: 'stebri, teren' },
+      { n: 3, id: 'shape', label: 'Postavitev', short: 'Postavitev', sub: 'oblika, vrata' },
+      { n: 4, id: 'details', label: 'Povpraševanje', short: 'Povpraševanje', sub: 'povzetek, kontakt' },
     ];
   }
   return [
-    { n: 1, id: 'system', label: 'Sistem', short: 'Sistem', sub: 'profil in barva' },
-    { n: 2, id: 'mount', label: 'Montaža', short: 'Montaža', sub: 'način izvedbe' },
+    { n: 1, id: 'system', label: 'Profil in barva', short: 'Profil', sub: 'WoodCore sistem' },
+    { n: 2, id: 'mount', label: 'Konstrukcija', short: 'Konstrukcija', sub: 'način izvedbe' },
     { n: 3, id: 'shape', label: 'Mere', short: 'Mere', sub: 'dimenzije' },
-    { n: 4, id: 'details', label: 'Povzetek in povpraševanje', short: 'Povzetek', sub: 'kontakt/pošiljanje' },
+    { n: 4, id: 'details', label: 'Povpraševanje', short: 'Povpraševanje', sub: 'povzetek, kontakt' },
   ];
 }
 
@@ -4214,7 +4227,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     <div class="cp-grid ${(step === 2 || step === 3) && isFence && _cpState.editorMode ? 'cp-editor-mode' : ''}">
       <div class="cp-form-card">
         <h1 class="cp-form-title">Hitri izris konstrukcije WoodCore® — ponudba v 1–2 delovnih dneh</h1>
-        <p class="muted" style="margin-top:0">Načrtujte v 4 korakih: sistem, pritrditev, mere in pošiljanje. Predogled in povzetek se posodabljata sproti. ${isFence ? 'Za ograje lahko nastavite tudi obliko, teren in vrata.' : ''}</p>
+        <p class="muted" style="margin-top:0">Štirje zavihki: profil, konstrukcija, mere in povpraševanje. Preklapljate lahko kadarkoli — predogled in povzetek se posodabljata sproti. ${isFence ? 'Za ograje lahko nastavite tudi obliko, teren in vrata.' : ''}</p>
         ${resumeHTML}
         ${stepperHTML}
         ${body}

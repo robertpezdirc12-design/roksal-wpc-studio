@@ -3109,6 +3109,53 @@ body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{mi
    ("Povzetek in povpraševanje" se je rezalo sredi besede). V delovni
    postavitvi zato stepper dobi manjši odmerek: ožje celice, manj pisave,
    in prelom besede se ne dovoli. */
+/* Zavihki namesto kartic: v delovni postavitvi je obrazec ozek, zato
+   stepper ni "4 kartice s stevilko" ampak vodoravna vrstica podcrtanih
+   zavihkov (vzorec BuildPlot3D). Stevilke ostanejo - povedo zaporedje,
+   ki ga stranka res potrebuje - a so majhne in ne zavzamejo celice. */
+.cp-body--work .cp-stepper {
+  grid-template-columns: none;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0;
+  border-bottom: 1px solid var(--v2-line, #dbe3ef);
+  margin: 10px 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cp-body--work .cp-stepper::-webkit-scrollbar { display: none; }
+.cp-body--work .cp-stepper-btn {
+  flex: 0 0 auto;
+  border: 0;
+  border-bottom: 2.5px solid transparent;
+  border-radius: 0;
+  background: none;
+  padding: 8px 12px 9px;
+  margin-bottom: -1px;
+  min-height: 38px;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.cp-body--work .cp-stepper-btn:hover { background: #f8fafc; border-bottom-color: #cbd5e1; }
+body.theme-dark .cp-body--work .cp-stepper-btn:hover { background: #1e293b; }
+.cp-body--work .cp-stepper-btn.active {
+  background: none;
+  border-bottom-color: #8b5a34;
+  box-shadow: none;
+  color: #7c4a24;
+}
+body.theme-dark .cp-body--work .cp-stepper-btn.active { color: #fcd34d; border-bottom-color: #d97706; }
+.cp-body--work .cp-stepper-btn.done { background: none; border-bottom-color: #86efac; }
+.cp-body--work .cp-stepper-num {
+  flex: 0 0 18px; width: 18px; height: 18px; min-width: 18px;
+  font-size: 10.5px; background: #e2e8f0; color: #475569;
+}
+.cp-body--work .cp-stepper-btn.active .cp-stepper-num { background: #8b5a34; color: #fff; }
+.cp-body--work .cp-stepper-btn.done .cp-stepper-num { background: #16a34a; color: #fff; }
+.cp-body--work .cp-stepper-meta b { font-size: 13px; font-weight: 600; }
+.cp-body--work .cp-stepper-btn.active .cp-stepper-meta b { font-weight: 750; }
+.cp-body--work .cp-stepper-meta small { display: none; }
 .cp-body--work .cp-stepper { gap: 6px; }
 .cp-body--work .cp-stepper-btn { padding: 8px 8px; gap: 6px; }
 .cp-body--work .cp-stepper-num { flex: 0 0 20px; width: 20px; height: 20px; }
@@ -3121,9 +3168,7 @@ body.portal-monter .monter-portal-bar .btn,body.portal-monter .mpb-who select{mi
    sirino okna - zato !important ni potreben, le dovolj specificen selektor. */
 .cp-body--work .cp-step-full { display: none; }
 .cp-body--work .cp-step-short { display: inline; }
-@media (max-width: 1240px) {
-  .cp-body--work .cp-stepper { grid-template-columns: repeat(2, minmax(0,1fr)); }
-}
+
 .cp-stepper-btn{display:flex;align-items:flex-start;gap:8px;padding:10px 10px;border:1px solid var(--v2-line,#e2e8f0);background:#fff;border-radius:12px;cursor:pointer;text-align:left;min-width:0}
 .cp-stepper-btn:hover{border-color:#93c5fd;background:#f8fbff}
 .cp-stepper-btn.active{border-color:#2563eb;background:#eff6ff;box-shadow:0 0 0 2px rgba(37,99,235,.08)}
