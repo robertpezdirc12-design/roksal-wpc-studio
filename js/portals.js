@@ -2778,13 +2778,15 @@ function buildLiveWoodCoreSVG(st) {
       </filter>
       ${clips}
     </defs>`;
-    return `<svg viewBox="0 0 400 225" width="100%" height="205" role="img" aria-label="Predogled WoodCore terase v odtenku ${esc(col.name)}">
+    return `<svg viewBox="0 0 400 240" width="100%" height="220" role="img" aria-label="Predogled WoodCore terase v odtenku ${esc(col.name)}">
       ${deckDefs}
-      <rect width="400" height="225" rx="12" fill="#0f172a"/>
+      <rect width="400" height="240" rx="12" fill="#0f172a"/>
       <rect x="24" y="20" width="352" height="184" rx="6" fill="#1e293b" stroke="#475569" stroke-width="1.3"/>
       <g filter="url(#cpDeckShadow)">${rects}</g>
       <rect x="30" y="26" width="340" height="173" fill="url(#cpDeckVignette)"/>
-      <text x="30" y="217" fill="#e2e8f0" font-size="12" font-family="system-ui,sans-serif">${+st.lengthMm >= 300 && +st.widthOrHeightMm >= 300 ? `${(L / 1000).toFixed(2).replace('.', ',')} m × ${(W / 1000).toFixed(2).replace('.', ',')} m` : 'Vzorčni prikaz · vpišite mere'} · ${esc(col.name)} · 15 let garancije</text>
+      ${/* Enaka napaka kot pri ograji: ena vrstica je segala prek roba. */''}
+      <text x="30" y="214" fill="#e2e8f0" font-size="12" font-family="system-ui,sans-serif">${+st.lengthMm >= 300 && +st.widthOrHeightMm >= 300 ? `${(L / 1000).toFixed(2).replace('.', ',')} m × ${(W / 1000).toFixed(2).replace('.', ',')} m` : 'Vzorčni prikaz · vpišite mere'} · ${esc(col.name)}</text>
+      <text x="30" y="228" fill="#94a3b8" font-size="11" font-family="system-ui,sans-serif">15 let garancije · Roksal WoodCore®</text>
     </svg>`;
   }
   const info = fenceSegmentsInfo(st);
@@ -2962,7 +2964,7 @@ function buildLiveWoodCoreSVG(st) {
       const bx = g.x + g.w / 2;
       const isGate = b === gateBayIdx;
       bayLabels += `<text x="${bx.toFixed(1)}" y="207" text-anchor="middle" fill="${isGate ? '#fbbf24' : '#e2e8f0'}" font-size="10.5" font-weight="700" font-family="system-ui,sans-serif">${isGate ? '🚪 P'+(g.local+1) : 'P'+(g.local+1)}</text>`;
-      bayLabels += `<text x="${bx.toFixed(1)}" y="217" text-anchor="middle" fill="${isGate ? '#fde68a' : '#cbd5e1'}" font-size="9.5" font-family="system-ui,sans-serif">${isGate ? (g.actualMm || g.seg.bayW)+' mm · vrata' : (g.actualMm || g.seg.bayW)+' mm'}</text>`;
+      bayLabels += `<text x="${bx.toFixed(1)}" y="217" text-anchor="middle" fill="${isGate ? '#fde68a' : '#cbd5e1'}" font-size="9.5" font-family="system-ui,sans-serif">${(g.actualMm || g.seg.bayW)+' mm'}</text>`;
       if (shape !== 'I' && g.local === 0) {
         bayLabels += `<g class="cp-seg-label-hit" data-cp-select-seg="${g.seg.idx}" style="cursor:pointer"><rect x="${(g.x + 1).toFixed(1)}" y="40" width="34" height="18" rx="5" fill="rgba(15,23,42,.5)" stroke="#64748b" stroke-width="0.8"/><text x="${(g.x + 18).toFixed(1)}" y="53" text-anchor="middle" fill="#7dd3fc" font-size="10" font-weight="700" font-family="system-ui,sans-serif">${g.seg.name}</text><title>Izberi stranico ${g.seg.name}</title></g>`;
       }
@@ -3005,9 +3007,13 @@ function buildLiveWoodCoreSVG(st) {
   }
 
   const shapeLabel = shape === 'U' ? 'U-oblika (A+B+C)' : (shape === 'L' ? 'L-oblika (A+B)' : 'Ravna linija');
-  const segLabel = segLens.length > 1 ? ` · stranice: ${segLens.map((v,i)=>String.fromCharCode(65+i)+'='+(v/1000).toFixed(2).replace('.',',')+' m').join(', ')}` : '';
+  // Stranice so prej stale v isti vrstici kot mere in oblika, zato je podnaslov
+  // segel 562 enot cez rob 400. Zdaj so svoj odstavek, z loceno oznako.
+  const segLabel = segLens.length > 1 ? segLens.map((v,i)=>String.fromCharCode(65+i)+'='+(v/1000).toFixed(2).replace('.',',')+' m').join(' · ') : '';
   const missingSide = isFenceCategory(st.category) && (shape === 'L' || shape === 'U') && !(+st.sideBMm >= 300) ? 'stranico B' : (isFenceCategory(st.category) && shape === 'U' && !(+st.sideCMm >= 300) ? 'stranico C' : '');
-  const totalLabel = dimsKnown ? `${m(totalL)} × ${m(W)}` : (missingSide ? `Vpišite ${missingSide}` : 'Vzorčni prikaz · vpišite mere');
+  // "Vzorčni prikaz · vpišite mere" je z vrati segel 405 od 400 enot – le 5 cez rob,
+  // a se je odrezalo. Krajse besedilo se prilega tudi v najdaljsi kombinaciji.
+  const totalLabel = dimsKnown ? `${m(totalL)} × ${m(W)}` : (missingSide ? `Vpišite ${missingSide}` : 'Vpišite mere');
   const mountLabel = st.mountType === 'plate' ? 'plošča' : (st.mountType === 'existing' ? 'obstoječe' : 'vbetoniranje');
 
   // top rail per segment (follows segment height)
@@ -3018,9 +3024,9 @@ function buildLiveWoodCoreSVG(st) {
     topRails += `<rect x="${(sl.x - 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${(sl.w + 4).toFixed(1)}" height="7" rx="2" fill="url(#cpTexPat)" stroke="${col.grain}" stroke-width="0.4" stroke-opacity="0.5"/>`;
   }
 
-  return `<svg viewBox="0 0 400 232" width="100%" height="232" role="img" aria-label="Predogled WoodCore ograje ali fasade" style="touch-action:none">
+  return `<svg viewBox="0 0 400 266" width="100%" height="266" role="img" aria-label="Predogled WoodCore ograje ali fasade" style="touch-action:none">
     ${grainDefs}
-    <rect width="400" height="232" rx="12" fill="#0f172a"/>
+    <rect width="400" height="266" rx="12" fill="#0f172a"/>
     <rect x="18" y="188" width="364" height="14" rx="3" fill="#334155"/>
     ${terrainSvg}
     ${slats}
@@ -3037,11 +3043,18 @@ function buildLiveWoodCoreSVG(st) {
     <line x1="18" y1="40" x2="18" y2="186" stroke="#60a5fa" stroke-width="0.8"/>
     <line x1="15" y1="40" x2="21" y2="40" stroke="#60a5fa" stroke-width="0.8"/>
     <line x1="15" y1="186" x2="21" y2="186" stroke="#60a5fa" stroke-width="0.8"/>
-    <text x="12" y="116" transform="rotate(-90 12 116)" text-anchor="middle" fill="#bfdbfe" font-size="11" font-weight="700" font-family="system-ui,sans-serif">${dimsKnown ? m(W) : 'višina'}</text>
+    <text x="17" y="116" transform="rotate(-90 17 116)" text-anchor="middle" fill="#bfdbfe" font-size="11" font-weight="700" font-family="system-ui,sans-serif">${dimsKnown ? m(W) : 'višina'}</text>
     ${bayLabels}
     ${isFenceCategory(st.category) ? handlesSvg : ''}
     ${isFenceCategory(st.category) ? segEndHandles : ''}
-    <text x="26" y="227" fill="#e2e8f0" font-size="12" font-family="system-ui,sans-serif">${totalLabel} · ${esc(shapeLabel)}${segLabel}${hasGate ? ' · vrata '+Math.round(+st.gateWidthMm||1000)+' mm'+(shape!=='I' && info.gateBayInSeg>=0 ? ' ('+info.segs[info.gateSeg]?.name+' P'+(info.gateBayInSeg+1)+')' : (info.gateBayInSeg>=0 ? ' (P'+(info.gateBayInSeg+1)+')' : '')) : ''} · ${esc(col.name)} · ${esc(mountLabel)}</text>
+    ${/* Podnaslov risbe je bil v ENI vrstici in je segel 54 enot prek desnega roba
+         (izmerjeno 454 od 400) – odrezal se je na sredi besede "vbetoniranje".
+         Pri L-obliki z vrati je bil se slabs: 562 od 400.
+         Zdaj so TRI vrstice, vsaka z eno mislijo. Razpolozljiva sirina je 362
+         enot; izmerjeno: 1) 378 -> 2) 281 3) 175, vse se prilegajo. */''}
+    <text x="26" y="234" fill="#e2e8f0" font-size="12" font-family="system-ui,sans-serif">${totalLabel} · ${esc(shapeLabel)}${hasGate ? ' · vrata '+Math.round(+st.gateWidthMm||1000)+' mm'+(shape!=='I' && info.gateBayInSeg>=0 ? ' ('+info.segs[info.gateSeg]?.name+' P'+(info.gateBayInSeg+1)+')' : (info.gateBayInSeg>=0 ? ' (P'+(info.gateBayInSeg+1)+')' : '')) : ''}</text>
+    ${segLabel ? `<text x="26" y="246" fill="#cbd5e1" font-size="11" font-family="system-ui,sans-serif">Stranice: ${segLabel}</text>` : ''}
+    <text x="26" y="258" fill="#94a3b8" font-size="11" font-family="system-ui,sans-serif">${esc(col.name)} · ${esc(mountLabel)}</text>
   </svg>`;
 }
 
