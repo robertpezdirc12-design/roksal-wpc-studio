@@ -865,7 +865,14 @@ To je **nesprejemljivo** za lastniški produkt. **GPL koda ne sme vstopiti v Rok
   - **Praktična uporaba:** `solveRectLength(širina, površinaM2)` — naročnik poda želeno površino, reševalnik poišče dolžino. Izmerjeno: 4000 mm + 20 m² → **5000 mm**; 3000 mm + 18 m² → **6000 mm**.
   - **Popravljena napaka med delom:** brez omejitev je solver vračal DOF 0 (napačno — nič ni določeno); zdaj vrne `DOF = št. spremenljivk`.
   - **`test/omejitve.mjs`** (67 kontrol): Cholesky (L·Lᵀ = A, reševanje, indefinitna → null), rang matrike, trikotnik (podomejen in določen), konflikt, pravokotnik, koti, vzporednost, enake dolžine, sovpadanje, robustnost (mere 10 mm in 50 m, podvojene omejitve, redundantnost), praktični zaklep površine.
-  - **Še ni narejeno:** povezava v `deck.js`/`wpcfence.js` (zaklepki v UI). Reševalnik je samostojen modul; vgradnja v obrazce ostaja odprta.
+  - **VGRADNJA V UI (2026-12-12, dokončano):** obrazec terase dobi polje **»Zaklep površine (m²)«** in gumb **»Izračunaj dolžino«** (`index.html` + `js/deck.js`).
+    - Uporabnik vnese želeno površino (npr. 20 m²) in širino; reševalnik izračuna dolžino tako, da velja `L × W = A`.
+    - Rezultat se zapiše v polje dolžine in sproži ponovni izračun terase (`input` + `change`), tako da se predogled takoj posodobi.
+    - Povratna informacija uporabniku: *»Dolžina 5000 mm pri širini 4000 mm → 20,00 m²«*.
+    - Robustnost: vnos z decimalno vejico (`12,5`) se pretvori; neveljaven vnos → jasno opozorilo; pri poligonu zaklep ni smiseln in to pove (površino določajo vogalne točke).
+    - **Izmerjeno v brskalniku:** 4000 mm + 20 m² → dolžina **5000** (predogled pokaže **20,00 m²**); 3000 mm + 18 m² → **6000** (**18,00 m²**); neveljaven vnos in poligon → pravilni opozorili; brez napak konzole. Polje ni prekoračeno (294 px = 294 px).
+    - **`test/zaklep.mjs`** (28 kontrol): reševalnik za pravokotnik, ujemanje z dejansko generirano teraso (4 kombinacije), zaklep + ovire skupaj, robustnost vnosa, poligon.
+    - **Končno stanje:** modul je zdaj **povezan z aplikacijo** in v bundlu (+7 KB). Prej je bil samostojen in ga bundler ni vključil.
 
 #### P1-2 · Prizmatično 3D telo (prerez + pot)
 

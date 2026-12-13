@@ -2,6 +2,7 @@
 // podkonstrukcija, odvodnjavanje, detajli. Kosovnica in razrez izhajajo iz modela.
 import { round, clamp, polyArea, polyLen, dist, uid, bbox, DEG } from './geometry.js';
 import { subtractObstacles } from './geom2d.js';
+import { solveRectLength } from './constraints.js';
 import { state, profileById, undo, applyGenerated, commit, bus, activeView } from './state.js';
 import { cam, fitView, getSelection, setSelection, requestRender } from './editor.js';
 import { genPreviewSVG } from './draw.js';
@@ -890,6 +891,40 @@ export function initDeck() {
     ta.value = (ta.value || '').trim() ? (ta.value.replace(/\s*$/, '') + '\n' + line) : line;
     ta.dispatchEvent(new Event('input', { bubbles: true }));
   });
+  // ZAKLEP POVRŠINE (P1-1): uporabnik poda želeno površino, reševalnik
+  // omejitev izračuna dolžino pri podani širini. Brez tega bi moral
+  // dolžino ugibati; reševalnik jo reši iz omejitve L × W = A.
+  document.getElementById('d-area-apply')?.addEventListener('click', () => {
+    const note = document.getElementById('d-area-note');
+    const rawArea = String(document.getElementById('d-area-lock')?.value || '').replace(',', '.').trim();
+    const rawW = String(document.getElementById('d-w')?.value || '').replace(',', '.').trim();
+    const area = parseFloat(rawArea);
+    const width = parseFloat(rawW);
+    const setNote = (txt, cls) => {
+      if (!note) return;
+      note.textContent = txt;
+      note.style.color = cls === 'err' ? 'var(--danger, #b91c1c)' : cls === 'ok' ? 'var(--ok, #15803d)' : '';
+    };
+    if (!isFinite(area) || area <= 0) { setNote('Vnesite želeno površino v m² (npr. 20).', 'err'); return; }
+    if (!isFinite(width) || width <= 0) { setNote('Najprej vnesite širino terase v mm.', 'err'); return; }
+    if (val('d-shape') === 'poly') {
+      setNote('Zaklep površine deluje pri pravokotni obliki. Pri poligonu površino določajo vogalne točke.', 'err');
+      return;
+    }
+    const L = solveRectLength(width, area);
+    if (!L) { setNote('Izračun ni uspel – preverite vnose.', 'err'); return; }
+    const elL = document.getElementById('d-l');
+    if (elL) {
+      elL.value = String(L);
+      elL.dispatchEvent(new Event('input', { bubbles: true }));
+      elL.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    const dejanska = (L * width) / 1e6;
+    const odstop = Math.abs(dejanska - area);
+    setNote(`Dolžina ${L} mm pri širini ${Math.round(width)} mm → ${dejanska.toFixed(2)} m²` +
+      (odstop > 0.005 ? ` (zaokroženo z ${odstop.toFixed(3)} m² razlike)` : ''), 'ok');
+  });
+
   document.getElementById('d-obstacle-clear')?.addEventListener('click', () => {
     const ta = document.getElementById('d-obstacles');
     if (!ta) return;
