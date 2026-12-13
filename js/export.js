@@ -5,6 +5,7 @@ import { uid, round } from './geometry.js';
 import { state, activeView, addEntities, commit } from './state.js';
 import { MATERIALS } from './model3d.js';
 import { prismMeshFromSection } from './prism3d.js';
+import { cutContoursForElements, groupContours, buildCutDXF, buildCutSVG, cutSummary } from './cutcontour.js';
 import { computeBOM, computeCut } from './output.js';
 import { computeOffer } from './pisarna.js';
 
@@ -552,6 +553,13 @@ export function exportPackage() {
     '',
     'OPOZORILO: programska oprema preverja geometrijo; statično zasnovo potrdi pooblaščeni inženir.',
   ].filter(v => v !== null).join('\n');
+  // konture razreza: dodajo se samo ce je vsaj en element s prerezom,
+  // sicer bi bila v paketu prazna datoteka brez pojasnila
+  const kc = cutContourElements();
+  const cutFiles = kc.contours.length ? [
+    { name: 'konture-razreza.dxf', content: buildCutDXF(kc.contours).text },
+    { name: 'konture-razreza.svg', content: buildCutSVG(kc.contours).text },
+  ] : [];
   const zip = zipStore([
     { name: 'projekt.json', content: exportJSONSafe() },
     { name: 'kosovnica.csv', content: bomCSV },
@@ -559,10 +567,11 @@ export function exportPackage() {
     { name: 'risbe.dxf', content: exportDXF(null, false) },
     { name: 'model.stl', content: exportSTL(false) },
     { name: 'model.step', content: exportSTEP(false) },
+    ...cutFiles,
     { name: 'PREBERI-ME.txt', content: readme },
   ]);
   dl(`paket-${p.number || 'projekt'}-${p.rev || 'A'}.zip`, zip);
-  return { files: 7, bom: bom.length, cuts: cut.groups.reduce((s, g) => s + g.cuts.length, 0) };
+  return { files: 7 + cutFiles.length, bom: bom.length, cuts: cut.groups.reduce((s, g) => s + g.cuts.length, 0), contours: kc.contours.length };
 }
 function exportJSONSafe() {
   try {
@@ -1131,6 +1140,31 @@ export function exportXLSX() {
   return true;
 }
 
+// ================= KONTURE RAZREZA (P2-3) =================
+// Strojni razrez CSV je seznam kosov; kontura je geometrija, ki jo CNC
+// dejansko potrebuje. G-kode NE izvazamo, ker bi potrebovali podatke o
+// stroju (delovno območje, hitrosti, premer orodja) - brez njih bi bili
+// parametri izmisljeni. Kontura je natancna in jo sprejme vsak CAM.
+export function cutContourElements() {
+  const els = allElements3D();
+  const { contours, skipped } = cutContoursForElements(els);
+  return { contours, skipped, groups: groupContours(contours) };
+}
+
+export function exportCutDXF(download = true) {
+  const { contours, skipped, groups } = cutContourElements();
+  const { text } = buildCutDXF(contours.map(c => ({ ...c, contour: c.contour })));
+  if (download) dl(`konture-razreza-${state.project.number || 'projekt'}.dxf`, text, 'application/dxf');
+  return { count: contours.length, groups: groups.length, skipped, text, summary: cutSummary(groups, skipped) };
+}
+
+export function exportCutSVG(download = true) {
+  const { contours, skipped, groups } = cutContourElements();
+  const { text } = buildCutSVG(contours);
+  if (download) dl(`konture-razreza-${state.project.number || 'projekt'}.svg`, text, 'image/svg+xml');
+  return { count: contours.length, groups: groups.length, skipped, text, summary: cutSummary(groups, skipped) };
+}
+
 // ================= gumbi v vmesniku =================
 export function initExport() {
   const acts = {
@@ -1141,6 +1175,16 @@ export function initExport() {
     'ex-step': () => { exportSTEP(); toast('STEP izvožen (površinski model)'); },
     'ex-usdz': () => { const n = exportUSDZ(); toast(`USDZ izvožen: ${n} elementov (AR Quick Look na iPhone/iPad)`); },
     'ex-ifc': () => { const n = exportIFC(); toast(`IFC4 izvožen: ${n} elementov (BIM – Revit, Archicad, Blender)`); },
+    'ex-cut-dxf': () => {
+      const r = exportCutDXF();
+      if (!r.count) { toast('Kontur razreza ni mogoče narediti: noben element nima prereza v katalogu. Podatkov ne izmišljujemo.'); return; }
+      toast(`Konture razreza: ${r.groups} različnih kosov, ${r.count} kosov (DXF, sloja CUT_OUTER/CUT_HOLES)`);
+    },
+    'ex-cut-svg': () => {
+      const r = exportCutSVG();
+      if (!r.count) { toast('Kontur razreza ni mogoče narediti: noben element nima prereza v katalogu.'); return; }
+      toast(`Konture razreza: ${r.groups} različnih kosov, ${r.count} kosov (SVG, mm)`);
+    },
     'ex-pdf': () => { window.print(); },
   };
   for (const [id, fn] of Object.entries(acts)) el(id)?.addEventListener('click', fn);

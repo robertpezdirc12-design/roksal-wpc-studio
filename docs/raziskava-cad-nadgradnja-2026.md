@@ -964,11 +964,27 @@ Namesto `POLY_LOOP` (`js/export.js:268`) izvoziti `ADVANCED_BREP` iz prizem. Zah
 #### P2-3 · CNC konture in G-koda
 Iz prereza + reza generirati konture za razrez. Zahtevnost **VISOKA**, korist **visoka** za proizvodnjo, a **šele** po P0-4 + P1-2.
 
-- **ODPRTO (stanje 2026-12-13).** Obstaja **strojni razrez CSV** (`test/strojnjica.mjs`, 27 kontrol) — to je seznam kosov (dolžina, kosov, material), **ne** kontura in ne G-koda.
+- **DELNO NAREJENO (stanje 2026-12-13).** Obstaja **strojni razrez CSV** (`test/strojnjica.mjs`, 27 kontrol) — seznam kosov; **konture razreza so zdaj narejene** (glej spodaj). **ODPRTO ostaja G-koda**, ker zahteva podatke o stroju.
 - **Predpogoj P1-2 + P2-1 je izpolnjen:** `js/triangulate.js` da konturo, `sectionToBands` in `triangulate` pa pravilno ploščino z luknjami.
 - **Kaj manjka do G-kode:** (1) kontura reza iz obrisa + lukenj v poti orodja, (2) izravnava na tolerance stroja, (3) vrstni red in `G0/G1` s pomiki, (4) vpenjanje/tab-i. To je ~400–700 vrstic in **zahteva podatke o stroju** (delovno območje, hitrosti, premer orodja) — brez njih bi bili parametri izmišljeni.
-- **Vmesni korak, ki ga je mogoče narediti brez podatkov o stroju:** DXF konture razreza (že imamo DXF izvoznikov sloj `l-izrezi`) in **SVG za vodno rezalnik/CNC** z ločenimi sloji za zunanji obris in luknje. To je uporabno takoj in ne zahteva izmišljenih parametrov.
 - **Kaj je treba dobiti od Roksala:** kateri stroj/format (G-koda, DXF, SVG, HPGL), premer orodja in tolerance.
+
+- **VMESNI KORAK NAREJEN (2026-12-13).** `js/cutcontour.js` + gumba **»Konture razreza (DXF)«** in **»Konture razreza (SVG)«** v Pisarni → Izvoz.
+  - **Kaj naredi:** iz prereza + dolžine kosa zgradi **2D konturo**: zunanji obris (L × višina prereza) in notranje luknje, raztegnjene po dolžini. Za CNC je to natanko to, kar potrebuje — ne seznam kosov, ampak geometrijo.
+  - **Zakaj NE G-koda:** G-koda zahteva podatke o stroju (delovno območje, hitrosti, premer orodja, vpenjanje). Brez njih bi bili parametri **izmišljeni**. Kontura je geometrija, ki jo poznamo natanko, in jo sprejme vsak CAM.
+  - **DXF:** `HEADER` (`$ACADVER AC1015`, `$INSUNITS = 4` = mm), `TABLES` (LTYPE + 3 sloji: `CUT_OUTER`, `CUT_HOLES`, `CUT_LABELS`), `BLOCKS`, `ENTITIES`. Vse polilinije zaprte.
+  - **SVG:** enote **mm** v `width`/`height` in `viewBox`, ločene skupine `cut-outer` / `cut-holes` / `cut-labels`.
+  - **Združevanje:** enaki kosi (enak prerez + enaka dolžina) se združijo — 20 enakih desk = **en program**, ne 20.
+  - **Pravilo o luknjah:** luknja, ki se dotika roba prereza po **višini**, je vbočitev (utor) in je v konturi ni. Luknja, ki gre čez **celo širino** prereza, ni luknja ampak prerez na dva dela — tudi nje ni. Oba primera se uporabniku **izpišeta kot opozorilo**, ne tiho izpustita.
+  - **Dve pravi napaki, ki jih je ujel šele zunanji validator (ezdxf 1.4.5):**
+    1. `LWPOLYLINE` brez podrazreda `AcDbEntity` pred `AcDbPolyline` → ezdxf je datoteko **zavrnil** (`DXFStructureError`). Lastni test tega ni ujel, ker je preverjal le nize.
+    2. Glave tabel (`TABLE`) brez ročice (5) in `AcDbSymbolTable` → ezdxf je poročal *Fixed invalid table head handle*.
+    Po popravkih: **0 napak, 0 popravkov**, `AC1015`, `$INSUNITS = 4`.
+  - **Preverjeno v brskalniku (prava pot prek UI):** ograja z izbranim profilom `wc-rocaj-92x45` → *»Konture razreza: 1 različnih kosov, 1 kosov (DXF, sloja CUT_OUTER/CUT_HOLES)«*; preneseni DXF 965 B, ezdxf: **0 napak / 0 popravkov**, obris zaprt, **5000 × 45 mm**; SVG 392 B, `5080 mm` širine.
+  - **Pravilno obnašanje brez prereza:** če noben element nima prereza (npr. terasa, kjer so vsi profili deske brez `section`), izvoz **ne naredi prazne datoteke**, ampak sporoči *»Kontur razreza ni mogoče narediti: noben element nima prereza v katalogu. Podatkov ne izmišljujemo.«*
+  - **V paketu ZIP:** `konture-razreza.dxf` + `konture-razreza.svg` se dodata samodejno, če je vsaj en element s prerezom.
+  - **`test/konture.mjs`** (66 kontrol): ploščina = prerez × dolžina, notranje luknje, izločitev utora na robu in luknje čez celo širino, degenerirani vhodi, združevanje, DXF struktura (vključno z `AcDbEntity` pred podrazredom), SVG (mm, zaprte poti), povzetek.
+  - **Kaj še manjka do prave G-kode:** kontura poti orodja z izravnavo na tolerance stroja, vrstni red `G0/G1`, vpenjanje/tab-i — in **podatki o stroju**.
 
 ---
 
