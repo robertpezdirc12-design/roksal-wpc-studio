@@ -4,6 +4,8 @@
 
 **Ključno pravilo za lastniški produkt:** beri **samo MIT / BSD / Apache-2.0 / ISC / BSL-1.0** kodo. Kodo pod GPL/LGPL **lahko gledaš le kot koncept**, nikoli prepisuješ — glej §5.
 
+**To pravilo je od 2026-12-13 tudi strojno preverjeno:** `test/licence.mjs` (39 kontrol, v `npm run check`) prebere vsako odvisnost iz `package.json` in preveri licenco iz `node_modules/*/package.json`. Pravilo razlikuje okolji — **v produkcijo (`dependencies`) sme le permisivna licenca**, v razvoju (`devDependencies`) je dovoljen tudi šibki copyleft (MPL-2.0/EPL), **mocni copyleft (GPL/LGPL/AGPL) pa nikjer**. Test je bilo preverjeno, da res pade: simuliran paket z `GPL-3.0` v produkciji in `LGPL-2.1` v razvoju sta bila oba ujeta s pravim sporočilom.
+
 ---
 
 ## 1. Kaj dejansko potrebuješ (4 knjižnice)
