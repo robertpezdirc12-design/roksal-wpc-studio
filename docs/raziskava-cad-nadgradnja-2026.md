@@ -788,6 +788,8 @@ To je **nesprejemljivo** za lastniški produkt. **GPL koda ne sme vstopiti v Rok
 - **Zahtevnost:** **NIZKA**.
 - **Korist:** **visoka** — DXF postane zanesljiv izvozni format.
 
+- **NAREJENO — a zapis je manjkal (ugotovljeno 2026-12-13).** Izvoz že piše `HEADER` (`$ACADVER = AC1015`, `$INSUNITS`, `$EXTMIN/$EXTMAX`), `TABLES` (`LTYPE: CONTINUOUS`, sloji), `BLOCKS` in `ENTITIES` (`js/export.js:55–71`). `test/izvoz.mjs` to preverja z 8 kontrolami (§8b.1: `$ACADVER`, obseg, vse 4 sekcije, `CONTINUOUS`, sloji v TABLES). **Ta vrstica je bila dodana šele naknadno — prej je dokument kazal, da je točko še treba narediti, čeprav je bila koda že združena.** Opomba za naprej: vsaka zaprta točka se zapiše v istem commit-u, v katerem je narejena.
+
 #### P0-2 · Robusne 2D boolean operacije
 
 - **Trenutno stanje (DEJSTVO):** `js/geometry.js` — **ni** union/difference/xor, samo `segIntersect`.
@@ -842,6 +844,12 @@ To je **nesprejemljivo** za lastniški produkt. **GPL koda ne sme vstopiti v Rok
 - **Preverjanje:** površina prereza × dolžina ≈ masa/`kgPerM`; primerjava s katalogom proizvajalca.
 - **Zahtevnost:** **SREDNJA**.
 - **Korist:** **visoka** — temelj za P1-3 in P2.
+
+- **DELNO NAREJENO — podatkovni model je, podatkov ni (stanje 2026-12-13).** `state.js` ima `normalizeSection()` in `sectionArea()`, `sectionCheck()` pa prerez **preveri proti masi** (gostota WPC 1,25–1,55 kg/dm³). `PROFILES` pozna `section: {w, h, holes[]}`.
+  - **Dejstvo: od 40 profilov ima prerez samo 1** — `wc-rocaj-92x45` (92×45 z utorom 53×30). Vseh 39 ostalih je še vedno `{spec, boardWidth, boardThick}`.
+  - **Zakaj se ne dopolni samodejno:** podatkov **ne izmišljujemo**. Preostalih 39 prerezov je treba prepisati iz proizvajalčevega kataloga (komore pri terasnih deskah, romb pri zaključnih letvah, ALU cevi). Dokler jih ni, izvoz ostane pri kocki — kar je pravilno, ne napaka.
+  - **Kaj to odpre, ko bodo podatki:** 3D geometrija vseh profilov (P1-2 + P2-1 sta pripravljena, `prismMeshFromPolygon` jih sprejme takoj), prave komore v prerezu, utori.
+  - **Zahteva za izvedbo:** katalog proizvajalca z merami prereza. Brez njega te točke ni mogoče pošteno zapreti.
 
 ### P1 — Večja funkcionalnost
 
@@ -947,8 +955,20 @@ Clipper2 (BSL-1.0) ima triangulacijo; alternativa lastna ear-clipping + luknje. 
 #### P2-2 · Pravi B-Rep STEP izvoz
 Namesto `POLY_LOOP` (`js/export.js:268`) izvoziti `ADVANCED_BREP` iz prizem. Zahtevnost **VISOKA**, korist **srednja** (odvisna od P1-2).
 
+- **ODPRTO (stanje 2026-12-13).** Izvoz je še vedno **površinski** (`FACETED`, `POLY_LOOP`, `js/export.js:391–435`); uvoza prav tako bere samo `POLY_LOOP`.
+- **Predpogoj P1-2 je izpolnjen:** prizme so zdaj prave (prerez + L), z luknjami in poljubnim obrisom (P2-1). Manjka le zapis v B-Rep.
+- **Kaj `ADVANCED_BREP` zahteva:** `MANIFOLD_SOLID_BREP` + `CLOSED_SHELL` + `ADVANCED_FACE` s `PLANE`/`CYLINDRICAL_SURFACE`, vsaka ploskev omejena z `EDGE_LOOP` iz `ORIENTED_EDGE` → `EDGE_CURVE` → `VERTEX_POINT`. To je ~500–900 vrstic generatorja in **zahteva topološko konsistentno mrežo** (skupne točke, ne podvojeni vrhovi).
+- **Blokada:** `prismMeshFromPolygon` trenutno gradi ploskve z **ločenimi vrhovi na vsaki ploskvi** (za GLB je to pravilno in hitro). B-Rep potrebuje deljene vrhove in robove — to je ločeno delo.
+- **Realna ocena koristi:** STEP je za Roksala manj pomemben kot CNC (P2-3), ker kupec prej potrebuje razrez kot B-Rep za CAD. Zato je smiselno P2-3 dati pred P2-2.
+
 #### P2-3 · CNC konture in G-koda
 Iz prereza + reza generirati konture za razrez. Zahtevnost **VISOKA**, korist **visoka** za proizvodnjo, a **šele** po P0-4 + P1-2.
+
+- **ODPRTO (stanje 2026-12-13).** Obstaja **strojni razrez CSV** (`test/strojnjica.mjs`, 27 kontrol) — to je seznam kosov (dolžina, kosov, material), **ne** kontura in ne G-koda.
+- **Predpogoj P1-2 + P2-1 je izpolnjen:** `js/triangulate.js` da konturo, `sectionToBands` in `triangulate` pa pravilno ploščino z luknjami.
+- **Kaj manjka do G-kode:** (1) kontura reza iz obrisa + lukenj v poti orodja, (2) izravnava na tolerance stroja, (3) vrstni red in `G0/G1` s pomiki, (4) vpenjanje/tab-i. To je ~400–700 vrstic in **zahteva podatke o stroju** (delovno območje, hitrosti, premer orodja) — brez njih bi bili parametri izmišljeni.
+- **Vmesni korak, ki ga je mogoče narediti brez podatkov o stroju:** DXF konture razreza (že imamo DXF izvoznikov sloj `l-izrezi`) in **SVG za vodno rezalnik/CNC** z ločenimi sloji za zunanji obris in luknje. To je uporabno takoj in ne zahteva izmišljenih parametrov.
+- **Kaj je treba dobiti od Roksala:** kateri stroj/format (G-koda, DXF, SVG, HPGL), premer orodja in tolerance.
 
 ---
 

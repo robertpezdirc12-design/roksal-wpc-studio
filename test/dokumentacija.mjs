@@ -133,6 +133,27 @@ console.log('7) Zapis razvojnih faz (CAD nadgradnja)');
   // utor, odprt na rob, mora biti pojasnjen (to je bila prava napaka)
   ok(/utor, odprt na rob/i.test(doc), 'poseben problem utora, odprtega na rob, je pojasnjen');
   ok(doc.includes('triangulacija.mjs'), 'test triangulacije je omenjen');
+
+  // SPLOSNO PRAVILO: vsaka tocka P0-x/P1-x/P2-x iz plana mora imeti zapis
+  // o stanju. Prej je P0-1 kazal kot "treba narediti", ceprav je bila koda
+  // ze zdruzena - dokument je zaostajal za repozitorijem.
+  const tocke = [...doc.matchAll(/^#### (P\d-\d)/gm)].map(m => m[1]);
+  ok(tocke.length >= 9, `plan ima vse točke (${tocke.length}: ${tocke.join(', ')})`);
+  const nezapisane = [];
+  for (const t of tocke) {
+    const i = doc.indexOf('#### ' + t);
+    // meja bloka: naslednja #### ali katera koli ###/## raven
+    const kandidati = ['\n#### ', '\n### ', '\n## '].map(m => doc.indexOf(m, i + 5)).filter(k => k > 0);
+    const j = kandidati.length ? Math.min(...kandidati) : doc.length;
+    const blok = doc.slice(i, j);
+    // vsaka tocka mora imeti bodisi zapis o izvedbi bodisi oznako odpovedi/zamika
+    // 'ODPRTO' je veljaven zapis SAMO ce ima zraven obrazlozitev (kaj manjka
+    // in zakaj). Golo "ODPRTO" brez razloga ni zapis stanja.
+    const zaprto = /NAREJENO|REŠENO|ZAKLJUČENO|ZAPRTO|OPRAVLJENO|ODPOVEDANO/i.test(blok);
+    const odprtoZRazlogom = /ODPRTO/i.test(blok) && /manjka|blokada|predpogoj|zahteva|ni mogo|treba dobiti/i.test(blok);
+    if (!zaprto && !odprtoZRazlogom) nezapisane.push(t);
+  }
+  ok(nezapisane.length === 0, `vsaka točka ima zapis o stanju${nezapisane.length ? ' (manjka: ' + nezapisane.join(', ') + ')' : ''}`);
 }
 
 console.log(checks === 0 ? 'ni kontrol!' : failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST DOKUMENTACIJE: vseh ${checks} kontrol uspešnih.`);
