@@ -2008,6 +2008,14 @@ body.theme-dark .cp-construction-card { background: #1e293b; border-color: #3341
 .cp-cc-action { flex: 0 0 auto; font-size: 11.5px; font-weight: 600; color: #9a3412; white-space: nowrap; }
 .cp-construction-card:not(.active) .cp-cc-action { opacity: .85; }
 .cp-construction-card-body { padding: 0 12px 12px; }
+/* Stikalo za drugo konstrukcijo (korak 3) in povzetek v koraku 1. */
+.cp-second-toggle { padding: 12px; border: 1px dashed #94a3b8; border-radius: 10px; }
+body.theme-dark .cp-second-toggle { border-color: #475569; }
+.cp-second-toggle .chk-inline { font-weight: 600; }
+.cp-second-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: 14px;
+  padding: 10px 12px; border-radius: 10px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 12.5px; }
+.cp-second-summary b { font-size: 13px; }
+body.theme-dark .cp-second-summary { background: #052e22; border-color: #166534; color: #bbf7d0; }
 .cp-live-dims-note { margin-top: 6px; font-size: 11.5px; opacity: .7; text-align: center; }
 /* Naslov konfiguratorja: velikost v CSS (prej inline 21px, ki ga media query ni mogel skrciti). */
 .cp-form-title { margin: 0 0 6px; font-size: 21px; }

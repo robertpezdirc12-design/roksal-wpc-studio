@@ -1810,10 +1810,15 @@ console.log('REGRESIJA: izris portala za stranke');
   portalMod.resetCustomerDraftForTest?.();
   portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
   await sleep(150);
+  // Stikalo zivi v koraku 3 (ob karticah konstrukcij), ne vec v koraku 1.
   host.querySelector('[data-cp-step="1"]')?.click();
   await sleep(120);
+  ok(!host.querySelector('#cp-second-enabled'),
+    'združeno: v koraku 1 ni stikala za drugo konstrukcijo (prej 2,2 zaslona globoko)');
+  host.querySelector('[data-cp-step="3"]')?.click();
+  await sleep(150);
   const secondToggle = host.querySelector('#cp-second-enabled');
-  ok(!!secondToggle, 'združeno: stikalo za drugo konstrukcijo je na koraku 1');
+  ok(!!secondToggle, 'združeno: stikalo za drugo konstrukcijo je v koraku 3, ob karticah');
   if (secondToggle) {
     secondToggle.checked = true;
     secondToggle.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
@@ -2021,6 +2026,32 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     'mobilni: gumb 3D se prikaze samo za ograje (za teraso 3D ni na voljo)');
   ok(/previewMode === '3d' && !isFenceCategory\(_cpState\.category\)\) \{ _cpState\.previewMode = '2d'; \}/.test(portalsSrc),
     'mobilni: ob menjavi na kategorijo brez 3D pade pogled varno nazaj na 2D');
+
+  // --- (6a-2) Stikalo za drugo konstrukcijo mora biti TAM, KJER SE ODKLOCI ---
+  // Prej je bilo samo v koraku 1, 1824 px (2,2 zaslona) globoko – torej pred vnosom
+  // mer in stran od kartic, h katerim sodi. Zdaj je v koraku 3, pod karticami.
+  const step3Start = portalsSrc.indexOf('const step3');
+  ok(step3Start > 0 && portalsSrc.indexOf("cp-second-enabled") > step3Start,
+    'druga konstrukcija: stikalo je v koraku 3 (prej 2,2 zaslona globoko v koraku 1)');
+  // V koraku 1 ostane le bralni povzetek, ne ponovno stikalo.
+  const step1End = step3Start;
+  ok(!portalsSrc.slice(0, step1End).includes('id="cp-second-enabled"'),
+    'druga konstrukcija: v koraku 1 ni vec drugega stikala (samo povzetek)');
+  ok(/class="cp-second-summary"/.test(portalsSrc) && /V ponudbi sta 2 konstrukciji/.test(portalsSrc)
+    && /Drugo konstrukcijo uredite v koraku 3\./.test(portalsSrc),
+    'druga konstrukcija: korak 1 kaze bralni povzetek z napotkom na korak 3');
+  // Stikalo mora ostati uporabno: ID-ji, ki jih handlerji iscejo, se niso spremenili.
+  ok(/id="cp-second-enabled"/.test(portalsSrc) && /data-cp-second-cat="\$\{c\.id\}"/.test(portalsSrc)
+    && /id="cp-second-profile"/.test(portalsSrc) && /id="cp-second-color"/.test(portalsSrc),
+    'druga konstrukcija: ID-ji stikala so nespremenjeni (handlerji delujejo naprej)');
+  // Povzetek v spodnji vrstici mora brati AKTIVNO konstrukcijo, ne vedno prve.
+  // Izmerjeno: ob urejanju ograje je kazal "15,0 m² · 40 kos" od terase.
+  ok(/<b>\$\{previewDimsOk \? esc\(previewAreaLabel\) : 'Vnesite mere'\}<\/b>/.test(portalsSrc),
+    'druga konstrukcija: spodnja vrstica bere povrsino aktivne konstrukcije (prej vedno prve)');
+  ok(/<span>\$\{previewDimsOk \? `\$\{previewEst\.boards\} kos · \$\{\(previewTotalL\/1000\)/.test(portalsSrc),
+    'druga konstrukcija: spodnja vrstica bere deske in dolzino aktivne konstrukcije');
+  ok(/\.cp-second-summary \{ display: flex;/.test(cssSrc) && /\.cp-second-toggle \{ padding: 12px;/.test(cssSrc),
+    'druga konstrukcija: povzetek in stikalo imata svoj slog');
 
   // --- (6b) Telefon po vrsti izdelka: Roksal ima dve stevilki (020 terase, 030 ograje/fasade) ---
   ok(/CP_PHONE_DECK[\s\S]{0,120}064 123 020/.test(portalsSrc) && /CP_PHONE_FENCE[\s\S]{0,120}064 123 030/.test(portalsSrc),

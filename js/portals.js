@@ -3721,25 +3721,11 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         ${WOODCORE_COLORS.filter((c) => !c.fenceOnly || _cpState.profileId === 'wc-polna-100').map((c) => `<button type="button" class="cp-swatch-tile ${c.id === _cpState.wpcColor ? 'active' : ''}" data-cp-col="${c.id}" aria-pressed="${c.id === _cpState.wpcColor ? 'true' : 'false'}" aria-label="Odtenek ${esc(c.name)}"><span class="cp-swatch" style="background-color:${c.hex};background-image:url('${c.tex || c.photo}')"></span><small>${esc(c.name)}</small></button>`).join('')}
       </div>
     </div>
-    <div class="cp-second-toggle" style="margin-top:16px;padding:12px;border:1px dashed #94a3b8;border-radius:10px">
-      <label class="chk-inline" for="cp-second-enabled" style="font-weight:600"><input type="checkbox" id="cp-second-enabled" ${_cpState.secondEnabled ? 'checked' : ''}> Dodaj drugo konstrukcijo v isto ponudbo (npr. terasa + ograja)</label>
-      <p class="cp-microcopy" style="margin:6px 0 0">Obe konstrukciji bosta v enem povpraševanju, s skupnim BOM-om in eno ponudbo. Kontakt vnesete samo enkrat.</p>
-      ${_cpState.secondEnabled ? `
-      <div style="margin-top:10px">
-        <div class="cp-step-label" style="margin-top:0;font-size:13px">Druga konstrukcija</div>
-        <div class="cp-cats" role="radiogroup" aria-label="Druga konstrukcija">
-          ${CP_CATEGORIES.map((c) => `<a href="#" class="cp-cat-btn ${c.id === _cpState.secondCategory ? 'active' : ''}" data-cp-second-cat="${c.id}">${esc(c.label)}</a>`).join('')}
-        </div>
-        <div class="row" style="gap:10px;margin-top:10px;flex-wrap:wrap">
-          <label class="grow" for="cp-second-profile">Profil
-            <select id="cp-second-profile">${(findCategoryByIdOrSlug(_cpState.secondCategory)||CP_CATEGORIES[1]).profiles.map((pid) => { const p = profileById(pid) || { name: pid }; return `<option value="${esc(pid)}" ${pid === _cpState.secondProfileId ? 'selected' : ''}>${esc(p.name)}</option>`; }).join('')}</select>
-          </label>
-          <label class="grow" for="cp-second-color">Odtenek
-            <select id="cp-second-color">${WOODCORE_COLORS.map((c) => `<option value="${esc(c.id)}" ${c.id === _cpState.secondWpcColor ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
-          </label>
-        </div>
-      </div>` : ''}
-    </div>`;
+    ${_cpState.secondEnabled ? `
+    <div class="cp-second-summary" aria-live="polite">
+      <b>✓ V ponudbi sta 2 konstrukciji</b>
+      <span>Drugo konstrukcijo uredite v koraku 3.</span>
+    </div>` : ''}`;
 
   const step2 = `
     <div class="cp-step-label">2. ${isFence ? 'Stebri in pritrditev' : 'Montaža in podlaga'} <button type="button" class="help-q" data-help-id="mounting-posts" aria-label="Pomoč: pritrditev" title="Pomoč">?</button></div>
@@ -3960,6 +3946,10 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     ? (+previewSt.lengthMm >= 300 && +previewSt.widthOrHeightMm >= 300)
     : (+previewSt.lengthMm >= 300 && +previewSt.widthOrHeightMm >= 300);
   const previewLabel = (_cpState.secondEnabled && activeC === 'second') ? `Predogled: konstrukcija 2 — ${previewCat.label}` : 'Živi predogled konstrukcije';
+  // Povrsina aktivne konstrukcije (ne vedno prve) – za mobilno povzetek vrstico.
+  const previewAreaLabel = previewDimsOk
+    ? `${((previewTotalL / 1000) * (+previewSt.widthOrHeightMm / 1000)).toFixed(1).replace('.', ',')} m²`
+    : 'Vpišite mere';
 
   const step3 = `
     <div class="cp-step-label">3. ${isFence ? 'Oblika in mere postavitve' : 'Mere konstrukcije'} <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: merjenje" title="Pomoč">?</button></div>
@@ -3968,6 +3958,28 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       <div class="cp-construction-card ${activeC === 'second' ? 'active' : ''}">${secondCardHead}</div>
       <p class="cp-microcopy" style="margin:8px 0 0">Mere vnesete za vsako konstrukcijo posebej. Neaktivna se skrči, da ostaneta obe pregledni.</p>
     </div>` : primaryMeasureBody}
+
+    ${/* Stikalo za drugo konstrukcijo je TUKAJ, ne v koraku 1: stranka se zanj odloci
+         sele, ko je prvo vnesla. V koraku 1 je bilo 1824 px (2,2 zaslona) globoko,
+         torej pred vnosom mer – in ga je morala iskati. */''}
+    <div class="cp-second-toggle"${_cpState.secondEnabled ? '' : ' style="margin-top:14px"'}>
+      <label class="chk-inline" for="cp-second-enabled" style="font-weight:600"><input type="checkbox" id="cp-second-enabled" ${_cpState.secondEnabled ? 'checked' : ''}> ${_cpState.secondEnabled ? 'Druga konstrukcija je dodana' : 'Dodaj še eno konstrukcijo (npr. terasa + ograja)'}</label>
+      <p class="cp-microcopy" style="margin:6px 0 0">Obe konstrukciji gresta v eno povpraševanje in eno ponudbo. Kontakt vnesete samo enkrat.</p>
+      ${_cpState.secondEnabled ? `
+      <div style="margin-top:10px">
+        <div class="cp-cats" role="radiogroup" aria-label="Druga konstrukcija">
+          ${CP_CATEGORIES.map((c) => `<a href="#" class="cp-cat-btn ${c.id === _cpState.secondCategory ? 'active' : ''}" data-cp-second-cat="${c.id}">${esc(c.label)}</a>`).join('')}
+        </div>
+        <div class="row" style="gap:10px;margin-top:10px;flex-wrap:wrap">
+          <label class="grow" for="cp-second-profile">Profil
+            <select id="cp-second-profile">${(findCategoryByIdOrSlug(_cpState.secondCategory)||CP_CATEGORIES[1]).profiles.map((pid) => { const p = profileById(pid) || { name: pid }; return `<option value="${esc(pid)}" ${pid === _cpState.secondProfileId ? 'selected' : ''}>${esc(p.name)}</option>`; }).join('')}</select>
+          </label>
+          <label class="grow" for="cp-second-color">Odtenek
+            <select id="cp-second-color">${WOODCORE_COLORS.filter((c) => !c.fenceOnly || _cpState.secondProfileId === 'wc-polna-100').map((c) => `<option value="${esc(c.id)}" ${c.id === _cpState.secondWpcColor ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+          </label>
+        </div>
+      </div>` : ''}
+    </div>
 
     ${_cpState.secondEnabled && activeC === 'second' ? (() => {
       const cat2 = findCategoryByIdOrSlug(_cpState.secondCategory) || CP_CATEGORIES[1];
@@ -4301,8 +4313,11 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     </div>
     ${_cpState.submittedInquiry ? '' : `<div class="cp-mobile-sticky cp-mobile-sticky-config" aria-label="Hitri povzetek">
       <div class="cp-mobile-sticky-meta">
-        <b>${dimsOk ? esc(areaLabel) : 'Vnesite mere'}</b>
-        <span>${dimsOk ? `${est.boards} kos · ${(totalL/1000).toFixed(2).replace('.',',')} m` : 'Korak ' + step + ' / 4'}</span>
+        ${/* Spodnja vrstica mora kazati TISTO konstrukcijo, ki jo stranka ureja.
+             Prej je vedno brala prvo (izmerjeno: ob urejanju ograje je kazala
+             "15,0 m² · 40 kos" od terase, medtem ko je izris kazal ograjo). */''}
+        <b>${previewDimsOk ? esc(previewAreaLabel) : 'Vnesite mere'}</b>
+        <span>${previewDimsOk ? `${previewEst.boards} kos · ${(previewTotalL/1000).toFixed(2).replace('.',',')} m` : 'Korak ' + step + ' / 4'}</span>
       </div>
       ${step < 4
         ? `<button type="button" class="btn primary" id="cp-step-next-mobile">Naprej →</button>`
