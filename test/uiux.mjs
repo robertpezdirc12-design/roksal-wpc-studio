@@ -2325,5 +2325,34 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     ok(/@media \(max-width: 720px\)[\s\S]{0,220}cp-stock/.test(appCss), 'palice: mobilna oblika');
   }
 
+  // --- (12) Spodnja vrstica s povzetkom (FAZA V5) ---
+  console.log('\n12) Spodnja vrstica: ena naenkrat, sledi koraku');
+  {
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    const appCss = readFileSync('css/app.css', 'utf8');
+    function ok(c, m) { checks++; if (c) console.log('  ✓ ' + m); else { failed++; console.log('  ✗ ' + m); } }
+
+    ok(/class="cp-deskbar"/.test(portalsSrc), 'vrstica: namizna razlicica obstaja');
+    ok(/id="cp-deskbar-next"/.test(portalsSrc) && /id="cp-deskbar-submit"/.test(portalsSrc),
+      'vrstica: ima gumb za naprej in za posiljanje');
+    // Mora kazati TISTO konstrukcijo, ki jo stranka ureja (previewSt), ne prve.
+    ok(/previewSt\.widthOrHeightMm/.test(portalsSrc), 'vrstica: bere urejano konstrukcijo (previewSt)');
+    ok(/previewAreaLabel/.test(portalsSrc), 'vrstica: povrsina iz urejane konstrukcije');
+    // Ena pot za obe vrstici - da se ne razvijeta.
+    ok(/cp-deskbar-next'\)\?\.addEventListener\('click', \(\) => el\('cp-step-next'\)/.test(portalsSrc),
+      'vrstica: gumb preusmeri na obstojeci (ena pot, ne druga logika)');
+    ok(/cp-deskbar-submit'\)\?\.addEventListener\('click', \(\) => el\('cp-submit-inq'\)/.test(portalsSrc),
+      'vrstica: posiljanje preusmeri na obstojeci gumb');
+    // Namizna samo >=721 px, mobilna pod tem - ne obe hkrati.
+    ok(/\.cp-deskbar \{ display: none; \}/.test(appCss), 'vrstica: privzeto skrita');
+    ok(/@media \(min-width: 721px\)[\s\S]{0,400}\.cp-deskbar \{/.test(appCss), 'vrstica: prikazana od 721 px');
+    ok(/position: fixed/.test(appCss) && /bottom: 0/.test(appCss), 'vrstica: lepljena na dnu');
+    // Ne sme prekriti vsebine.
+    ok(/body:has\(\.cp-deskbar\) \.cp-body \{ padding-bottom/.test(appCss), 'vrstica: vsebina ima spodnji odmik');
+    ok(/@media print \{ \.cp-deskbar \{ display: none/.test(appCss), 'vrstica: skrita pri tiskanju');
+    // Samo en primary CTA na strani (E2E pravilo) - vrstica je bliznjica.
+    ok(!/class="btn primary" id="cp-deskbar/.test(portalsSrc), 'vrstica: NI primary CTA (samo eden na strani)');
+  }
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

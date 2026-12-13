@@ -48,6 +48,9 @@ jobs:
       - name: Palice (Chromium)
         shell: bash
         run: node test/palice.mjs
+      - name: Spodnja vrstica (Chromium)
+        shell: bash
+        run: node test/spodnja.mjs
       - name: Shrani E2E dnevnik za diagnostiko
         if: always()
         uses: actions/upload-artifact@v4

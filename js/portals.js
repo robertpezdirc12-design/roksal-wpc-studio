@@ -4503,7 +4503,32 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         `}
       </div>
     </div>
-    ${_cpState.submittedInquiry ? '' : `<div class="cp-mobile-sticky cp-mobile-sticky-config" aria-label="Hitri povzetek">
+    ${_cpState.submittedInquiry ? '' : `<div class="cp-deskbar" aria-label="Povzetek konstrukcije">
+      <div class="cp-deskbar-meta">
+        <span class="cp-deskbar-dot" aria-hidden="true"></span>
+        <b>${previewDimsOk ? esc(previewAreaLabel) : 'Mere še niso vnešene'}</b>
+        <span class="cp-deskbar-sep" aria-hidden="true">·</span>
+        <span>${esc(previewCat.label)}</span>
+        <span class="cp-deskbar-sep" aria-hidden="true">·</span>
+        <span>${previewDimsOk ? `${(previewTotalL/1000).toFixed(2).replace('.',',')} m × ${(+previewSt.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : '—'}</span>
+        <span class="cp-deskbar-sep" aria-hidden="true">·</span>
+        <span>${previewDimsOk ? `${previewEst.boards} kos` : '—'}</span>
+        <span class="cp-deskbar-sep" aria-hidden="true">·</span>
+        <span>${esc(col.name)}</span>
+      </div>
+      <div class="cp-deskbar-actions">
+        <span class="cp-deskbar-step">Korak ${step} / 4</span>
+        ${/* NAMENOMA brez .primary: E2E zahteva najvec 1 primary CTA na strani,
+             da stranka ne vidi vec enakovrednih glavnih gumbov. Ta vrstica je
+             bliznjica, glavni gumb je v obrazcu - zato sekundarni slog. */''}
+        ${step < 4
+          ? `<button type="button" class="btn" id="cp-deskbar-next">Naprej →</button>`
+          : (submitStep === 1
+            ? `<button type="button" class="btn" id="cp-deskbar-next">Preglej →</button>`
+            : `<button type="button" class="btn" id="cp-deskbar-submit" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''}>${_cpState.submitting ? 'Pošiljanje…' : 'Pošlji povpraševanje →'}</button>`)}
+      </div>
+    </div>
+    <div class="cp-mobile-sticky cp-mobile-sticky-config" aria-label="Hitri povzetek">
       <div class="cp-mobile-sticky-meta">
         ${/* Spodnja vrstica mora kazati TISTO konstrukcijo, ki jo stranka ureja.
              Prej je vedno brala prvo (izmerjeno: ob urejanju ograje je kazala
@@ -5398,6 +5423,10 @@ function renderCustomerPortal() {
   }));
   el('cp-step-next-mobile')?.addEventListener('click', () => el('cp-step-next')?.click());
   el('cp-submit-inq-mobile')?.addEventListener('click', () => el('cp-submit-inq')?.click());
+  // Namizna spodnja vrstica (FAZA V5) preusmeri na iste gumbe kot mobilna -
+  // ena pot, da se obe ne moreta razvesti.
+  el('cp-deskbar-next')?.addEventListener('click', () => el('cp-step-next')?.click());
+  el('cp-deskbar-submit')?.addEventListener('click', () => el('cp-submit-inq')?.click());
 
   // Point 5: canvas-first "Napredni urejevalnik"
   el('cp-editor-toggle')?.addEventListener('click', () => {

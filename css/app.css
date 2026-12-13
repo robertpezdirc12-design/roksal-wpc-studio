@@ -3408,6 +3408,35 @@ details.cp-more-actions:not([open]) > :not(summary){display:none !important;}
 .cp-more-actions[open] .cp-more-actions-summary{margin-bottom:2px}
 /* Mobile sticky summary/CTA bar (configurator) */
 .cp-mobile-sticky-config{display:none !important}
+
+/* FAZA V5 - namizna spodnja vrstica s povzetkom. Vzorec: "LIVE 15 m x 1,8 m
+   · 9 polj · 10 stebrov" + CTA. Mobilna razlicica ze obstaja; tu je namizna,
+   da stranka ves cas vidi, kaj sestavlja, in ima gumb pri roki. */
+.cp-deskbar { display: none; }
+@media (min-width: 721px) {
+  .cp-deskbar {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 1200;
+    align-items: center; justify-content: space-between; gap: 16px;
+    padding: 9px 20px; background: rgba(255,255,255,.96);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    border-top: 1px solid #e2e8f0; box-shadow: 0 -4px 18px rgba(15,23,42,.07);
+  }
+  /* Da vrstica ne prekrije vsebine na dnu strani. */
+  body:has(.cp-deskbar) .cp-body { padding-bottom: 64px; }
+  .cp-deskbar-meta { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #4a453d; flex-wrap: wrap; min-width: 0; }
+  .cp-deskbar-meta b { color: var(--cedra); font-size: 13.5px; }
+  .cp-deskbar-dot { width: 7px; height: 7px; border-radius: 50%; background: #2f9e44; box-shadow: 0 0 0 3px rgba(47,158,68,.16); flex: 0 0 auto; }
+  .cp-deskbar-sep { color: #c9c2b8; }
+  .cp-deskbar-actions { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
+  .cp-deskbar-step { font-size: 11.5px; color: #8a837a; white-space: nowrap; }
+  .cp-deskbar .btn { white-space: nowrap; }
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  .cp-deskbar-meta { font-size: 11.5px; gap: 6px; }
+  .cp-deskbar-meta b { font-size: 12.5px; }
+}
+@media print { .cp-deskbar { display: none !important; } }
+
 @media (max-width: 700px){
   .cp-mobile-sticky-config{display:flex !important;position:fixed;left:0;right:0;bottom:0;z-index:1200;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-top:1px solid #e2e8f0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));gap:10px;align-items:center;justify-content:space-between;box-shadow:0 -4px 16px rgba(15,23,42,.06)}
   .cp-mobile-sticky-config .cp-mobile-sticky-meta{min-width:0}
