@@ -867,6 +867,18 @@ To je **nesprejemljivo** za lastniški produkt. **GPL koda ne sme vstopiti v Rok
 - **Zahtevnost:** **SREDNJA–VISOKA**.
 - **Korist:** **visoka** (verodostojnost, CNC).
 
+- **REŠENO, MINIMALNA RAZLIČICA (2026-12-12).** `js/prism3d.js` + `js/export.js` + `js/model3d.js`.
+  - **Dejanska napaka:** vsak element se je v GLB izvažal kot **enotna kocka**, skalirana na `L × W × H`. Profil z dejanskim prerezom (ročaj z utorom 53×30) se v 3D ni videl — utor je izginil.
+  - **Pristop:** prerez (`{w, h, holes[]}`) → pravokotniki → prizma z ekstruzijo po dolžini. Zunanji obris minus luknja se razdeli na **do 4 trakove** (levo/desno/spodaj/zgoraj), kar je natanko pravilno in brez prekrivanj; če se luknja dotika roba, pripadajoči trak izpade.
+  - **POMEMBNO — prerez je NEOBVEZEN:** v Roksalu ima **1 od 40 profilov** vpisan prerez (ročaj). Podatkov **ne izmišljujemo** — kjer prereza ni, izvoz ostane pri kocki. Novo polje `element.section` se prenese iz profila prek `elBox()`.
+  - **Izmerjeno:** ročaj 92×45 z utorom 53×30 → ploščina iz pravokotnikov **2550 mm²** = `sectionArea()` natanko; volumen pri L = 3000 mm = **0,0076 dm³** = ploščina × L.
+  - **Uradni `gltf-validator` (2.0.0-dev.3.10):** GLB z 0 napak in 0 opozoril v vseh scenarijih (samo kocke 1 744 B; ročaj + deska 4 584 B; tri prizme + rotacija 8 776 B; 200 elementov 302 176 B). Validator je bil nameščen **začasno** (`--no-save`) in **ni** odvisnost projekta.
+  - **Napaka, ki jo je validator ujel:** `MESH_PRIMITIVE_POSITION_ACCESSOR_WITHOUT_BOUNDS` — POSITION accessor mora imeti `min`/`max`. Brez validacije bi to šlo v produkcijo.
+  - **POMEMBNA ODKRITA NAPAKA IZ `main` (ne iz te točke):** gumb **GLB izvoz je bil ves čas pokvarjen** — koda je klicala `exportGLB().then(...)`, funkcija pa je sinhrona in vrne število, ne obljube → `Xn(...).then is not a function`. Popravljeno; po popravku izvoz vrne **99 KB / 760 elementov** brez napak. To je bilo prisotno že v commitu `1ed550a`.
+  - **Omejitev (zavestna):** prerez je sestavljen iz **pravokotnikov**. Poljubni poligon (romb, krog) ta različica ne podpira — vrne kocko. Za Roksalove WPC profile to zadošča; nadgradnja je P2-1 (triangulacija z luknjami).
+  - **Še ni narejeno:** poševni rezi (rez z ravnino), ekstruzija po krivi poti, STEP `ADVANCED_BREP`. To ostaja odprto za polno različico P1-2.
+  - **`test/prerez3d.mjs`** (44 kontrol): prerez → pravokotniki, volumen, izbira prereza (1 mm toleranca), GLB struktura (bufferView poravnava, accessorji, min/max), elementi brez prereza ostanejo kocka.
+
 #### P1-3 · Pravo preverjanje kolizij (ne AABB)
 
 - **Trenutno (DEJSTVO):** `js/model3d.js:77` `buildConnections(tol=45)` — **ni** kolizij, je iskanje sosedov; AABB ne upošteva rotacije.

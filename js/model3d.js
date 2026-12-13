@@ -57,6 +57,10 @@ export function elBox(o) {
     tag: '', pieceNo: 0,
     role: o.role || 'drugo',
     region: o.region || 0,
+    // Dejanski prerez profila (ce je znan). Neobvezno: 39 od 40 profilov
+    // v Roksalu prereza nima, zato izvoz ostane pri kocki. Prenese se, da
+    // 3D izvoz lahko izrise utore in luknje (P1-2).
+    section: o.section || (o.profileId ? (profileById(o.profileId) || {}).section || null : null),
   };
 }
 
