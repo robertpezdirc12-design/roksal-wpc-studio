@@ -3,6 +3,24 @@
 import { JSDOM } from 'jsdom';
 import { readFileSync } from 'fs';
 
+// Prebere dejanske dimenzije WebP datoteke iz glave (VP8 / VP8L / VP8X) — brez zunanjih knjižnic.
+function webpSize(path) {
+  const d = readFileSync(path);
+  if (d.toString('ascii', 0, 4) !== 'RIFF' || d.toString('ascii', 8, 12) !== 'WEBP') return { w: 0, h: 0 };
+  const chunk = d.toString('ascii', 12, 16);
+  if (chunk === 'VP8 ') {
+    return { w: d.readUInt16LE(26) & 0x3fff, h: d.readUInt16LE(28) & 0x3fff };
+  }
+  if (chunk === 'VP8L') {
+    const b = d.readUInt32LE(21);
+    return { w: (b & 0x3fff) + 1, h: ((b >> 14) & 0x3fff) + 1 };
+  }
+  if (chunk === 'VP8X') {
+    return { w: d.readUIntLE(24, 3) + 1, h: d.readUIntLE(27, 3) + 1 };
+  }
+  return { w: 0, h: 0 };
+}
+
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const dom = new JSDOM(html, { url: 'http://localhost/', pretendToBeVisual: true });
 global.window = dom.window;
@@ -1995,12 +2013,25 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   ok(/aria-label="E-novice"/.test(homeNow) && host.querySelector('#cp-newsletter-form'),
     'e-novice: obrazec je v svoji sekciji');
 
-  // --- (7) White: znana omejitev, dokumentirana (fotografija drugačnega tipa) ---
+  // --- (7) White: lastna paleta POLNE DESKE-100 (8 barv), fotografija usklajena s studijskimi posnetki ---
   const stateSrc = readFileSync('js/state.js', 'utf8');
   ok(/id: 'white'[\s\S]{0,220}fenceOnly: true/.test(stateSrc),
     'White: odtenek je označen kot fenceOnly (samo pokončna POLNA DESKA-100)');
+  ok(/id: 'white'[\s\S]{0,260}profiles: \['wc-polna-100'\]/.test(stateSrc),
+    'White: na voljo izključno za profil wc-polna-100');
   ok(/profileThumbPhoto/.test(portalsSrc) && /klasikColors/.test(portalsSrc),
-    'profil: sličica profila uporabi fotografijo odtenka (znana omejitev dokumentirana)');
+    'profil: sličica profila uporabi fotografijo odtenka, ko profil ustreza');
+  // White ne sodi med barve terasnega KLASIK profila (paleta terase ima 7 barv).
+  ok(!/klasikColors = new Set\([^)]*'white'/.test(portalsSrc),
+    'profil: White ni v seznamu barv terasnega KLASIK profila');
+  // Vseh 8 fotografij odtenkov mora biti enakega formata kot studijski posnetki.
+  const photoSizes = ['amazon-wood', 'ash-wood', 'burma-teak', 'golden-teak', 'oak-wood', 'rustic-oak', 'rustic-walnut', 'white']
+    .map((id) => webpSize(`docs/photos/odtenki/${id}.webp`));
+  ok(photoSizes.every((d) => d.w === 720 && d.h === 389),
+    `odtenki: vseh 8 fotografij je 720x389 (${photoSizes.map((d) => `${d.w}x${d.h}`).join(', ')})`);
+  // Besedilo alt mora biti pošteno glede profila (polna deska nima komor).
+  ok(/fenceOnly \? 'polna deska-100, prerez brez komor' : 'terasna deska, prerez s komorami'/.test(portalsSrc),
+    'odtenki: alt opis loči polno desko (brez komor) od terasne (s komorami)');
   // Nadomestna slika profila mora delovati tudi pod CSP (brez inline onerror).
   ok(!/onerror=/.test(portalsSrc), 'profil: brez inline onerror (CSP script-src self ga blokira)');
   ok(/data-cp-prof-photo/.test(portalsSrc) && /showFallback/.test(portalsSrc),
