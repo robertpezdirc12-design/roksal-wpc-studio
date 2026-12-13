@@ -23,6 +23,8 @@ Roksalov CAD **ni** poenostavljena risalna aplikacija — je zrel, dobro testira
 
 **STANJE IZVEDBE (2026-12-12).** Vse tri samostojne implementacije so **narejene in izmerjene**: (1) pravi 2D prerez + robustne boolean operacije (`@flatten-js`, MIT), (2) prizmatično 3D telo z vbočitvami (utor ročaja), (3) reševalnik omejitev po vzoru PlaneGCS (lastna LM implementacija, brez LGPL). Poleg tega: **pravi B-Rep STEP** (`MANIFOLD_SOLID_BREP`, preverjen v OpenCASCADE), **CNC konture razreza** (DXF/SVG, preverjene z ezdxf) in **FAZA 7 — analitično preverjanje** (71 kontrol, 0 odstopanj), ki je med izvajanjem ujelo **resnično napako: obrnjene trikotnike** (8 od 12 pri kocki), zdaj odpravljeno.
 
+**Licenčna disciplina je od 2026-12-13 strojno preverjena** (`test/licence.mjs`, 39 kontrol v `npm run check`): prebere `package.json` in `node_modules/*/package.json` vsake odvisnosti. V produkcijo sme le permisivna licenca, v razvoju je dovoljen tudi šibki copyleft (MPL-2.0 pri `@axe-core/puppeteer`, ki ni v bundlu in ni v CI), GPL/LGPL/AGPL pa nikjer. Preverjeno, da test res pade (simulirana GPL-3.0 v produkciji in LGPL-2.1 v razvoju sta bili ujeti).
+
 **Kaj ostaja odprto — pošteno:** (a) **G-koda**, ker zahteva podatke o stroju (format, premer orodja, tolerance) — brez njih bi bili parametri izmišljeni; (b) **katalog prerezov** za vseh 40 profilov — a to **ni ovira**, ker ročni vnos prereza obstaja in deluje (Pisarna → Cenik → »Oblika prereza«); (c) **MOŽNOST D** (AI-agent + FreeCAD), označena kot prihodnja nadgradnja in **nepreverjena**. Zunanji CAD ostane **samo referenca**, nikoli produkcijska odvisnost.
 
 ---
