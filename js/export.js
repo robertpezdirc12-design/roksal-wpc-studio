@@ -4,6 +4,7 @@
 import { uid, round } from './geometry.js';
 import { state, activeView, addEntities, commit } from './state.js';
 import { MATERIALS } from './model3d.js';
+import { prismMesh } from './prism3d.js';
 import { computeBOM, computeCut } from './output.js';
 import { computeOffer } from './pisarna.js';
 
@@ -649,18 +650,57 @@ export function buildGLTF() {
     if (!matIdx.has(key)) { matIdx.set(key, mats.length); mats.push(col); }
     return matIdx.get(key);
   };
-  const nodes = els.map((e, i) => {
+  // Elementi z ZNANIM prerezom dobijo lastno mrezo (prizma z utori), ostali
+  // ostanejo pri enotni kocki. Prerez je neobvezen podatek - 39 od 40
+  // profilov ga nima, zato je kocka privzeto in pravilno.
+  const extraMeshes = [];
+  const extraBinParts = [];
+  const nodeOf = (e, i) => {
     const q = eulerQuatZYX(e.rot);
-    return {
+    const base = {
       name: e.name || ('element-' + i),
-      mesh: matOf(e.material),
       // glTF spec: 1 enota = 1 meter → naš model je v mm (× 0.001);
       // model je Z-up, spec pa Y-up → korenski vozel zasuka −90° okoli X
       translation: [e.pos.x * 0.001, e.pos.y * 0.001, e.pos.z * 0.001],
       rotation: q,
-      scale: [e.L * 0.001, e.W * 0.001, e.H * 0.001],
     };
-  });
+    const pm = e.section ? prismMesh(e.section, e.L) : null;
+    if (!pm) {
+      return { ...base, mesh: matOf(e.material), scale: [e.L * 0.001, e.W * 0.001, e.H * 0.001] };
+    }
+    // lastna mreza: geometrija je v mm, zato skala 0.001 (brez skale L/W/H)
+    const posF = new Float32Array(pm.positions.length);
+    for (let k = 0; k < pm.positions.length; k++) posF[k] = pm.positions[k] * 0.001;
+    const nrmF = new Float32Array(pm.normals);
+    const idxF = new Uint32Array(pm.indices);
+    const posB = new Uint8Array(posF.buffer);
+    const nrmB = new Uint8Array(nrmF.buffer);
+    const idxB = new Uint8Array(idxF.buffer);
+    // poravnaj na 4 bajte (glTF zahteva)
+    const pad = (b) => (b.length % 4 ? b.slice(0, b.length) : b);
+    const baseOff = extraBinParts.reduce((s2, b) => s2 + b.length, 0);
+    extraBinParts.push(...[pad(posB), pad(nrmB), pad(idxB)]);
+    const mi = extraMeshes.length;
+    // glTF ZAHTEVA min/max za POSITION accessor (validator: MESH_PRIMITIVE_
+    // POSITION_ACCESSOR_WITHOUT_BOUNDS). Izracunamo iz geometrije.
+    const minB = [Infinity, Infinity, Infinity], maxB = [-Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < posF.length; k += 3) {
+      for (let c2 = 0; c2 < 3; c2++) {
+        const v = posF[k + c2];
+        if (v < minB[c2]) minB[c2] = v;
+        if (v > maxB[c2]) maxB[c2] = v;
+      }
+    }
+    extraMeshes.push({
+      name: (e.name || 'prism') + '-mesh',
+      material: matOf(e.material),
+      posOff: baseOff, nrmOff: baseOff + posB.length, idxOff: baseOff + posB.length + nrmB.length,
+      vcount: pm.positions.length / 3, icount: pm.indices.length,
+      min: minB, max: maxB,
+    });
+    return { ...base, mesh: null, prismMeshIdx: mi, scale: [1, 1, 1] };
+  };
+  const nodes = els.map((e, i) => nodeOf(e, i));
   const childIdx = nodes.map((_, i) => i);
   nodes.push({ name: 'root-z-up-to-y-up', rotation: [-Math.SQRT1_2, 0, 0, Math.SQRT1_2], children: childIdx });
   const rootIdx = nodes.length - 1;
@@ -670,32 +710,62 @@ export function buildGLTF() {
   const nrmB = push(N, Float32Array);
   const idxB = push(I, Uint16Array);
   const acc = (buf, type, count, extra) => ({ bufferView: buf, componentType: type, count, ...extra });
+  // Osnovna kocka: bufferView 0/1/2, accessors 0/1/2. Vsaka prizma doda 3 bufferView in 3 accessor.
+  const bufferViews = [
+    { buffer: 0, byteOffset: 0, byteLength: posB.length, target: 34962 },
+    { buffer: 0, byteOffset: posB.length, byteLength: nrmB.length, target: 34962 },
+    { buffer: 0, byteOffset: posB.length + nrmB.length, byteLength: idxB.length, target: 34963 },
+  ];
+  const accessors = [
+    { ...acc(0, 5126, 24), type: 'VEC3', min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] },
+    { bufferView: 1, componentType: 5126, count: 24, type: 'VEC3' },
+    { bufferView: 2, componentType: 5123, count: I.length, type: 'SCALAR' },
+  ];
+  const meshes = mats.map((col, mi) => ({
+    name: 'material-' + mi,
+    primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, material: mi }],
+  }));
+  // Prizme: vsaka dobi svoj mesh + 3 bufferView/accessor
+  let binOffset = posB.length + nrmB.length + idxB.length;
+  for (const pm of extraMeshes) {
+    const pv = bufferViews.length;
+    bufferViews.push(
+      { buffer: 0, byteOffset: binOffset, byteLength: pm.vcount * 12, target: 34962 },
+      { buffer: 0, byteOffset: binOffset + pm.vcount * 12, byteLength: pm.vcount * 12, target: 34962 },
+      { buffer: 0, byteOffset: binOffset + pm.vcount * 24, byteLength: pm.icount * 4, target: 34963 },
+    );
+    const av = accessors.length;
+    accessors.push(
+      { bufferView: pv, componentType: 5126, count: pm.vcount, type: 'VEC3', min: pm.min, max: pm.max },
+      { bufferView: pv + 1, componentType: 5126, count: pm.vcount, type: 'VEC3' },
+      { bufferView: pv + 2, componentType: 5125, count: pm.icount, type: 'SCALAR' },
+    );
+    meshes.push({
+      name: pm.name,
+      primitives: [{ attributes: { POSITION: av, NORMAL: av + 1 }, indices: av + 2, material: pm.material }],
+    });
+    binOffset += pm.vcount * 24 + pm.icount * 4;
+  }
+  // vozli s prizmo dobijo indeks mesha
+  for (const n of nodes) {
+    if (n.prismMeshIdx != null) { n.mesh = meshes.length - extraMeshes.length + n.prismMeshIdx; delete n.prismMeshIdx; }
+  }
+  const allBin = [...binParts, ...extraBinParts];
   const gltf = {
     asset: { version: '2.0', generator: 'Roksal WPC Studio' },
     scene: 0,
     scenes: [{ nodes: [rootIdx] }],
     nodes,
-    meshes: mats.map((col, mi) => ({
-      name: 'material-' + mi,
-      primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, material: mi }],
-    })),
+    meshes,
     materials: mats.map((col, mi) => ({
       name: 'mat-' + mi,
       pbrMetallicRoughness: { baseColorFactor: col, metallicFactor: 0.1, roughnessFactor: 0.8 },
     })),
-    accessors: [
-      { ...acc(0, 5126, 24), type: 'VEC3', min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] },
-      { bufferView: 1, componentType: 5126, count: 24, type: 'VEC3' },
-      { bufferView: 2, componentType: 5123, count: I.length, type: 'SCALAR' },
-    ],
-    bufferViews: [
-      { buffer: 0, byteOffset: 0, byteLength: posB.length, target: 34962 },
-      { buffer: 0, byteOffset: posB.length, byteLength: nrmB.length, target: 34962 },
-      { buffer: 0, byteOffset: posB.length + nrmB.length, byteLength: idxB.length, target: 34963 },
-    ],
-    buffers: [{ byteLength: posB.length + nrmB.length + idxB.length }],
+    accessors,
+    bufferViews,
+    buffers: [{ byteLength: binOffset }],
   };
-  return { gltf, bin: (() => { const t = new Uint8Array(binParts.reduce((s, b) => s + b.length, 0)); let o = 0; for (const b of binParts) { t.set(b, o); o += b.length; } return t; })() };
+  return { gltf, bin: (() => { const t = new Uint8Array(allBin.reduce((s, b) => s + b.length, 0)); let o = 0; for (const b of allBin) { t.set(b, o); o += b.length; } return t; })() };
 }
 
 export function exportGLB() {
@@ -1075,13 +1145,18 @@ export function initExport() {
   };
   for (const [id, fn] of Object.entries(acts)) el(id)?.addEventListener('click', fn);
   el('ex-glb')?.addEventListener('click', () => {
-    exportGLB().then((n) => {
+    // POZOR: exportGLB() je SINHRONA in vrne stevilo elementov, ne obljube.
+    // Prej je klic uporabljal .then(), kar je vrglo "Xn(...).then is not a
+    // function" in gumb GLB ni nikoli izvozil (napaka je bila prisotna ze
+    // v main, najdena pri preverjanju prereza v 3D).
+    try {
+      const n = exportGLB();
       const t = el('toast');
       if (t) { t.textContent = `GLB izvožen: ${n} elementov (odpri v brskalniku, Blender, model-viewer)`; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3400); }
-    }).catch(() => {
+    } catch (e) {
       const t = el('toast');
       if (t) { t.textContent = 'Izvoz GLB ni uspel'; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3000); }
-    });
+    }
   });
   el('ex-xlsx')?.addEventListener('click', () => {
     exportXLSX();
