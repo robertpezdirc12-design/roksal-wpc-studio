@@ -2074,9 +2074,9 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
 
   // --- (6b) Telefon po vrsti izdelka: Roksal ima dve stevilki (020 terase, 030 ograje/fasade) ---
   ok(/CP_PHONE_DECK[\s\S]{0,120}064 123 020/.test(portalsSrc) && /CP_PHONE_FENCE[\s\S]{0,120}064 123 030/.test(portalsSrc),
-    'telefon: definirani sta obe uradni stevilki (020 terase, 030 ograje/fasade)');
+    'telefon: definirane so vse tri uradne stevilke (020 terase, 030 ograje, 969 fasade)');
   ok(/function cpPhoneForCategory/.test(portalsSrc) && /catId === 'deck' \|\| catId === 'soffit'/.test(portalsSrc),
-    'telefon: terasa in napusc -> 020, ostale konstrukcije -> 030');
+    'telefon: terasa in napusc -> 020, ograje/pregrade -> 030, fasada -> 969');
   // Glava mora kazati natanko eno stevilko (dve sta podrli poravnavo z zavihki pod 900 px).
   ok(/function cpPhoneHeaderHTML\(\)[\s\S]{0,700}?return `<a href="tel:\$\{p\.tel\}"/.test(portalsSrc),
     'telefon: glava izrise eno, kontekstno stevilko');
@@ -2085,11 +2085,22 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     'telefon: v glavi ni vec trdo zapisanega 064 123 020');
   ok(/renderStairsInquiryHTML[\s\S]{0,1400}?tel:\+38664123030/.test(portalsSrc),
     'telefon: stran stopnic napoti na 030 (ograje/fasade)');
-  // Obe stevilki morata biti vidni tam, kjer izdelek se ni izbran.
-  ok(/cp-lp-cta__tel--deck[\s\S]{0,220}cp-lp-cta__tel--fence/.test(portalsSrc),
-    'telefon: CTA na domaci strani ponudi obe stevilki z oznako');
-  ok(/Terase[^<]{0,40}064 123 020/.test(portalsSrc) && /Ograje in fasade[^<]{0,40}064 123 030/.test(portalsSrc),
-    'telefon: obe stevilki imata jasno oznako, kdaj klicati katero');
+  // Vse tri stevilke morajo biti vidne tam, kjer izdelek se ni izbran.
+  // Vir: roksal.com/o-nas navaja TRI locene stevilke - terase 020, ograje 030,
+  // fasade 969. Prej je koda fasade vodila na 030 ("ograje in fasade"), zato je
+  // stranka s fasado klicala svetovalca za ograje. Test zdaj zahteva vse tri.
+  ok(/cp-lp-cta__tel--deck[\s\S]{0,300}cp-lp-cta__tel--fence/.test(portalsSrc),
+    'telefon: CTA na domaci strani ponudi obe glavni stevilki z oznako');
+  ok(/Terase[^<]{0,40}064 123 020/.test(portalsSrc) && /Ograje[^<]{0,40}064 123 030/.test(portalsSrc),
+    'telefon: terase in ograje imata loceno, jasno oznako');
+  ok(/Fasade[^<]{0,40}064 120 969/.test(portalsSrc),
+    'telefon: fasade imajo SVOJO stevilko 064 120 969 (ne 030)');
+  ok(!/Ograje in fasade[^<]{0,40}064 123 030/.test(portalsSrc),
+    'telefon: ni vec napacne oznake "Ograje in fasade -> 030"');
+  ok(/const CP_PHONE_FACADE = \{ number: '064 120 969', tel: '\+38664120969'/.test(portalsSrc),
+    'telefon: fasade so vezane na 064 120 969 tudi v kodi, ne le v besedilu');
+  ok(/cpPhoneForCategory[\s\S]{0,200}facade[\s\S]{0,80}CP_PHONE_FACADE/.test(portalsSrc),
+    'telefon: fasada res poklice 969 (cpPhoneForCategory)');
 
   // --- (6) FAQ in e-novice imata obliko in sta ločeni ---
   ok(/\.cp-faq details \{/.test(appCss) && /\.cp-faq summary \{/.test(appCss),
@@ -2134,6 +2145,113 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   ok(/data-cp-prof-photo/.test(portalsSrc) && /showFallback/.test(portalsSrc),
     'profil: nadomestni SVG se prikaže prek poslušalca "error" (prej ga CSP ni pustil)');
 }
+
+  // --- (7) Popravki iz pregleda javne strani (390x844 in 1440x900), 2026-12-13 ---
+  console.log('\n7) Javna stran: presledek pri kontaktih, pogojni preload, prazno stanje');
+  {
+    const appCss = readFileSync('css/app.css', 'utf8');
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    // Presledek za dvopičjem: `display:inline-flex` na <span> je odrezal presledek,
+    // zato je bilo videti "Terase:064 123 020". Span mora biti navaden inline.
+    ok(/\.cp-contact-strip span \{ display: inline;/.test(appCss),
+      'kontakti: span v kontaktnem traku je inline (ne inline-flex) in ne odreže presledka');
+    ok(/\.cp-contact-strip span > a \{ margin-left: 4px; \}/.test(appCss),
+      'kontakti: razmik pred številko je zagotovljen z margin-left');
+    // <a> mora ostati inline-flex zaradi min-height 24 px (WCAG 2.2 SC 2.5.8).
+    ok(/\.cp-contact-strip a, \.cp-lp-outlink \{ display: inline-flex/.test(appCss),
+      'kontakti: povezava ohrani min-height 24 px (WCAG 2.2 cilj velikosti)');
+
+    // Preload hero slike mora biti pogojen na '/', sicer se na vsaki podstrani
+    // prednaloži ~200 kB slike, ki se ne uporabi.
+    const htmlSrc = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    ok(!/<link rel="preload" as="image" href="\/docs\/photos\/hero-sunrose7\.webp"/.test(htmlSrc),
+      'preload: hero slika NI več brezpogojno prednaložena v <head>');
+    ok(/location\.pathname/.test(htmlSrc) && /hero-sunrose7/.test(htmlSrc),
+      'preload: hero slika se prednaloži samo prek pogoja na pot');
+    // Ker vsi naslovi strežejo isti index.html, mora pogoj obstajati.
+    ok(/p === '\/' \|\| p === '\/index\.html'/.test(htmlSrc),
+      'preload: pogoj pokriva natanko "/" in "/index.html"');
+
+    // Prazno stanje na /ponudba: prej je pod poljem za kodo ostal prazen zaslon.
+    ok(/cp-quote-empty/.test(portalsSrc), 'ponudba: prazno stanje ima razlago postopka');
+    ok(/cp-fill-example/.test(portalsSrc), 'ponudba: prazno stanje ponudi primer kode');
+    ok(/id="cp-fill-example"/.test(portalsSrc) && /inp\.value = 'sh-8f3a2c14'/.test(portalsSrc),
+      'ponudba: gumb "Vpiši primer" samo vpiše kodo in NE kliče openQuoteByCodeOrToken');
+    ok(/\.cp-quote-empty \{/.test(appCss) && /\.cp-qe-steps \{/.test(appCss),
+      'ponudba: prazno stanje je oblikovano (prej brez CSS)');
+
+    // Odkritljivost drsenja v mobilni navigaciji: senca na robu, ki izgine na koncu.
+    ok(/cpSyncNavScrollHint/.test(portalsSrc),
+      'glava: navigacija dobi namig za drsenje (Moji projekti in Pomoč sta za robom)');
+    ok(/is-scrollable/.test(appCss) && /at-end/.test(appCss),
+      'glava: senca "še naprej" izgine, ko uporabnik pride do konca');
+    ok(/scrollWidth > nav\.clientWidth/.test(portalsSrc),
+      'glava: namig se izračuna iz dejanske širine vsebine, ne iz ugibanja');
+  }
+
+  // --- (8) Berljivost na telefonu ---
+  console.log('\n8) Telefon: velikost pisav oznak');
+  {
+    const appCss = readFileSync('css/app.css', 'utf8');
+    // 10 px je bilo na 390 px težko berljivo; pod 620 px dvignjeno na 11,5 px.
+    ok(/\.cp-lp-card__tag \{ font-size: 11\.5px/.test(appCss),
+      'pisave: oznaka kartice izdelka je na telefonu 11,5 px (bilo 10)');
+    ok(/\.cp-lp-color__family \{ font-size: 11\.5px/.test(appCss),
+      'pisave: družina odtenka (KLASIK/RUSTIK) je na telefonu 11,5 px (bilo 10)');
+    // Namizna postavitev mora ostati nespremenjena - dvig velja le pod 620 px.
+    const blok = appCss.slice(appCss.indexOf('.cp-lp-card__tag { font-size: 11.5px'));
+    ok(/@media \(max-width: 620px\)/.test(appCss.slice(0, appCss.indexOf('.cp-lp-card__tag { font-size: 11.5px'))),
+      'pisave: dvig velja samo znotraj media query za telefon');
+  }
+
+  // --- (9) Delovna postavitev z levim trakom orodij (vzorec BuildPlot3D) ---
+  console.log('\n9) Levi trak orodij: skupine, aktivno stanje, brez podvajanja');
+  {
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    const appCss = readFileSync('css/app.css', 'utf8');
+
+    ok(/function cpRenderSideRail\(cat, gIdent\)/.test(portalsSrc),
+      'trak: leva navigacija je funkcija z lastnim imenom (ne vgrajena v obrazec)');
+    // Skupine, kot jih ima vzorec: orodja / moje delo / racun.
+    ok(/cp-rail-head">Izris/.test(portalsSrc), 'trak: skupina "Izris"');
+    ok(/cp-rail-head">Moje delo/.test(portalsSrc), 'trak: skupina "Moje delo"');
+    // Vseh 7 kategorij mora imeti ikono, sicer je trak neenakomeren.
+    const zIkono = (portalsSrc.match(/icon: '<svg viewBox="0 0 24 24"/g) || []).length;
+    ok(zIkono === 7, `trak: vseh 7 kategorij ima ikono (${zIkono}/7)`);
+    // Aktivno stanje mora biti oznaceno tudi za bralnike zaslona.
+    ok(/cp-rail-item \$\{c\.id === cat\.id \? 'active' : ''\}/.test(portalsSrc)
+      || /cp-rail-item \$\{c\.id === cat\.id \? 'active' : ''\}/.test(portalsSrc.replace(/\\/g,'')),
+      'trak: aktivna postavka ima razred active');
+    ok(/aria-current="page"/.test(portalsSrc), 'trak: aktivna postavka ima aria-current="page"');
+
+    // Trak dobijo le delovni zavihki, ne promocijska domaca stran.
+    ok(/function cpIsWorkTab\(\)/.test(portalsSrc), 'trak: obstaja seznam delovnih zavihkov');
+    ok(/\['config', 'stairs', 'quote', 'my'\]\.includes\(_cpState\.tab\)/.test(portalsSrc),
+      'trak: delovni zavihki so config, stairs, quote, my (domov ne)');
+
+    // Bistveno: ko je trak viden, izbira vrste konstrukcije v obrazcu NE sme
+    // biti prikazana dvakrat (porocilo pregleda je to izricno omenjalo).
+    ok(/\.cp-body--work \.cp-cats-block \{ display: none; \}/.test(appCss),
+      'trak: podvojen blok vrste konstrukcije se skrije, ko je trak viden');
+    ok(/@media \(min-width: 721px\)/.test(appCss),
+      'trak: skrivanje velja le na namizju, na telefonu blok ostane');
+
+    // Postavitev: 208px trak, sticky, in umik pod 720px.
+    ok(/grid-template-columns: 208px minmax\(0, 1fr\)/.test(appCss),
+      'trak: namizna postavitev je 208px + preostanek');
+    ok(/\.cp-rail \{\s*position: sticky/.test(appCss), 'trak: ostane viden ob drsenju (sticky)');
+    ok(/@media \(max-width: 720px\)[\s\S]{0,200}\.cp-rail \{/.test(appCss),
+      'trak: pod 720px se umakne v vodoravno vrstico');
+    ok(/@media \(max-width: 1100px\)[\s\S]{0,300}\.cp-rail-label, \.cp-rail-head, \.cp-rail-user \{ display: none; \}/.test(appCss),
+      'trak: med 720 in 1100px se skrci na ikone');
+
+    // Stepper se v ožjem obrazcu ne sme lomiti.
+    ok(/\.cp-body--work \.cp-stepper-btn \{ padding: 8px 8px/.test(appCss),
+      'stepper: v delovni postavitvi ima manjsi odmerek (prej se je rezal)');
+    ok(/\.cp-body--work \.cp-step-full \{ display: none; \}/.test(appCss)
+      && /\.cp-body--work \.cp-step-short \{ display: inline; \}/.test(appCss),
+      'stepper: v delovni postavitvi velja kratka oznaka');
+  }
 
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);
