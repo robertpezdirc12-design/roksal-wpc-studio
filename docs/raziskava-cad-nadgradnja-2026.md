@@ -856,6 +856,17 @@ To je **nesprejemljivo** za lastniški produkt. **GPL koda ne sme vstopiti v Rok
 - **Zahtevnost:** **VISOKA**.
 - **Korist:** **visoka** (uporabniška izkušnja).
 
+- **REŠENO (2026-12-12).** `js/constraints.js` — **lastna implementacija**, brez zunanjih knjižnic in brez kopiranja PlaneGCS (LGPL).
+  - **Metoda:** Gauss-Newton z **Levenberg-Marquardt dušenjem** (λ se ob neuspehu ×4, ob uspehu ÷3), **gosta Cholesky faktorizacija** `A = L·Lᵀ` za korak `(JᵀJ + λI)·δ = −Jᵀr`, **numerični Jacobian** s centralno diferenco (korak `max(1e-6, |x|·1e-8)`). Če Cholesky odpove (matrika ni pozitivno definitna), se λ poveča — standardni LM pristop.
+  - **DOF:** `DOF = št. spremenljivk − rang(J)`. Rang se računa z Gauss-Jordan s stolpičnim pivotiranjem in **relativno** toleranco (glede na največji element matrike), ne absolutno.
+  - **Statusi:** `določen` (DOF 0), `podomejen` (DOF > 0), `konflikt` (rezidual omejitev ostane velik). Redundantne omejitve se zaznajo tako, da se vsaka omejitev odstrani in preveri, ali rang pade.
+  - **Omejitve:** `distance`, `horizontal`, `vertical`, `coincident`, `fixPoint`/`fixX`/`fixY`, `angle`, `parallel`, `perpendicular`, `equalLength`, `custom` (uporabniška funkcija residualov).
+  - **Izmerjeno:** trikotnik 3-4-5 z zaklepom A.xy in B.y → **DOF 0**, točke (0,0), (3000,0), (0,4000), rezidual **< 1e-6**; brez zaklepa smeri → **DOF 1** (zrcaljenje), kar je pravilno; pravokotnik 5000×3000 → DOF 0; protislovje (dve razdalji med istima točkama) → **konflikt z rezidualom točno 500** = kompromis med 1000 in 2000; reševanje pri merah 10 mm in 50 000 mm deluje.
+  - **Praktična uporaba:** `solveRectLength(širina, površinaM2)` — naročnik poda želeno površino, reševalnik poišče dolžino. Izmerjeno: 4000 mm + 20 m² → **5000 mm**; 3000 mm + 18 m² → **6000 mm**.
+  - **Popravljena napaka med delom:** brez omejitev je solver vračal DOF 0 (napačno — nič ni določeno); zdaj vrne `DOF = št. spremenljivk`.
+  - **`test/omejitve.mjs`** (67 kontrol): Cholesky (L·Lᵀ = A, reševanje, indefinitna → null), rang matrike, trikotnik (podomejen in določen), konflikt, pravokotnik, koti, vzporednost, enake dolžine, sovpadanje, robustnost (mere 10 mm in 50 m, podvojene omejitve, redundantnost), praktični zaklep površine.
+  - **Še ni narejeno:** povezava v `deck.js`/`wpcfence.js` (zaklepki v UI). Reševalnik je samostojen modul; vgradnja v obrazce ostaja odprta.
+
 #### P1-2 · Prizmatično 3D telo (prerez + pot)
 
 - **Trenutno (DEJSTVO):** `elBox()` — AABB + Euler.
