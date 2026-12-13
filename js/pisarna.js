@@ -4,6 +4,7 @@
 // projektantski modul se odpre znotraj njega in vanj vrača potrjene rezultate.
 import { round } from './geometry.js';
 import { state, profileById, commit, bus, importJSON } from './state.js';
+import { initSectionTools, renderSectionCheck } from './prerez.js';
 import { computeBOM, computeCut, estimateGenPrice } from './output.js';
 export { estimateGenPrice };
 import { downloadCSV, toast } from './measure.js';
@@ -1024,6 +1025,10 @@ export function initPisarna() {
     state.order = { number: 'NR-' + new Date().getFullYear() + '-001', customer: '', object: '', productType: 'WPC ograja', date: new Date().toISOString().slice(0, 10), status: 'v pripravi', confirmed: {}, offer: { status: 'ni izdelana' }, procurement: { status: 'ni izdelan' }, workshop: 'ni začeto', assembly: 'ni začeta' };
   }
   renderPisarna();
+  // Pregled prerezov: kateri profili imajo obliko prereza in ali se ujema z maso.
+  // Profili brez podatka dobijo rocni vnos na mestu (isti cenik, brez drugega obrazca).
+  initSectionTools('pregled-prerezov');
+  bus.on('catalog-change', () => renderSectionCheck('pregled-prerezov'));
   // Ko je zavihek Pisarna odprt ob nalaganju (npr. /osebje), se vsebina izriše šele ob prikazu,
   // sicer ostane seznam delovnih nalogov prazen do naslednje spremembe.
   const officeTab = el('tab-office');

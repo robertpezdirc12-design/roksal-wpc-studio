@@ -6,10 +6,36 @@
 //   3) pove, ali se prerez in masa (kg/m) ujemata.
 // Kontrola je bistvena: ce se ne ujemata, je eden od podatkov napacen in
 // tega ni mogoce ugotoviti brez pravega prereza.
-import { PROFILES, profileById, sectionCheck, sectionArea, normalizeSection, sectionDensityRange } from '../js/state.js';
+import {
+  PROFILES, profileById, sectionCheck, sectionArea, normalizeSection, sectionDensityRange,
+  loadCatalogOverrides, applyCatalogData, bus,
+} from '../js/state.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function toast(msg) {
+  const t = el('toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), 3600);
+}
+
+// Shrani prerez v cenik enako kot cenik sam (isti zapis v localStorage + applyCatalogData),
+// le da ne uvvazamo catalog.js -> prerez.js ostane brez krozne odvisnosti.
+function saveSection(pid, section) {
+  const store = loadCatalogOverrides() || { overrides: {}, custom: [] };
+  if (!store.overrides) store.overrides = {};
+  if (!Array.isArray(store.custom)) store.custom = [];
+  const cIdx = store.custom.findIndex(c => c.id === pid);
+  const patch = { section: section || null };
+  if (cIdx >= 0) Object.assign(store.custom[cIdx], patch);
+  else store.overrides[pid] = Object.assign({}, store.overrides[pid] || {}, patch);
+  applyCatalogData(store, true);
+  if (typeof bus !== 'undefined' && bus?.emit) bus.emit('catalog-change');
+}
 
 export function sectionAudit() {
   const rows = [];
@@ -112,7 +138,9 @@ export function renderSectionCheck(hostId = 'pregled-prerezov') {
         : '<span class="pill warn">brez prereza</span>');
     html += `<tr>
       <td>${esc(r.name)}<div class="muted"><code>${esc(r.id)}</code></div></td>
-      <td>${r.hasSection ? `<code>${esc(sectionToText(profileById(r.id)?.section))}</code>` : '<span class="muted">—</span>'}</td>
+      <td><input type="text" class="sec-input" data-pid="${esc(r.id)}" value="${esc(sectionToText(profileById(r.id)?.section))}"
+        placeholder="npr. 92x45; 53x30 @ 19.5,0" aria-label="Oblika prereza ${esc(r.name)}"
+        title="obroba SxV ; luknje SxV @ x,y – prazno = ni podatka" style="width:150px;box-sizing:border-box;font-size:11px;padding:2px 4px"></td>
       <td>${r.kgPerM != null ? r.kgPerM + ' kg/m' : '—'}</td>
       <td>${r.boxArea ? r.boxArea + ' mm²' : '—'}</td>
       <td>${r.sectionArea != null ? r.sectionArea + ' mm²' : '—'}</td>
@@ -142,4 +170,30 @@ export function initSectionTools(hostId = 'pregled-prerezov') {
   const host = el(hostId);
   if (!host) return;
   renderSectionCheck(hostId);
+  // Rocni vnos: vsak profil brez podatka dobi svoje polje. Prazen vnos zbrisе prerez,
+  // neveljaven vnos javi napako in pusti obstojece stanje – nikoli ne ugiba.
+  if (host.dataset.secWired === '1') return;
+  host.dataset.secWired = '1';
+  host.addEventListener('change', (ev) => {
+    const input = ev.target.closest('.sec-input');
+    if (!input) return;
+    const pid = input.dataset.pid;
+    const raw = String(input.value || '').trim();
+    let section = null;
+    if (raw) {
+      section = parseSectionText(raw);
+      if (!section) {
+        toast(`Zapis ni razumljiv: "${raw}". Uporabite npr. 92x45; 53x30 @ 19.5,0`);
+        renderSectionCheck(hostId);
+        return;
+      }
+    }
+    saveSection(pid, section);
+    const chk = sectionCheck(profileById(pid));
+    if (!raw) toast('Prerez odstranjen – profil se prikaze kot skatla (priblizek).');
+    else if (chk?.ok === true) toast(`Prerez shranjen – ujema se z maso (${chk.density} kg/dm3).`);
+    else if (chk?.ok === false) toast(`Prerez shranjen – NE ujema se z maso: ${chk.message}`);
+    else toast('Prerez shranjen. Masa ni znana, zato kontrole ni mogoce narediti.');
+    renderSectionCheck(hostId);
+  });
 }
