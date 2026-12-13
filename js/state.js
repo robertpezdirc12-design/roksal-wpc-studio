@@ -51,7 +51,11 @@ export const PROFILES = [
   { id: 'wc-podlozna-40x30', name: 'WoodCore WPC podložna letev 40×30', spec: '40×30', stock: 2200, unit: 'kos', kind: 'rail', code: 'WC-POD-4030', kgPerM: 1.48, note: 'Podkonstrukcija terase (skupna višina 55 ali 65 mm)', cena: 3.9 },
   { id: 'wc-alu-cev-6000', name: 'Alu podložna cev 40×20 (nizka terasa 45 mm)', spec: '40×20×2', stock: 6000, unit: 'kos', kind: 'rail', code: 'WC-ALU-T20', kgPerM: 0.62, note: 'Za nizko vgradno višino terase min. 45 mm', cena: 5.4 },
   { id: 'wc-zakljucna-45x55', name: 'WoodCore zaključna letev 45×55', spec: '45×55', altStocks: [4000, 2200], stock: 4000, unit: 'kos', kind: 'trim', code: 'WC-ZAK-4555', kgPerM: 1.15, note: 'Kotna obrobna letev terase WoodCore', cena: 4.6 },
-  { id: 'wc-rocaj-92x45', name: 'WoodCore ročaj ograje 92×45', spec: '92×45', stock: 5800, unit: 'kos', kind: 'rail', code: 'WC-ROC-92', kgPerM: 2.35, note: 'Zgornji pokrivni ročaj ograje (notranji utor 53×30 mm)', cena: 9.8 },
+  { id: 'wc-rocaj-92x45', name: 'WoodCore ročaj ograje 92×45', spec: '92×45', stock: 5800, unit: 'kos', kind: 'rail', code: 'WC-ROC-92', kgPerM: 2.35, note: 'Zgornji pokrivni ročaj ograje (notranji utor 53×30 mm)', cena: 9.8,
+    // Prerez je znan iz kataloga: zunanji 92x45, spodaj odprt utor 53x30.
+    // Zato je prerez 2550 mm2 (namesto 4140 pri polni skatli). Maso se vedno
+    // racuna iz kgPerM, ta prerez pa sluzi za 3D in za kontrolo smiselnosti.
+    section: { w: 92, h: 45, holes: [{ x: (92 - 53) / 2, y: 0, w: 53, h: 30 }], note: 'utor 53x30, odprt navzdol (stran 92 mm)' } },
   { id: 'wc-alu-steber-60', name: 'Alu steber prašno barvan 60×60', spec: '60×60×2', stock: 6000, unit: 'kos', kind: 'post', code: 'WC-STE-A60', kgPerM: 1.28, note: 'Prašno barvan ALU steber s prirobnico ali za vbetoniranje', cena: 14.5 },
   { id: 'wc-ojacitev-vmesna', name: 'Kovinska vmesna vertikalna ojačitev', spec: '30×15×2', stock: 6000, unit: 'kos', kind: 'rail', code: 'WC-OJA-V', kgPerM: 1.12, note: 'Proti upogibu desk pri večjem razmiku obstoječih stebrov', cena: 4.8 },
   { id: 'wc-macesen-40x60', name: 'Macesnov nosilec (moral) 40×60 (fasada / napušč)', spec: '40×60', stock: 4000, unit: 'kos', kind: 'rail', code: 'WC-MAC-4060', kgPerM: 1.35, note: 'Lesena podkonstrukcija za WoodCore Romb / Polna-100', cena: 3.4 },
@@ -94,6 +98,67 @@ export function loadCatalogOverrides() {
     return raw ? JSON.parse(raw) : null;
   } catch (e) { return null; }
 }
+// ---- PREREZ PROFILA ----
+// Zunanji obris (w x h) + luknje, v MM. Prerez NI vir mase (masa je vedno kgPerM),
+// sluzi pa za: 3D geometrijo, izracun dejanske ploscine in KONTROLO SMISELNOSTI.
+// Kontrola je bistvena: ce vpisani prerez ni skladen z maso, je eden od podatkov napacen.
+// Gostota WPC je priblizno 1,4 kg/dm3 (obmocje 1,25-1,55).
+const WPC_DENSITY = { min: 1.25, typ: 1.40, max: 1.55 };
+
+export function normalizeSection(sec) {
+  if (!sec || typeof sec !== 'object') return null;
+  const w = +sec.w, h = +sec.h;
+  if (!(w > 0) || !(h > 0)) return null;
+  // POZOR: luknje morajo lezati znotraj obrobe. Prej je bil pogoj napacen
+  // (x + o.w <= w, kjer je 'w' senca luknje namesto sirine obrobe), zato so
+  // luknje izpadle in prerez je bil preracunan kot polna skatla.
+  const holes = Array.isArray(sec.holes) ? sec.holes
+    .map(o => ({ x: +o.x || 0, y: +o.y || 0, w: +o.w || 0, h: +o.h || 0 }))
+    .filter(o => o.w > 0 && o.h > 0 && o.x >= -0.001 && o.y >= -0.001
+      && o.x + o.w <= w + 0.01 && o.y + o.h <= h + 0.01)
+    : [];
+  return { w: round(w, 2), h: round(h, 2), holes, note: sec.note ? String(sec.note) : undefined };
+}
+
+// Dejanska ploscina prereza (mm2) = obroba minus luknje.
+export function sectionArea(sec) {
+  const s = normalizeSection(sec);
+  if (!s) return null;
+  const outer = s.w * s.h;
+  const holes = s.holes.reduce((a, o) => a + o.w * o.h, 0);
+  return round(Math.max(0, outer - holes), 1);
+}
+
+// Kontrola: ali je prerez skladen z maso na meter?
+// Vrne { ok, area, boxArea, fillPct, density, expectedDensity, message }
+export function sectionCheck(profile) {
+  const sec = normalizeSection(profile && profile.section);
+  const kgM = +(profile && profile.kgPerM);
+  if (!sec) return null;
+  const area = sectionArea(sec);
+  const boxArea = round(sec.w * sec.h, 1);
+  const fillPct = boxArea > 0 ? round(100 * area / boxArea, 0) : 0;
+  if (!(kgM > 0)) return { ok: null, area, boxArea, fillPct, density: null, message: 'Masa (kg/m) ni vpisana, zato prereza ni mogoce preveriti.' };
+  // Volumen 1 m dolzine = A mm2 x 1000 mm = A x 1000 mm3 = A cm3 / 1000 ... v cm3 je to A * 1000 / 1000 = A cm3? NE:
+  // 1 cm3 = 1000 mm3, zato je V[cm3] = A[mm2] * 1000[mm] / 1000 = A ... toda A je v mm2, 1000 mm = 100 cm.
+  // Pravilno: V = A mm2 * 1000 mm = A*1000 mm3 ; /1000 = A cm3 ... preverjeno z roko:
+  // 2550 mm2 * 1000 mm = 2 550 000 mm3 = 2550 cm3. Gostota = 2,35 kg / 2,55 dm3 = 0,92 kg/dm3.
+  const volumeCm3 = (area * 1000) / 1000;              // cm3 na meter
+  const density = round((kgM * 1000) / volumeCm3, 2);  // kg -> g, deljeno z cm3 = g/cm3
+  const ok = density >= WPC_DENSITY.min && density <= WPC_DENSITY.max;
+  let message;
+  if (ok) {
+    message = `Prerez ${area} mm2 in masa ${kgM} kg/m se ujemata (gostota ${density} kg/dm3).`;
+  } else if (density > WPC_DENSITY.max) {
+    message = `Prerez ${area} mm2 je premajhen za maso ${kgM} kg/m: izpade gostota ${density} kg/dm3 (WPC je ~${WPC_DENSITY.typ}). Manjka luknja ali je obroba premajhna.`;
+  } else {
+    message = `Prerez ${area} mm2 je prevelik za maso ${kgM} kg/m: izpade gostota ${density} kg/dm3 (WPC je ~${WPC_DENSITY.typ}). Obroba je premajhna ali luknja prevelika.`;
+  }
+  return { ok, area, boxArea, fillPct, density, expectedDensity: WPC_DENSITY.typ, message };
+}
+
+export const sectionDensityRange = WPC_DENSITY;
+
 export function applyCatalogData(data, persist = true) {
   // najprej povrnemo tovarniške profile v PROFILES (ohranimo referenco polja)
   PROFILES.length = 0;
@@ -109,6 +174,9 @@ export function applyCatalogData(data, persist = true) {
       if (ov.code) p.code = String(ov.code);
       if (isFinite(+ov.kgPerM) && +ov.kgPerM >= 0) p.kgPerM = +ov.kgPerM;
       if (isFinite(+ov.kgPerPc) && +ov.kgPerPc >= 0) p.kgPerPc = +ov.kgPerPc;
+      // Prerez profila (obroba + luknje) lahko uporabnik vpise rocno.
+      if (ov.section && typeof ov.section === 'object') p.section = normalizeSection(ov.section);
+      else if (ov.section === null) delete p.section;
     }
   }
   for (const cp of custom) {
@@ -127,6 +195,7 @@ export function applyCatalogData(data, persist = true) {
     };
     if (isFinite(+cp.kgPerM) && +cp.kgPerM > 0) clean.kgPerM = +cp.kgPerM;
     if (isFinite(+cp.kgPerPc) && +cp.kgPerPc > 0) clean.kgPerPc = +cp.kgPerPc;
+    if (cp.section && typeof cp.section === 'object') clean.section = normalizeSection(cp.section);
     if (cp.note) clean.note = String(cp.note);
     if (idx >= 0) PROFILES[idx] = clean;
     else PROFILES.push(clean);
