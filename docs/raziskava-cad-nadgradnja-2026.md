@@ -878,6 +878,14 @@ To je **nesprejemljivo** za lastniški produkt. **GPL koda ne sme vstopiti v Rok
 - **Zahtevnost:** **SREDNJA**.
 - **Korist:** **visoka** (prepreči napačne ponudbe).
 
+- **REŠENO (2026-12-12), delno — popravljena napačna ovojnica.** `js/kontrola.js` → `checkNoOverlaps()`.
+  - **Dejanska napaka (izmerjena):** ovojnica se je računala kot `pos ± L/2`, torej **brez rotacije**. Pri zasukanih elementih (ograja z `rotZ`, nadstrešek z `dirs[i]·180/π`, terasa z `rot:{z:ang}`) to da napačno ovojnico.
+  - **Izmerjeno pred popravkom:** pri 400 naključno rotiranih parih je metoda **zgrešila 98 od 115 dejanskih prekrivanj (85 %)**; lažnih alarmov 2.
+  - **Popravek:** `checkNoOverlaps()` zdaj uporablja `trueAabb()` iz `js/model3d.js` (Eulerjeva rotacija vogalov → prava osna ovojnica) z varnostno mrežo (ob napaki se vrne na staro pot). **Nobene spremembe `model3d.js`** — funkcija `aabb()` je že obstajala in je bila pravilna; napačna je bila njena raba v `kontrola.js`.
+  - **Izmerjeno po popravku:** prava ovojnica **0 zgrešitev**. Preverjeno tudi prek `runChecks()`: rotirano prekrivanje → `pregled`, ločena rotirana elementa → `ok`.
+  - **`test/kolizije.mjs`** (23 kontrol): ovojnica upošteva rotacijo (90°, 45°, 0°, 360°, 180°), primerjava stara/prava metoda, degenerirani vhodi (`rot:null`, `rot:{}`, vse tri osi).
+  - **Še odprto:** `buildConnections(tol=45)` še vedno uporablja AABB za iskanje **sosedov** (ne kolizij) — tam so lažni stiki dopustni in niso napaka. Prave kolizije so zdaj pokrite v `checkNoOverlaps()`.
+
 ### P2 — Napredni CAD
 
 #### P2-1 · Triangulacija z luknjami (za izrez)

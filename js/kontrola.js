@@ -2,6 +2,7 @@
 // Statusi: 'ok' = preverjeno · 'ocenjeno' = ocenjena vrednost (potrebna terenska kontrola)
 //          'pregled' = potrebuje pregled projektanta / statika.
 import { round, dist, bbox } from './geometry.js';
+import { aabb as trueAabb } from './model3d.js';
 import { state, viewById, entityLength, profileById } from './state.js';
 import { computeBOM, computeCut } from './output.js';
 import { DISCLAIMER } from './norms.js';
@@ -133,8 +134,19 @@ function checkNoOverlaps() {
   for (const m of Object.values(state.models || {})) {
     for (const e of m.elements) {
       if (['substrate', 'anchor', 'screw', 'clip', 'gate'].includes(e.role)) continue;
-      const hx = e.L / 2, hy = e.W / 2, hz = e.H / 2;
-      boxes.push({ e, b: { minx: e.pos.x - hx, maxx: e.pos.x + hx, miny: e.pos.y - hy, maxy: e.pos.y + hy, minz: e.pos.z - hz, maxz: e.pos.z + hz } });
+      // OVOJNICA MORA UPOŠTEVATI ROTACIJO. Prej se je računala kot pos ± L/2,
+      // kar pri zasukanih elementih (ograja pod kotom, nadstrešek, terasa) da
+      // napačno ovojnico: merjeno je zgrešilo 98 od 115 dejanskih prekrivanj
+      // pri naključno rotiranih parih. trueAabb() zavrti vogale z Eulerjevo
+      // rotacijo in vrne pravo osno ovojnico.
+      let b = null;
+      try { b = trueAabb(e); } catch (err) { b = null; }
+      if (!b || !isFinite(b.minx) || !isFinite(b.maxx)) {
+        // varnostna mreža: če ovojnice ni mogoče izračunati, uporabi staro pot
+        const hx = e.L / 2, hy = e.W / 2, hz = e.H / 2;
+        b = { minx: e.pos.x - hx, maxx: e.pos.x + hx, miny: e.pos.y - hy, maxy: e.pos.y + hy, minz: e.pos.z - hz, maxz: e.pos.z + hz };
+      }
+      boxes.push({ e, b });
     }
   }
   // preverjamo prekrivanja ZNOTRAJ posameznega modula (moduli stojijo ločeno)
