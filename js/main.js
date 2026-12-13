@@ -2393,7 +2393,7 @@ function initActionGuardsAndSafety() {
   const HEAVY_IDS = [
     ...GEN_IDS,
     'doc-generate', 'doc-pdf', 'doc-offer-pack', 'doc-pdfa', 'sheet-pdf',
-    'ex-zip', 'ex-offer-pack', 'ex-xlsx', 'ex-ifc', 'ex-step', 'ex-stl', 'ex-3mf', 'ex-glb', 'ex-usdz',
+    'ex-zip', 'ex-offer-pack', 'ex-xlsx', 'ex-ifc', 'ex-step', 'ex-step-brep', 'ex-stl', 'ex-3mf', 'ex-glb', 'ex-usdz',
     'cut-run', 'ws-compare', 'ex-ai-text',
   ];
   for (const id of HEAVY_IDS) {
