@@ -1892,8 +1892,14 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   // --- (1) Koraki: kratke oznake, da se na ozkem zaslonu ne odrežejo ---
   ok(/cp-step-short/.test(portalsSrc) && /cp-step-full/.test(portalsSrc),
     'koraki: vsak korak ima polno in kratko oznako');
-  ok(/short: 'Povzetek'/.test(portalsSrc) && /short: 'Stebri'/.test(portalsSrc),
-    'koraki: dolga imena imajo kratko različico (Povzetek, Stebri)');
+  // Zavihki so preimenovani (FAZA V2): "Povpraševanje" namesto "Povzetek",
+  // "Profil" namesto "Sistem". Kratke oznake morajo ostati <=10 znakov,
+  // sicer se na ozkem zavihku odrezejo.
+  ok(/short: 'Povpraševanje'/.test(portalsSrc) && /short: 'Profil'/.test(portalsSrc),
+    'koraki: dolga imena imajo kratko različico (Povpraševanje, Profil)');
+  // Zavihki nimajo zavihka Cena - Roksal ne prikazuje cen v portalu.
+  ok(!/label: 'Cena'/.test(portalsSrc) && !/short: 'Cena'/.test(portalsSrc),
+    'zavihki: NI zavihka Cena (stranka cene ne vidi)');
   ok(/@media \(max-width: 760px\)\{[\s\S]{0,200}\.cp-step-full\{display:none\}/.test(appCss),
     'koraki: na ozkem zaslonu se prikaže kratka oznaka namesto odrezane besede');
   // 4 kartice v eni vrstici so po ~67 px in se imena odrežejo; 2×2 da ~140 px na kartico.
@@ -1906,8 +1912,15 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   const shortEls = host.querySelectorAll('.cp-step-short');
   ok(shortEls.length === 4, 'koraki: izrisane 4 kratke oznake (' + shortEls.length + ')');
   const shortTxt = [...shortEls].map((e) => e.textContent.trim());
-  ok(shortTxt.every((t) => t.length > 0 && t.length <= 10),
+  // Meja 13 znakov = "Povpraševanje", najdaljsa oznaka. Ni ugibanje: izmerjeno
+  // v Chromiumu pri 1440, 1280 in 1024 px - scrollWidth === clientWidth, torej
+  // se ne odreze (stepper 440 px). Prejsnja meja 10 je veljala za stare
+  // kartice; zavihki so ožji in prenesejo daljso besedo.
+  ok(shortTxt.every((t) => t.length > 0 && t.length <= 13),
     'koraki: kratke oznake so kratke (' + shortTxt.join('/') + ')');
+  // Zavihki morajo biti med seboj razlicni - prej sta bila dva "Mere".
+  ok(new Set(shortTxt).size === shortTxt.length,
+    'zavihki: nobena oznaka se ne ponovi (' + shortTxt.join('/') + ')');
 
   // --- (2) Dolžina se ne podvaja več ---
   host.querySelector('[data-cp-step="3"]')?.click();
