@@ -1965,6 +1965,16 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     'glava: stara mreža 2×2 (ki je lomila glavo v 3 vrste) odstranjena');
   ok(/scrollbar-width: none/.test(appCss) && /scroll-snap-type: x/.test(appCss),
     'glava: drsenje je gladko in brez vidnega drsnika');
+  // <button> ne podeduje pisave/višine vrstice -> "? Pomoč" je bil 2 px nižje in Arial.
+  const cpTabRule = (appCss.match(/\.cp-tab \{[\s\S]*?\}/) || [''])[0];
+  ok(/font-family: inherit/.test(cpTabRule),
+    'glava: .cp-tab podeduje pisavo (gumb "? Pomoč" ni več Arial)');
+  ok(/line-height: 1\.35/.test(cpTabRule) && /display: inline-flex/.test(cpTabRule),
+    'glava: .cp-tab ima enako višino vrstice in inline-flex, zato so vsi zavihki enako visoki');
+  ok(/align-items: center/.test(cpTabRule), 'glava: vsebina zavihka je navpično sredinsko poravnana');
+  const phoneRule = (appCss.match(/\.cp-top-phone \{[\s\S]*?\}/) || [''])[0];
+  ok(/padding: 7px 14px/.test(phoneRule) && /line-height: 1\.35/.test(phoneRule) && !/min-height: 36px/.test(phoneRule),
+    'glava: telefon ima enake mere kot zavihki (prej 36 vs 33,5 px)');
 
   // --- (6) FAQ in e-novice imata obliko in sta ločeni ---
   ok(/\.cp-faq details \{/.test(appCss) && /\.cp-faq summary \{/.test(appCss),

@@ -1970,7 +1970,15 @@ body.theme-dark .customer-portal { background: #0b1120; color: #f1f5f9; }
 .cp-brand b { display: block; font-size: 16px; }
 .cp-brand div span { display: block; font-size: 12px; opacity: .78; }
 .cp-nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.cp-tab { border: 1.5px solid var(--v2-line, #cbd5e1); background: var(--panel, #fff); color: inherit; border-radius: 999px; padding: 7px 14px; font-weight: 600; font-size: 13px; cursor: pointer; }
+.cp-tab {
+  border: 1.5px solid var(--v2-line, #cbd5e1); background: var(--panel, #fff); color: inherit;
+  border-radius: 999px; padding: 7px 14px; font-weight: 600; font-size: 13px; cursor: pointer;
+  /* <button> ne podeduje pisave ne višine vrstice, zato je bil "? Pomoč" 2 px nižje
+     in 4 px nižji od povezav (Arial + line-height:normal namesto system-ui + 18 px).
+     Z inline-flex so vsi zavihki enake višine, ne glede na to, ali so <a> ali <button>. */
+  font-family: inherit; line-height: 1.35; display: inline-flex;
+  align-items: center; justify-content: center; box-sizing: border-box;
+}
 body.theme-dark .cp-tab { background: #172033; border-color: #334155; }
 .cp-tab.active { background: #2563eb; border-color: #2563eb; color: #fff; }
 .cp-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; margin-top: 18px; align-items: start; }
@@ -2204,10 +2212,13 @@ body.portal-monter #tab-office {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 36px;
-  padding: 6px 13px;
+  /* Enake mere kot .cp-tab, da je glava v eni vrstici poravnana (prej 36 vs 33,5 px). */
+  min-height: 0;
+  padding: 7px 14px;
   border-radius: 999px;
   border: 1.5px solid #8b5a34;
+  box-sizing: border-box;
+  line-height: 1.35;
   /* fiksna barva (ne "inherit") – sicer jo axe/brskalnik prebere kot #17202b na prosojnem ozadju */
   background: #f7f1ec;
   color: #17202b;
