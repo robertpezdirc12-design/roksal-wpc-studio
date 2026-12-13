@@ -2266,5 +2266,37 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
       'stepper: v delovni postavitvi velja kratka oznaka');
   }
 
+  // --- (10) Drsniki za mere (FAZA V3) ---
+  console.log('\n10) Drsniki: povezava s polji, tipkovnica, oznaka');
+  {
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    const appCss = readFileSync('css/app.css', 'utf8');
+
+    ok(/function cpRangeHTML\(id, \{/.test(portalsSrc), 'drsniki: obstaja gradnik cpRangeHTML');
+    ok(/cpRangeHTML\('cp-len'/.test(portalsSrc), 'drsniki: dolzina ima drsnik');
+    ok(/cpRangeHTML\('cp-dim2'/.test(portalsSrc), 'drsniki: visina/sirina ima drsnik');
+    ok(/function cpBindRanges\(root\)/.test(portalsSrc), 'drsniki: obstaja povezava z polji');
+    // Drsnik -> polje in polje -> drsnik morata biti OBA.
+    ok(/range\.addEventListener\('input', \(\) => \{[\s\S]{0,160}field\.value = range\.value/.test(portalsSrc),
+      'drsniki: vlecenje drsnika vpise v polje');
+    ok(/field\.addEventListener\('input', sinkroniziraj\)/.test(portalsSrc),
+      'drsniki: tipkanje v polje premakne drsnik');
+    // Shift x10: brskalnik tega NE naredi sam (izmerjeno), zato mora biti svoj poslusalec.
+    ok(/if \(!ev\.shiftKey\) return;/.test(portalsSrc) && /korak \* 10/.test(portalsSrc),
+      'drsniki: Shift x10 je implementiran (brskalnik tega ne naredi sam)');
+    // tabindex=-1: tipkovnica gre najprej na polje za natancen vnos.
+    ok(/tabindex="-1"/.test(portalsSrc), 'drsniki: tabindex=-1 (polje ostane prvo za tipkovnico)');
+    // Oznaka se mora ujemati z dejanskim korakom.
+    ok(/↑↓ \$\{step\} mm · Shift ×10/.test(portalsSrc),
+      'drsniki: oznaka navaja dejanski korak, ne trde vrednosti');
+    // Vrednost izven obsega drsnika mora biti oznacena, ne tiho odrezana.
+    ok(/data-cp-out-of-range/.test(portalsSrc) && /data-cp-out-of-range/.test(appCss),
+      'drsniki: vrednost izven obsega drsnika je oznacena (ne tiho odrezana)');
+    ok(/\.cp-range-input/.test(appCss) && /\.cp-range-hint/.test(appCss),
+      'drsniki: drsnik in oznaka sta oblikovana');
+    // Dotik mora ostati navpicno drsenje strani.
+    ok(/touch-action: pan-y/.test(appCss), 'drsniki: navpicno drsenje strani ostane mogoce');
+  }
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

@@ -42,6 +42,9 @@ jobs:
             echo "::error title=E2E diagnostic::$detail"
           fi
           exit "$test_status"
+      - name: Drsniki mer (Chromium)
+        shell: bash
+        run: node test/drsniki.mjs
       - name: Shrani E2E dnevnik za diagnostiko
         if: always()
         uses: actions/upload-artifact@v4

@@ -1971,6 +1971,43 @@ body.theme-dark .wc-warranty-item { background: #161f30; border-color: #2d3a52; 
 .customer-portal { position: fixed; inset: 0; z-index: 210; background: var(--bg, #f1f5f9); color: var(--ink, #0f172a); overflow-y: auto; }
 body.theme-dark .customer-portal { background: #0b1120; color: #f1f5f9; }
 .cp-shell { max-width: 1140px; margin: 0 auto; padding: 16px 20px 40px; }
+/* ---------- Drsniki pod merilnimi polji ----------
+   Vzorec: pod poljem je drsnik, ki ga lahko vleces; tipki ↑↓ dajeta korak
+   50 mm, Shift+↑↓ pa 500 mm. Polje ostane za natancen vnos - drsnik je
+   bliznjica, ne nadomestilo. */
+.cp-range { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 4px; }
+.cp-range-input {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 22px; background: none; cursor: pointer; margin: 0;
+  touch-action: pan-y; /* navpicno drsenje strani naj ostane mogoce */
+}
+.cp-range-input::-webkit-slider-runnable-track {
+  height: 5px; border-radius: 999px; background: #e2e8f0;
+}
+body.theme-dark .cp-range-input::-webkit-slider-runnable-track { background: #334155; }
+.cp-range-input::-moz-range-track { height: 5px; border-radius: 999px; background: #e2e8f0; }
+.cp-range-input::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 18px; height: 18px; margin-top: -6.5px; border-radius: 50%;
+  background: #8b5a34; border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(15,23,42,.25);
+}
+.cp-range-input::-moz-range-thumb {
+  width: 18px; height: 18px; border-radius: 50%;
+  background: #8b5a34; border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(15,23,42,.25);
+}
+.cp-range-input.is-empty::-webkit-slider-thumb { background: #cbd5e1; }
+.cp-range-input.is-empty::-moz-range-thumb { background: #cbd5e1; }
+.cp-range-input[data-cp-out-of-range]::-webkit-slider-thumb { background: #d97706; }
+.cp-range-input[data-cp-out-of-range]::-moz-range-thumb { background: #d97706; }
+.cp-range-input:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; border-radius: 999px; }
+.cp-range-hint { font-size: 11px; color: #94a3b8; letter-spacing: .01em; }
+body.theme-dark .cp-range-hint { color: #64748b; }
+/* Ko je drsnik "prazen" (stranka se ni vnesla mere), je hint bolj viden -
+   takrat je drsnik edini namig, kako sploh zaceti. */
+.cp-range-input.is-empty + .cp-range-hint { color: #64748b; font-weight: 600; }
+
 /* ---------- Delovna postavitev z levim trakom orodij ----------
    Vzorec: orodja so v trajnem levem stolpcu, razvrscena v skupine, aktivno
    je oznaceno (pregled BuildPlot3D 2026-12-13). Postavitev in barve so

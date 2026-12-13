@@ -1961,6 +1961,30 @@ function cpValidateMeasure(input, force) {
 }
 
 // Priklopi takojšnjo validacijo na vsa merilna polja (.cp-measure) znotraj danega območja.
+// Drsnik z tipkovnico pod merilnim poljem.
+//
+// Vzorec (pregled BuildPlot3D): pod vsakim merilnim poljem je drsnik, ki ga
+// lahko vleceš, tipki ↑↓ pa premakneta za en korak, Shift+↑↓ pa za deset.
+// Koda je lastna; prevzet je princip, ne izraz.
+//
+// Zakaj to pomaga: pri tipkanju mora stranka vedeti tocno stevilko. Pri
+// drsniku zadene priblizno in vidi, kaj se zgodi z izrisom - tipkanje ostane
+// za natancno vrednost. Oboje hkrati.
+//
+// Korak: 50 mm je smiseln za WPC (deska 150x25, palice po 100 mm). Shift x10
+// = 500 mm. Vrednosti so vedno cele mm - nikoli decimalke.
+function cpRangeHTML(id, { min, max, step = 50, value = '', label = '' }) {
+  const v = Number(value);
+  const has = Number.isFinite(v) && v > 0;
+  const vrednost = has ? Math.min(max, Math.max(min, Math.round(v))) : '';
+  return `<div class="cp-range" data-cp-range-for="${id}">
+    <input type="range" id="${id}-range" class="cp-range-input" min="${min}" max="${max}" step="${step}"
+      value="${vrednost || min}" aria-label="${label || 'Drsnik'} (drsnik)" tabindex="-1"
+      ${has ? '' : 'data-cp-empty="1"'}>
+    <span class="cp-range-hint" aria-hidden="true">↑↓ ${step} mm · Shift ×10</span>
+  </div>`;
+}
+
 function cpBindMeasureInputs(scope) {
   const root = scope || document;
   root.querySelectorAll('input.cp-measure').forEach((input) => {
@@ -1976,6 +2000,65 @@ function cpBindMeasureInputs(scope) {
     };
     input.addEventListener('input', onInput);
     input.addEventListener('blur', () => cpValidateMeasure(input, true));
+  });
+  cpBindRanges(root);
+}
+
+// Povezava drsnik <-> polje, obojesmerno.
+//
+// Vzorec: drsnik in polje morata biti ISTA vrednost, ne dve. Zato:
+//  - vlecenje drsnika vpise vrednost v polje in sprozi obstojeci 'input',
+//    ki ga ze poslusa cpBindMeasureInputs (ziva predogled se osvezi sam)
+//  - tipkanje v polje premakne drsnik
+//  - ↑↓ na drsniku = en korak (50 mm), Shift+↑↓ = deset korakov (500 mm)
+//    (brskalnik to naredi sam, a le ce step ni 1 - zato step=50)
+//  - drsnik ima tabindex=-1: tipkovnica najprej pride do polja, kjer je
+//    natancen vnos; drsnik je bliznjica z misko/dotikom, ne ovira.
+function cpBindRanges(root) {
+  root.querySelectorAll('.cp-range-input').forEach((range) => {
+    const id = range.id.replace(/-range$/, '');
+    const field = root.querySelector('#' + id) || document.getElementById(id);
+    if (!field) return;
+    const min = Number(range.min) || 0;
+    const max = Number(range.max) || 0;
+    const clampR = (v) => Math.min(max, Math.max(min, Math.round(v)));
+    const sinkroniziraj = () => {
+      const v = Number(field.value);
+      const veljavna = Number.isFinite(v) && v >= min;
+      range.value = String(veljavna ? clampR(v) : min);
+      range.toggleAttribute('data-cp-out-of-range', Number.isFinite(v) && v > max);
+      range.classList.toggle('is-empty', !(Number.isFinite(v) && v > 0));
+    };
+    sinkroniziraj();
+    // Drsnik -> polje
+    range.addEventListener('input', () => {
+      field.value = range.value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      range.classList.remove('is-empty');
+    });
+    // Polje -> drsnik (input pokrije tipkanje, change pa programsko nastavljanje)
+    field.addEventListener('input', sinkroniziraj);
+    field.addEventListener('change', sinkroniziraj);
+    // Tipkovnica na drsniku.
+    //
+    // PREVERJENO, DA BRSKALNIK SAM NE DA Shift x10: izmerjeno v Chromiumu -
+    // 5000 -> ArrowUp 5050 -> Shift+ArrowUp 5100 (torej +50, ne +500).
+    // Zato Shift obravnavamo sami. Brez tega bi bila oznaka "Shift x10"
+    // laz: pisalo bi nekaj, cesar drsnik ne dela.
+    range.addEventListener('keydown', (ev) => {
+      if (!ev.shiftKey) return;
+      const korak = Number(range.step) || 50;
+      let delta = 0;
+      if (ev.key === 'ArrowUp' || ev.key === 'ArrowRight') delta = korak * 10;
+      else if (ev.key === 'ArrowDown' || ev.key === 'ArrowLeft') delta = -korak * 10;
+      else return;
+      ev.preventDefault();
+      const v = clampR(Number(range.value) + delta);
+      range.value = String(v);
+      field.value = String(v);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      range.classList.remove('is-empty');
+    });
   });
 }
 
@@ -3828,10 +3911,12 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     <div class="row" style="gap:10px;margin-top:8px;flex-wrap:wrap">
       <label class="grow" for="cp-len">${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? 'Stranica A (mm) *' : 'Dolžina (mm) *'} ${+_cpState.lengthMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.lengthMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
         <input id="cp-len" type="text" inputmode="decimal" class="cp-measure" data-label="Dolžina" required min="300" max="100000" step="100" value="${esc(_cpState.lengthMm)}" placeholder="npr. ${cat.defL} (${(cat.defL / 1000).toFixed(1).replace('.', ',')} m)" aria-describedby="cp-err-len">
+        ${cpRangeHTML('cp-len', { min: 300, max: 20000, step: 50, value: _cpState.lengthMm, label: 'Dolžina' })}
         <span class="cp-field-err" id="cp-err-len" role="alert" aria-live="polite"></span>
       </label>
       <label class="grow" for="cp-side-b"${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'}>Stranica B (mm) * ${+_cpState.sideBMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideBMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
         <input id="cp-side-b"${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'} type="text" inputmode="decimal" class="cp-measure" data-label="Stranica B" required min="300" max="100000" step="100" value="${esc(_cpState.sideBMm)}" placeholder="npr. 3600 (3,6 m)" aria-describedby="cp-err-side-b">
+        ${cpRangeHTML('cp-side-b', { min: 300, max: 20000, step: 50, value: _cpState.sideBMm, label: 'Stranica B' })}
         <span class="cp-field-err" id="cp-err-side-b" role="alert" aria-live="polite"></span>
       </label>
       <label class="grow" for="cp-side-c"${isFence && _cpState.shape === 'U' ? '' : ' hidden'}>Stranica C (mm) * ${+_cpState.sideCMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideCMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
@@ -3840,6 +3925,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       </label>
       <label class="grow cp-measure-label" for="cp-dim2"><span class="cp-measure-label-txt">${esc(cat.dim2)} * ${+_cpState.widthOrHeightMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.widthOrHeightMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}</span><button type="button" class="help-q cp-measure-help" data-help-id="measure-height-slope" aria-label="Pomoč: višina" title="Pomoč">?</button>
         <input id="cp-dim2" type="text" inputmode="decimal" class="cp-measure" data-label="${isFence ? 'Višina' : 'Širina'}" required min="300" max="50000" step="50" value="${esc(_cpState.widthOrHeightMm)}" placeholder="npr. ${cat.defW} (${(cat.defW / 1000).toFixed(1).replace('.', ',')} m)" aria-describedby="cp-err-dim2">
+        ${cpRangeHTML('cp-dim2', { min: 300, max: 12000, step: 50, value: _cpState.widthOrHeightMm, label: isFence ? 'Višina' : 'Širina' })}
         <span class="cp-field-err" id="cp-err-dim2" role="alert" aria-live="polite"></span>
       </label>
     </div>
