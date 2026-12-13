@@ -5,7 +5,7 @@
 // prikazeta obe hkrati (podvojen CTA) in da namizna ne prekrije vsebine.
 import puppeteer from 'puppeteer';
 import chromium from '@sparticuz/chromium';
-import { zagotoviStreznik, odpriKonfigurator, klikniZavihek } from './_streznik.mjs';
+import { zagotoviStreznik, odpriKonfigurator, klikniZavihek } from './pomocnik.mjs';
 
 const { base: BASE, ustavi } = await zagotoviStreznik(process.argv[2]);
 let checks = 0, failed = 0;

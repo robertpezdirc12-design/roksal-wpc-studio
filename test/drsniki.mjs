@@ -10,7 +10,7 @@
 // Zagon: node test/drsniki.mjs [naslov]
 import puppeteer from 'puppeteer';
 import chromium from '@sparticuz/chromium';
-import { zagotoviStreznik, odpriKonfigurator, klikniZavihek, pregledStrani } from './_streznik.mjs';
+import { zagotoviStreznik, odpriKonfigurator, klikniZavihek, pregledStrani } from './pomocnik.mjs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
