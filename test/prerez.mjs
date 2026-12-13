@@ -182,5 +182,50 @@ console.log('7) Pregled: profili brez podatka dobijo rocni vnos in shranijo v ce
   setState(newState());
 }
 
+// ================= 8. masa je vhod, ne izmisljena vrednost =================
+console.log('8) Masa: ce ni znana, ostane prazna (ne postane 0)');
+{
+  setState(newState());
+  // prazen vnos mase -> "ni mase", kontrola se ne izvede
+  applyCatalogData({ overrides: { 'wc-kubo-80x42': { kgPerM: null } }, custom: [] }, false);
+  const brez = profileById('wc-kubo-80x42');
+  ok(brez.kgPerM == null, 'prazna masa ostane prazna (ni 0)');
+  ok(sectionCheck(brez) === null, 'brez mase -> kontrole ni (ne gostota 0)');
+
+  // vpisana masa omogoci kontrolo
+  applyCatalogData({ overrides: { 'wc-kubo-80x42': { kgPerM: 2.65 } }, custom: [] }, false);
+  const z = profileById('wc-kubo-80x42');
+  ok(z.kgPerM === 2.65, 'vpisana masa se shrani');
+  // brez prereza kontrole ni, tudi ce masa je
+  ok(sectionCheck(z) === null, 'masa brez prereza -> kontrole ni');
+
+  // masa + prerez skupaj omogocita sodbo
+  applyCatalogData({
+    overrides: { 'wc-kubo-80x42': { kgPerM: 2.65, section: parseSectionText('80x42; 20x20 @ 30,11') } },
+    custom: [],
+  }, false);
+  const oba = profileById('wc-kubo-80x42');
+  const chk = sectionCheck(oba);
+  ok(chk && chk.ok === false, `masa + prerez -> sodba (${chk?.density} kg/dm3)`);
+  ok(chk && near(chk.area, 80 * 42 - 20 * 20, 0.01), `ploscina ${chk?.area}`);
+
+  // masa je vhodna: sprememba mase spremeni sodbo.
+  // Pomembno: applyCatalogData zamenja celoten nabor overrides, zato je treba
+  // poslati CEL zapis (v aplikaciji updateProfilePrice zdruzi star + nov zapis).
+  applyCatalogData({
+    overrides: { 'wc-kubo-80x42': { kgPerM: 4.2, section: oba.section } },
+    custom: [],
+  }, false);
+  const visja = sectionCheck(profileById('wc-kubo-80x42'));
+  ok(visja?.ok === true, `visja masa (4.2 kg/m) -> prerez zdaj ustreza (${visja?.density} kg/dm3)`);
+
+  // in ce masa manjka, ista ploscina ne da sodbe
+  applyCatalogData({ overrides: { 'wc-kubo-80x42': { kgPerM: null, section: oba.section } }, custom: [] }, false);
+  const brezMase = sectionCheck(profileById('wc-kubo-80x42'));
+  ok(brezMase && brezMase.ok === null && brezMase.density === null,
+    `ista ploscina brez mase -> spet brez sodbe (${brezMase?.message?.slice(0, 40)}…)`);
+  setState(newState());
+}
+
 console.log(checks === 0 ? 'ni kontrol!' : failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST PREREZOV: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);

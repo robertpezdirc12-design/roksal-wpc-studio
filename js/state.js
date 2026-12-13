@@ -172,7 +172,10 @@ export function applyCatalogData(data, persist = true) {
       if (isFinite(+ov.stock) && +ov.stock >= 0) p.stock = +ov.stock;
       if (ov.name) p.name = String(ov.name);
       if (ov.code) p.code = String(ov.code);
-      if (isFinite(+ov.kgPerM) && +ov.kgPerM >= 0) p.kgPerM = +ov.kgPerM;
+      // kgPerM: null pomeni "masa ni znana" – ne sme postati 0, sicer bi kontrola
+      // prereza javila gostoto 0 namesto "ni mase".
+      if (ov.kgPerM === null) delete p.kgPerM;
+      else if (isFinite(+ov.kgPerM) && +ov.kgPerM >= 0) p.kgPerM = +ov.kgPerM;
       if (isFinite(+ov.kgPerPc) && +ov.kgPerPc >= 0) p.kgPerPc = +ov.kgPerPc;
       // Prerez profila (obroba + luknje) lahko uporabnik vpise rocno.
       // section: null pomeni "ni podatka" – lastnost mora ostati (ne delete), ker se
