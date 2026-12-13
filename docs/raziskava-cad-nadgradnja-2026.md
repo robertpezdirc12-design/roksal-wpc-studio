@@ -800,6 +800,15 @@ To je **nesprejemljivo** za lastniški produkt. **GPL koda ne sme vstopiti v Rok
 - **Zahtevnost:** **NIZKA–SREDNJA**.
 - **Korist:** **visoka** — odklene izreze, odprtine, pravilne površine.
 
+- **REŠENO (2026-12-12):** `js/geom2d.js` + `test/geom2d.mjs` (49 kontrol).
+  - **Knjižnica:** `@flatten-js/core` 1.7.1 + `@flatten-js/boolean-op` 1.1.4 — obe **MIT**, 28 KB (cjs), izbrani po `docs/cad-reference-index.md` §2.1 kot najboljša izbira za Roksal. *To je edina odvisnost, dodana v tem obsegu; pravilo "brez novih odvisnosti" je tu namenoma preklicano, ker lastna implementacija robustnega booleana ni realna v obsegu te točke.*
+  - **API:** `ringArea`, `ringsArea`, `union`, `difference`, `intersection`, `xor`, `subtractObstacles`, `obstacleRect`, `pointInRings`, `describe`.
+  - **Omejitve knjižnice (izmerjene):** vrže `Cannot read properties of null` kadar je rezultat prazen **ali** ko se operanda le dotikata v robu/točki. Zato: (a) vsak klic v `try/catch`, (b) rezultat se bere prek `poly.toJSON()` (ne `poly.faces` — to je `PlanarSet`), (c) ovire se **najprej unificirajo** in nato odštejejo enkrat (zaporedno odštevanje tiho izgubi poznejše ovire), (d) ovire in luknje se **vložijo za 1e-4 mm** v notranjost, da se rob ne dotika (`HOLE_EPS`).
+  - **Ploščina:** lastna shoelace po obročih z orientacijo (zunanji CCW +, luknje CW −); `poly.area()` se **ne** uporablja, ker sešteva absolutne vrednosti in ne zna z luknjami.
+  - **Izmerjeno:** L-oblika 21 m², 8/8 scenarijev (brez ovir 21e6; 1 notranja 20e6; čez rob 20,6e6; povsem zunaj 21e6; dve prekrivajoči 18e6; dve ločeni 20,5e6; steber na vogalu 20,75e6; pokritje vsega ~0). Unija/razlika/presečišče/XOR na 2×2 m in 1×1 m kvadratih: 7/3/1/6 m².
+  - **Vgradnja v `js/deck.js`:** doda `summary.netArea` (neto za deske) in `summary.obstacleArea`; zunanja `summary.area` **ostane bruto** (ovire so odprtine, ki jih deske obidejo prek 1D intervalov — to je obstoječe, pravilno vedenje in test `test/deck.mjs` ga zaklepa). Opozorilo: *»Ovire (odprtine) zavzamejo X m² od Y m² – za polaganje desk ostane Z m².«*
+  - **Preverjeno v brskalniku:** terasa 6000×4000 z oviro 1000×1000 → opozorilo vidno, brez napak konzole; `npm run check` `# fail 0`; build 71 chunkov / 4245 KB (+103 KB); UI audit 28/28.
+
 #### P0-3 · Relativne tolerance v geometrijskem jedru
 
 - **Trenutno stanje (DEJSTVO):** `js/geometry.js:43,46,54,96,206` — absolutni `1e-9`/`1e-12` na produktu dolžin.

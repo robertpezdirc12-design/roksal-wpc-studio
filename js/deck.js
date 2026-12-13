@@ -1,6 +1,7 @@
 // Modul za terase: pravokotne, L-, U- in nepravilne oblike (poligon), ovire, spoji desk,
 // podkonstrukcija, odvodnjavanje, detajli. Kosovnica in razrez izhajajo iz modela.
 import { round, clamp, polyArea, polyLen, dist, uid, bbox, DEG } from './geometry.js';
+import { subtractObstacles } from './geom2d.js';
 import { state, profileById, undo, applyGenerated, commit, bus, activeView } from './state.js';
 import { cam, fitView, getSelection, setSelection, requestRender } from './editor.js';
 import { genPreviewSVG } from './draw.js';
@@ -114,8 +115,18 @@ export function deckGeometry(o) {
     poly = [{ x: 0, y: 0 }, { x: Ltot, y: 0 }, { x: Ltot, y: W }, { x: 0, y: W }];
   }
   const bb = bbox(poly);
-  const area = Math.abs(polyArea(poly));
   const perim = polyLen(poly, true);
+  // Površina se zmanjša za ovire (stebri, drevesa, odprtine). Prej se je štela
+  // polna ploskev, zato je bila kosovnica desk pri terasi z oviro prevelika.
+  const obst = (o.obstacles || []).filter(ob => isFinite(+ob.x) && isFinite(+ob.w) && +ob.w > 0 && +ob.h > 0);
+  const grossArea = Math.abs(polyArea(poly));
+  // POVRŠINA OSTAJA BRUTO (zunanji obris). Ovire so odprtine, ki jih deske
+  // obidejo (1D intervali spodaj) – ne zmanjšujejo tlorisa, zato se tu ne
+  // odštevajo. Neto površino za polaganje pokažemo ločeno (netArea).
+  const areaInfo = subtractObstacles(poly, obst);
+  const area = grossArea;
+  const netArea = areaInfo.area;
+  const obstacleArea = Math.max(0, grossArea - netArea);
 
   const boardProfObj = profileById(o.boardProfile) || {};
   const boardW = boardProfObj.boardWidth || (o.boardProfile === 'wpc-deska-21x146' ? 146 : 140);
@@ -152,6 +163,9 @@ export function deckGeometry(o) {
   if (slopePct == null) warnings.push('Ni nastavljenega nagiba za odvodnjavanje – priporočamo 1–2 % v smeri odvodnjavanja.');
   if (Hmax - H > 40) warnings.push(`Višinska razlika ${round(Hmax - H)} mm med točkami terase – preverite razpon nastavljivih podnožij (običajno 60–100 mm) ali uporabite podložke.`);
   if (poly.length > 4) warnings.push(`Nepravilna oblika s ${poly.length} vogali – preverite križišča letev in dilatacije pri notranjih vogalih.`);
+  if (obstacleArea > 0) {
+    warnings.push(`Ovire (odprtine) zavzamejo ${round(obstacleArea / 1e6, 2)} m² od ${round(grossArea / 1e6, 2)} m² – za polaganje desk ostane ${round(netArea / 1e6, 2)} m². Deske ovire obidejo.`);
+  }
   for (const ob of obstacles) {
     const inside = poly.some(p => p.x >= +ob.x && p.x <= +ob.x + +ob.w && p.y >= +ob.y && p.y <= +ob.y + +ob.h) ||
       intervalsX(poly, +ob.y + +ob.h / 2).some(([a, b]) => +ob.x + +ob.w / 2 >= a && +ob.x + +ob.w / 2 <= b);
@@ -436,6 +450,7 @@ export function deckGeometry(o) {
     warnings,
     summary: {
       poly: poly.length, area: round(area / 1e6, 2), perim: round(perim),
+      grossArea: round(grossArea / 1e6, 2), netArea: round(netArea / 1e6, 2), obstacleArea: round(obstacleArea / 1e6, 2),
       length: round(bb.maxx - bb.minx), width: round(bb.maxy - bb.miny),
       boardCount, boardPieces, joistCount, joistPieces, pedestalQty, step: round(step),
       joints: jointsReport.reduce((s, r) => s + r.joints.length, 0),
@@ -444,7 +459,7 @@ export function deckGeometry(o) {
       joints: jointsReport.slice(0, 60),
       fastening: `Deske se pritrdijo s sponkami (clip) v vsako letev + vijak 4,2×50 na vsakem stiku deske. Skupaj sponk/vijakov: ${clipQty}. Spoji desk so zamaknjeni med vrstami (stagger), reže ${gap} mm.`,
       notes: [
-        `Oblika: ${poly.length === 4 ? 'pravokotna' : poly.length + '-kotna (L/U/nepravilna)'}, površina ${(area / 1e6).toFixed(2)} m².`,
+        `Oblika: ${poly.length === 4 ? 'pravokotna' : poly.length + '-kotna (L/U/nepravilna)'}, zunanja površina ${(area / 1e6).toFixed(2)} m²${obstacleArea > 0 ? `, od tega ${(obstacleArea / 1e6).toFixed(2)} m² odprtin (za deske ${(netArea / 1e6).toFixed(2)} m²)` : ''}.`,
         `Skupaj ${boardPieces} kosov desk, ${jointsReport.reduce((s, r) => s + r.joints.length, 0)} stikov – lokacije stikov so prikazane v pogledu »Razpored desk«.`,
         DISCLAIMER,
       ],
