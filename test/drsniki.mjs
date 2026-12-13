@@ -10,7 +10,7 @@
 // Zagon: node test/drsniki.mjs [naslov]
 import puppeteer from 'puppeteer';
 import chromium from '@sparticuz/chromium';
-import { zagotoviStreznik, odpriKonfigurator, klikniZavihek } from './_streznik.mjs';
+import { zagotoviStreznik, odpriKonfigurator, klikniZavihek, pregledStrani } from './_streznik.mjs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -31,6 +31,8 @@ page.on('pageerror', (e) => napake.push(String(e).slice(0, 100)));
 await page.setViewport({ width: 1440, height: 900 });
 // Cakanje na element, ne fiksni sleep: v pocasnem CI se JS lahko se ni izvedel
 // in bi kliknil v prazno (od tod undefined v vseh nadaljnjih kontrola).
+const pred = await pregledStrani(BASE);
+console.log('DIAGNOSTIKA strani:', JSON.stringify(pred));
 await odpriKonfigurator(page, BASE);
 
 // Merilna polja so v zavihku "Mere" (korak 3) - tam so tudi drsniki.

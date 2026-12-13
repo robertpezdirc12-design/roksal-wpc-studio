@@ -48,8 +48,8 @@ jobs:
           TEST_PORT: '8016'
         run: |
           set +e
-          node test/drsniki.mjs > /tmp/drsniki.log 2>&1
-          st=$?
+          node test/drsniki.mjs 2>&1 | tee /tmp/drsniki.log
+          st=${PIPESTATUS[0]}
           echo '--- ZACETEK DNEVNIKA DRSNIKOV ---'
           cat /tmp/drsniki.log
           echo '--- KONEC DNEVNIKA DRSNIKOV ---'
