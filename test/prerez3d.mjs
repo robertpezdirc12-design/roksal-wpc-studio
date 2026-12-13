@@ -12,7 +12,7 @@
 //
 // Pomembno: prerez je NEOBVEZEN. Podatkov ne izmišljujemo.
 import assert from 'node:assert/strict';
-import { sectionToRects, prismMesh, prismVolume, sectionForElement } from '../js/prism3d.js';
+import { sectionToRects, prismMesh, prismVolume, sectionForElement, prismMeshFromSection } from '../js/prism3d.js';
 import { sectionArea, state, applyCatalogData } from '../js/state.js';
 import { buildGLTF } from '../js/export.js';
 
@@ -180,6 +180,36 @@ console.log('5) Elementi brez prereza ostanejo kocka');
   ok(gltf.accessors.length === 3, `samo 3 accessorji (${gltf.accessors.length})`);
   ok(gltf.nodes.filter(n => n.mesh != null).every(n => n.scale && n.scale[0] !== 1), 'vsi vozli so skalirane kocke');
   state.models = {};
+}
+
+// ============ 8. P2-1: NOVA POT SE UJEMA S STARO ============
+// Stara pot (sectionToRects) in nova (triangulacija) morata za primere, ki
+// jih stara pot podpira, vrniti ENAK volumen. Ce se razlikujeta, je ena od
+// poti napacna.
+console.log('8) P2-1: triangulacija se ujema s pravokotniki');
+{
+  const L = 3000;
+  const primeri = [
+    { w: 92, h: 45, holes: [{ x: 19.5, y: 0, w: 53, h: 30 }] },   // rocaj
+    { w: 140, h: 21, holes: [] },                                  // polna deska
+    { w: 100, h: 100, holes: [{ x: 30, y: 30, w: 40, h: 40 }] },    // ena notranja luknja
+  ];
+  for (const sec of primeri) {
+    const star = prismMesh(sec, L);
+    const nov = prismMeshFromSection(sec, L);
+    ok(!!nov, `nova pot vrne mrežo (${sec.w}×${sec.h}, ${sec.holes.length} lukenj)`);
+    if (star && nov) {
+      ok(Math.abs(star.volume - nov.volume) < 1, `volumen se ujema: ${star.volume} vs ${nov.volume}`);
+    }
+  }
+  // Pri DVEH luknjah je stara pot vrnila polno kocko -> nova mora biti pravilna
+  const dve = { w: 100, h: 100, holes: [{ x: 10, y: 10, w: 20, h: 20 }, { x: 60, y: 60, w: 30, h: 30 }] };
+  const staraDve = prismMesh(dve, L);
+  const novaDve = prismMeshFromSection(dve, L);
+  ok(novaDve && Math.abs(novaDve.volume - 8700 * L) < 1, `dve luknji: pravilen volumen (${novaDve && novaDve.volume})`);
+  ok(staraDve && staraDve.volume !== novaDve.volume, 'dve luknji: stara pot se od nove RAZLIKUJE (popravljena napaka)');
+  // prismVolume mora uporabljati novo pot
+  ok(Math.abs(prismVolume(dve, L) - 8700 * L) < 1, 'prismVolume uporablja pravilno pot');
 }
 
 console.log(checks === 0 ? 'ni kontrol!' : failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST PREREZA 3D: vseh ${checks} kontrol uspesnih.`);

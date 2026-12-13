@@ -893,7 +893,7 @@ To je **nesprejemljivo** za lastniški produkt. **GPL koda ne sme vstopiti v Rok
   - **Uradni `gltf-validator` (2.0.0-dev.3.10):** GLB z 0 napak in 0 opozoril v vseh scenarijih (samo kocke 1 744 B; ročaj + deska 4 584 B; tri prizme + rotacija 8 776 B; 200 elementov 302 176 B). Validator je bil nameščen **začasno** (`--no-save`) in **ni** odvisnost projekta.
   - **Napaka, ki jo je validator ujel:** `MESH_PRIMITIVE_POSITION_ACCESSOR_WITHOUT_BOUNDS` — POSITION accessor mora imeti `min`/`max`. Brez validacije bi to šlo v produkcijo.
   - **POMEMBNA ODKRITA NAPAKA IZ `main` (ne iz te točke):** gumb **GLB izvoz je bil ves čas pokvarjen** — koda je klicala `exportGLB().then(...)`, funkcija pa je sinhrona in vrne število, ne obljube → `Xn(...).then is not a function`. Popravljeno; po popravku izvoz vrne **99 KB / 760 elementov** brez napak. To je bilo prisotno že v commitu `1ed550a`.
-  - **Omejitev (zavestna):** prerez je sestavljen iz **pravokotnikov**. Poljubni poligon (romb, krog) ta različica ne podpira — vrne kocko. Za Roksalove WPC profile to zadošča; nadgradnja je P2-1 (triangulacija z luknjami).
+  - **Omejitev (zavestna):** prerez je sestavljen iz **pravokotnikov**. Poljubni poligon (romb, krog) ta različica ne podpira — vrne kocko. Za Roksalove WPC profile to zadošča; nadgradnja je P2-1 (triangulacija z luknjami). **→ ODPRAVLJENO v P2-1 (2026-12-12):** `prismMeshFromPolygon` podpira poljuben obris in poljubno število lukenj; izvoz uporablja to pot. Glej P2-1 spodaj.
   - **Še ni narejeno:** poševni rezi (rez z ravnino), ekstruzija po krivi poti, STEP `ADVANCED_BREP`. To ostaja odprto za polno različico P1-2.
   - **`test/prerez3d.mjs`** (44 kontrol): prerez → pravokotniki, volumen, izbira prereza (1 mm toleranca), GLB struktura (bufferView poravnava, accessorji, min/max), elementi brez prereza ostanejo kocka.
 
@@ -919,7 +919,30 @@ To je **nesprejemljivo** za lastniški produkt. **GPL koda ne sme vstopiti v Rok
 ### P2 — Napredni CAD
 
 #### P2-1 · Triangulacija z luknjami (za izrez)
+
 Clipper2 (BSL-1.0) ima triangulacijo; alternativa lastna ear-clipping + luknje. Zahtevnost **SREDNJA**, korist **srednja**.
+
+- **NAREJENO (2026-12-12).** `js/triangulate.js` (nov modul) + `js/prism3d.js` (`prismMeshFromPolygon`, `prismMeshFromSection`) + `js/export.js` (izvoz uporablja novo pot).
+  - **Odločitev: LASTNA implementacija.** `earcut` 3.2.4 je na voljo in je **ISC** (dovoljena licenca), a je ne potrebujemo — lastna koda ohrani **nič odvisnosti** in jo je mogoče prilagoditi roksalovim prerezom (utori, odprti na rob). Plan to izrecno dopušča kot alternativo Clipper2.
+  - **Kaj podpira:** poljuben zunanji obris (romb, krog, U-oblika, L-oblika) + poljubno število lukenj, s katerim koli vrstnim redom oglišč (CCW/CW se normalizira).
+  - **Algoritem:** luknje se združijo z zunanjim obrisom prek **mostov** (bridges) — najbolj desno oglišče luknje se poveže z najbližjim vidnim ogliščem obrisa, nato navaden **ear-clipping** O(n²) z varovalom `n²+100`.
+  - **Tri prave napake, ki so se pokazale pri testiranju (in so popravljene):**
+    1. **Most se ni zaključil nazaj na obris.** Po obhodu luknje je bilo zaporedje `P, M, h1..h3, M` in nato nadaljevanje obrisa — manjkalo je **vrnitev na P**. Posledica: rez čez poligon in izgubljena ploščina (6900 namesto 8400). Popravljeno z `[..., hRot, M, P, ...]`.
+    2. **`orientation()` je vračala obrnjene vrednosti** (svoje znamenje je imela v nasprotju s `polygonArea`), zato se luknja ni obrnila v CW in most se je zvil. Zdaj je definirana prek `polygonArea` — enaka definicija na obeh mestih.
+    3. **`pointInTriangle` je štel rob kot znotraj.** Most ustvari **podvojeni oglišči** P in M, ki ležita natanko na robu kandidatnih trikotnikov; če rob šteje kot znotraj, ni nikoli najdeno uho. Zdaj velja **strogo znotraj**, podvojena oglišča mostu pa se pri preverjanju izrecno preskočijo.
+  - **Poseben problem — utor, odprt na rob (ročaj).** Luknja, ki se dotika zunanjega roba, **ni luknja** ampak vbočitev obrisa; triangulacija z mostovi tu ne more delovati. Zato `sectionToBands(sec)` prerez razdeli na **pravokotne pasove** po y: znotraj pasu je luknja strogo znotraj (veljavna luknja) ali pa gre za utor/prehod in se pas razdeli po x ter deli brez snovi izpadejo. Skupna ploščina pasov = ploščina prereza.
+  - **Kaj to prinese (dejanske številke):**
+    - Ročaj 92×45 z utorom 53×30 (utor se dotika spodnjega roba) → **2550 mm²** natanko, 3 pasovi, 6 trikotnikov.
+    - Kvadrat 100×100 z luknjo 40×40 → **8400 mm²**, 8 trikotnikov, napaka **0**.
+    - Dve luknji → 8700 mm²; tri luknje → 9150 mm²; krog 32 oglišč z luknjo → 48 trikotnikov, ploščina natanko.
+    - ROMB 67×26 → 871 mm²; KROG R=1000 (32 oglišč) → 30 trikotnikov, 0,64 % pod analitično (posledica 32-ogliščnega približka, ne napake algoritma).
+  - **VOLUMEN SPLOH:** prejšnja različica (`sectionToRects`) je z več kot **eno** luknjo vrnila **polno kocko** — torej napačen volumen. Primer: prerez 100×100 z dvema luknjama (400 + 900 mm²) je prej dal 10 000 000 mm³/m, zdaj **8 700 000 mm³/m** (pravilno). `prismVolume()` zato uporablja novo pot.
+  - **Poljubni obrisi:** `prismMeshFromPolygon(outer, holes, L)` zgradi čela iz triangulacije + plašč iz vsakega roba obrisa in vsake luknje (normale računane na rob, vse enotske). Za ROMB in KROG to pomeni **pravo geometrijo namesto kocke**.
+  - **Uradni `gltf-validator`:** **0 napak, 0 opozoril** v vseh scenarijih — ročaj z utorom (4 780 B), ročaj + deska + polna (6 368 B), rotacije (7 968 B), 200 elementov (330 896 B), terasa 4×3 m s 113 elementi in 21 deskami z ročajem (80 260 B, 23 mrež), ograja z ročajem (12 364 B). Validator je nameščen **začasno** (`--no-save`), ni odvisnost projekta.
+  - **Zmogljivost:** terasa 6×5 m (278 elementov, 72 mrež) → geometrija 21 ms, GLB 7 ms, bin 168 KB. Mreža ročaja 4000 mm: **84 vrhov** (prej 72), **36 trikotnikov** (enako), **volumen identičen** (0,01020 dm³) — torej nižja cena geometrije ob pravilnem volumnu.
+  - **`test/triangulacija.mjs`** (67 kontrol): orientacija/ploščina, poligoni brez lukenj (kvadrat, L, U, romb, krog, 50 m), luknje (1/2/3, romb z luknjo, krog z luknjo), prerez → pasovi (ročaj, poln prerez, luknja na sredini, dve luknji, utor na vrhu, luknja čez celo širino, utor + notranja luknja), 3D mreže (volumen, enotske normale, indeksi v mejah), robustnost (null, 2 točki, podvojene točke, luknja zunaj obrisa, 1 mm, 50 m).
+  - **Omejitev (zavestna):** triangulacija je O(n²) in ni optimalna po številu trikotnikov — za Roksalove prereze (4–32 oglišč) je to neopazno. Poševni rezi in ekstruzija po krivi poti ostajajo odprti (P1-2 polna različica).
+  - **STRANSKI POPRAVEK — E2E je padal že na `main` (PR #28–#32).** Vzrok ni bil v aplikaciji: `test/e2e.mjs` je klical `import('/js/copilot.js')` in `import('/js/welcome.js')`, a `scripts/build.mjs` v `public/` **namerno ne kopira izvornih modulov** (oddata se samo `app.bundle.js` + chunkovi z vsebinskim hashom). Ob prvem trku z golim uvozom `@flatten-js/core` (brskalnik nima uvozne mape) je uvoz padel z *Failed to resolve module specifier @flatten-js/core*. Popravljeno: test modul poišče med **že naloženimi viri strani** (`performance.getEntriesByType('resource')`) in ga uvozi iz dejanskega chunka; ker je `copilot-*.js` len (lazy), ga test najprej sproži prek UI (gumb `#btn-palette` → iskanje „soma“ → klik na `.pal-row`). **E2E: 102 uspelih, 0 padlih** (prej 99/3). Pravilo za naprej: v E2E nikoli ne uvažaj surovega `js/*.js`, vedno uporabi pot strani/UI.
 
 #### P2-2 · Pravi B-Rep STEP izvoz
 Namesto `POLY_LOOP` (`js/export.js:268`) izvoziti `ADVANCED_BREP` iz prizem. Zahtevnost **VISOKA**, korist **srednja** (odvisna od P1-2).

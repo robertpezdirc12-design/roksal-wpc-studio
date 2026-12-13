@@ -115,5 +115,25 @@ ok(titleBlockHTML(docs2[0]).includes('RS-2026-042') && titleBlockHTML(docs2[0]).
 state.project.checks = { 'pr-1': true };
 ok(docPageHTML(docs2.find(d => d.type === 'control')).includes('checked'), 'kontrolni list: stanje kljukic ohranjeno');
 
+// ================= 7. ZAPIS RAZVOJNIH FAZ =================
+// Dokument raziskave je edini zapis, kaj je od CAD nadgradnje narejeno in
+// kaj ostaja odprto. Ce kdo izbrise zapis ali pusti staro omejitev, test pade.
+console.log('7) Zapis razvojnih faz (CAD nadgradnja)');
+{
+  const fs = await import('node:fs');
+  const pot = new URL('../docs/raziskava-cad-nadgradnja-2026.md', import.meta.url);
+  const doc = fs.existsSync(pot) ? fs.readFileSync(pot, 'utf8') : '';
+  ok(doc.length > 1000, 'dokument raziskave obstaja in ni prazen');
+  ok(doc.includes('P2-1'), 'P2-1 je zabeležen');
+  ok(doc.includes('NAREJENO'), 'P2-1 nosi oznako NAREJENO');
+  // omejitev iz P1-2 mora biti oznacena kot odpravljena, ne viseti kot odprta
+  ok(/ODPRAVLJENO v P2-1/.test(doc), 'omejitev P1-2 (samo pravokotniki) je označena kot odpravljena');
+  // pojasnilo, zakaj lastna koda in ne earcut
+  ok(/earcut/.test(doc) && /ISC/.test(doc), 'odločitev o earcut/ISC je dokumentirana');
+  // utor, odprt na rob, mora biti pojasnjen (to je bila prava napaka)
+  ok(/utor, odprt na rob/i.test(doc), 'poseben problem utora, odprtega na rob, je pojasnjen');
+  ok(doc.includes('triangulacija.mjs'), 'test triangulacije je omenjen');
+}
+
 console.log(checks === 0 ? 'ni kontrol!' : failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST DOKUMENTACIJE: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);
