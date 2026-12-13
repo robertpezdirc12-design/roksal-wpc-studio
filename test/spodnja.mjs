@@ -5,7 +5,7 @@
 // prikazeta obe hkrati (podvojen CTA) in da namizna ne prekrije vsebine.
 import puppeteer from 'puppeteer';
 import chromium from '@sparticuz/chromium';
-import { zagotoviStreznik } from './_streznik.mjs';
+import { zagotoviStreznik, odpriKonfigurator, klikniZavihek } from './_streznik.mjs';
 
 const { base: BASE, ustavi } = await zagotoviStreznik(process.argv[2]);
 let checks = 0, failed = 0;
@@ -22,8 +22,7 @@ const page = await b.newPage();
 const errs = [];
 page.on('pageerror', (e) => errs.push(String(e).slice(0, 200)));
 await page.setViewport({ width: 1440, height: 1000 });
-await page.goto(BASE + '/izris/terasa', { waitUntil: 'networkidle2', timeout: 60000 });
-await new Promise((r) => setTimeout(r, 2400));
+await odpriKonfigurator(page, BASE);
 
 console.log('\n1) Namizna vrstica je prikazana in lepljena');
 const a = await page.evaluate(() => {
@@ -45,10 +44,7 @@ check(/Mere še niso vnešene/i.test(a.meta), 'pred vnosom mer pove, da mer ni')
 check(/Naprej/i.test(a.gumb), `gumb za naprej (${a.gumb})`);
 
 console.log('\n2) Po vnosu mer kaze prave stevilke');
-await page.evaluate(() => {
-  const b = [...document.querySelectorAll('.cp-stepper-btn')].find((x) => /Mere/.test(x.textContent));
-  if (b) b.click();
-});
+await klikniZavihek(page, 'Mere');
 await new Promise((r) => setTimeout(r, 900));
 await page.evaluate(() => {
   const set = (id, v) => { const e = document.getElementById(id); if (e) { e.value = String(v); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } };

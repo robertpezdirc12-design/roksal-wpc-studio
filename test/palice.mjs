@@ -4,7 +4,7 @@
 // Ce bi pokazal le odpadek, bi stranko napeljal v resitev z vidnimi spoji.
 import puppeteer from 'puppeteer';
 import chromium from '@sparticuz/chromium';
-import { zagotoviStreznik } from './_streznik.mjs';
+import { zagotoviStreznik, odpriKonfigurator, klikniZavihek } from './_streznik.mjs';
 
 const { base: BASE, ustavi } = await zagotoviStreznik(process.argv[2]);
 let checks = 0, failed = 0;
@@ -21,14 +21,10 @@ const page = await b.newPage();
 const errs = [];
 page.on('pageerror', (e) => errs.push(String(e).slice(0, 200)));
 await page.setViewport({ width: 1440, height: 1100 });
-await page.goto(BASE + '/izris/terasa', { waitUntil: 'networkidle2', timeout: 60000 });
-await new Promise((r) => setTimeout(r, 2400));
+await odpriKonfigurator(page, BASE);
 
 console.log('\n1) Mere so vnesene in povzetek se izracuna');
-await page.evaluate(() => {
-  const b = [...document.querySelectorAll('.cp-stepper-btn')].find((x) => /Mere/.test(x.textContent));
-  if (b) b.click();
-});
+await klikniZavihek(page, 'Mere');
 await new Promise((r) => setTimeout(r, 900));
 // POZOR: sirina terase je cp-dim2, NE cp-side-b (side-b je za ograje L/U oblike).
 await page.evaluate(() => {

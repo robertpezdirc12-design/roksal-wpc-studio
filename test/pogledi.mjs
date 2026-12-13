@@ -6,7 +6,7 @@
 // visina), stran globino 3,60.
 import puppeteer from 'puppeteer';
 import chromium from '@sparticuz/chromium';
-import { zagotoviStreznik } from './_streznik.mjs';
+import { zagotoviStreznik, odpriKonfigurator, klikniZavihek } from './_streznik.mjs';
 
 const { base: BASE, ustavi } = await zagotoviStreznik(process.argv[2]);
 let checks = 0, failed = 0;
@@ -23,8 +23,7 @@ const page = await b.newPage();
 const errs = [];
 page.on('pageerror', (e) => errs.push(String(e).slice(0, 200)));
 await page.setViewport({ width: 1440, height: 1000 });
-await page.goto(BASE + '/izris/terasa', { waitUntil: 'networkidle2', timeout: 60000 });
-await new Promise((r) => setTimeout(r, 2400));
+await odpriKonfigurator(page, BASE);
 
 console.log('\n1) Zavihki pogledov (3D samo za ograje)');
 const z = await page.evaluate(() => [...document.querySelectorAll('[data-cp-viewmode]')].map((b) => b.innerText.trim()));
@@ -34,19 +33,14 @@ check(z.length === 3, `terasa: trije zavihki (${z.length})`);
 check(z.includes('Tloris') && z.includes('Čelo') && z.includes('Stran'), `oznake: ${z.join(' · ')}`);
 check(!z.includes('3D'), 'terasa: 3D ni ponujen (ne bi bil resnicen)');
 // Ograja mora imeti 3D.
-await page.goto(BASE + '/izris/ograja-precna', { waitUntil: 'networkidle2', timeout: 60000 });
-await new Promise((r) => setTimeout(r, 2200));
+await odpriKonfigurator(page, BASE, '/izris/ograja-precna');
 const zf = await page.evaluate(() => [...document.querySelectorAll('[data-cp-viewmode]')].map((b) => b.innerText.trim()));
 check(zf.includes('3D'), `ograja: 3D je na voljo (${zf.join(' · ')})`);
 // Nazaj na teraso za preostale meritve.
-await page.goto(BASE + '/izris/terasa', { waitUntil: 'networkidle2', timeout: 60000 });
-await new Promise((r) => setTimeout(r, 2200));
+await odpriKonfigurator(page, BASE);
 
 console.log('\n2) Mere so vnesene');
-await page.evaluate(() => {
-  const b = [...document.querySelectorAll('.cp-stepper-btn')].find((x) => /Mere/.test(x.textContent));
-  if (b) b.click();
-});
+await klikniZavihek(page, 'Mere');
 await new Promise((r) => setTimeout(r, 900));
 await page.evaluate(() => {
   const set = (id, v) => { const e = document.getElementById(id); if (e) { e.value = String(v); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } };

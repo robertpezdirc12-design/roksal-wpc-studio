@@ -10,7 +10,7 @@
 // Zagon: node test/drsniki.mjs [naslov]
 import puppeteer from 'puppeteer';
 import chromium from '@sparticuz/chromium';
-import { zagotoviStreznik } from './_streznik.mjs';
+import { zagotoviStreznik, odpriKonfigurator, klikniZavihek } from './_streznik.mjs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -29,15 +29,12 @@ const page = await browser.newPage();
 const napake = [];
 page.on('pageerror', (e) => napake.push(String(e).slice(0, 100)));
 await page.setViewport({ width: 1440, height: 900 });
-await page.goto(BASE + '/izris/terasa', { waitUntil: 'networkidle2', timeout: 60000 });
-await new Promise(r => setTimeout(r, 2200));
+// Cakanje na element, ne fiksni sleep: v pocasnem CI se JS lahko se ni izvedel
+// in bi kliknil v prazno (od tod undefined v vseh nadaljnjih kontrola).
+await odpriKonfigurator(page, BASE);
 
 // Merilna polja so v zavihku "Mere" (korak 3) - tam so tudi drsniki.
-await page.evaluate(() => {
-  const b = [...document.querySelectorAll('.cp-stepper-btn')].find((x) => /Mere/.test(x.textContent));
-  if (b) b.click();
-});
-await new Promise(r => setTimeout(r, 1200));
+await klikniZavihek(page, 'Mere');
 
 const stanje = () => page.evaluate(() => ({
   drsnik: document.getElementById('cp-len-range')?.value,
