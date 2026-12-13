@@ -2,7 +2,8 @@
 // - urejanje cen (€/enoto), standardnih dolžin palic in mase vseh profilov,
 // - dodajanje lastnih profilov (deske, stebri, nosilci, pritrditev) s samodejno osvežitvijo izbirnikov,
 // - uvoz/izvoz cenika (CSV ali JSON) ter posodobitev iz spletnega URL-ja cenika.
-import { PROFILES, DEFAULT_PROFILES, loadCatalogOverrides, applyCatalogData, resetCatalog, logChangeEvent, bus } from './state.js';
+import { PROFILES, DEFAULT_PROFILES, loadCatalogOverrides, applyCatalogData, resetCatalog, logChangeEvent, bus, sectionCheck, sectionArea, normalizeSection } from './state.js';
+import { parseSectionText, sectionToText } from './prerez.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -103,6 +104,8 @@ export function addCustomProfile(spec) {
   };
   if (item.stock > 0) item.kgPerM = isFinite(mass) && mass >= 0 ? mass : 1;
   else item.kgPerPc = isFinite(mass) && mass >= 0 ? mass : 0.05;
+  const sec = normalizeSection(spec.section && typeof spec.section === 'string' ? parseSectionText(spec.section) : spec.section);
+  if (sec) item.section = sec;
   const store = currentStore();
   const idx = store.custom.findIndex(c => c.id === id);
   if (idx >= 0) store.custom[idx] = item;
@@ -242,6 +245,28 @@ function toast(msg) {
   toast._t = setTimeout(() => t.classList.remove('show'), 3200);
 }
 
+// Celica "Oblika prereza": vnos + takojsnja kontrola smiselnosti.
+// Prazno = prerez ni znan (3D prikaze skatlo, kar je priblizek).
+function sectionCell(p) {
+  const sec = normalizeSection(p.section);
+  const chk = sectionCheck(p);
+  let badge = '<span class="badge" title="Prerez ni vpisan">ni podatka</span>';
+  let note = '';
+  if (sec) {
+    if (chk && chk.ok === true) badge = `<span class="badge ok" title="${esc(chk.message)}">ujema se</span>`;
+    else if (chk && chk.ok === false) badge = `<span class="badge bad" title="${esc(chk.message)}">ne ujema</span>`;
+    else badge = '<span class="badge warn">ni mase</span>';
+    if (chk && chk.area != null) {
+      note = `<div class="muted" style="font-size:11px">${chk.area} mm²${chk.density != null ? ` · ${chk.density} kg/dm³` : ''}</div>`;
+    }
+  }
+  return `<input type="text" class="cat-section" data-pid="${esc(p.id)}"
+      style="width:150px;box-sizing:border-box;font-size:11px;padding:2px 4px"
+      value="${esc(sectionToText(sec))}" placeholder="npr. 92x45; 53x30"
+      aria-label="Oblika prereza ${esc(p.name)}" title="obroba SxV ; luknje SxV @ x,y">
+    <div style="margin-top:3px">${badge}</div>${note}`;
+}
+
 export function renderCatalogModal() {
   const body = el('catalog-tbody');
   if (!body) return;
@@ -264,11 +289,12 @@ export function renderCatalogModal() {
     return `<tr data-pid="${esc(p.id)}">
       <td><code>${esc(p.code || p.id)}</code>${p.custom ? ' <span class="badge ok">lastni</span>' : modified ? ' <span class="badge warn">spremenjeno</span>' : ''}</td>
       <td><b>${esc(p.name)}</b><div class="muted" style="font-size:11px">${esc(KIND_LABELS[p.kind] || p.kind)} · ${esc(p.spec || '—')}</div></td>
-      <td class="num"><input type="number" step="10" min="0" class="cat-stock" value="${p.stock || 0}" style="width:82px" aria-label="Dolžina palice ${esc(p.name)}"></td>
-      <td class="num"><input type="number" step="0.01" min="0" class="cat-price" value="${p.cena ?? 0}" style="width:86px" aria-label="Cena ${esc(p.name)}"> <span class="muted" style="font-size:11px">${esc(unitHint)}</span></td>
+      <td>${sectionCell(p)}</td>
+      <td class="num"><input type="number" step="10" min="0" class="cat-stock" value="${p.stock || 0}" style="width:72px" aria-label="Dolžina palice ${esc(p.name)}"></td>
+      <td class="num"><input type="number" step="0.01" min="0" class="cat-price" value="${p.cena ?? 0}" style="width:70px" aria-label="Cena ${esc(p.name)}"> <span class="muted" style="font-size:11px">${esc(unitHint)}</span></td>
       <td>${p.custom ? `<button type="button" class="mini" data-cat-del="${esc(p.id)}">Izbriši</button>` : (modified ? `<button type="button" class="mini" data-cat-reset="${esc(p.id)}">Privzeto</button>` : '')}</td>
     </tr>`;
-  }).join('') || '<tr><td colspan="5" class="muted">Ni ujemajočih se profilov za izbrani filter.</td></tr>';
+  }).join('') || '<tr><td colspan="6" class="muted">Ni ujemajočih se profilov za izbrani filter.</td></tr>';
 
   const stat = el('catalog-stat');
   if (stat) {
@@ -286,6 +312,16 @@ export function renderCatalogModal() {
     tr.querySelector('.cat-stock')?.addEventListener('change', (ev) => {
       const v = parseFloat(String(ev.target.value).replace(',', '.'));
       if (isFinite(v) && v >= 0) { updateProfilePrice(pid, { stock: v }); renderCatalogModal(); toast('Dolžina palice posodobljena'); }
+    });
+    tr.querySelector('.cat-section')?.addEventListener('change', (ev) => {
+      const typed = String(ev.target.value || '').trim();
+      if (!typed) { updateProfilePrice(pid, { section: null }); renderCatalogModal(); toast('Prerez odstranjen'); return; }
+      const parsed = parseSectionText(typed);
+      if (!parsed) { toast('Oblike prereza ni bilo mogoce prebrati. Primer: 92x45; 53x30 @ 19.5,0'); renderCatalogModal(); return; }
+      updateProfilePrice(pid, { section: parsed });
+      const chk = sectionCheck({ ...(PROFILES.find(x => x.id === pid) || {}), section: parsed });
+      renderCatalogModal();
+      toast(chk && chk.ok === false ? chk.message : `Prerez vpisan (${sectionArea(parsed)} mm2)`);
     });
   });
   body.querySelectorAll('[data-cat-del]').forEach(btn => btn.addEventListener('click', () => {
@@ -334,9 +370,11 @@ export function initCatalog() {
         stock: el('cat-new-stock')?.value || 5800,
         mass: el('cat-new-mass')?.value || 2.8,
         cena: el('cat-new-price')?.value || 6.5,
+        section: el('cat-new-section')?.value,
       });
       if (el('cat-new-name')) el('cat-new-name').value = '';
       if (el('cat-new-code')) el('cat-new-code').value = '';
+      if (el('cat-new-section')) el('cat-new-section').value = '';
       renderCatalogModal();
       toast(`Dodan profil ${item.name} – na voljo v generatorjih`);
     } catch (e) {

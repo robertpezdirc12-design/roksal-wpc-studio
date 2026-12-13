@@ -1690,7 +1690,7 @@
     </div>
     <div style="max-height:38vh;overflow:auto;border:1px solid var(--border,#e5e7eb);border-radius:8px">
       <table class="data">
-        <thead><tr><th>Koda</th><th>Naziv in prerez</th><th class="num">Palica (mm)</th><th class="num">Cena brez/z enoto</th><th></th></tr></thead>
+        <thead><tr><th>Koda</th><th>Naziv in prerez</th><th>Oblika prereza</th><th class="num">Palica (mm)</th><th class="num">Cena brez/z enoto</th><th></th></tr></thead>
         <tbody id="catalog-tbody"></tbody>
       </table>
     </div>
@@ -1709,6 +1709,7 @@
           <option value="profile">Zaključni profil</option>
         </select>
       </label>
+      <label>Oblika prereza <input type="text" id="cat-new-section" placeholder="npr. 92x45; 53x30 @ 19.5,0" style="width:180px" title="obroba SxV ; luknje SxV @ x,y"></label>
       <label>Palica (mm) <input id="cat-new-stock" type="number" value="5800" style="width:78px"></label>
       <label>Masa (kg) <input id="cat-new-mass" type="number" step="0.1" value="3.8" style="width:68px"></label>
       <label>Cena (€) <input id="cat-new-price" type="number" step="0.01" value="8.2" style="width:74px"></label>

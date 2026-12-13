@@ -293,6 +293,13 @@ ul.items { margin: 4px 0 6px; padding-left: 18px; font-size:12px; color: #374151
   max-height: 86vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0, 0, 0, .3);
 }
 .modal-box.wide { width: 640px; }
+/* Cenik: 6 stolpcev (dodan "Oblika prereza") potrebuje vec prostora na sirokih zaslonih. */
+@media (min-width: 1000px) {
+  #modal-catalog .modal-box.wide { width: min(980px, 94vw); }
+}
+/* Na ozkih zaslonih naj se tabela cenika vodoravno drsi, namesto da stisne stolpce
+   (6 stolpcev s "Obliko prereza" se ne more brati v 374 px). */
+#modal-catalog table.data { min-width: 620px; }
 .modal-box h3 { margin-top: 0; }
 .help-steps li { margin-bottom: 9px; line-height: 1.55; }
 #toast {
