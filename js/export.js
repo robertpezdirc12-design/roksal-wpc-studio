@@ -2,7 +2,7 @@
 // Uvoz: DXF (LINE, CIRCLE, ARC, TEXT, LWPOLYLINE), STEP (POLY_LOOP površine).
 // Geometrija je v MM (glavna proizvodna enota).
 import { uid, round } from './geometry.js';
-import { state, activeView, addEntities, commit } from './state.js';
+import { state, activeView, addEntities, commit, normalizeSection } from './state.js';
 import { MATERIALS } from './model3d.js';
 import { prismMeshFromSection } from './prism3d.js';
 import { cutContoursForElements, groupContours, buildCutDXF, buildCutSVG, cutSummary } from './cutcontour.js';
@@ -465,6 +465,92 @@ function brepBoxCorners(e) {
   return local.map(p => applyRot(p, e.rot, e.pos));
 }
 
+// ================= 2D obris prereza za B-Rep =================
+// B-Rep potrebuje ZUNANJI obris telesa kot sklenjeno zanko. Prerez, ki ima
+// "luknjo" na robu (utor, odprt navzdol), NI luknja ampak VBOCITEV obrisa:
+// ce bi ga zapisali kot INNER_BOUND, bi bilo telo neveljavno (luknja zunaj
+// ploskve), ce bi ga ignorirali, bi bil volumen napacen (izmerjeno: rocaj
+// 16 560 000 namesto 10 200 000 mm3 - 62 % prevec materiala).
+//
+// Zato obris zgradimo tako, da "luknje, ki se dotikajo roba" vpiseemo kot
+// vboctive v zunanjo zanko. Vrne seznam { x, y } v lokalnih koordinatah
+// prereza (0..w, 0..h). Polni pravokotnik vrne 4 tocke.
+export function sectionOutline(section) {
+  const sec = normalizeSection(section);
+  if (!sec) return null;
+  const { w, h, holes } = sec;
+
+  // robovi, na katere se luknja naslanja
+  const TOUCH = 0.01;
+  const zunanje = [];   // luknje, ki se dotikajo roba -> vboctive
+  const notranje = [];  // prave luknje -> INNER_BOUND (se ne podpira)
+  for (const o of holes) {
+    const x0 = o.x, x1 = o.x + o.w, y0 = o.y, y1 = o.y + o.h;
+    const dSpodaj = y0 <= TOUCH, dZgoraj = y1 >= h - TOUCH;
+    const dLevo = x0 <= TOUCH, dDesno = x1 >= w - TOUCH;
+    const stik = [dSpodaj, dZgoraj, dLevo, dDesno].filter(Boolean).length;
+    if (stik === 1 && !(dLevo || dDesno)) {
+      // utor, odprt na spodnji ali zgornji rob (najpogostejsi primer)
+      zunanje.push({ x0, x1, y0, y1, stran: dSpodaj ? 'spodaj' : 'zgoraj' });
+    } else if (stik === 1) {
+      // utor, odprt na levi/desni rob -> prerez je v drugi ravnini
+      zunanje.push({ x0, x1, y0, y1, stran: dLevo ? 'levo' : 'desno' });
+    } else if (stik === 0) {
+      notranje.push({ x0, x1, y0, y1 });
+    } else {
+      // pokriva vogal ali vec robov -> ne znamo poenostaviti
+      notranje.push({ x0, x1, y0, y1 });
+    }
+  }
+
+  // zunanji obris CCW (v lokalnih koordinatah 0..w, 0..h)
+  const zanka = [];
+  const push = (x, y) => {
+    const p = zanka[zanka.length - 1];
+    if (p && Math.abs(p.x - x) < 1e-9 && Math.abs(p.y - y) < 1e-9) return;
+    zanka.push({ x, y });
+  };
+
+  const spodaj = zunanje.filter(o => o.stran === 'spodaj').sort((a, b) => a.x0 - b.x0);
+  const zgoraj = zunanje.filter(o => o.stran === 'zgoraj').sort((a, b) => a.x0 - b.x0);
+
+  // spodnji rob: levo -> desno, z vboctvami navzgor
+  push(0, 0);
+  for (const o of spodaj) {
+    push(o.x0, 0);
+    push(o.x0, o.y1);
+    push(o.x1, o.y1);
+    push(o.x1, 0);
+  }
+  push(w, 0);
+  push(w, h);
+  // zgornji rob: desno -> levo, z vboctvami navzdol
+  for (const o of [...zgoraj].sort((a, b) => b.x0 - a.x0)) {
+    push(o.x1, h);
+    push(o.x1, o.y0);
+    push(o.x0, o.y0);
+    push(o.x0, h);
+  }
+  push(0, h);
+
+  // ploscino preverimo s shoelace; mora biti w*h - (vse vboctive)
+  let ploscina = 0;
+  for (let i = 0; i < zanka.length; i++) {
+    const a = zanka[i], b = zanka[(i + 1) % zanka.length];
+    ploscina += a.x * b.y - b.x * a.y;
+  }
+  ploscina = Math.abs(ploscina) / 2;
+  const pricakovana = w * h - zunanje.reduce((a, o) => a + (o.x1 - o.x0) * (o.y1 - o.y0), 0);
+  return {
+    tocke: zanka,
+    w, h,
+    ploscina,
+    pricakovana,
+    napaka: Math.abs(ploscina - pricakovana),
+    notranjeLuknje: notranje,
+  };
+}
+
 // ploskve kocke: [vogali v CCW gledano od zunaj, normala]
 const BREP_BOX_FACES = [
   { v: [0, 3, 2, 1], n: [0, 0, -1] },   // -Z
@@ -519,16 +605,40 @@ export function buildSTEPBRep() {
   const skipped = [];
   let totalFaces = 0;
 
-  // vsak element = ena prizma (kocka)
+  // vsak element = prizma iz 2D obrisa prereza, ekstrudirana po dolzini L
   for (const e of els) {
-    // ce ima element ne-pravokoten prerez, ga ne moremo predstaviti kot
-    // kvader - prijavimo, da ni tiho narobe
-    const isBox = !e.section || !e.section.holes || e.section.holes.length === 0;
-    if (e.section && e.section.holes && e.section.holes.length > 0) {
-      skipped.push({ name: e.name, reason: 'prerez z luknjami (B-Rep luknja potrebuje INNER_BOUND)' });
+    // Obris prereza. Ce prerez ni znan, je to pravokotnik W x H (kot doslej).
+    // Ce je znan, znamo tudi vboctive (utor, odprt navzdol) - to je natanko
+    // rocaj 92x45 z utorom 53x30, kjer je prerez 2550 in ne 4140 mm2.
+    const obris = e.section ? sectionOutline(e.section) : null;
+    if (e.section && obris && obris.notranjeLuknje.length) {
+      // PRAVA luknja (ne dotika se roba) potrebuje INNER_BOUND, ki ga se ne
+      // podpiramo. Tega NE izvozimo tiho narobe - prijavimo.
+      skipped.push({
+        name: e.name,
+        reason: `${obris.notranjeLuknje.length} notranjih lukenj (B-Rep INNER_BOUND ni podprt)`,
+      });
+      continue;
     }
-    const corners = brepBoxCorners(isBox ? e : { ...e, section: null });
-    // 8 vrhov -> CARTESIAN_POINT + VERTEX_POINT
+    const tocke = obris ? obris.tocke : [
+      { x: 0, y: 0 }, { x: e.W, y: 0 }, { x: e.W, y: e.H }, { x: 0, y: e.H },
+    ];
+    const wPrerez = obris ? obris.w : e.W;
+    const hPrerez = obris ? obris.h : e.H;
+    const L = e.L;
+    const nT = tocke.length;
+
+    // 2n vrhov: spredaj (x = -L/2) in zadaj (x = +L/2).
+    // POZOR: konvencija aplikacije (enaka kot prismMeshFromPolygon) je
+    // L po osi X, prerez pa v ravnini (y, z). Prerez je (x: 0..w, y: 0..h)
+    // -> centriramo ga v y/z. Ce bi L dali po Z, bi bil model obrnjen
+    // glede na 3D prikaz in GLB (test je to ujel: sirina/visina zamenjani).
+    const corners = [];
+    for (const x of [-L / 2, L / 2]) {
+      for (const t of tocke) {
+        corners.push(applyRot([x, t.x - wPrerez / 2, t.y - hPrerez / 2], e.rot, e.pos));
+      }
+    }
     const vpIds = corners.map(c => {
       const pid = next();
       lines.push(`#${pid} = CARTESIAN_POINT('',(${round(c[0], 3)},${round(c[1], 3)},${round(c[2], 3)}));`);
@@ -537,14 +647,12 @@ export function buildSTEPBRep() {
       return vid;
     });
 
-    // 12 robov: vsak par sosednjih vogalov na ploskvi; rob delimo med
-    // ploskvama prek kljuca "min-max", da nastane manifolden model
+    // robovi: deljeni prek kljuca "min-max", da nastane manifolden model
     const edgeCache = new Map();
     const edgeId = (a, b) => {
+      if (a === b) return null;
       const k = a < b ? `${a}-${b}` : `${b}-${a}`;
       if (edgeCache.has(k)) return edgeCache.get(k);
-      const pid = next();
-      // premica skozi obe tocki
       const pa = corners[a], pb = corners[b];
       const dx = pb[0] - pa[0], dy = pb[1] - pa[1], dz = pb[2] - pa[2];
       const len = Math.hypot(dx, dy, dz) || 1;
@@ -562,60 +670,66 @@ export function buildSTEPBRep() {
       return curveId;
     };
 
-    const faceIds = [];
-    for (const face of BREP_BOX_FACES) {
-      // ploskev: ravnina skozi prvi vogal z normalo.
-      // POZOR: PLANE ima v STEP en sam argument - AXIS2_PLACEMENT_3D.
-      // Prejsnja razlicica je pisala PLANE('',#point,#dir,#dir) s tremi
-      // argumenti, kar ni veljavna STEP entiteta; OpenCASCADE je zato
-      // zavrnil VSE ploskve (vrnil je lupino z 0 ploskvami).
-      const pa = corners[face.v[0]];
-      // Normalo izpeljemo iz DEJANSKIH vrhov ploskve (Newell), ne iz
-      // predloge BREP_BOX_FACES: ta velja le za nerotirane elemente.
-      // Pri rotiranem telesu bi predloga dala normalo, ki ni pravokotna
-      // na ravnino -> OCC je ploskev sicer sprejel, a je izracunal napacen
-      // volumen (2 733 337 namesto 1 600 000 mm3).
+    // ploskev iz zanke vrhov (indeksi v corners); normala po Newellu
+    const ploskev = (idx) => {
       let nx = 0, ny = 0, nz = 0;
-      for (let i = 0; i < face.v.length; i++) {
-        const p1 = corners[face.v[i]], p2 = corners[face.v[(i + 1) % face.v.length]];
+      for (let i = 0; i < idx.length; i++) {
+        const p1 = corners[idx[i]], p2 = corners[idx[(i + 1) % idx.length]];
         nx += (p1[1] - p2[1]) * (p1[2] + p2[2]);
         ny += (p1[2] - p2[2]) * (p1[0] + p2[0]);
         nz += (p1[0] - p2[0]) * (p1[1] + p2[1]);
       }
-      const nl = Math.hypot(nx, ny, nz) || 1;
+      const nl = Math.hypot(nx, ny, nz);
+      if (nl < 1e-12) return null;   // degenerirana ploskev
       nx /= nl; ny /= nl; nz /= nl;
+      const pa = corners[idx[0]];
       const cpId = next();
       lines.push(`#${cpId} = CARTESIAN_POINT('',(${round(pa[0], 3)},${round(pa[1], 3)},${round(pa[2], 3)}));`);
       const dirId = next();
       lines.push(`#${dirId} = DIRECTION('',(${round(nx, 9)},${round(ny, 9)},${round(nz, 9)}));`);
-      // referencna os ravnine: poljubna, ki ni vzporedna z normalo
       const refX = Math.abs(nz) > 0.9 ? [0, 1, 0] : [0, 0, 1];
       const refId = next();
       lines.push(`#${refId} = DIRECTION('',(${refX[0]},${refX[1]},${refX[2]}));`);
       const placementId = next();
       lines.push(`#${placementId} = AXIS2_PLACEMENT_3D('',#${cpId},#${dirId},#${refId});`);
       const planeId = next();
+      // PLANE ima v STEP natanko EN argument (AXIS2_PLACEMENT_3D).
       lines.push(`#${planeId} = PLANE('',#${placementId});`);
 
-      // zanka: 4 robovi, orientirani po vrstnem redu vogalov
       const oriented = [];
-      for (let i = 0; i < face.v.length; i++) {
-        const a = face.v[i], b = face.v[(i + 1) % face.v.length];
+      for (let i = 0; i < idx.length; i++) {
+        const a = idx[i], b = idx[(i + 1) % idx.length];
         const curve = edgeId(a, b);
+        if (!curve) continue;
         const oeId = next();
-        // .T. ce gre rob v smeri, kot je shranjen (od manjsega k vecjemu indeksu)
         lines.push(`#${oeId} = ORIENTED_EDGE('',*,*,#${curve},${a < b ? '.T.' : '.F.'});`);
         oriented.push(oeId);
       }
+      if (oriented.length < 3) return null;
       const loopId = next();
       lines.push(`#${loopId} = EDGE_LOOP('',(${oriented.map(x => '#' + x).join(',')}));`);
       const boundId = next();
-      // OCC za enojno zanko uporablja FACE_BOUND (ne FACE_OUTER_BOUND)
       lines.push(`#${boundId} = FACE_BOUND('',#${loopId},.T.);`);
       const faceId = next();
       lines.push(`#${faceId} = ADVANCED_FACE('',(#${boundId}),#${planeId},.T.);`);
-      faceIds.push(faceId);
+      return faceId;
+    };
+
+    const faceIds = [];
+    // dva pokrova (spredaj z = -L/2 v obratnem vrstnem redu, zadaj z = +L/2)
+    const pokrovSpredaj = [];
+    for (let i = nT - 1; i >= 0; i--) pokrovSpredaj.push(i);
+    const pokrovZadaj = [];
+    for (let i = 0; i < nT; i++) pokrovZadaj.push(nT + i);
+    const f1 = ploskev(pokrovSpredaj); if (f1) faceIds.push(f1);
+    const f2 = ploskev(pokrovZadaj); if (f2) faceIds.push(f2);
+    // stranske ploskve: vsak rob obrisa -> stirikotnik med sprednjo in zadnjo
+    for (let i = 0; i < nT; i++) {
+      const j = (i + 1) % nT;
+      const f = ploskev([i, j, nT + j, nT + i]);
+      if (f) faceIds.push(f);
     }
+
     const shellId = next();
     lines.push(`#${shellId} = CLOSED_SHELL('',(${faceIds.map(x => '#' + x).join(',')}));`);
     const solidId = next();
@@ -1404,7 +1518,7 @@ export function initExport() {
     'ex-step-brep': () => {
       const r = exportSTEPBRep();
       let msg = `STEP B-Rep izvožen: ${r.solids} trdnih teles, ${r.faces} ploskev`;
-      if (r.skipped.length) msg += ` · ${r.skipped.length} elementov brez B-Rep (prerez z luknjami)`;
+      if (r.skipped.length) msg += ` · ${r.skipped.length} elementov brez B-Rep (notranje luknje – INNER_BOUND ni podprt)`;
       toast(msg);
     },
     'ex-usdz': () => { const n = exportUSDZ(); toast(`USDZ izvožen: ${n} elementov (AR Quick Look na iPhone/iPad)`); },
