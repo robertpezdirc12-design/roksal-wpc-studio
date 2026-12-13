@@ -17,7 +17,7 @@
 // Podrobno: docs/raziskava-cad-nadgradnja-2026.md, poglavje P2-2.
 import assert from 'node:assert/strict';
 import { state, applyCatalogData, newState, setState } from '../js/state.js';
-import { buildSTEPBRep } from '../js/export.js';
+import { buildSTEPBRep, sectionOutline } from '../js/export.js';
 
 let checks = 0, failed = 0;
 const ok = (c, m) => { checks++; if (c) return; failed++; console.log('  ✗', m); };
@@ -151,18 +151,72 @@ console.log('8) Več elementov -> več teles, vsak s svojo lupino');
     'drugo telo je premaknjeno (razpon x > 5800)');
 }
 
-console.log('9) Prerez z luknjami se pošteno prijavi kot manjkajoč');
+console.log('9) Utor, odprt navzdol = VBOČITEV obrisa, ne luknja');
 {
-  // INNER_BOUND še ni podprt. Bolje pošteno prijaviti kot tiho narisati
-  // napačen kvader brez luknje.
+  // Roksalov ročaj 92x45 ima utor 53x30, odprt navzdol. To NI luknja:
+  // dotika se roba prereza. Zato mora biti VBOČITEV zunanjega obrisa.
+  // Prej se je izvozil kot polna škatla: 16 560 000 namesto 10 200 000 mm3
+  // – 62 % preveč materiala. To je bila resnična napaka izvoza.
   postavi([kocka({
-    id: 'h', name: 'Ročaj',
+    id: 'h', name: 'Ročaj', L: 4000, W: 92, H: 45,
     section: { w: 92, h: 45, holes: [{ x: 19.5, y: 0, w: 53, h: 30 }] },
   })]);
   const r = buildSTEPBRep();
+  const c = r.content;
+  ok(r.skipped.length === 0, `utor ni prijavljen kot manjkajoč (dobi ${r.skipped.length})`);
+  ok(r.solids === 1, 'ročaj se izvozi kot telo');
+  // obris z vbočitvijo ima 8 tock -> 8*2 vrhov, 3*8 robov
+  ok(stevilo(c, 'VERTEX_POINT') === 16, `16 vrhov (dobi ${stevilo(c, 'VERTEX_POINT')})`);
+  ok(stevilo(c, 'EDGE_CURVE') === 24, `24 robov (dobi ${stevilo(c, 'EDGE_CURVE')})`);
+  ok(stevilo(c, 'ADVANCED_FACE') === 10, `10 ploskev: 2 pokrova + 8 stranic (dobi ${stevilo(c, 'ADVANCED_FACE')})`);
+
+  // geometrija: prerez 92*45 - 53*30 = 2550 mm2, L = 4000 -> 10 200 000 mm3
+  // Konvencija: L po X, prerez v (y, z) — enako kot prismMeshFromPolygon.
+  const pts = [...c.matchAll(/CARTESIAN_POINT\('',\(([-\d.eE+]+),([-\d.eE+]+),([-\d.eE+]+)\)\)/g)]
+    .map(m => [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])]);
+  const dolzina = Math.max(...pts.map(p => p[0])) - Math.min(...pts.map(p => p[0]));
+  ok(Math.abs(dolzina - 4000) < 0.01, `dolžina kosa 4000 mm po X (dobi ${dolzina})`);
+  // prerez: širina 92 v y, višina 45 v z
+  const sirinaPrereza = Math.max(...pts.map(p => p[1])) - Math.min(...pts.map(p => p[1]));
+  ok(Math.abs(sirinaPrereza - 92) < 0.01, `širina prereza 92 mm v y (dobi ${sirinaPrereza})`);
+  const visinaPrereza = Math.max(...pts.map(p => p[2])) - Math.min(...pts.map(p => p[2]));
+  ok(Math.abs(visinaPrereza - 45) < 0.01, `višina prereza 45 mm v z (dobi ${visinaPrereza})`);
+}
+
+console.log('9b) sectionOutline: obris prereza (čista geometrija)');
+{
+  const rocaj = sectionOutline({ w: 92, h: 45, holes: [{ x: 19.5, y: 0, w: 53, h: 30 }] });
+  ok(rocaj.tocke.length === 8, `utor navzdol: 8 tock (dobi ${rocaj.tocke.length})`);
+  ok(Math.abs(rocaj.ploscina - 2550) < 0.01, `ploščina 2550 mm² (dobi ${rocaj.ploscina})`);
+  ok(rocaj.napaka < 1e-9, 'ploščina se ujema s pričakovano (shoelace)');
+  ok(rocaj.notranjeLuknje.length === 0, 'utor ni notranja luknja');
+
+  const polna = sectionOutline({ w: 92, h: 45 });
+  ok(polna.tocke.length === 4, 'poln prerez: 4 točke');
+  ok(Math.abs(polna.ploscina - 4140) < 0.01, `poln prerez 4140 mm² (dobi ${polna.ploscina})`);
+
+  const zg = sectionOutline({ w: 100, h: 50, holes: [{ x: 20, y: 20, w: 60, h: 30 }] });
+  ok(zg.tocke.length === 8, 'utor na zgornjem robu: 8 točk');
+  ok(Math.abs(zg.ploscina - 3200) < 0.01, `ploščina 3200 mm² (dobi ${zg.ploscina})`);
+
+  // prava notranja luknja se prijavi, ne poenostavi
+  const notr = sectionOutline({ w: 100, h: 50, holes: [{ x: 20, y: 15, w: 60, h: 20 }] });
+  ok(notr.notranjeLuknje.length === 1, 'notranja luknja se prepozna');
+  ok(notr.tocke.length === 4, 'obris ostane pravokotnik (luknja ni vbočitev)');
+}
+
+console.log('9c) Prava notranja luknja se pošteno prijavi kot manjkajoča');
+{
+  // INNER_BOUND ni podprt. Bolje pošteno prijaviti kot tiho narisati
+  // napačen kvader brez luknje.
+  postavi([kocka({
+    id: 'h', name: 'Z luknjo',
+    section: { w: 100, h: 50, holes: [{ x: 20, y: 15, w: 60, h: 20 }] },
+  })]);
+  const r = buildSTEPBRep();
   ok(r.skipped.length === 1, `1 element prijavljen kot manjkajoč (dobi ${r.skipped.length})`);
-  ok(/luknj/i.test(r.skipped[0].reason), 'razlog omenja luknje');
-  ok(r.solids >= 1, 'preostanek se vseeno izvozi kot kvader');
+  ok(/INNER_BOUND|luknj/i.test(r.skipped[0].reason), 'razlog omenja luknje/INNER_BOUND');
+  ok(r.solids === 0, 'element se NE izvozi tiho napačno');
 }
 
 console.log('10) Prazen model in robni primeri');
