@@ -10,7 +10,7 @@ import { downloadCSV, toast } from './measure.js';
 import { DISCLAIMER } from './norms.js';
 import { focusBomRow } from './model3d.js';
 import { setSelection, fitView } from './editor.js';
-import { planCuts, labelPieces, compareStrategies, qrContentForPiece } from './cutplan.js';
+import { planCuts, labelPieces, compareStrategies, compareStockLengths, qrContentForPiece } from './cutplan.js';
 
 function el(id) { return typeof document !== 'undefined' ? document.getElementById(id) : null; }
 
@@ -318,6 +318,8 @@ export function computeCut() {
     savedOffcuts.push(...plan.savedOffcuts.map(s => ({ ...s, profile: grp.profile })));
     out.push({
       profile: grp.profile, code: grp.code, spec: grp.spec, stockLen: grp.stockLen,
+      // alternativne dolzine palic, da lahko prikazemo primerjavo (FAZA V6)
+      altStocks: Array.isArray(grp.altStocks) ? grp.altStocks : [],
       bars: plan.bars, cuts: plan.cuts, wastePct: plan.wastePct, wasteLen: plan.wasteLen,
       barsCount: plan.barsCount, splitCount: plan.splitCount, savedOffcuts: plan.savedOffcuts,
       usedOffcuts: plan.usedOffcuts, totalCut: plan.totalCut, est: grp.hasEst,
@@ -346,6 +348,54 @@ export function compareCutStrategies() {
   return result;
 }
 
+// Pregled dolzin palic: zakaj je izbrana ta dolzina in kaj bi dala druga.
+//
+// Roksal pri razrezu ze sam izbere najboljso dolzino (computeCut primerja
+// totalStock, nato barsCount). A stranka tega ni videla - v tabeli je pisalo
+// le "standardna dolzina 4000 mm", brez razlage. Tu je razlaga.
+//
+// POMEMBNO: manj odpadka NI vedno bolje. Pri 24 kosih po 6000 mm da 2200 mm
+// 9,1 % odpadka, a zahteva 48 spojev; 4000 mm da 25 %, a le 24 spojev.
+// Zato prikaz pokaze OBOJE - odstotek in stevilo spojev. Ce bi kazali le
+// odstotek, bi stranko napeljali v resitev z veliko vidnimi spoji.
+function renderStockLengthCompare(res) {
+  const vrstice = [];
+  for (const g of res.groups || []) {
+    const dolzine = [...new Set([g.stockLen, ...(g.altStocks || [])].filter((l) => Number.isFinite(+l) && +l >= 200))].map(Number).sort((a, b) => a - b);
+    if (dolzine.length < 2) continue;
+    const pieces = g.cuts.map((c) => ({ len: c.len, label: c.label, name: c.name }));
+    let primerjava;
+    try { primerjava = compareStockLengths(pieces, { stockLens: dolzine, kerf: res.kerf, minOffcut: res.minOffcut }); } catch (e) { continue; }
+    if (!primerjava.length) continue;
+    const izbrana = primerjava.find((x) => x.stockLen === g.stockLen) || primerjava[0];
+    const najboljsa = primerjava[0];
+    const oznaka = (x) => {
+      if (x.stockLen === g.stockLen) return '<span class="stock-tag izbrana">izbrano</span>';
+      if (x === najboljsa && x.wastePct < izbrana.wastePct - 1) return '<span class="stock-tag boljsa">manj odpadka</span>';
+      return '';
+    };
+    vrstice.push(`<div class="stock-compare-group">
+      <div class="stock-compare-head"><code>${esc(g.code || '')}</code> ${esc(g.profile)} <span class="muted">· ${pieces.length} kosov</span></div>
+      <table class="stock-compare">
+        <thead><tr><th>Dolžina palice</th><th>Palic</th><th>Odpad</th><th>Spojev</th><th></th></tr></thead>
+        <tbody>${primerjava.map((x) => `<tr class="${x.stockLen === g.stockLen ? 'is-current' : ''}">
+          <td><b>${(x.stockLen / 1000).toFixed(1).replace('.', ',')} m</b></td>
+          <td class="num">${x.bars}</td>
+          <td class="num">${String(x.wastePct).replace('.', ',')} %</td>
+          <td class="num">${x.splits}</td>
+          <td>${oznaka(x)}</td>
+        </tr>`).join('')}</tbody>
+      </table>
+    </div>`);
+  }
+  if (!vrstice.length) return '';
+  return `<details class="stock-compare-wrap">
+    <summary><b>Primerjava dolžin palic</b> <span class="muted">— zakaj ${(res.groups?.[0]?.stockLen || 0) ? '' : ''}je izbrana ta dolžina</span></summary>
+    <p class="stock-compare-note">Manj odpadka ni vedno bolje: krajše palice dajo manj odpadka, a več spojev. Spoji so na terasi vidni, zato jih pokažemo ob odpadku.</p>
+    ${vrstice.join('')}
+  </details>`;
+}
+
 function renderCut() {
   const host = el('cut-result');
   if (!host) return;
@@ -362,6 +412,7 @@ function renderCut() {
     </div>
     ${estCount ? `<div class="warn-box">POZOR: ${estCount} kosov izvira iz ocenjenih mer (fotografija). Pred razrezom obvezno preverite mere na objektu – fotografija ni podlaga za natančen razrez.</div>` : ''}
     ${res.splitCount ? `<div class="warn-box blue">Opomba: ${res.splitCount} kosov je daljših od standardne dolžine in so bili razrezani na več delov (spoj se na mestu stika).</div>` : ''}
+    ${renderStockLengthCompare(res)}
     <div class="hint">Strategija: <b>${res.strategy === 'bfd' ? 'BFD – najtesnejši prostor' : 'FFD – največji kosi prvi'}</b> · uporaba ostankov iz skladišča: <b>${res.useOffcuts ? 'da' : 'ne'}</b> · porabljenih ostankov: ${res.warehouseUsed} · kosov z oznako: ${res.groups.reduce((s, g) => s + g.cuts.length, 0)}</div>`;
   if (tb) {
     tb.innerHTML = res.groups.map(g => `

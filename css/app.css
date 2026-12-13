@@ -256,6 +256,52 @@ table.title-block td.tb-label { background: #eef1f5; font-weight: 700; width: 22
 
 /* ---- razrez ---- */
 .cut-summary { display: flex; gap: 22px; margin: 8px 0; font-size:13px; }
+
+/* Primerjava dolzin palic v portalu (FAZA V6). Cedra, gumbi ostanejo
+   nespremenjeni - to je informativni blok, ne CTA. */
+.cp-stock-compare { margin: 12px 0 10px; padding: 12px 14px; background: #faf7f3; border: 1px solid var(--line); border-radius: 9px; }
+.cp-stock-compare-head { font-size: 13px; color: var(--cedra); }
+.cp-stock-compare-sub { font-size: 12px; color: #6b6459; line-height: 1.5; margin: 4px 0 9px; }
+.cp-stock-table { width: 100%; border-collapse: collapse; font-size: 12px; background: #fff; border-radius: 6px; overflow: hidden; }
+.cp-stock-table th { text-align: left; font-weight: 600; color: #6b6459; padding: 5px 8px; background: #f5f0ea; border-bottom: 1px solid var(--line); }
+.cp-stock-table td { padding: 6px 8px; border-bottom: 1px solid #f0ece6; }
+.cp-stock-table tbody tr:last-child td { border-bottom: none; }
+.cp-stock-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.cp-stock-tag { font-size: 10px; padding: 1px 6px; border-radius: 9px; white-space: nowrap; }
+.cp-stock-tag.manj { background: #e7f2e9; color: #2f6b3c; }
+.cp-stock-tag.spoji { background: #fdf0dc; color: #8a5a12; }
+.cp-stock-compare-foot { font-size: 11px; color: #8a837a; margin-top: 8px; line-height: 1.45; }
+@media (max-width: 720px) {
+  .cp-stock-compare { padding: 10px 11px; }
+  .cp-stock-table th, .cp-stock-table td { padding: 4px 5px; font-size: 11px; }
+  .cp-stock-compare-sub { font-size: 11px; }
+}
+
+
+/* Primerjava dolzin palic (FAZA V6) - poleg odpadka pokaze se spoje, ker
+   manj odpadka pri kratkih palicah pomeni vec spojev. */
+.stock-compare-wrap { margin: 10px 0 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.stock-compare-wrap > summary { padding: 9px 12px; cursor: pointer; font-size: 13px; list-style: none; }
+.stock-compare-wrap > summary::-webkit-details-marker { display: none; }
+.stock-compare-wrap > summary::before { content: '\25B8'; display: inline-block; margin-right: 7px; color: var(--cedra); transition: transform .15s; }
+.stock-compare-wrap[open] > summary::before { transform: rotate(90deg); }
+.stock-compare-wrap > summary:hover { background: #faf7f3; }
+.stock-compare-note { margin: 0 12px 10px; font-size: 12px; color: #6b6459; line-height: 1.5; }
+.stock-compare-group { padding: 0 12px 12px; }
+.stock-compare-head { font-size: 12px; margin: 6px 0 4px; }
+.stock-compare { width: 100%; border-collapse: collapse; font-size: 12px; }
+.stock-compare th { text-align: left; font-weight: 600; color: #6b6459; border-bottom: 1px solid var(--line); padding: 3px 6px; }
+.stock-compare td { padding: 4px 6px; border-bottom: 1px solid #f0ece6; }
+.stock-compare td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.stock-compare tr.is-current { background: #faf7f3; }
+.stock-tag { font-size: 10px; padding: 1px 6px; border-radius: 9px; white-space: nowrap; }
+.stock-tag.izbrana { background: var(--cedra); color: #fff; }
+.stock-tag.boljsa { background: #e7f2e9; color: #2f6b3c; }
+@media (max-width: 720px) {
+  .stock-compare th, .stock-compare td { padding: 3px 4px; font-size: 11px; }
+  .stock-compare-note { font-size: 11px; }
+}
+
 .cut-group { margin: 14px 0; }
 .cut-group h4 { margin: 0 0 6px; }
 .cut-bar { display: flex; align-items: center; gap: 8px; margin: 3px 0; }

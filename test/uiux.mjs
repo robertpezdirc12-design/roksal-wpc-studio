@@ -2298,5 +2298,32 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     ok(/touch-action: pan-y/.test(appCss), 'drsniki: navpicno drsenje strani ostane mogoce');
   }
 
+  // --- (11) Primerjava dolzin palic (FAZA V6) ---
+  console.log('\n11) Palice: odpadek IN spoji, ne le eno');
+  {
+    const cutSrc = readFileSync('js/cutplan.js', 'utf8');
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    const appCss = readFileSync('css/app.css', 'utf8');
+    function ok(c, m) { checks++; if (c) console.log('  ✓ ' + m); else { failed++; console.log('  ✗ ' + m); } }
+
+    ok(/export function compareStockLengths/.test(cutSrc), 'palice: obstaja primerjava dolzin');
+    ok(/splits: r\.splitCount/.test(cutSrc), 'palice: steje spoje, ne le odpadek');
+    ok(/function cpStockLengthCompareHTML/.test(portalsSrc), 'palice: portal ima prikaz');
+    // Profil hrani dolzino v 'stock' - 'stockLen' je undefined (resnicna napaka, ujeta pri delu).
+    ok(/Number\(prof\.stock\)/.test(portalsSrc), 'palice: bere pravi kljuc dolzine (stock, ne stockLen)');
+    // 'stock' mora biti PRVI vir; 'stockLen' je le rezerva za starejse zapise.
+    ok(/Number\(prof\.stock\)\s*\|\|\s*Number\(prof\.stockLen\)/.test(portalsSrc),
+      'palice: bere pravi kljuc (stock) prej kot rezervo (stockLen)');
+    // Sirina terase je cp-dim2; cp-side-b je za ograje L/U oblike.
+    ok(/cp-dim2/.test(portalsSrc), 'palice: sirina terase (cp-dim2) je upostevana');
+    // Prikaz mora imeti OBE stevilki - ce le odpadek, zavaja.
+    ok(/Spojev/.test(portalsSrc) && /Odpad/.test(portalsSrc), 'palice: tabela ima stolpec Odpad IN Spojev');
+    ok(/najmanj odpadka/i.test(portalsSrc) && /najmanj spojev/i.test(portalsSrc),
+      'palice: oznaki povesta, zakaj je katera boljsa');
+    ok(/spoj/i.test(portalsSrc.replace(/najmanj spojev/gi, '')), 'palice: opozorilo o vidnih spojih');
+    ok(/\.cp-stock-table/.test(appCss) && /\.cp-stock-compare\b/.test(appCss), 'palice: oblika tabele');
+    ok(/@media \(max-width: 720px\)[\s\S]{0,220}cp-stock/.test(appCss), 'palice: mobilna oblika');
+  }
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
 process.exit(failed ? 1 : 0);

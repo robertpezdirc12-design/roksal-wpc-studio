@@ -7,6 +7,7 @@
 
 import { state, newState, hasProjectWork, commit, flushLocalSave, bus, WOODCORE_COLORS, woodcoreColorById, woodcoreColorsForProfile, woodcoreColorAvailable, profileById, importJSON, exportJSON } from './state.js';
 import { dismissWelcomeOverlay } from './welcome.js';
+import { compareStockLengths } from './cutplan.js';
 
 let _studioBridge = {};
 
@@ -2153,6 +2154,12 @@ function cpRefreshPreviewOnly() {
       <div><span>Skupna dolžina</span><b>${ok ? `${(totalL / 1000).toFixed(2).replace('.', ',')} m` : '—'}</b></div>
       <div><span>Št. desk/lamel (ocena)</span><b>${ok ? `${est.boards} kos` : 'Po meri'}</b></div>
       <div><span>Sestava sistema</span><b>${esc(est.specLabel)}</b></div>`;
+    if (ok) {
+      const c = kpiBox.parentElement?.querySelector('.cp-stock-compare');
+      const html = cpStockLengthCompareHTML(st);
+      if (c) { if (html) c.outerHTML = html; else c.remove(); }
+      else if (html) kpiBox.insertAdjacentHTML('afterend', html);
+    }
   }
   if (dimNote) {
     const L = +st.lengthMm || 0;
@@ -3152,7 +3159,10 @@ function estimateCustomerPreview(st) {
     const W = Math.max(400, +st.widthOrHeightMm || 3000);
     const prof = profileById(st.profileId) || {};
     const bW = Number(prof.w) || (st.profileId?.includes('romb') ? 67 : st.profileId?.includes('kubo') ? 80 : st.profileId?.includes('polna-100') ? 100 : st.profileId?.includes('polna-128') ? 128 : 150);
-    const stockLen = Number(prof.stockLen) || (st.category === 'deck' ? 4000 : 5800);
+    // Profil hrani dolzino v 'stock'. Staro branje 'stockLen' je vedno vrnilo
+    // undefined in padlo na trdi fallback - za deck slucajno pravilen (4000),
+    // za druge kategorije pa ne nujno. Zato beri 'stock' in fallback le kot rezervo.
+    const stockLen = Number(prof.stock) || Number(prof.stockLen) || (st.category === 'deck' ? 4000 : 5800);
     if (st.category === 'deck') {
       const rows = Math.max(1, Math.ceil(W / (bW + 5)));
       const perRow = Math.max(1, Math.ceil(L / stockLen));
@@ -3744,6 +3754,66 @@ function cpMountLabel(v) {
 }
 function cpTerrainLabel(v) {
   return ({ flat:'Raven teren', slope:'Naklon', steps:'Stopnice/terase' })[v] || v;
+}
+
+// PRIMERJAVA DOLZIN PALIC ZA STRANKO (FAZA V6)
+//
+// Vzorec (pregled BuildPlot3D): "cut list in stock lengths" - stranka vidi,
+// koliko odpadka pusti posamezna standardna dolzina, preden naroci.
+//
+// Roksal podatke ze ima (profil.stock / altStocks), a jih ni kazal. Stranka
+// je videla le "Kombinacija 4,0 + 2,2 m" brez razlage, kaj to pomeni.
+//
+// POMEMBNO - kar sem izmeril in zaradi cesa prikaz ni le ena stevilka:
+// pri 24 kosih po 6000 mm da palica 2200 mm 9,1 % odpadka, a 48 SPOJEV;
+// palica 4000 mm da 25 % odpadka, a le 24 spojev. Ce bi prikazali le
+// odstotek odpadka, bi stranko napeljali v resitev z veliko vidnimi spoji
+// na terasi. Zato sta v tabeli VEDNO oba podatka.
+//
+// Vraca HTML ali '' (ce ni dveh dolzin - takrat ni cesa primerjati).
+function cpStockLengthCompareHTML(st) {
+  try {
+    const prof = profileById(st.profileId) || {};
+    // Profil hrani dolzino v 'stock' (ne 'stockLen') - preverjeno v state.js.
+    const dolzine = [...new Set([
+      Number(prof.stock) || 0,
+      ...(Array.isArray(prof.altStocks) ? prof.altStocks.map(Number) : []),
+    ].filter((l) => Number.isFinite(l) && l >= 200))].sort((a, b) => a - b);
+    if (dolzine.length < 2) return '';
+    const L = Math.max(0, +st.lengthMm || 0);
+    const W = Math.max(0, +st.widthOrHeightMm || 0);
+    if (!L || !W) return '';
+    const bW = Number(prof.w) || 150;
+    const gap = 5;
+    // Kosi: deske po dolzini terase => vsaka vrstica je en kos dolzine L
+    const vrst = Math.max(1, Math.ceil(W / (bW + gap)));
+    const kosi = Array.from({ length: vrst }, (_, i) => ({ id: 'V' + (i + 1), len: L, label: 'deska' }));
+    const primerjava = compareStockLengths(kosi, { stockLens: dolzine, kerf: 4, minOffcut: 300 });
+    if (!primerjava.length) return '';
+    const najboljsa = primerjava[0];
+    const najmanjSpojev = [...primerjava].sort((a, b) => (a.splits - b.splits) || (a.wastePct - b.wastePct))[0];
+    const vrstice = primerjava.map((x) => {
+      const oznake = [];
+      if (x.stockLen === najboljsa.stockLen) oznake.push('<span class="cp-stock-tag manj">najmanj odpadka</span>');
+      if (x.stockLen === najmanjSpojev.stockLen && x.stockLen !== najboljsa.stockLen) oznake.push('<span class="cp-stock-tag spoji">najmanj spojev</span>');
+      return `<tr>
+        <td><b>${(x.stockLen / 1000).toFixed(1).replace('.', ',')} m</b></td>
+        <td class="num">${x.bars}</td>
+        <td class="num">${String(x.wastePct).replace('.', ',')} %</td>
+        <td class="num">${x.splits}</td>
+        <td>${oznake.join(' ')}</td>
+      </tr>`;
+    }).join('');
+    return `<div class="cp-stock-compare">
+      <div class="cp-stock-compare-head"><b>Dolžine palic in odpadek</b></div>
+      <div class="cp-stock-compare-sub">${vrst} vrst × ${(L / 1000).toFixed(2).replace('.', ',')} m. Krajše palice pomenijo manj odpadka, a več spojev — spoji so na terasi vidni.</div>
+      <table class="cp-stock-table">
+        <thead><tr><th>Palica</th><th>Palic</th><th>Odpad</th><th>Spojev</th><th></th></tr></thead>
+        <tbody>${vrstice}</tbody>
+      </table>
+      <div class="cp-stock-compare-foot">Končno dolžino potrdi Roksal glede na stanje na objektu in obstoječe ostanke v skladišču.</div>
+    </div>`;
+  } catch (e) { return ''; }
 }
 
 function cpBuildBom(st, est) {
@@ -4357,6 +4427,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <div><span>Št. desk/lamel (ocena)</span><b>${previewDimsOk ? `${previewEst.boards} kos` : 'Po meri'}</b></div>
           <div><span>Sestava sistema</span><b>${esc(previewEst.specLabel)}</b></div>
         </div>
+        ${previewDimsOk ? cpStockLengthCompareHTML(previewSt) : ''}
         ${step < 4 ? `
         <div class="cp-quote-note" style="margin-top:10px">
           <b>Brezplačna ponudba v 1–2 delovnih dneh.</b> Končni znesek potrdi svetovalec (teren, podlaga, optimalen razrez).
