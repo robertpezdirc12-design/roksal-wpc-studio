@@ -2631,6 +2631,7 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 .cp-lp-cta__btn { padding: 14px 24px; border-radius: 11px; background: #f6ead9; color: #3a2a1c; font-size: 14px; font-weight: 800; text-decoration: none; }
 .cp-lp-cta__btn:hover { background: #fff; }
 .cp-lp-cta__tel { padding: 14px 20px; border-radius: 11px; border: 1.5px solid rgba(253, 246, 236, .55); color: #fdf6ec; font-size: 14px; font-weight: 700; text-decoration: none; }
+.cp-lp-cta__tel--deck, .cp-lp-cta__tel--fence { white-space: nowrap; }
 .cp-lp-cta__tel:hover { background: rgba(253, 246, 236, .12); }
 
 .cp-hours { font-size: 12.5px; opacity: .82; }

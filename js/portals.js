@@ -2629,6 +2629,25 @@ function isFenceCategory(catId) {
   return catId === 'fence-horiz' || catId === 'fence-vert' || catId === 'carport' || catId === 'partition';
 }
 
+// ---- Telefon po vrsti izdelka (roksal.com: Irena 030 = ograje/fasade, Aljaž 020 = terase) ----
+// Terase in napušči -> 020, vse ostalo (ograje, fasade, pregrade, nadstreški) -> 030.
+const CP_PHONE_DECK = { number: '064 123 020', tel: '+38664123020', contact: 'Aljaž', scope: 'terase' };
+const CP_PHONE_FENCE = { number: '064 123 030', tel: '+38664123030', contact: 'Irena', scope: 'ograje in fasade' };
+
+function cpPhoneForCategory(catId) {
+  const deckLike = catId === 'deck' || catId === 'soffit' || !catId;
+  return deckLike ? CP_PHONE_DECK : CP_PHONE_FENCE;
+}
+
+// Glava vedno nosi ENO stevilko – tisto, ki ustreza trenutni konstrukciji.
+// Obe stevilki z oznakama sta v CTA-ju na domaci strani, v nogi in v mobilnem sticky gumbu;
+// v glavi bi dve stevilki podrli poravnavo z zavihki na ozjih zaslonih.
+function cpPhoneHeaderHTML() {
+  const p = cpPhoneForCategory(_cpState.category);
+  const label = p.scope === 'terase' ? 'terase' : 'ograje in fasade';
+  return `<a href="tel:${p.tel}" class="cp-top-phone" id="cp-top-phone" aria-label="Pokličite svetovanje Roksal za ${label} ${p.number} (${p.contact})">📞 ${p.number}</a>`;
+}
+
 function totalFenceLengthMm(st) {
   const a = Math.max(500, +st.lengthMm || 5000);
   if (!isFenceCategory(st.category)) return a;
@@ -3275,7 +3294,7 @@ function renderPromoHomeHTML() {
     </ul>
 
     <div class="cp-promo-banner" role="status" aria-label="Trenutna akcija">
-      <b>Osebna ponudba za vaš projekt:</b> izberite profil in odtenek WoodCore®, nato nam pošljite mere. Za trenutno veljavne akcije in dobavni rok nas pokličite. <a href="tel:+38664123020">Pokličite za ponudbo →</a>
+      <b>Osebna ponudba za vaš projekt:</b> izberite profil in odtenek WoodCore®, nato nam pošljite mere. Za trenutno veljavne akcije in dobavni rok nas pokličite. <a href="tel:${cpPhoneForCategory(_cpState.category).tel}">Pokličite za ponudbo →</a>
     </div>
 
     <section class="cp-lp-section" aria-label="Program izdelkov WoodCore">
@@ -3548,7 +3567,8 @@ function renderPromoHomeHTML() {
         </div>
         <div class="cp-lp-cta__actions">
           <a href="/izris" class="cp-lp-cta__btn">Konfigurator: izračunaj ceno →</a>
-          <a href="tel:+38664123020" class="cp-lp-cta__tel">064 123 020</a>
+          <a href="tel:+38664123020" class="cp-lp-cta__tel cp-lp-cta__tel--deck" aria-label="Pokličite za terase 064 123 020">📞 Terase 064 123 020</a>
+          <a href="tel:+38664123030" class="cp-lp-cta__tel cp-lp-cta__tel--fence" aria-label="Pokličite za ograje in fasade 064 123 030">📞 Ograje in fasade 064 123 030</a>
         </div>
       </div>
 
@@ -3579,7 +3599,7 @@ function renderStairsInquiryHTML() {
       <p class="muted">Javni spletni konfigurator stopnic trenutno ni na voljo, zato vas ta povezava ne bo preusmerila v konfigurator terase. Za pripravo ponudbe nam pošljite približne mere, število stopnic in kraj izvedbe.</p>
       <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:16px">
         <a class="btn primary" href="mailto:info@roksal.com?subject=${subject}&body=${body}">Pošlji mere po e-pošti →</a>
-        <a class="btn" href="tel:+38664123020">Pokliči 064 123 020</a>
+        <a class="btn" href="tel:+38664123030">Pokliči 064 123 030</a>
         <a class="btn" href="/">Nazaj na domov</a>
       </div>
     </section>`;
@@ -4497,7 +4517,7 @@ function renderCustomerPortal() {
           <a href="/ponudba" class="cp-tab ${_cpState.tab === 'quote' ? 'active' : ''}" data-cp-tab="quote" ${_cpState.tab === 'quote' ? 'aria-current="page"' : ''}>Moja ponudba</a>
           <a href="/projekti" class="cp-tab ${_cpState.tab === 'my' ? 'active' : ''}" data-cp-tab="my" ${_cpState.tab === 'my' ? 'aria-current="page"' : ''}>Moji projekti${gIdent?.email ? ' ✓' : ''}</a>
           <button type="button" class="cp-tab" id="cp-help-btn" aria-label="Odpri pomoč">? Pomoč</button>
-          <a href="tel:+38664123020" class="cp-top-phone" aria-label="Pokličite svetovanje Roksal 064 123 020">📞 064 123 020</a>
+          ${cpPhoneHeaderHTML()}
           ${(() => { const s = getPortalSession(); const staff = (s && (s.portal === 'pisarna' || s.portal === 'monter')) ? s : _serverStaffSession; return (staff && (staff.portal === 'pisarna' || staff.portal === 'monter' || staff.role === 'pisarna' || staff.role === 'monter')) ? `<button type="button" class="btn small" id="cp-open-staff" title="Odpri notranji portal">${(staff.portal === 'monter' || staff.role === 'monter') ? '← Monter' : '← Pisarna'}</button>` : ''; })()}
           ${gIdent?.email ? `
             <span class="google-verified-pill" id="cp-header-user" title="Prijavljeni z Googlom">✓ ${esc(gIdent.email)}</span>
@@ -4622,7 +4642,7 @@ function renderCustomerPortal() {
       </div>
     </div>
     ${renderPrivacyModalHTML()}
-    ${_cpState.tab === 'home' ? `<div class="cp-mobile-sticky" aria-label="Hitri mobilni ukrepi"><a href="/izris" class="cp-sticky-cta" id="cp-sticky-start">Konfigurator: izračunaj ceno →</a><a href="tel:+38664123020" class="cp-sticky-call" aria-label="Pokliči 064 123 020">📞 064 123 020</a></div>` : ''}
+    ${_cpState.tab === 'home' ? `<div class="cp-mobile-sticky" aria-label="Hitri mobilni ukrepi"><a href="/izris" class="cp-sticky-cta" id="cp-sticky-start">Konfigurator: izračunaj ceno →</a><a href="tel:+38664123020" class="cp-sticky-call" aria-label="Terase: pokliči 064 123 020; ograje in fasade: 064 123 030">📞 064 123 020</a></div>` : ''}
     </div>
   `;
   cpBindMeasureInputs(host);

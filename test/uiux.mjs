@@ -1994,6 +1994,25 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   ok(/padding: 7px 14px/.test(phoneRule) && /line-height: 1\.35/.test(phoneRule) && !/min-height: 36px/.test(phoneRule),
     'glava: telefon ima enake mere kot zavihki (prej 36 vs 33,5 px)');
 
+  // --- (6b) Telefon po vrsti izdelka: Roksal ima dve stevilki (020 terase, 030 ograje/fasade) ---
+  ok(/CP_PHONE_DECK[\s\S]{0,120}064 123 020/.test(portalsSrc) && /CP_PHONE_FENCE[\s\S]{0,120}064 123 030/.test(portalsSrc),
+    'telefon: definirani sta obe uradni stevilki (020 terase, 030 ograje/fasade)');
+  ok(/function cpPhoneForCategory/.test(portalsSrc) && /catId === 'deck' \|\| catId === 'soffit'/.test(portalsSrc),
+    'telefon: terasa in napusc -> 020, ostale konstrukcije -> 030');
+  // Glava mora kazati natanko eno stevilko (dve sta podrli poravnavo z zavihki pod 900 px).
+  ok(/function cpPhoneHeaderHTML\(\)[\s\S]{0,700}?return `<a href="tel:\$\{p\.tel\}"/.test(portalsSrc),
+    'telefon: glava izrise eno, kontekstno stevilko');
+  // Prepovedano: trdo zapisan 020 v glavi in na strani stopnic (stopnice resuje Irena).
+  ok(!/cp-top-phone[^`]{0,120}38664123020/.test(portalsSrc),
+    'telefon: v glavi ni vec trdo zapisanega 064 123 020');
+  ok(/renderStairsInquiryHTML[\s\S]{0,1400}?tel:\+38664123030/.test(portalsSrc),
+    'telefon: stran stopnic napoti na 030 (ograje/fasade)');
+  // Obe stevilki morata biti vidni tam, kjer izdelek se ni izbran.
+  ok(/cp-lp-cta__tel--deck[\s\S]{0,220}cp-lp-cta__tel--fence/.test(portalsSrc),
+    'telefon: CTA na domaci strani ponudi obe stevilki z oznako');
+  ok(/Terase[^<]{0,40}064 123 020/.test(portalsSrc) && /Ograje in fasade[^<]{0,40}064 123 030/.test(portalsSrc),
+    'telefon: obe stevilki imata jasno oznako, kdaj klicati katero');
+
   // --- (6) FAQ in e-novice imata obliko in sta ločeni ---
   ok(/\.cp-faq details \{/.test(appCss) && /\.cp-faq summary \{/.test(appCss),
     'FAQ: vsako vprašanje je oblikovano kot kartica (prej brez CSS)');
