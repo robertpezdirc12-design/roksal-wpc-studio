@@ -1994,6 +1994,34 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   ok(/padding: 7px 14px/.test(phoneRule) && /line-height: 1\.35/.test(phoneRule) && !/min-height: 36px/.test(phoneRule),
     'glava: telefon ima enake mere kot zavihki (prej 36 vs 33,5 px)');
 
+  // --- (6a) Mobilni predogled: izris mora biti VIDEN med vnosom mer ---
+  const cssSrc = readFileSync('css/app.css', 'utf8');
+  ok(/@media \(max-width: 860px\)[\s\S]{0,400}\.cp-grid \.cp-preview-card \{ order: -1; \}/.test(cssSrc),
+    'mobilni: predogled je pred obrazcem pod 860 px (prej 1674 px nižje = 2 zaslona)');
+  // Sticky je bil preizkusen in zavrnjen: pri 320x568, lezecm drzanju in povecavi je
+  // pripet predogled prekril polje (elementFromPoint -> cp-live-dims, klik "Node is covered").
+  ok(!/@media \(max-width: 860px\)[\s\S]{0,600}?\.cp-grid \.cp-preview-card \{[^}]*position: sticky/.test(cssSrc),
+    'mobilni: predogled NI sticky (preizkuseno – prekril je polje za mero na majhnem zaslonu)');
+  ok(/\.cp-preview-card \.cp-preview-svg \{ max-height: clamp\(96px, 18vh, 200px\)/.test(cssSrc),
+    'mobilni: visina izrisa se prilagaja visini zaslona (96 px do 200 px)');
+  // Spodnja sticky vrstica pri mocni povecavi je zavzela 57 % zaslona (98x211).
+  ok(/@media \(max-width: 480px\) and \(max-height: 320px\)[\s\S]{0,400}\.cp-mobile-sticky-config \{ padding: 6px 10px/.test(cssSrc),
+    'mobilni: spodnja vrstica se pri mocni povecavi skrci (prej 57 % zaslona)');
+  // Na mobilnem se KPI plosca, material in opombe skrijejo – so v koraku 4 (povzetek).
+  ok(/\.cp-preview-card \.cp-kpis,[\s\S]{0,300}\.cp-preview-card \.cp-perks \{ display: none; \}/.test(cssSrc),
+    'mobilni: KPI plosca in material sta skrita v predogledu (vsebina ostaja v koraku 4)');
+  // Kontekstna vrstica pove, kje je stranka – ker je H1 na mobilnem skrcen.
+  ok(/class="cp-preview-context">Korak \$\{step\} od 4/.test(portalsSrc),
+    'mobilni: predogled nosi kontekst "Korak N od 4"');
+  // Naslov ne sme imeti inline font-size, sicer ga media query ne more skrciti.
+  ok(!/cp-form-title"[^>]*style="[^"]*font-size/.test(portalsSrc),
+    'mobilni: naslov konfiguratorja nima inline font-size (drugace ga CSS ne skrci)');
+  // 3D gumb samo tam, kjer 3D res deluje (ograje).
+  ok(/\$\{previewIsFence \? `<button type="button" class="\$\{_cpState\.previewMode==='3d'\?'active':''\}" data-cp-viewmode="3d">3D<\/button>` : ''\}/.test(portalsSrc),
+    'mobilni: gumb 3D se prikaze samo za ograje (za teraso 3D ni na voljo)');
+  ok(/previewMode === '3d' && !isFenceCategory\(_cpState\.category\)\) \{ _cpState\.previewMode = '2d'; \}/.test(portalsSrc),
+    'mobilni: ob menjavi na kategorijo brez 3D pade pogled varno nazaj na 2D');
+
   // --- (6b) Telefon po vrsti izdelka: Roksal ima dve stevilki (020 terase, 030 ograje/fasade) ---
   ok(/CP_PHONE_DECK[\s\S]{0,120}064 123 020/.test(portalsSrc) && /CP_PHONE_FENCE[\s\S]{0,120}064 123 030/.test(portalsSrc),
     'telefon: definirani sta obe uradni stevilki (020 terase, 030 ograje/fasade)');

@@ -2009,6 +2009,10 @@ body.theme-dark .cp-construction-card { background: #1e293b; border-color: #3341
 .cp-construction-card:not(.active) .cp-cc-action { opacity: .85; }
 .cp-construction-card-body { padding: 0 12px 12px; }
 .cp-live-dims-note { margin-top: 6px; font-size: 11.5px; opacity: .7; text-align: center; }
+/* Naslov konfiguratorja: velikost v CSS (prej inline 21px, ki ga media query ni mogel skrciti). */
+.cp-form-title { margin: 0 0 6px; font-size: 21px; }
+/* Kontekst ("kje sem") v samem predogledu – na namizju je stepper viden, zato skrit. */
+.cp-preview-context { display: none; }
 
 .cp-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
 .cp-kpis > div { background: var(--v2-surface-2, #f8fafc); border: 1px solid var(--v2-line, #dbe3ef); border-radius: 10px; padding: 9px 10px; text-align: center; }
@@ -3125,6 +3129,60 @@ details.cp-more-actions:not([open]) > :not(summary){display:none !important;}
   .cp-mobile-sticky-config .cp-mobile-sticky-meta span{display:block;font-size:11px;color:#64748b;margin-top:2px}
   .cp-mobile-sticky-config .btn{flex:0 0 auto;min-width:120px}
   .cp-shell:has(.cp-mobile-sticky-config){padding-bottom:calc(84px + env(safe-area-inset-bottom,0px)) !important}
+}
+
+/* Spodnja sticky vrstica (Naprej/Sposlji) pri mocni povecavi zavzame vecino zaslona:
+   izmerjeno 98x211 (povecava 400 %) -> 120 px = 57 % visine, kar prekrije polja.
+   Takrat jo skrcimo na eno vrstico brez podnapisov – gumb ostane dosegljiv, polja pa vidna. */
+@media (max-width: 480px) and (max-height: 320px) {
+  .cp-mobile-sticky-config { padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); gap: 6px; }
+  .cp-mobile-sticky-config .cp-mobile-sticky-meta span { display: none; }
+  .cp-mobile-sticky-config .cp-mobile-sticky-meta b { font-size: 11px; }
+  .cp-mobile-sticky-config .btn { min-width: 0; padding: 8px 12px; font-size: 12px; }
+}
+
+/* Point 6: Mobilni predogled
+   Pod 860 px se cp-grid zlomi v en stolpec, zato je predogled pristal POD obrazcem:
+   izmerjeno korak 1 = 1674 px (2 zaslona), korak 3 = 795 px. Stranka je vnasala mere,
+   ne da bi videla izris.
+
+   Resitev: na mobilnem stoji predogled PRED obrazcem in je skrcen na tisto, kar je pri
+   vnosu mer res uporabno – izris + zive mere. KPI plosca, material in opombe so skriti,
+   ker so v koraku 4 (povzetek), kjer stranka tudi odloca.
+
+   OPUSCENO: sticky pripenjanje predogleda. Preizkuseno in zavrnjeno, ker je pri majhnem
+   zaslonu (iPhone SE 320x568), lezecem drzanju in povecavi pripet predogled DEJANSKO
+   prekril polje za mero: elementFromPoint je vrnil cp-live-dims, klik pa je vrgel
+   "Node is covered by <div#cp-live-dims>". Dostopnost do polj je pomembnejsa. */
+@media (max-width: 860px) {
+  .cp-grid .cp-preview-card { order: -1; }
+  .cp-preview-card { padding: 14px; }
+  /* Naslov je na mobilnem marketinski uvod in zavzame 3 vrstice ter potisne izris
+     iz prvega zaslona. Skrcimo ga, kontekst ("kje sem") pa pove kratka vrstica
+     v samem predogledu. */
+  .cp-form-title { font-size: 16px; line-height: 1.3; margin-bottom: 4px; }
+  .cp-form-title + p { font-size: 12.5px; }
+  .cp-preview-toolbar h2 { font-size: 15px; }
+  /* Samo izris in zive mere – ostalo je v koraku 4. */
+  .cp-preview-card .cp-kpis,
+  .cp-preview-card .cp-quote-note,
+  .cp-preview-card .cp-bom-card,
+  .cp-preview-card .cp-perks { display: none; }
+  /* Visina izrisa se prilagaja visini zaslona (merjeno: 320x568 -> 102 px,
+     390x844 -> 152 px), da ostane vidno tudi polje za mero. */
+  .cp-preview-card .cp-preview-svg { max-height: clamp(96px, 18vh, 200px); min-height: 0; }
+  .cp-preview-card .cp-preview-svg svg { max-height: clamp(96px, 18vh, 200px); width: auto; max-width: 100%; margin: 0 auto; }
+  .cp-live-dims-note { margin-top: 4px; font-size: 12px; font-weight: 700; opacity: .95; }
+  .cp-preview-context { display: block; margin: 0 0 6px; font-size: 11px; font-weight: 800;
+    letter-spacing: .06em; text-transform: uppercase; color: #8b5a34; }
+  body.theme-dark .cp-preview-context { color: #e2ab6d; }
+}
+/* Lezeci telefon je nizek (390 px) – izris se dodatno skrci. */
+@media (max-width: 860px) and (max-height: 560px) {
+  .cp-preview-card { padding: 10px 12px; }
+  .cp-preview-card .cp-preview-svg { max-height: 18vh; }
+  .cp-preview-card .cp-preview-svg svg { max-height: 18vh; }
+  .cp-live-dims-note { margin-top: 2px; font-size: 11px; }
 }
 
 /* Point 5: Napredni urejevalnik (canvas-first) */

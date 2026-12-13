@@ -4179,7 +4179,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
   return `
     <div class="cp-grid ${(step === 2 || step === 3) && isFence && _cpState.editorMode ? 'cp-editor-mode' : ''}">
       <div class="cp-form-card">
-        <h1 style="margin:0 0 6px;font-size:21px">Hitri izris konstrukcije WoodCore® — ponudba v 1–2 delovnih dneh</h1>
+        <h1 class="cp-form-title">Hitri izris konstrukcije WoodCore® — ponudba v 1–2 delovnih dneh</h1>
         <p class="muted" style="margin-top:0">Načrtujte v 4 korakih: sistem, pritrditev, mere in pošiljanje. Predogled in povzetek se posodabljata sproti. ${isFence ? 'Za ograje lahko nastavite tudi obliko, teren in vrata.' : ''}</p>
         ${resumeHTML}
         ${stepperHTML}
@@ -4190,13 +4190,14 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       </div>
 
       <div class="cp-preview-card">
+        <div class="cp-preview-context">Korak ${step} od 4 · ${esc(previewCat.label)}</div>
         <div class="cp-preview-toolbar">
           <h2 style="margin:0">${esc(previewLabel)}</h2>
           <div class="right" style="gap:8px;flex-wrap:wrap">
             ${(step === 2 || step === 3) && isFence ? `<button type="button" class="btn small ${_cpState.editorMode ? 'primary' : ''}" id="cp-editor-toggle" aria-pressed="${_cpState.editorMode ? 'true' : 'false'}" title="Večji predogled in hitra orodja za mere, vrata, polja, teren in stebre">${_cpState.editorMode ? '🛠 Zapri urejevalnik' : '🛠 Napredni urejevalnik'}</button>` : ''}
             <div class="cp-view-toggle" aria-label="Pogled predogleda">
               <button type="button" class="${_cpState.previewMode!=='3d'?'active':''}" data-cp-viewmode="2d">2D</button>
-              <button type="button" class="${_cpState.previewMode==='3d'?'active':''}" data-cp-viewmode="3d">3D</button>
+              ${previewIsFence ? `<button type="button" class="${_cpState.previewMode==='3d'?'active':''}" data-cp-viewmode="3d">3D</button>` : ''}
             </div>
           </div>
         </div>
@@ -5259,6 +5260,9 @@ function renderCustomerPortal() {
   el('cp-dismiss-resume')?.addEventListener('click', () => { _cpState._resumeDismissed = true; renderCustomerPortal(); });
   host.querySelectorAll('[data-cp-viewmode]').forEach((b) => b.addEventListener('click', () => { _cpState.previewMode = b.dataset.cpViewmode || '2d'; renderCustomerPortal(); }));
   el('cp-3d-to-2d')?.addEventListener('click', () => { _cpState.previewMode = '2d'; renderCustomerPortal(); });
+  // 3D deluje samo za ograje; ce je bil izbran drugje, pademo nazaj na 2D,
+  // da stranka ne obtici na praznem 3D panelu brez gumna za vrnitev.
+  if (_cpState.previewMode === '3d' && !isFenceCategory(_cpState.category)) { _cpState.previewMode = '2d'; }
   if (_cpState.previewMode === '3d') { void renderCp3D(); }
   host.querySelectorAll('[data-cp-mount]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.mountType = b.dataset.cpMount; if (_cpState.mountType === 'existing') _cpState.existingPosts = true; saveCustomerDraft(); renderCustomerPortal(); }));
   host.querySelectorAll('[data-cp-posttype]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.postType = b.dataset.cpPosttype; saveCustomerDraft(); renderCustomerPortal(); }));
