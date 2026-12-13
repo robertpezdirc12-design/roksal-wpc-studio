@@ -1,8 +1,10 @@
 # Kako izboljšati lastni CAD v ROKSAL WPC STUDIO s pomočjo drugih CAD-programov
 
-**Vrsta dokumenta:** raziskovalno poročilo (brez sprememb kode)
-**Datum:** 13. 12. 2026
+**Vrsta dokumenta:** raziskovalno poročilo + **izvedbeni dnevnik**
+**Datum:** 13. 12. 2026 (zapiski izvedbe do 2026-12-12)
 **Obseg pregleda:** celoten `js/` (34.406 vrstic v 62 modulih), `test/` (36 testnih datotek), `package.json`, `LICENSE`, ter javna dokumentacija in licence petih CAD-sistemov + JS-ekosistema
+
+> **OPOMBA O STANJU (2026-12-12):** dokument je bil prvotno **samo raziskava brez sprememb kode**. Zdaj je **izvedbeni dnevnik**: vsaka točka, ki je bila izvedena, je zapisana v istem poglavju z **izmerjenimi** številkami. Točke, ki ostajajo odprte, so označene izrecno — z razlogom, ne z molkom.
 
 **Oznake dokazov v tem dokumentu:**
 - **DEJSTVO** — neposredno preverjeno v kodi ali uradnem viru (navedena datoteka/vrstica ali URL)
@@ -11,13 +13,17 @@
 - **DOMNEVA** — ni dokazano, potrebno preveriti
 - **NEPREVERJENO** — ni bilo mogoče potrditi
 
-> **Pomembno:** V tem okolju **nimam nameščenega nobenega CAD-programa** in ne morem izvesti nobenega testa primerjave. Vse trditve o obnašanju drugih CAD-ov so iz njihove dokumentacije in izvorne kode, ne iz lastnega izvajanja. To je izrecno označeno.
+> **Pomembno (posodobljeno 2026-12-12):** prvotno v tem okolju **ni bilo nobenega CAD-programa**. Med izvedbo je bilo nameščeno **pravo CAD jedro — OpenCASCADE (OCP/OCCT)** — skupaj z **ezdxf 1.4.5**, **steputils** in **cadquery-ocp**. Zato trditve o **B-Rep STEP** in **DXF** niso več le iz dokumentacije, ampak **izmerjene na pravem jedru** (npr. kocka 1000×100×50 → 1 telo, 6 ploskev, volumen natanko 5 000 000 mm³, `BRepCheck` VELJAVEN). Trditve o FreeCADu, LibreCADu, QCAD-u in SolveSpaceu ostajajo **iz dokumentacije**, ker teh programov v okolju ni — in to je izrecno označeno.
 
 ---
 
 ## 0. POVZETEK V ENEM ODSTAVKU
 
 Roksalov CAD **ni** poenostavljena risalna aplikacija — je zrel, dobro testiran parametrični generator s korektno numeriko v ključnih mestih (zaokroževanje verig, enakomerna polja) in nadpovprečno izvozno podporo (GLB, USDZ, IFC, STEP – zdaj tudi pravi B-Rep s trdnimi telesi). Njegova **prava meja ni 2D risanje, ampak odsotnost pravega 3D telesa**: vsak element je `<škatla L×W×H + pozicija + Euler rotacija>`, profili pa so pravokotniki `boardWidth × boardThick`, ne dejanski prerezi. Iz tega izhaja, da Roksal **ne more** računati poševnih rezov, izrezov, spojev in kolizij — vse to so posledice, ki jih 3D telo omogoča samo po sebi. Priporočena pot ni prehod na zunanji CAD, temveč **tri neodvisne, samostojne implementacije**: (1) pravi 2D prerez profila + robustne boolean operacije (Clipper2, BSL-1.0 → implementacija lastne), (2) ekstruzija prereza po poti za 3D telo, (3) reševalnik omejitev po vzoru PlaneGCS (BSD-3 lastna implementacija, ne LGPL kopija). Zunanji CAD ostane **samo referenca in testni laboratorij**, nikoli produkcijska odvisnost.
+
+**STANJE IZVEDBE (2026-12-12).** Vse tri samostojne implementacije so **narejene in izmerjene**: (1) pravi 2D prerez + robustne boolean operacije (`@flatten-js`, MIT), (2) prizmatično 3D telo z vbočitvami (utor ročaja), (3) reševalnik omejitev po vzoru PlaneGCS (lastna LM implementacija, brez LGPL). Poleg tega: **pravi B-Rep STEP** (`MANIFOLD_SOLID_BREP`, preverjen v OpenCASCADE), **CNC konture razreza** (DXF/SVG, preverjene z ezdxf) in **FAZA 7 — analitično preverjanje** (71 kontrol, 0 odstopanj), ki je med izvajanjem ujelo **resnično napako: obrnjene trikotnike** (8 od 12 pri kocki), zdaj odpravljeno.
+
+**Kaj ostaja odprto — pošteno:** (a) **G-koda**, ker zahteva podatke o stroju (format, premer orodja, tolerance) — brez njih bi bili parametri izmišljeni; (b) **katalog prerezov** za vseh 40 profilov — a to **ni ovira**, ker ročni vnos prereza obstaja in deluje (Pisarna → Cenik → »Oblika prereza«); (c) **MOŽNOST D** (AI-agent + FreeCAD), označena kot prihodnja nadgradnja in **nepreverjena**. Zunanji CAD ostane **samo referenca**, nikoli produkcijska odvisnost.
 
 ---
 
@@ -84,7 +90,7 @@ if (Math.abs(M[piv][col]) < 1e-12) return null;
 
 **UGOTOVITEV:** `gaussianSolve` **ima** pivotiranje po največji absolutni vrednosti (partial pivoting) — to je korektno in stabilno. **Moja prva opomba, da pivotiranja ni, je bila napačna in jo umikam.** Absolutni prag `1e-12` je tu **bistveno manj problematičen** kot pri `segIntersect`, ker gre za matriko koeficientov (brez enote mm²) in ne za produkt dolžin.
 
-**NEPREVERJENO** — ali te tolerance v praksi povzročajo vidne napake. Za to bi potreboval test z ekstremnimi geometrijami, ki jih v tem okolju ne morem izvesti. **To je prva stvar, ki jo je treba empirično izmeriti** (glej §7, test 9).
+~~**NEPREVERJENO** — ali te tolerance v praksi povzročajo vidne napake.~~ **→ IZMERJENO (2026-12-12), glej §7 test 9b.** Test `test/faza7.mjs` izvede **1000 parov odsekov** z naključnimi koti 0–1° in dolžinami 100–12 000 mm (deterministični generator, ponovljivo) ter **200 parov pri koordinatah do 10⁶ mm**. Izid: **0 izgubljenih presečišč**, relativna napaka **≤ 1e-9**, torej **znotraj merila ±0,5 mm**. Absolutne tolerance v praksi **ne povzročajo vidnih napak** — domneva je ovržena. Skupaj z meritvami iz P0-3 (`test/tolerance.mjs`, 22 kontrol, relativna napaka homografije ~1e-16 pri merilih 100 … 10⁷) je vprašanje iz §1.2.1 **zaključeno: poseg ni potreben**, testi pa so zaščita, če bi se stanje poslabšalo.
 
 #### 1.2.2 Kar je v jedru **korektno** (ne popravljati)
 
