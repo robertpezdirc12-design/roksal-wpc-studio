@@ -17,7 +17,7 @@
 // Podrobno: docs/raziskava-cad-nadgradnja-2026.md, poglavje P2-2.
 import assert from 'node:assert/strict';
 import { state, applyCatalogData, newState, setState } from '../js/state.js';
-import { buildSTEPBRep, sectionOutline } from '../js/export.js';
+import { buildSTEPBRep, sectionOutline, parseSTEPBRep, importSTEPText, exportSTEP } from '../js/export.js';
 
 let checks = 0, failed = 0;
 const ok = (c, m) => { checks++; if (c) return; failed++; console.log('  ✗', m); };
@@ -237,6 +237,64 @@ console.log('10) Prazen model in robni primeri');
     .map(m => parseFloat(m[1]));
   ok(Math.abs(Math.max(...zs) - Math.min(...zs) - 0.4) < 1e-6,
     `debelina 0,4 mm se ne zaokroži na 0 (dobi ${Math.max(...zs) - Math.min(...zs)})`);
+}
+
+console.log('10b) KROG: izvoz -> uvoz (aplikacija mora znati prebrati svoj B-Rep)');
+{
+  // Prej je uvoz bral SAMO POLY_LOOP (povrsinski model), zato aplikacija NI
+  // mogla uvoziti lastnega B-Rep izvoza - izvoz je bil enosmeren.
+  postavi([
+    kocka({ id: 'a', name: 'Kocka' }),
+    kocka({ id: 'b', name: 'Rocaj', L: 4000, W: 92, H: 45, pos: { x: 3000, y: 0, z: 0 },
+      section: { w: 92, h: 45, holes: [{ x: 19.5, y: 0, w: 53, h: 30 }] } }),
+  ]);
+  const step = buildSTEPBRep().content;
+  const telesa = parseSTEPBRep(step);
+  ok(telesa.length === 2, `izvoz 2 telesi -> uvoz prebere 2 (dobi ${telesa.length})`);
+
+  const dim = (t) => {
+    const xs = t.tocke.map(p => p.x), ys = t.tocke.map(p => p.y), zs = t.tocke.map(p => p.z);
+    return [
+      Math.max(...xs) - Math.min(...xs),
+      Math.max(...ys) - Math.min(...ys),
+      Math.max(...zs) - Math.min(...zs),
+    ];
+  };
+  const k = telesa.find(t => /Kocka/.test(t.ime));
+  const r = telesa.find(t => /Rocaj/.test(t.ime));
+  ok(k && r, 'obe telesi se prepoznata po imenu');
+  const dk = dim(k);
+  ok(Math.abs(dk[0] - 1000) < 0.01 && Math.abs(dk[1] - 100) < 0.01 && Math.abs(dk[2] - 50) < 0.01,
+    `kocka 1000x100x50 (dobi ${dk.map(v => v.toFixed(1)).join('x')})`);
+  const dr = dim(r);
+  ok(Math.abs(dr[0] - 4000) < 0.01 && Math.abs(dr[1] - 92) < 0.01 && Math.abs(dr[2] - 45) < 0.01,
+    `ročaj 4000x92x45 (dobi ${dr.map(v => v.toFixed(1)).join('x')})`);
+  // ročaj ima vbočitev -> 16 vrhov, kocka 8
+  ok(k.tocke.length === 8, `kocka 8 vrhov (dobi ${k.tocke.length})`);
+  ok(r.tocke.length === 16, `ročaj 16 vrhov (dobi ${r.tocke.length})`);
+
+  // uvoz v model
+  setState(newState());
+  const n = importSTEPText(step);
+  ok(n === 2, `importSTEPText vrne 2 elementa (dobi ${n})`);
+  const els = state.models.import.elements;
+  ok(els.length === 2, 'model dobi 2 elementa');
+  const rEl = els.find(e => /Rocaj/.test(e.name));
+  ok(rEl && Math.abs(rEl.L - 4000) < 0.01 && Math.abs(rEl.W - 92) < 0.01 && Math.abs(rEl.H - 45) < 0.01,
+    'uvoženi ročaj ima prave mere');
+  ok(rEl && Math.abs(rEl.pos.x - 3000) < 0.01, `pozicija ročaja x=3000 (dobi ${rEl && rEl.pos.x})`);
+}
+
+console.log('10c) Uvoz površinskega (POLY_LOOP) modela še deluje');
+{
+  // B-Rep ima prednost, a stari površinski izvoz se mora še vedno brati.
+  postavi([kocka()]);
+  const surface = exportSTEP(false);
+  ok(/POLY_LOOP/.test(surface), 'površinski izvoz vsebuje POLY_LOOP');
+  ok(parseSTEPBRep(surface).length === 0, 'B-Rep bralnik na površinskem ne najde teles');
+  setState(newState());
+  const n = importSTEPText(surface);
+  ok(n >= 1, `površinski uvoz prebere telo (dobi ${n})`);
 }
 
 console.log('11) Izvoz ne potrebuje DOM (čist Node)');

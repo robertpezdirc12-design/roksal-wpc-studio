@@ -794,7 +794,89 @@ export function parseSTEP(text) {
   }
   return boxes;
 }
+// ================= UVOZ B-Rep (MANIFOLD_SOLID_BREP) =================
+// Prej je uvoz znal brati SAMO POLY_LOOP (povrsinski model). Zato aplikacija
+// ni mogla uvoziti lastnega B-Rep izvoza - izvoz je bil enosmeren. Tu beremo
+// MANIFOLD_SOLID_BREP -> CLOSED_SHELL -> ADVANCED_FACE -> EDGE_LOOP ->
+// ORIENTED_EDGE -> EDGE_CURVE -> VERTEX_POINT -> CARTESIAN_POINT.
+// Vrnemo seznam teles; vsako telo = { tocke:[{x,y,z}], ime }.
+export function parseSTEPBRep(text) {
+  // 1) vse CARTESIAN_POINT
+  const tocka = new Map();
+  for (const m of text.matchAll(/#(\d+)\s*=\s*CARTESIAN_POINT\s*\(\s*'[^']*'\s*,\s*\(([^)]+)\)\s*\)/g)) {
+    const [x, y, z] = m[2].split(',').map(v => parseFloat(v));
+    if ([x, y, z].every(Number.isFinite)) tocka.set(m[1], { x, y, z });
+  }
+  // 2) VERTEX_POINT -> CARTESIAN_POINT
+  const vrh = new Map();
+  for (const m of text.matchAll(/#(\d+)\s*=\s*VERTEX_POINT\s*\(\s*'[^']*'\s*,\s*#(\d+)\s*\)/g)) {
+    const t = tocka.get(m[2]);
+    if (t) vrh.set(m[1], t);
+  }
+  // 3) MANIFOLD_SOLID_BREP -> CLOSED_SHELL
+  const telesa = [];
+  for (const m of text.matchAll(/#(\d+)\s*=\s*MANIFOLD_SOLID_BREP\s*\(\s*'((?:[^']|'')*)'\s*,\s*#(\d+)\s*\)/g)) {
+    const ime = m[2].replace(/''/g, "'");
+    const shellId = m[3];
+    const shell = text.match(new RegExp(`#${shellId}\\s*=\\s*CLOSED_SHELL\\s*\\(\\s*'[^']*'\\s*,\\s*\\(([^)]*)\\)\\s*\\)`));
+    if (!shell) continue;
+    const faceIds = shell[1].split(',').map(s => s.trim().replace('#', '')).filter(Boolean);
+    // vse EDGE_CURVE v teh ploskvah -> vrhovi
+    const vrhovi = new Map();
+    for (const fid of faceIds) {
+      const face = text.match(new RegExp(`#${fid}\\s*=\\s*ADVANCED_FACE\\s*\\(\\s*'[^']*'\\s*,\\s*\\(([^)]*)\\)`));
+      if (!face) continue;
+      // cez FACE_BOUND -> EDGE_LOOP -> ORIENTED_EDGE -> EDGE_CURVE
+      for (const bid of face[1].split(',').map(s => s.trim().replace('#', '')).filter(Boolean)) {
+        const bound = text.match(new RegExp(`#${bid}\\s*=\\s*FACE_(?:OUTER_)?BOUND\\s*\\(\\s*'[^']*'\\s*,\\s*#(\\d+)`));
+        if (!bound) continue;
+        const loop = text.match(new RegExp(`#${bound[1]}\\s*=\\s*EDGE_LOOP\\s*\\(\\s*'[^']*'\\s*,\\s*\\(([^)]*)\\)\\s*\\)`));
+        if (!loop) continue;
+        for (const oid of loop[1].split(',').map(s => s.trim().replace('#', '')).filter(Boolean)) {
+          const oe = text.match(new RegExp(`#${oid}\\s*=\\s*ORIENTED_EDGE\\s*\\([^)]*#(\\d+)\\s*,[^)]*\\)`));
+          if (!oe) continue;
+          const ec = text.match(new RegExp(`#${oe[1]}\\s*=\\s*EDGE_CURVE\\s*\\(\\s*'[^']*'\\s*,\\s*#(\\d+)\\s*,\\s*#(\\d+)`));
+          if (!ec) continue;
+          for (const vid of [ec[1], ec[2]]) {
+            const p = vrh.get(vid);
+            if (p) vrhovi.set(`${vid}`, p);
+          }
+        }
+      }
+    }
+    const tocke = [...vrhovi.values()];
+    if (tocke.length >= 4) telesa.push({ ime, tocke });
+  }
+  return telesa;
+}
+
 export function importSTEPText(text) {
+  // B-Rep telo ima prednost: ce datoteka vsebuje MANIFOLD_SOLID_BREP, jo
+  // beremo kot B-Rep (tudi lasten izvoz). Drugace pademo na POLY_LOOP.
+  const brep = parseSTEPBRep(text);
+  if (brep.length) {
+    const group = { name: 'Uvoz STEP (B-Rep)', elements: [] };
+    for (const t of brep) {
+      const xs = t.tocke.map(p => p.x), ys = t.tocke.map(p => p.y), zs = t.tocke.map(p => p.z);
+      const minx = Math.min(...xs), maxx = Math.max(...xs);
+      const miny = Math.min(...ys), maxy = Math.max(...ys);
+      const minz = Math.min(...zs), maxz = Math.max(...zs);
+      group.elements.push({
+        id: uid('m3'), genKey: 'import', compId: null,
+        name: t.ime ? `Uvoženo: ${t.ime}` : 'Uvoženo telo (B-Rep)',
+        material: 'drugo', profileId: null, profile: 'STEP B-Rep',
+        L: round(maxx - minx, 1) || 1, W: round(maxy - miny, 1) || 1, H: round(maxz - minz, 1) || 1,
+        pieceLen: null, qty: 1,
+        pos: { x: round((minx + maxx) / 2, 1), y: round((miny + maxy) / 2, 1), z: round((minz + maxz) / 2, 1) },
+        rot: { x: 0, y: 0, z: 0 }, fixing: 'uvoženo (STEP B-Rep)', connections: [], tag: 'IMP', pieceNo: 0, role: 'import', region: 0,
+      });
+    }
+    if (group.elements.length) {
+      state.models.import = group;
+      commit();
+    }
+    return group.elements.length;
+  }
   const loops = parseSTEP(text);
   // gručenje obrazov v telesa: skupna oglišča (dotik ni dovolj)
   const boxes = loops.map(vs => {
@@ -1589,7 +1671,7 @@ export function initExport() {
     const rd = new FileReader();
     rd.onload = () => {
       const n = importSTEPText(String(rd.result));
-      toast(n ? `STEP uvožen: ${n} teles v 3D model` : 'STEP ne vsebuje prepoznanih površin (POLY_LOOP)');
+      toast(n ? `STEP uvožen: ${n} teles v 3D model` : 'STEP ne vsebuje prepoznanih teles (B-Rep) ali površin (POLY_LOOP)');
     };
     rd.readAsText(f);
     ev.target.value = '';
