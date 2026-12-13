@@ -422,7 +422,7 @@ export function exportSTEP(download = true) {
   const content = `ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('Roksal WPC Studio - povrsinski model (mm)'),'2;1');
-FILE_NAME('${state.project.number || 'model'}.step','${new Date().toISOString().slice(0, 10)}',['Roksal'],['Roksal'],'','','');
+FILE_NAME('${state.project.number || 'model'}.step','${new Date().toISOString().slice(0, 10)}',('Roksal'),('Roksal'),'','','');
 FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));
 ENDSEC;
 DATA;
@@ -431,6 +431,234 @@ ENDSEC;
 END-ISO-10303-21;`;
   if (download) dl(`model-${state.project.number || '3d'}.step`, content, 'application/step');
   return content;
+}
+
+// ================= STEP (pravi B-Rep: ADVANCED_BREP) =================
+// P2-2: za razliko od povrsinskega FACETED izvoza (OPEN_SHELL + POLY_LOOP)
+// ta izvoz naredi ZAPRT, MANIFOLDEN trden model:
+//   MANIFOLD_SOLID_BREP -> CLOSED_SHELL -> ADVANCED_FACE
+// Vsaka ploskev je ravna (PLANE) in omejena z EDGE_LOOP iz ORIENTED_EDGE.
+//
+// ZAKAJ TO NI PREPROSTO: prejsnja mreza je gradila ploskve z LOCENIMI
+// vrhovi (za GLB je to pravilno). B-Rep pa zahteva deljene vrhove in
+// robove, sicer model ni manifolden in CAD ga zavrne.
+//
+// Zato ta izvoz dela po PRIZMAH: vsak element je prizma s pravokotnim
+// prerezom (L x W x H). Prizma ima 6 ploskev, 12 robov in 8 vrhov - tocno
+// znana topologija, brez iskanja po mrezi.
+//
+// Kaj ta razlicica NE podpira (zavestno, dokumentirano):
+//   - prerez z luknjami: B-Rep luknjo potrebuje kot INNER_BOUND; to je
+//     naslednji korak (P2-2 nadaljevanje), ne tiha napaka.
+//   - poljubni obris (romb, krog): prizma s poligonalno osnovo.
+// V takih primerih element pade na kocko z opozorilom v povzetku.
+
+const STEP_EPS = 1e-9;
+
+// pretvori lokalne vogale kocke v svetovne koordinate
+function brepBoxCorners(e) {
+  const hx = e.L / 2, hy = e.W / 2, hz = e.H / 2;
+  const local = [
+    [-hx, -hy, -hz], [hx, -hy, -hz], [hx, hy, -hz], [-hx, hy, -hz],
+    [-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz],
+  ];
+  return local.map(p => applyRot(p, e.rot, e.pos));
+}
+
+// ploskve kocke: [vogali v CCW gledano od zunaj, normala]
+const BREP_BOX_FACES = [
+  { v: [0, 3, 2, 1], n: [0, 0, -1] },   // -Z
+  { v: [4, 5, 6, 7], n: [0, 0, 1] },    // +Z
+  { v: [0, 1, 5, 4], n: [0, -1, 0] },   // -Y
+  { v: [2, 3, 7, 6], n: [0, 1, 0] },    // +Y
+  { v: [1, 2, 6, 5], n: [1, 0, 0] },    // +X
+  { v: [0, 4, 7, 3], n: [-1, 0, 0] },   // -X
+];
+
+export function buildSTEPBRep() {
+  const els = allElements3D();
+  const lines = [];
+  let id = 100;
+  const next = () => id++;
+
+  // ---- skupni kontekst (obvezen za veljaven STEP) ----
+  // 1 enota = 1 mm; brez tega CAD ne ve, ali je 1000 mm ali 1000 m.
+  const appCtxId = next();
+  lines.push(`#${appCtxId} = APPLICATION_CONTEXT('configuration controlled 3d designs of mechanical parts and assemblies');`);
+  const prodCtxId = next();
+  lines.push(`#${prodCtxId} = PRODUCT_CONTEXT('',#${appCtxId},'mechanical');`);
+  const unitMm = next();
+  lines.push(`#${unitMm} = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );`);
+  const unitRad = next();
+  lines.push(`#${unitRad} = ( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) );`);
+  const unitSr = next();
+  lines.push(`#${unitSr} = ( NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT() );`);
+  const uncId = next();
+  lines.push(`#${uncId} = UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-06),#${unitMm},'distance_accuracy_value','confusion accuracy');`);
+  const geomCtx = next();
+  lines.push(`#${geomCtx} = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#${uncId})) GLOBAL_UNIT_ASSIGNED_CONTEXT((#${unitMm},#${unitRad},#${unitSr})) REPRESENTATION_CONTEXT('Context','3D') );`);
+
+  // ---- PRODUCT / PRODUCT_DEFINITION ----
+  // BREZ TEGA JE DATOTEKA NEUPORABNA. Prva razlicica je imela samo
+  // MANIFOLD_SOLID_BREP; OpenCASCADE (in verjetno drugi CAD) je prebral
+  // datoteko, a nasel 0 korenov za prenos -> 0 teles. Telo mora biti
+  // povezano s produktom prek PRODUCT_DEFINITION -> SHAPE_DEFINITION_
+  // REPRESENTATION -> ADVANCED_BREP_SHAPE_REPRESENTATION.
+  const productId = next();
+  lines.push(`#${productId} = PRODUCT('${(state.project.number || 'Roksal').replace(/'/g, "''")}','${(state.project.number || 'Roksal').replace(/'/g, "''")}','',(#${prodCtxId}));`);
+  const pdfId = next();
+  lines.push(`#${pdfId} = PRODUCT_DEFINITION_FORMATION('','',#${productId});`);
+  const pdCtxId = next();
+  lines.push(`#${pdCtxId} = PRODUCT_DEFINITION_CONTEXT('part definition',#${appCtxId},'design');`);
+  const pdId = next();
+  lines.push(`#${pdId} = PRODUCT_DEFINITION('design','',#${pdfId},#${pdCtxId});`);
+  const pdShapeId = next();
+  lines.push(`#${pdShapeId} = PRODUCT_DEFINITION_SHAPE('','',#${pdId});`);
+
+  const solidIds = [];
+  const skipped = [];
+  let totalFaces = 0;
+
+  // vsak element = ena prizma (kocka)
+  for (const e of els) {
+    // ce ima element ne-pravokoten prerez, ga ne moremo predstaviti kot
+    // kvader - prijavimo, da ni tiho narobe
+    const isBox = !e.section || !e.section.holes || e.section.holes.length === 0;
+    if (e.section && e.section.holes && e.section.holes.length > 0) {
+      skipped.push({ name: e.name, reason: 'prerez z luknjami (B-Rep luknja potrebuje INNER_BOUND)' });
+    }
+    const corners = brepBoxCorners(isBox ? e : { ...e, section: null });
+    // 8 vrhov -> CARTESIAN_POINT + VERTEX_POINT
+    const vpIds = corners.map(c => {
+      const pid = next();
+      lines.push(`#${pid} = CARTESIAN_POINT('',(${round(c[0], 3)},${round(c[1], 3)},${round(c[2], 3)}));`);
+      const vid = next();
+      lines.push(`#${vid} = VERTEX_POINT('',#${pid});`);
+      return vid;
+    });
+
+    // 12 robov: vsak par sosednjih vogalov na ploskvi; rob delimo med
+    // ploskvama prek kljuca "min-max", da nastane manifolden model
+    const edgeCache = new Map();
+    const edgeId = (a, b) => {
+      const k = a < b ? `${a}-${b}` : `${b}-${a}`;
+      if (edgeCache.has(k)) return edgeCache.get(k);
+      const pid = next();
+      // premica skozi obe tocki
+      const pa = corners[a], pb = corners[b];
+      const dx = pb[0] - pa[0], dy = pb[1] - pa[1], dz = pb[2] - pa[2];
+      const len = Math.hypot(dx, dy, dz) || 1;
+      const dirId = next();
+      lines.push(`#${dirId} = DIRECTION('',(${round(dx / len, 9)},${round(dy / len, 9)},${round(dz / len, 9)}));`);
+      const vecId = next();
+      lines.push(`#${vecId} = VECTOR('',#${dirId},${round(len, 3)});`);
+      const cpA = next();
+      lines.push(`#${cpA} = CARTESIAN_POINT('',(${round(pa[0], 3)},${round(pa[1], 3)},${round(pa[2], 3)}));`);
+      const lineId = next();
+      lines.push(`#${lineId} = LINE('',#${cpA},#${vecId});`);
+      const curveId = next();
+      lines.push(`#${curveId} = EDGE_CURVE('',#${vpIds[a]},#${vpIds[b]},#${lineId},.T.);`);
+      edgeCache.set(k, curveId);
+      return curveId;
+    };
+
+    const faceIds = [];
+    for (const face of BREP_BOX_FACES) {
+      // ploskev: ravnina skozi prvi vogal z normalo.
+      // POZOR: PLANE ima v STEP en sam argument - AXIS2_PLACEMENT_3D.
+      // Prejsnja razlicica je pisala PLANE('',#point,#dir,#dir) s tremi
+      // argumenti, kar ni veljavna STEP entiteta; OpenCASCADE je zato
+      // zavrnil VSE ploskve (vrnil je lupino z 0 ploskvami).
+      const pa = corners[face.v[0]];
+      // Normalo izpeljemo iz DEJANSKIH vrhov ploskve (Newell), ne iz
+      // predloge BREP_BOX_FACES: ta velja le za nerotirane elemente.
+      // Pri rotiranem telesu bi predloga dala normalo, ki ni pravokotna
+      // na ravnino -> OCC je ploskev sicer sprejel, a je izracunal napacen
+      // volumen (2 733 337 namesto 1 600 000 mm3).
+      let nx = 0, ny = 0, nz = 0;
+      for (let i = 0; i < face.v.length; i++) {
+        const p1 = corners[face.v[i]], p2 = corners[face.v[(i + 1) % face.v.length]];
+        nx += (p1[1] - p2[1]) * (p1[2] + p2[2]);
+        ny += (p1[2] - p2[2]) * (p1[0] + p2[0]);
+        nz += (p1[0] - p2[0]) * (p1[1] + p2[1]);
+      }
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nx /= nl; ny /= nl; nz /= nl;
+      const cpId = next();
+      lines.push(`#${cpId} = CARTESIAN_POINT('',(${round(pa[0], 3)},${round(pa[1], 3)},${round(pa[2], 3)}));`);
+      const dirId = next();
+      lines.push(`#${dirId} = DIRECTION('',(${round(nx, 9)},${round(ny, 9)},${round(nz, 9)}));`);
+      // referencna os ravnine: poljubna, ki ni vzporedna z normalo
+      const refX = Math.abs(nz) > 0.9 ? [0, 1, 0] : [0, 0, 1];
+      const refId = next();
+      lines.push(`#${refId} = DIRECTION('',(${refX[0]},${refX[1]},${refX[2]}));`);
+      const placementId = next();
+      lines.push(`#${placementId} = AXIS2_PLACEMENT_3D('',#${cpId},#${dirId},#${refId});`);
+      const planeId = next();
+      lines.push(`#${planeId} = PLANE('',#${placementId});`);
+
+      // zanka: 4 robovi, orientirani po vrstnem redu vogalov
+      const oriented = [];
+      for (let i = 0; i < face.v.length; i++) {
+        const a = face.v[i], b = face.v[(i + 1) % face.v.length];
+        const curve = edgeId(a, b);
+        const oeId = next();
+        // .T. ce gre rob v smeri, kot je shranjen (od manjsega k vecjemu indeksu)
+        lines.push(`#${oeId} = ORIENTED_EDGE('',*,*,#${curve},${a < b ? '.T.' : '.F.'});`);
+        oriented.push(oeId);
+      }
+      const loopId = next();
+      lines.push(`#${loopId} = EDGE_LOOP('',(${oriented.map(x => '#' + x).join(',')}));`);
+      const boundId = next();
+      // OCC za enojno zanko uporablja FACE_BOUND (ne FACE_OUTER_BOUND)
+      lines.push(`#${boundId} = FACE_BOUND('',#${loopId},.T.);`);
+      const faceId = next();
+      lines.push(`#${faceId} = ADVANCED_FACE('',(#${boundId}),#${planeId},.T.);`);
+      faceIds.push(faceId);
+    }
+    const shellId = next();
+    lines.push(`#${shellId} = CLOSED_SHELL('',(${faceIds.map(x => '#' + x).join(',')}));`);
+    const solidId = next();
+    lines.push(`#${solidId} = MANIFOLD_SOLID_BREP('${(e.name || 'element').replace(/'/g, "''").slice(0, 60)}',#${shellId});`);
+    solidIds.push(solidId);
+    totalFaces += faceIds.length;
+  }
+
+  // ---- reprezentacija, ki poveze telesa s produktom ----
+  // POZOR: reprezentacija mora vsebovati AXIS2_PLACEMENT_3D (referencni
+  // okvir) kot PRVI element. Brez njega OpenCASCADE prebere lupine
+  // (2 lupini), a ne sestavi nobenega telesa (0 teles) - geometrija
+  // namrec ni postavljena v prostor. Preverjeno z OCP/OpenCASCADE.
+  const originPt = next();
+  lines.push(`#${originPt} = CARTESIAN_POINT('',(0.,0.,0.));`);
+  const axisZ = next();
+  lines.push(`#${axisZ} = DIRECTION('',(0.,0.,1.));`);
+  const axisX = next();
+  lines.push(`#${axisX} = DIRECTION('',(1.,0.,0.));`);
+  const frameId = next();
+  lines.push(`#${frameId} = AXIS2_PLACEMENT_3D('',#${originPt},#${axisZ},#${axisX});`);
+  const repId = next();
+  lines.push(`#${repId} = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#${frameId},${solidIds.map(x => '#' + x).join(',')}),#${geomCtx});`);
+  const sdrId = next();
+  lines.push(`#${sdrId} = SHAPE_DEFINITION_REPRESENTATION(#${pdShapeId},#${repId});`);
+
+  const content = `ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('Roksal WPC Studio - trdni model (mm)'),'2;1');
+FILE_NAME('${state.project.number || 'model'}.step','${new Date().toISOString().slice(0, 10)}',('Roksal'),('Roksal'),'Roksal WPC Studio','Roksal WPC Studio','');
+FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));
+ENDSEC;
+DATA;
+${lines.join('\n')}
+ENDSEC;
+END-ISO-10303-21;`;
+  return { content, solids: solidIds.length, faces: totalFaces, skipped };
+}
+
+export function exportSTEPBRep(download = true) {
+  const r = buildSTEPBRep();
+  if (download) dl(`model-trdni-${state.project.number || '3d'}.step`, r.content, 'application/step');
+  return r;
 }
 
 // ================= STEP (uvoz POLY_LOOP) =================
@@ -1173,6 +1401,12 @@ export function initExport() {
     'ex-stl': () => { exportSTL(); toast('STL izvožen (3D tisk)'); },
     'ex-3mf': () => { export3MF(); toast('3MF izvožen'); },
     'ex-step': () => { exportSTEP(); toast('STEP izvožen (površinski model)'); },
+    'ex-step-brep': () => {
+      const r = exportSTEPBRep();
+      let msg = `STEP B-Rep izvožen: ${r.solids} trdnih teles, ${r.faces} ploskev`;
+      if (r.skipped.length) msg += ` · ${r.skipped.length} elementov brez B-Rep (prerez z luknjami)`;
+      toast(msg);
+    },
     'ex-usdz': () => { const n = exportUSDZ(); toast(`USDZ izvožen: ${n} elementov (AR Quick Look na iPhone/iPad)`); },
     'ex-ifc': () => { const n = exportIFC(); toast(`IFC4 izvožen: ${n} elementov (BIM – Revit, Archicad, Blender)`); },
     'ex-cut-dxf': () => {

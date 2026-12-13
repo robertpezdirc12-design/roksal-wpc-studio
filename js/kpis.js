@@ -81,7 +81,7 @@ export function initKpis() {
     if (ev.target.closest && ev.target.closest('[data-fix]')) bumpKpi('qcFix');
   });
   el('btn-save')?.addEventListener('click', () => bumpKpi('saves'));
-  for (const id of ['ex-pdf', 'ex-svg', 'ex-dxf', 'ex-stl', 'ex-3mf', 'ex-step', 'ex-zip', 'ex-share']) {
+  for (const id of ['ex-pdf', 'ex-svg', 'ex-dxf', 'ex-stl', 'ex-3mf', 'ex-step', 'ex-step-brep', 'ex-zip', 'ex-share']) {
     el(id)?.addEventListener('click', () => bumpKpi('exports'));
   }
   renderKpis();
