@@ -2,7 +2,7 @@
 // - urejanje cen (€/enoto), standardnih dolžin palic in mase vseh profilov,
 // - dodajanje lastnih profilov (deske, stebri, nosilci, pritrditev) s samodejno osvežitvijo izbirnikov,
 // - uvoz/izvoz cenika (CSV ali JSON) ter posodobitev iz spletnega URL-ja cenika.
-import { PROFILES, DEFAULT_PROFILES, loadCatalogOverrides, applyCatalogData, resetCatalog, logChangeEvent, bus, sectionCheck, sectionArea, normalizeSection } from './state.js';
+import { PROFILES, DEFAULT_PROFILES, loadCatalogOverrides, applyCatalogData, resetCatalog, logChangeEvent, bus, sectionCheck, sectionArea, normalizeSection, profileById } from './state.js';
 import { parseSectionText, sectionToText } from './prerez.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
@@ -291,10 +291,11 @@ export function renderCatalogModal() {
       <td><b>${esc(p.name)}</b><div class="muted" style="font-size:11px">${esc(KIND_LABELS[p.kind] || p.kind)} · ${esc(p.spec || '—')}</div></td>
       <td>${sectionCell(p)}</td>
       <td class="num"><input type="number" step="10" min="0" class="cat-stock" value="${p.stock || 0}" style="width:72px" aria-label="Dolžina palice ${esc(p.name)}"></td>
+      <td class="num"><input type="number" step="0.01" min="0" class="cat-mass" value="${p.kgPerM != null ? p.kgPerM : (p.kgPerPc != null ? p.kgPerPc : '')}" style="width:74px;box-sizing:border-box" aria-label="Masa ${esc(p.name)}" placeholder="?"> <span class="muted" style="font-size:11px">${p.stock > 0 ? 'kg/m' : `kg/${esc(p.unit || 'kos')}`}</span></td>
       <td class="num"><input type="number" step="0.01" min="0" class="cat-price" value="${p.cena ?? 0}" style="width:70px" aria-label="Cena ${esc(p.name)}"> <span class="muted" style="font-size:11px">${esc(unitHint)}</span></td>
       <td>${p.custom ? `<button type="button" class="mini" data-cat-del="${esc(p.id)}">Izbriši</button>` : (modified ? `<button type="button" class="mini" data-cat-reset="${esc(p.id)}">Privzeto</button>` : '')}</td>
     </tr>`;
-  }).join('') || '<tr><td colspan="6" class="muted">Ni ujemajočih se profilov za izbrani filter.</td></tr>';
+  }).join('') || '<tr><td colspan="7" class="muted">Ni ujemajočih se profilov za izbrani filter.</td></tr>';
 
   const stat = el('catalog-stat');
   if (stat) {
@@ -357,6 +358,26 @@ export function initCatalog() {
   });
   el('bom-catalog-btn')?.addEventListener('click', openCatalogModal);
   el('cat-close')?.addEventListener('click', () => el('modal-catalog')?.classList.remove('open'));
+  // Masa je vhod za kontrolo prereza: ce ni znana, je ne ugibamo – uporabnik jo vpise.
+  el('catalog-tbody')?.addEventListener('change', (ev) => {
+    const input = ev.target.closest('.cat-mass');
+    if (!input) return;
+    const pid = input.closest('tr')?.dataset.pid;
+    if (!pid) return;
+    const raw = String(input.value || '').trim().replace(',', '.');
+    const p = PROFILES.find(x => x.id === pid);
+    const usePerM = !p || p.stock > 0;
+    let val = parseFloat(raw);
+    if (raw === '' || !isFinite(val) || val < 0) val = null;
+    updateProfilePrice(pid, usePerM ? { kgPerM: val } : { kgPerPc: val });
+    const chk = sectionCheck(profileById(pid));
+    if (val == null) toast('Masa odstranjena – kontrole prereza ni mogoce narediti.');
+    else if (chk?.ok === true) toast(`Masa shranjena – ujema se s prerezom (${chk.density} kg/dm3).`);
+    else if (chk?.ok === false) toast(`Masa shranjena – NE ujema se s prerezom: ${chk.message}`);
+    else toast(`Masa shranjena (${val} ${usePerM ? 'kg/m' : 'kg/kos'}).`);
+    renderCatalogModal();
+  });
+
   el('cat-search')?.addEventListener('input', (ev) => { filterQ = ev.target.value; renderCatalogModal(); });
   el('cat-kind-filter')?.addEventListener('change', (ev) => { filterKind = ev.target.value; renderCatalogModal(); });
 
