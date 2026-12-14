@@ -2044,9 +2044,11 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     'mobilni: naslov konfiguratorja nima inline font-size (drugace ga CSS ne skrci)');
   // 3D gumb tam, kjer 3D res deluje: ograje IN terase (od 2026-12-14 tudi
   // terase dobijo pravi model iz istega generatorja kot kosovnica).
-  ok(/\$\{\(previewIsFence \|\| previewCat\.id === 'deck'\) \? `<button[^`]{0,140}data-cp-viewmode="3d"/.test(portalsSrc),
-    'mobilni: gumb 3D za ograje in terase (terase dobijo pravi 3D model)');
-  ok(/_cp3dMozna = isFenceCategory\(_cpState\.category\) \|\| _cpState\.category === 'deck'/.test(portalsSrc),
+  // 3D je od 2026-12-14 na voljo za ograje, terase, fasade in napusce -
+  // vsaka od teh ima svoj generator (wpcfence / deck / facade).
+  ok(/\(previewIsFence \|\| previewCat\.id === 'deck' \|\| previewCat\.id === 'facade' \|\| previewCat\.id === 'soffit'\) \? `<button[^`]{0,140}data-cp-viewmode="3d"/.test(portalsSrc),
+    'mobilni: gumb 3D za ograje, terase, fasade in napusce');
+  ok(/_cp3dMozna = isFenceCategory\(_cpState\.category\) \|\| _cpState\.category === 'deck'[\s\S]{0,120}facade/.test(portalsSrc),
     'mobilni: ob menjavi na kategorijo brez 3D pade pogled varno nazaj na 2D');
 
   // --- (6a-2) Stikalo za drugo konstrukcijo mora biti TAM, KJER SE ODKLOCI ---
@@ -2379,10 +2381,12 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     // 3D za ograje IN terase. Za terase se model gradi z deckGeometry - isti
     // generator kot kosovnica, zato so stevilke (48 desk, 17 letev, 136
     // podnozij) enake v 2D in 3D.
-    ok(/\(previewIsFence \|\| previewCat\.id === 'deck'\) \? `<button[^`]{0,140}data-cp-viewmode="3d"/.test(portalsSrc),
-      'pogledi: 3D za ograje in terase (terasa ima pravi 3D model)');
+    ok(/\(previewIsFence \|\| previewCat\.id === 'deck' \|\| previewCat\.id === 'facade' \|\| previewCat\.id === 'soffit'\) \? `<button[^`]{0,140}data-cp-viewmode="3d"/.test(portalsSrc),
+      'pogledi: 3D za ograje, terase, fasade in napusce');
     ok(/st\.category === 'deck'/.test(portalsSrc) && /deckGeometry\(\{/.test(portalsSrc),
       'pogledi: terasni 3D uporablja deckGeometry (ne lastne geometrije)');
+    ok(/st\.category === 'facade' \|\| st\.category === 'soffit'/.test(portalsSrc) && /facadeGeometry\(/.test(portalsSrc),
+      'pogledi: fasadni 3D uporablja facadeGeometry');
     // Pogledi morajo brati DEJANSKE mere, ne fiksnih stevilk.
     ok(/const L = Math\.max\(300, \+st\.lengthMm/.test(portalsSrc), 'pogledi: dolzina iz vnosa');
     ok(/const W = Math\.max\(300, \+st\.widthOrHeightMm/.test(portalsSrc), 'pogledi: sirina/globina iz vnosa');

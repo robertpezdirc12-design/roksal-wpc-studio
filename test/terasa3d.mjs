@@ -192,7 +192,27 @@ const oPo = await page.evaluate(meriPiksle);
 check(oPo.noter !== oPred.noter, `rentgen spremeni sliko ograje (${oPred.noter} → ${oPo.noter})`);
 check(oPo.noter > 1000, 'rentgen ne izprazni modela ograje');
 
-console.log('\n10) Brez napak');
+console.log('\n10) Fasada in napusc imata 3D (prej ga nista imela)');
+for (const kat of ['fasada', 'napusc']) {
+  await page.setViewport({ width: 1440, height: 1000 });
+  await page.goto(BASE + '/izris/' + kat, { waitUntil: 'domcontentloaded', timeout: 90000 });
+  await page.waitForSelector('.cp-stepper-btn', { timeout: 90000 });
+  await new Promise((r) => setTimeout(r, 2400));
+  const gumb = await page.evaluate(() => !!document.querySelector('[data-cp-viewmode="3d"]'));
+  check(gumb, `${kat}: gumb 3D je na voljo`);
+  await page.evaluate(() => document.querySelector('[data-cp-viewmode="3d"]')?.click());
+  await new Promise((r) => setTimeout(r, 4400));
+  const slika = await page.evaluate(meriPiksle);
+  const fb = await page.evaluate(() => getComputedStyle(document.getElementById('cp-3d-fallback')).display);
+  const st = await page.evaluate(() => document.getElementById('cp-3d-count')?.textContent || '');
+  check(fb === 'none', `${kat}: brez sporočila "ni na voljo"`);
+  check(slika.noter > 3000, `${kat}: model je izrisan (${slika.noter} pikslov)`);
+  check(slika.rob < 150, `${kat}: model ni odrezan ob robovih (${slika.rob})`);
+  check(/kos obloge/.test(st) && /nosilnih letev/.test(st), `${kat}: stevec navaja sloje (${st.slice(0, 46)})`);
+  check(slika.odtenkov > 40, `${kat}: globinsko senčenje (${slika.odtenkov} odtenkov)`);
+}
+
+console.log('\n11) Brez napak');
 check(errs.length === 0, `brez JS napak (${errs.length})${errs.length ? ': ' + errs[0] : ''}`);
 
 await b.close();

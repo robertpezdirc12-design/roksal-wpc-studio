@@ -4927,8 +4927,8 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
               ${/* 3D je za ograje IN terase. Za terase se model gradi iz
                    istega generatorja kot kosovnica (js/deck.js), zato 3D ni
                    laz - prikaze deske, letve, podnozja in visino nad tlemi. */''}
-              ${(previewIsFence || previewCat.id === 'deck') ? `<button type="button" class="${_cpState.previewMode==='3d'?'active':''}" data-cp-viewmode="3d">3D</button>` : ''}
-              <button type="button" class="${(!(previewIsFence || previewCat.id === 'deck') || !['3d','celo','stran'].includes(_cpState.previewMode)) && !['celo','stran'].includes(_cpState.previewMode)?'active':''}" data-cp-viewmode="tloris">Tloris</button>
+              ${(previewIsFence || previewCat.id === 'deck' || previewCat.id === 'facade' || previewCat.id === 'soffit') ? `<button type="button" class="${_cpState.previewMode==='3d'?'active':''}" data-cp-viewmode="3d">3D</button>` : ''}
+              <button type="button" class="${(!(previewIsFence || previewCat.id === 'deck' || previewCat.id === 'facade' || previewCat.id === 'soffit') || !['3d','celo','stran'].includes(_cpState.previewMode)) && !['celo','stran'].includes(_cpState.previewMode)?'active':''}" data-cp-viewmode="tloris">Tloris</button>
               <button type="button" class="${_cpState.previewMode==='celo'?'active':''}" data-cp-viewmode="celo">Čelo</button>
               <button type="button" class="${_cpState.previewMode==='stran'?'active':''}" data-cp-viewmode="stran">Stran</button>
             </div>
@@ -5226,8 +5226,74 @@ async function renderCp3D() {
       return;
     }
 
+    // ---- FASADA IN NAPUSC: generator facade.js ----
+    //
+    // Prezracevana fasada in napusc sta ploskovni konstrukciji z
+    // podkonstrukcijo (letve, distancniki, sidra) - v 2D se sloji ne vidijo.
+    // V 3D se vidi, kako globoko se obloga odmakne od podlage.
+    if (st.category === 'facade' || st.category === 'soffit') {
+      const { facadeGeometry } = await import('./facade.js');
+      const { renderModel: rM2, makeCamera: mCam2, modelBBox: mBox2 } = await import('./model3d.js');
+      if (token !== _cp3dRenderToken) return;
+      const fL = Math.max(1000, +st.lengthMm || 6000);
+      const fH = Math.max(500, +st.widthOrHeightMm || 2800);
+      const odtenek2 = WOODCORE_COLORS.find((c) => c.id === (st.wpcColor || 'amazon-wood')) || {};
+      const hex2 = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || '')); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+      const fRgb = hex2(odtenek2.hex) || [125, 155, 118];
+      let fGen = null;
+      try {
+        fGen = facadeGeometry({
+          length: fL, height: fH,
+          boardProfile: st.profileId || 'wc-romb-67x26',
+          wpcColor: st.wpcColor || 'amazon-wood',
+          gap: 5, vent: 30, substrate: 'beton',
+          boardDir: st.category === 'soffit' ? 'horizontal' : 'horizontal',
+        });
+      } catch (e) { fGen = null; }
+      const fElems = (fGen && fGen.model) || [];
+      if (!fElems.length) throw new Error('no facade model');
+      const fBox = mBox2(fElems);
+      const fCenter = { x: (fBox.minx + fBox.maxx) / 2, y: (fBox.miny + fBox.maxy) / 2, z: (fBox.minz + fBox.maxz) / 2 };
+      const fDiag = Math.hypot(fBox.w, fBox.h, fBox.maxz - fBox.minz);
+      const fCanvas = document.getElementById('cp-3d-canvas');
+      const fRect = fCanvas ? fCanvas.getBoundingClientRect() : { width: 600, height: 280 };
+      const fAspect = Math.max(0.5, Math.min(4, (fRect.width || 600) / (fRect.height || 280)));
+      // Fasada je PLOSKOVNA (6,0 x 2,8 m) in pri kotu 12° se odpre po celi
+      // sirini - 2,2x diagonala je premalo, model sega cez rob. 3,4x + rezerva
+      // za razmerje platna da celo fasado v kader.
+      const fBaseDist = Math.max(6000, fDiag * (3.4 + Math.max(0, fAspect - 1.4) * 1.6));
+      const fDraw = (az, elv, distMul) => {
+        const c = document.getElementById('cp-3d-canvas');
+        if (!c) return;
+        const rect3 = c.getBoundingClientRect();
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const cw = Math.max(320, Math.round((rect3.width || 600) * dpr));
+        const ch = Math.max(260, Math.round((rect3.height || 280) * dpr));
+        if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+        const ctx3 = c.getContext('2d');
+        if (!ctx3) return;
+        const cam3 = mCam2({ az, el: elv, dist: fBaseDist * distMul, target: fCenter, f: 2200 });
+        ctx3.clearRect(0, 0, cw, ch);
+        rM2(ctx3, cw, ch, {
+          elements: fElems, cam: cam3, hidden: new Set(), selected: null, highlight: [], explode: 0,
+          grid: true, sky: ['#dbe7f3', '#f4f6fa'], shadows: false,
+          gridCenter: { x: fCenter.x, y: fCenter.y }, center: fCenter,
+          colorOverride: { wpc: fRgb },
+          // Rentgen: podkonstrukcija (letve, distancniki) pod oblogo.
+          xrayRoles: _cpState._cp3dXray ? ['board'] : [],
+        });
+      };
+      _cp3dBindControls(fDraw, { az: Number.isFinite(_cp3dCam.az) ? _cp3dCam.az : 30, el: Number.isFinite(_cp3dCam.el) ? _cp3dCam.el : 12, distMul: Number.isFinite(_cp3dCam.distMul) ? _cp3dCam.distMul : 1 });
+      const fS = fGen.summary || {};
+      const fNote = document.getElementById('cp-3d-count');
+      if (fNote) {
+        fNote.textContent = `${fS.boardPieces || 0} kos obloge · ${fS.battenPieces || 0} nosilnih letev · ${fS.counterPieces || 0} distancnikov · ${fS.anchorQty || 0} sider`;
+      }
+      return;
+    }
+
     if (!catIsFence) {
-      if (fallback2) { fallback2.style.display = 'flex'; fallback2.textContent = '3D predogled je trenutno na voljo za terase in ograje. Za to kategorijo uporabite 2D predogled ali Studio.'; }
+      if (fallback2) { fallback2.style.display = 'flex'; fallback2.textContent = '3D predogled za to kategorijo ni na voljo. Uporabite 2D predogled ali Studio.'; }
       canvas2.style.display = 'none';
       return;
     }
@@ -6276,7 +6342,8 @@ function renderCustomerPortal() {
   });
   // 3D deluje za ograje IN terase. Za ostale kategorije (fasada, obloga,
   // nadstresek) pademo nazaj na 2D, da stranka ne obtici na praznem 3D panelu.
-  const _cp3dMozna = isFenceCategory(_cpState.category) || _cpState.category === 'deck';
+  const _cp3dMozna = isFenceCategory(_cpState.category) || _cpState.category === 'deck'
+    || _cpState.category === 'facade' || _cpState.category === 'soffit';
   if (_cpState.previewMode === '3d' && !_cp3dMozna) { _cpState.previewMode = '2d'; }
   if (_cpState.previewMode === '3d') { void renderCp3D(); }
   host.querySelectorAll('[data-cp-mount]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.mountType = b.dataset.cpMount; if (_cpState.mountType === 'existing') _cpState.existingPosts = true; saveCustomerDraft(); renderCustomerPortal(); }));
