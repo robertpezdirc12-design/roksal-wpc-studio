@@ -2546,6 +2546,24 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     // Stranica C ima drsnik
     const sideCRange = host.querySelector('#cp-side-c-range') || host.querySelector('[data-cp-range-for="cp-side-c"] input[type="range"]');
     ok(!!sideCRange, 'U-oblika: Stranica C ima drsnik (range)');
+
+    // Stairs: uvoz v studio blokiran (ne sme tiho ustvariti ograje)
+    const pisarnaSrc = readFileSync('js/pisarna.js', 'utf8');
+    ok(/if \(inq\.category === 'stairs'\) \{[\s\S]{0,140}toast\([\s\S]{0,160}return;/.test(portalsSrc), 'stairs: loadInquiryIntoStudio blokira stairs (guard pred uvozom)');
+    ok(/hit\.category === 'stairs'/.test(pisarnaSrc), 'pisarna: stairs uvoz blokiran v handlerju');
+    ok(/Stopnice: uvoz v 3D studio še ni podprt/.test(pisarnaSrc), 'pisarna: jasno obvestilo za stairs');
+    // behavioral: guard returns early without mutating project
+    const { state } = await import('../js/state.js');
+    const before = JSON.stringify({ n: state.project?.name, g: state.project?.generator, id: state.order?.sourceInquiryId });
+    await portalMod.loadInquiryIntoStudio({ id: 'POV-STAIRS-TEST', category: 'stairs', categoryLabel: 'Stopnice', customerName: 'X', lengthMm: 1200, widthOrHeightMm: 900 });
+    const after = JSON.stringify({ n: state.project?.name, g: state.project?.generator, id: state.order?.sourceInquiryId });
+    ok(before === after, 'stairs: loadInquiryIntoStudio ne spremeni projekta (brez tihega uvoza v ograjo)');
+
+    // 3D: druga konstrukcija mora uporabiti aktivni preview state
+    ok(/activeC === 'second' \? cpSecondState\(\) : _cpState/.test(portalsSrc), '3D: renderCp3D uporablja aktivno konstrukcijo');
+    // Safety cap na dimenzijah (brez neskončne zanke)
+    ok(/const MAX_DIM = 50000/.test(portalsSrc), 'ocena: MAX_DIM varnostna meja obstaja');
+    ok(/Math\.min\(MAX_DIM, Math\.max\(500,\s*\+st\.lengthMm/.test(portalsSrc), 'ocena: dolžina omejena z MAX_DIM');
   }
 
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);

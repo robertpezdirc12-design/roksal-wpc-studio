@@ -1232,6 +1232,10 @@ export function resetProjectForInquiry(inq) {
 
 export async function loadInquiryIntoStudio(inq, { openPhotoview = false } = {}) {
   if (!inq) return;
+  if (inq.category === 'stairs') {
+    toast('Stopnice: uvoz v 3D studio še ni podprt. Povpraševanje pripravite ročno.');
+    return;
+  }
   // Klik na »Prenesi v projekt« je izrecna namera. Potrditveno okno
   // brskalnika se lahko tiho zapre (avtomatizacija, blokada dialogov) in
   // prenos se potem ne zgodi, uporabnik pa vidi star projekt. Namesto
@@ -3259,8 +3263,9 @@ function buildLiveWoodCoreSVG(st) {
 
 function estimateCustomerPreview(st) {
   try {
-    const L = Math.max(500, +st.lengthMm || 5000);
-    const W = Math.max(400, +st.widthOrHeightMm || 3000);
+    const MAX_DIM = 50000; // varnostna meja: prepreči zelo dolgo zanko pri ekstremnem vnosu
+    const L = Math.min(MAX_DIM, Math.max(500, +st.lengthMm || 5000));
+    const W = Math.min(MAX_DIM, Math.max(400, +st.widthOrHeightMm || 3000));
     const prof = profileById(st.profileId) || {};
     const bW = Number(prof.w) || (st.profileId?.includes('romb') ? 67 : st.profileId?.includes('kubo') ? 80 : st.profileId?.includes('polna-100') ? 100 : st.profileId?.includes('polna-128') ? 128 : 150);
     // Profil hrani dolzino v 'stock'. Staro branje 'stockLen' je vedno vrnilo
@@ -3274,8 +3279,8 @@ function estimateCustomerPreview(st) {
       // izreza. Formulo smo preverili z generatorjem (deckGeometry): L
       // 6,0 x 4,0 s krakom 2,5 m da 18,75 m2 in 42 kosov desk. Prva razlicica
       // je odstevala B x B in dala 20,25 m2 - napacno.
-      const B = Math.max(0, +st.sideBMm || 0);
-      const C = Math.max(0, +st.sideCMm || 0);
+      const B = Math.min(MAX_DIM, Math.max(0, +st.sideBMm || 0));
+      const C = Math.min(MAX_DIM, Math.max(0, +st.sideCMm || 0));
       const krakiOk = shape !== 'I' && B >= 300 && (shape !== 'U' || C >= 300);
       if (krakiOk) {
         // En vir resnice za površino (isti kot cpPovrsinaM2) — prepreči razhajanje U/L.
@@ -3872,9 +3877,17 @@ function renderStairsInquiryHTML() {
   }
 
   const err = _cpState.stairsError || '';
+  const d = (_cpState.stairsDraft && typeof _cpState.stairsDraft === 'object') ? _cpState.stairsDraft : {};
+  const selProfile = d.profileId || 'wc-polna-128';
+  const selColor = d.color || 'amazon-wood';
+  const profileOptions = [
+    ['wc-polna-128', 'Polna deska 128 × 20 mm'],
+    ['wc-polna-100', 'Polna deska 100 × 20 mm'],
+    ['wc-klasik-4000', 'Klasik 150 × 25 mm'],
+  ].map(([id, label]) => `<option value="${esc(id)}"${selProfile === id ? ' selected' : ''}>${esc(label)}</option>`).join('');
   const colorOptions = (typeof WOODCORE_COLORS !== 'undefined' ? WOODCORE_COLORS : [])
     .filter((c) => c && c.id && c.name)
-    .map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`)
+    .map((c) => `<option value="${esc(c.id)}"${selColor === c.id ? ' selected' : ''}>${esc(c.name)}</option>`)
     .join('');
 
   return `
@@ -3885,48 +3898,42 @@ function renderStairsInquiryHTML() {
       <form id="cp-stairs-form" class="cp-form cp-stairs-form" novalidate style="display:grid;gap:12px;margin-top:14px;max-width:760px">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
           <label class="cp-stairs-field">Širina stopnic (mm) *
-            <input id="cp-stairs-width" type="number" min="300" max="10000" step="10" placeholder="npr. 1200" required>
+            <input id="cp-stairs-width" type="number" min="300" max="10000" step="10" placeholder="npr. 1200" required value="${esc(d.widthMm ?? '')}">
           </label>
           <label class="cp-stairs-field">Število stopnic *
-            <input id="cp-stairs-count" type="number" min="1" max="60" step="1" placeholder="npr. 5" required>
+            <input id="cp-stairs-count" type="number" min="1" max="60" step="1" placeholder="npr. 5" required value="${esc(d.stepCount ?? '')}">
           </label>
           <label class="cp-stairs-field">Skupna višina (mm) *
-            <input id="cp-stairs-height" type="number" min="300" max="10000" step="10" placeholder="npr. 900" required>
+            <input id="cp-stairs-height" type="number" min="300" max="10000" step="10" placeholder="npr. 900" required value="${esc(d.heightMm ?? '')}">
           </label>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
           <label class="cp-stairs-field">Profil
-            <select id="cp-stairs-profile">
-              <option value="wc-polna-128">Polna deska 128 × 20 mm</option>
-              <option value="wc-polna-100">Polna deska 100 × 20 mm</option>
-              <option value="wc-klasik-4000">Klasik 150 × 25 mm</option>
-            </select>
+            <select id="cp-stairs-profile">${profileOptions}</select>
           </label>
           <label class="cp-stairs-field">Odtenek
-            <select id="cp-stairs-color">
-              ${colorOptions || '<option value="amazon-wood">Amazon Wood</option>'}
-            </select>
+            <select id="cp-stairs-color">${colorOptions || '<option value="amazon-wood">Amazon Wood</option>'}</select>
           </label>
         </div>
         <label class="cp-stairs-field">Opomba
-          <textarea id="cp-stairs-note" rows="3" placeholder="Oblika stopnic, zaključek roba, posebnosti objekta ..."></textarea>
+          <textarea id="cp-stairs-note" rows="3" placeholder="Oblika stopnic, zaključek roba, posebnosti objekta ...">${esc(d.noteRaw || '')}</textarea>
         </label>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
           <label class="cp-stairs-field">Ime in priimek *
-            <input id="cp-stairs-name" type="text" autocomplete="name" required placeholder="Ime in priimek">
+            <input id="cp-stairs-name" type="text" autocomplete="name" required placeholder="Ime in priimek" value="${esc(d.name || '')}">
           </label>
           <label class="cp-stairs-field">Telefon *
-            <input id="cp-stairs-phone" type="tel" autocomplete="tel" required placeholder="npr. 040 123 456">
+            <input id="cp-stairs-phone" type="tel" autocomplete="tel" required placeholder="npr. 040 123 456" value="${esc(d.phone || '')}">
           </label>
           <label class="cp-stairs-field">E-pošta
-            <input id="cp-stairs-email" type="email" autocomplete="email" placeholder="za potrditev in ponudbo">
+            <input id="cp-stairs-email" type="email" autocomplete="email" placeholder="za potrditev in ponudbo" value="${esc(d.email || '')}">
           </label>
           <label class="cp-stairs-field">Kraj izvedbe
-            <input id="cp-stairs-loc" type="text" autocomplete="address-level2" placeholder="npr. Kranj">
+            <input id="cp-stairs-loc" type="text" autocomplete="address-level2" placeholder="npr. Kranj" value="${esc(d.loc || '')}">
           </label>
         </div>
         <label class="cp-stairs-consent" style="display:flex;gap:8px;align-items:flex-start;flex-direction:row">
-          <input id="cp-stairs-consent" type="checkbox" required style="margin-top:4px">
+          <input id="cp-stairs-consent" type="checkbox" required style="margin-top:4px"${d.consent ? ' checked' : ''}>
           <span>Soglašam, da Roksal d.o.o. uporabi moje podatke za pripravo ponudbe in kontakt (GDPR/ZVOP-2). *</span>
         </label>
         <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:4px">
@@ -5286,7 +5293,8 @@ async function renderCp3D() {
     const canvas2 = document.getElementById('cp-3d-canvas');
     const fallback2 = document.getElementById('cp-3d-fallback');
     if (!canvas2) return;
-    const st = _cpState;
+    const activeC = (_cpState.secondEnabled && _cpState.activeConstruction === 'second') ? 'second' : 'primary';
+    const st = activeC === 'second' ? cpSecondState() : _cpState;
     const catIsFence = isFenceCategory(st.category);
 
     // ---- TERASE: pravi 3D model s podkonstrukcijo ----
@@ -6797,6 +6805,14 @@ function renderCustomerPortal() {
     const noteRaw = (el('cp-stairs-note')?.value || '').trim();
     const consent = !!el('cp-stairs-consent')?.checked;
 
+    // Shrani vnos pred morebitnim renderjem (napaka/pošiljanje), da se obrazec ne izprazni.
+    _cpState.stairsDraft = {
+      widthMm: el('cp-stairs-width')?.value || '',
+      stepCount: el('cp-stairs-count')?.value || '',
+      heightMm: el('cp-stairs-height')?.value || '',
+      name, phone, email, loc, profileId, color, noteRaw, consent,
+    };
+
     const showErr = (msg) => { _cpState.stairsError = msg; _cpState.stairsSubmitting = false; renderCustomerPortal(); };
     if (widthMm < 300 || widthMm > 10000) return showErr('Vpišite širino stopnic v mm (najmanj 300 mm).');
     if (stepCount < 1 || stepCount > 60) return showErr('Vpišite število stopnic (1–60).');
@@ -6874,6 +6890,7 @@ function renderCustomerPortal() {
         _cpState.stairsSubmitting = false;
         _cpState.stairsSubmitted = j.inquiry;
         _cpState.stairsError = '';
+        _cpState.stairsDraft = null;
         renderCustomerPortal();
         toast(`Povpraševanje oddano. Koda: ${j.inquiry.id}`);
       } else {

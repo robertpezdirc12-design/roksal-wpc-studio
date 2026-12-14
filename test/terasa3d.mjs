@@ -15,7 +15,7 @@ let checks = 0, failed = 0;
 const check = (ok, msg) => { checks++; if (ok) console.log('  ✓ ' + msg); else { failed++; console.log('  ✗ ' + msg); } };
 
 const b = await puppeteer.launch({
-  executablePath: await chromium.executablePath(),
+  executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || await chromium.executablePath(),
   headless: true, protocolTimeout: 300000,
   args: [...chromium.args, '--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
 });
