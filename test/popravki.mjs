@@ -111,7 +111,32 @@ check(mob.stepper.length === 4 && mob.stepper.every((s) => s.r <= 391), `vsi 4 z
 check(mob.rail === 'none', 'levi trak skrit na telefonu (ni podvajanja)');
 check(mob.cats === 'block', 'izbira kategorije vidna na telefonu');
 
-console.log('\n6) Brez napak');
+console.log('\n6) /izris/stopnice: ena aktivna postavka, polja pod napisi');
+await page.setViewport({ width: 1400, height: 900 });
+await page.goto(BASE + '/izris/stopnice', { waitUntil: 'domcontentloaded', timeout: 90000 });
+await page.waitForSelector('#cp-stairs-form', { timeout: 90000 });
+await new Promise((r) => setTimeout(r, 1200));
+const stairs = await page.evaluate(() => {
+  const active = [...document.querySelectorAll('.cp-rail-item.active')].map((a) => a.textContent.replace(/\s+/g, ' ').trim());
+  const phone = document.querySelector('.cp-top-phone')?.textContent.replace(/\s+/g, ' ').trim() || '';
+  const fields = [...document.querySelectorAll('#cp-stairs-form label.cp-stairs-field')].map((l) => {
+    const cs = getComputedStyle(l);
+    const input = l.querySelector('input,select,textarea');
+    const lr = l.getBoundingClientRect();
+    const ir = input ? input.getBoundingClientRect() : null;
+    return { text: l.textContent.replace(/\s+/g, ' ').trim().slice(0, 30), dir: cs.flexDirection, stacked: ir ? ir.top >= lr.top - 2 && ir.width > 100 : false };
+  });
+  const note = fields.find((f) => /Opomba/i.test(f.text));
+  return { active, phone, fields, note };
+});
+check(stairs.active.length === 1, `le ena aktivna postavka v meniju (${stairs.active.join(' | ')})`);
+check(stairs.active[0] && /Stopnice/i.test(stairs.active[0]), `aktivna je Stopnice (${stairs.active[0] || ''})`);
+check(/064 123 030/.test(stairs.phone), `glava kaže 064 123 030 (${stairs.phone})`);
+check(stairs.fields.length >= 4, `najdena polja stopnic (${stairs.fields.length})`);
+check(stairs.fields.every((f) => f.dir === 'column'), `vsa polja so v stolpcu (${stairs.fields.map((f) => f.dir).join(',')})`);
+check(!!stairs.note && stairs.note.stacked, `Opomba je pod napisom (stacked=${stairs.note?.stacked})`);
+
+console.log('\n7) Brez napak');
 check(errs.length === 0, `brez JS napak (${errs.length})${errs.length ? ': ' + errs[0] : ''}`);
 const csp = consoleErrs.filter((x) => /Content Security Policy|Refused to|CSP/i.test(x));
 check(csp.length === 0, `brez CSP napak (${csp.length})${csp.length ? ': ' + csp[0] : ''}`);

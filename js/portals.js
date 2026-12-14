@@ -1807,6 +1807,25 @@ function cpSwitchCategory(next, { keepColor = '', wantSample = null } = {}) {
 // Prej so tri mesta (KPI v koraku 1, KPI v predogledu, oznaka v vrstici)
 // racunala povrsino na pamet z L x W. Za L/U obliko terase to ni pravilno
 // (izrez se ne steje). Zato je zdaj tu ena funkcija, ki jo vsi klicejo.
+function cpDeckAreaMm2(st) {
+  const L = Math.max(0, +st.lengthMm || 0);
+  const W = Math.max(0, +st.widthOrHeightMm || 0);
+  const shape = String(st.shape || 'I').toUpperCase();
+  const B = Math.max(0, +st.sideBMm || 0);
+  const C = Math.max(0, +st.sideCMm || 0);
+  if (shape === 'U' && B >= 300 && C >= 300) {
+    // U: sredinski zgornji izrez (med krakoma B in C).
+    const izrez = Math.max(0, L - B - C) * Math.max(0, W - B);
+    return Math.max(0, (L * W) - izrez);
+  }
+  if (shape === 'L' && B >= 300) {
+    // L: desni zgornji izrez.
+    const izrez = Math.max(0, L - B) * Math.max(0, W - B);
+    return Math.max(0, (L * W) - izrez);
+  }
+  return Math.max(0, L * W);
+}
+
 function cpPovrsinaM2(st) {
   const L = Math.max(0, +st.lengthMm || 0);
   const W = Math.max(0, +st.widthOrHeightMm || 0);
@@ -1816,10 +1835,7 @@ function cpPovrsinaM2(st) {
     const B = Math.max(0, +st.sideBMm || 0);
     const C = Math.max(0, +st.sideCMm || 0);
     if (B >= 300 && (shape !== 'U' || C >= 300)) {
-      // L = polni pravokotnik minus izrez (L-B) x (W-B); U = minus dva izreza.
-      let a = L * W - Math.max(0, L - B) * Math.max(0, W - B);
-      if (shape === 'U') a -= Math.max(0, L - C) * Math.max(0, W - C);
-      return Math.max(0, a) / 1e6;
+      return cpDeckAreaMm2(st) / 1e6;
     }
   }
   const totalL = isFenceCategory(st.category) ? totalFenceLengthMm(st) : L;
@@ -2816,6 +2832,7 @@ const CP_PHONE_FACADE = { number: '064 120 969', tel: '+38664120969', contact: '
 
 function cpPhoneForCategory(catId) {
   if (catId === 'facade') return CP_PHONE_FACADE;
+  if (catId === 'stairs') return CP_PHONE_FENCE;
   const deckLike = catId === 'deck' || catId === 'soffit' || !catId;
   return deckLike ? CP_PHONE_DECK : CP_PHONE_FENCE;
 }
@@ -2824,8 +2841,9 @@ function cpPhoneForCategory(catId) {
 // Obe stevilki z oznakama sta v CTA-ju na domaci strani, v nogi in v mobilnem sticky gumbu;
 // v glavi bi dve stevilki podrli poravnavo z zavihki na ozjih zaslonih.
 function cpPhoneHeaderHTML() {
-  const p = cpPhoneForCategory(_cpState.category);
-  const label = p.scope === 'terase' ? 'terase' : 'ograje in fasade';
+  const catForPhone = (_cpState.tab === 'stairs') ? 'stairs' : _cpState.category;
+  const p = cpPhoneForCategory(catForPhone);
+  const label = p.scope === 'terase' ? 'terase' : (catForPhone === 'stairs' ? 'ograje, fasade in stopnice' : 'ograje in fasade');
   return `<a href="tel:${p.tel}" class="cp-top-phone" id="cp-top-phone" aria-label="Pokličite svetovanje Roksal za ${label} ${p.number} (${p.contact})">📞 ${p.number}</a>`;
 }
 
@@ -3260,10 +3278,8 @@ function estimateCustomerPreview(st) {
       const C = Math.max(0, +st.sideCMm || 0);
       const krakiOk = shape !== 'I' && B >= 300 && (shape !== 'U' || C >= 300);
       if (krakiOk) {
-        const izrez = shape === 'U'
-          ? Math.max(0, L - B - C) * Math.max(0, W - B)   // U: srednji zgornji izrez
-          : Math.max(0, L - B) * Math.max(0, W - B);       // L: desni zgornji izrez
-        const natancno = Math.max(0, (L * W) - izrez) / 1e6;
+        // En vir resnice za površino (isti kot cpPovrsinaM2) — prepreči razhajanje U/L.
+        const natancno = cpDeckAreaMm2(st) / 1e6;
         const rows = Math.max(1, Math.ceil(W / (bW + 5)));
         // Število desk pri L/U: uporabi generator (točen), a SAMO če predpomnilnik
         // ustreza trenutnim meram/obliki. Sicer bi ob preklopu I->L ostalo staro
@@ -3866,50 +3882,50 @@ function renderStairsInquiryHTML() {
       <h1 id="cp-stairs-title" style="margin:0 0 8px;font-size:22px">Zunanje WoodCore® stopnice</h1>
       <p class="muted">Izpolnite približne mere stopnic. Povpraševanje oddamo v isti sistem kot ostale WoodCore® konstrukcije — prejmete kodo <b>POV-...</b> za sledenje. Za hitro svetovanje lahko pokličete tudi <a href="tel:+38664123030">064 123 030</a> (ograje/fasade/stopnice).</p>
       ${err ? `<div id="cp-stairs-err" role="alert" style="margin:12px 0;padding:10px 12px;border:1px solid #fecaca;background:#fef2f2;border-radius:10px;color:#991b1b">${esc(err)}</div>` : `<div id="cp-stairs-err" role="alert" hidden></div>`}
-      <form id="cp-stairs-form" class="cp-form" novalidate style="display:grid;gap:12px;margin-top:14px;max-width:760px">
+      <form id="cp-stairs-form" class="cp-form cp-stairs-form" novalidate style="display:grid;gap:12px;margin-top:14px;max-width:760px">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
-          <label>Širina stopnic (mm) *
+          <label class="cp-stairs-field">Širina stopnic (mm) *
             <input id="cp-stairs-width" type="number" min="300" max="10000" step="10" placeholder="npr. 1200" required>
           </label>
-          <label>Število stopnic *
+          <label class="cp-stairs-field">Število stopnic *
             <input id="cp-stairs-count" type="number" min="1" max="60" step="1" placeholder="npr. 5" required>
           </label>
-          <label>Skupna višina (mm) *
+          <label class="cp-stairs-field">Skupna višina (mm) *
             <input id="cp-stairs-height" type="number" min="300" max="10000" step="10" placeholder="npr. 900" required>
           </label>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
-          <label>Profil
+          <label class="cp-stairs-field">Profil
             <select id="cp-stairs-profile">
               <option value="wc-polna-128">Polna deska 128 × 20 mm</option>
               <option value="wc-polna-100">Polna deska 100 × 20 mm</option>
               <option value="wc-klasik-4000">Klasik 150 × 25 mm</option>
             </select>
           </label>
-          <label>Odtenek
+          <label class="cp-stairs-field">Odtenek
             <select id="cp-stairs-color">
               ${colorOptions || '<option value="amazon-wood">Amazon Wood</option>'}
             </select>
           </label>
         </div>
-        <label>Opomba
+        <label class="cp-stairs-field">Opomba
           <textarea id="cp-stairs-note" rows="3" placeholder="Oblika stopnic, zaključek roba, posebnosti objekta ..."></textarea>
         </label>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
-          <label>Ime in priimek *
+          <label class="cp-stairs-field">Ime in priimek *
             <input id="cp-stairs-name" type="text" autocomplete="name" required placeholder="Ime in priimek">
           </label>
-          <label>Telefon *
+          <label class="cp-stairs-field">Telefon *
             <input id="cp-stairs-phone" type="tel" autocomplete="tel" required placeholder="npr. 040 123 456">
           </label>
-          <label>E-pošta
+          <label class="cp-stairs-field">E-pošta
             <input id="cp-stairs-email" type="email" autocomplete="email" placeholder="za potrditev in ponudbo">
           </label>
-          <label>Kraj izvedbe
+          <label class="cp-stairs-field">Kraj izvedbe
             <input id="cp-stairs-loc" type="text" autocomplete="address-level2" placeholder="npr. Kranj">
           </label>
         </div>
-        <label style="display:flex;gap:8px;align-items:flex-start">
+        <label class="cp-stairs-consent" style="display:flex;gap:8px;align-items:flex-start;flex-direction:row">
           <input id="cp-stairs-consent" type="checkbox" required style="margin-top:4px">
           <span>Soglašam, da Roksal d.o.o. uporabi moje podatke za pripravo ponudbe in kontakt (GDPR/ZVOP-2). *</span>
         </label>
@@ -4651,6 +4667,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       </label>
       <label class="grow" for="cp-side-c"${(isFence || _cpState.category === 'deck') && _cpState.shape === 'U' ? '' : ' hidden'}>Stranica C (mm) * ${+_cpState.sideCMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideCMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
         <input id="cp-side-c"${(isFence || _cpState.category === 'deck') && _cpState.shape === 'U' ? '' : ' hidden'} type="text" inputmode="decimal" class="cp-measure" data-label="Stranica C" required min="300" max="100000" step="100" value="${esc(_cpState.sideCMm)}" placeholder="npr. 5000 (5,0 m)" aria-describedby="cp-err-side-c">
+        ${cpRangeHTML('cp-side-c', { min: 300, max: 20000, step: 50, value: _cpState.sideCMm, label: 'Stranica C' })}
         <span class="cp-field-err" id="cp-err-side-c" role="alert" aria-live="polite"></span>
       </label>
       <label class="grow cp-measure-label" for="cp-dim2"><span class="cp-measure-label-txt">${esc(cat.dim2)} * ${+_cpState.widthOrHeightMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.widthOrHeightMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}</span><button type="button" class="help-q cp-measure-help" data-help-id="measure-height-slope" aria-label="Pomoč: višina" title="Pomoč">?</button>
@@ -5604,9 +5621,10 @@ function cpIsWorkTab() {
 }
 
 function cpRenderSideRail(cat, gIdent) {
+  const activeCat = _cpState.tab === 'config';
   const orodja = CP_CATEGORIES.map((c) => `
-    <a href="/izris/${esc(c.slug)}" class="cp-rail-item ${c.id === cat.id ? 'active' : ''}"
-       ${c.id === cat.id ? 'aria-current="page"' : ''} title="${esc(c.label)}">
+    <a href="/izris/${esc(c.slug)}" class="cp-rail-item ${activeCat && c.id === cat.id ? 'active' : ''}"
+       ${activeCat && c.id === cat.id ? 'aria-current="page"' : ''} title="${esc(c.label)}">
       <span class="cp-rail-ico" aria-hidden="true">${c.icon || ''}</span>
       <span class="cp-rail-label">${esc(cpRailShortLabel(c))}</span>
     </a>`).join('');

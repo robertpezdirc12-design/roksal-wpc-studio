@@ -2706,6 +2706,21 @@ body.theme-dark .cp-consent-box { background: #1e293b; border-color: #334155; }
   width: 100%;
   box-sizing: border-box;
 }
+/* Stopnice: oznake nad polji (ne ob njih), polna širina kontrol. */
+#cp-stairs-form label.cp-stairs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+  font-size: 13px;
+  color: #334155;
+}
+#cp-stairs-form label.cp-stairs-field > input,
+#cp-stairs-form label.cp-stairs-field > select,
+#cp-stairs-form label.cp-stairs-field > textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
 .cp-legal-link {
   font-size: 12.2px;
 }

@@ -210,6 +210,40 @@ check(d2.ozke > 0, `privzeti 2D pogled ima zožene vrstice v kraku (${d2.ozke} o
 const mobKos = await page.evaluate(() => (document.getElementById('cp-kpis')?.innerText.match(/(\d+) kos/) || [])[1] || '');
 check(mobKos === '40', `številka na mobilnem se ujema (${mobKos})`);
 
+console.log('\n8b) U-oblika terase: pravilna površina in števec (6,0×3,6 m, kraka 2,4+2,4 m)');
+await page.setViewport({ width: 1440, height: 1050 });
+await page.goto(BASE + '/izris/terasa', { waitUntil: 'domcontentloaded', timeout: 90000 });
+await page.waitForSelector('.cp-stepper-btn', { timeout: 90000 });
+await new Promise((r) => setTimeout(r, 2400));
+await klikniZavihek(page, 'Mere');
+await new Promise((r) => setTimeout(r, 1400));
+await page.evaluate(() => {
+  const f = (id, v) => { const e = document.getElementById(id); if (e) { e.value = String(v); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } };
+  f('cp-len', 6000); f('cp-dim2', 3600);
+});
+await new Promise((r) => setTimeout(r, 1200));
+await page.evaluate(() => document.querySelector('[data-cp-shape="U"]')?.click());
+await new Promise((r) => setTimeout(r, 1300));
+await page.evaluate(() => {
+  const f = (id, v) => { const e = document.getElementById(id); if (e) { e.value = String(v); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } };
+  f('cp-side-b', 2400); f('cp-side-c', 2400);
+});
+await new Promise((r) => setTimeout(r, 2800));
+const u = await page.evaluate(() => ({
+  kpiM2: (document.getElementById('cp-kpis')?.innerText.match(/([\d,]+) m²/) || [])[1],
+  kpiKos: (document.getElementById('cp-kpis')?.innerText.match(/(\d+) kos/) || [])[1],
+  barM2: (document.querySelector('.cp-deskbar-meta')?.innerText.match(/([\d,]+) m²/) || [])[1],
+  barKos: (document.querySelector('.cp-deskbar-meta')?.innerText.match(/(\d+) kos/) || [])[1],
+  spec: (document.querySelector('.cp-kpis')?.innerText.match(/Sestava sistema\s*(.+)/) || [])[1] || '',
+  sum: (document.querySelector('.cp-deskbar-meta')?.textContent || document.querySelector('.cp-order-sum')?.textContent || '').replace(/\s+/g, ' ').trim(),
+}));
+check(u.kpiM2 === '20,2', `U-oblika: površina KPI je 20,2 m² (${u.kpiM2})`);
+check(u.barM2 === '20,2', `U-oblika: površina v spodnji vrstici je 20,2 m² (${u.barM2})`);
+check(u.kpiKos === '48', `U-oblika: število desk je 48 (${u.kpiKos})`);
+check(u.barKos === '48', `U-oblika: število desk v povzetku je 48 (${u.barKos})`);
+check(/U-oblika/.test(u.spec), `U-oblika: sestava pove U-obliko (${u.spec})`);
+check(/20,2\s*m²/.test(u.sum), `U-oblika: povzetek/spodnja vrstica vsebuje 20,2 m² (${u.sum.slice(0, 90)})`);
+
 console.log('\n9) Rentgen deluje tudi pri ograji');
 await page.setViewport({ width: 1440, height: 1000 });
 await page.goto(BASE + '/izris/ograja-precna', { waitUntil: 'domcontentloaded', timeout: 90000 });

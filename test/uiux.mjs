@@ -2255,9 +2255,10 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     const zIkono = (portalsSrc.match(/icon: '<svg viewBox="0 0 24 24"/g) || []).length;
     ok(zIkono === 7, `trak: vseh 7 kategorij ima ikono (${zIkono}/7)`);
     // Aktivno stanje mora biti oznaceno tudi za bralnike zaslona.
-    ok(/cp-rail-item \$\{c\.id === cat\.id \? 'active' : ''\}/.test(portalsSrc)
-      || /cp-rail-item \$\{c\.id === cat\.id \? 'active' : ''\}/.test(portalsSrc.replace(/\\/g,'')),
-      'trak: aktivna postavka ima razred active');
+    ok(/cp-rail-item \$\{activeCat && c\.id === cat\.id \? 'active' : ''\}/.test(portalsSrc),
+      'trak: aktivna postavka ima razred active (samo na zavihku konfiguratorja)');
+    ok(/const activeCat = _cpState\.tab === 'config'/.test(portalsSrc),
+      'trak: kategorija aktivna samo na zavihku config (ne na /izris/stopnice)');
     ok(/aria-current="page"/.test(portalsSrc), 'trak: aktivna postavka ima aria-current="page"');
 
     // Trak dobijo le delovni zavihki, ne promocijska domaca stran.
@@ -2490,6 +2491,61 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
 
     // Grammar fix
     ok(!/tipične mere za \$\{esc\(cat\.label\.toLowerCase\(\)\)\}/.test(portalsSrc), 'besedilo: brez napačne sklanjatve "za terasa ..." (nevtralni zapis)');
+  }
+
+  // --- (16) Stopnice meni/oblika + U površina vir resnice ---
+  console.log('\n16) Stopnice meni/oblika + U površina');
+  {
+    const portalMod = await import('../js/portals.js');
+    const host = d.getElementById('customer-portal');
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    const appCss = readFileSync('css/app.css', 'utf8');
+    portalMod.enterCustomerPortal('', { tab: 'stairs' });
+    await sleep(200);
+    const railActive = [...host.querySelectorAll('.cp-rail-item.active')].map((a) => a.textContent.replace(/\s+/g, ' ').trim());
+    ok(railActive.length === 1, 'stopnice: v levem meniju je aktivna samo ena postavka (' + railActive.join(' | ') + ')');
+    ok(railActive[0] && /Stopnice/i.test(railActive[0]), 'stopnice: aktivna postavka je Stopnice (' + (railActive[0] || '') + ')');
+    const phone = host.querySelector('.cp-top-phone')?.textContent.replace(/\s+/g, ' ').trim() || '';
+    ok(/064 123 030/.test(phone), 'stopnice: glava kaže 064 123 030 (' + phone + ')');
+    const fieldLabels = [...host.querySelectorAll('#cp-stairs-form label.cp-stairs-field')];
+    ok(fieldLabels.length >= 4, 'stopnice: polja obrazca imajo razred cp-stairs-field (' + fieldLabels.length + ')');
+    const noteLabel = fieldLabels.find((l) => /Opomba/i.test(l.textContent));
+    ok(!!noteLabel && !!noteLabel.querySelector('textarea'), 'stopnice: Opomba je labela nad textarea');
+    const selectLabels = fieldLabels.filter((l) => l.querySelector('select'));
+    ok(selectLabels.length >= 2, 'stopnice: Profil in Odtenek sta labeli nad selectoma (' + selectLabels.length + ')');
+    ok(/#cp-stairs-form label\.cp-stairs-field\s*\{[^}]*flex-direction:\s*column/s.test(appCss), 'stopnice CSS: polja so stolpec (flex-direction: column)');
+    ok(/#cp-stairs-form label\.cp-stairs-field\s*>\s*(input|select|textarea)/.test(appCss), 'stopnice CSS: input/select/textarea polna širina');
+
+    // U-oblika: en vir resnice za površino
+    ok(/function cpDeckAreaMm2/.test(portalsSrc), 'površina: skupna funkcija cpDeckAreaMm2 obstaja');
+    ok(/const natancno = cpDeckAreaMm2\(st\) \/ 1e6/.test(portalsSrc), 'površina: estimateCustomerPreview uporablja cpDeckAreaMm2');
+    ok(/return cpDeckAreaMm2\(st\) \/ 1e6/.test(portalsSrc), 'površina: cpPovrsinaM2 uporablja cpDeckAreaMm2');
+    ok(!/if \(shape === 'U'\) a -= Math\.max\(0, L - C\) \* Math\.max\(0, W - C\)/.test(portalsSrc), 'površina: stara dvojna U-formula odstranjena');
+    ok(/Math\.max\(0, L - B - C\) \* Math\.max\(0, W - B\)/.test(portalsSrc), 'površina: U formula uporablja (L-B-C)*(W-B)');
+
+    // Runtime DOM check: U 6,0×3,6 m B=2,4 C=2,4 => 20,2 m² (ne 13,0 m²)
+    portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
+    await sleep(200);
+    host.querySelector('[data-cp-step="3"]')?.click();
+    await sleep(150);
+    host.querySelector('[data-cp-shape="U"]')?.click();
+    await sleep(150);
+    const setNum = (id, v) => { const e = host.querySelector('#' + id); if (!e) return; e.value = String(v); e.dispatchEvent(new dom.window.Event('input', { bubbles: true })); e.dispatchEvent(new dom.window.Event('change', { bubbles: true })); };
+    setNum('cp-len', 6000);
+    setNum('cp-dim2', 3600);
+    setNum('cp-side-b', 2400);
+    setNum('cp-side-c', 2400);
+    await sleep(250);
+    const kpiText = host.querySelector('#cp-kpis')?.textContent.replace(/\s+/g, ' ') || '';
+    const barText = host.querySelector('.cp-deskbar-meta')?.textContent.replace(/\s+/g, ' ') || '';
+    ok(/20,2\s*m²/.test(kpiText), 'U 6×3,6 B=2,4 C=2,4: KPI kaže 20,2 m² (' + (kpiText.match(/[\d,]+\s*m²/) || ['?'])[0] + ')');
+    ok(!/13,0\s*m²/.test(kpiText), 'U 6×3,6 B=2,4 C=2,4: KPI ne kaže napačnih 13,0 m²');
+    ok(/20,2\s*m²/.test(barText) || /20,2/.test(kpiText), 'U 6×3,6 B=2,4 C=2,4: površina v povzetku/KPI je 20,2 m²');
+    ok(/48\s*kos/.test(kpiText), 'U 6×3,6 B=2,4 C=2,4: števec desk je 48 kos');
+
+    // Stranica C ima drsnik
+    const sideCRange = host.querySelector('#cp-side-c-range') || host.querySelector('[data-cp-range-for="cp-side-c"] input[type="range"]');
+    ok(!!sideCRange, 'U-oblika: Stranica C ima drsnik (range)');
   }
 
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
