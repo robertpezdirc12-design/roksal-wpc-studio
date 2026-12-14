@@ -2190,14 +2190,16 @@ body.theme-dark .cp-rail-item.active { background: #3b2609; border-color: #a1620
    logotipom v isti vrstici in se niso smeli prelomiti. Tu jih damo v svojo
    vrstico pod blagovno znamko in skrajsamo oznake. */
 @media (max-width: 720px) {
+  /* TELEFON: navigacija se PRELOMI v dve vrstici (glej tudi @620 spodaj).
+     Prej je bilo tu flex-wrap: nowrap + overflow-x: auto, zato sta bila
+     "Moji projekti" (l=449) in "Pomoč" (l=530) pri 390 px ODCENANA za robom.
+     Ta blok ima visjo specificnost (.cp-top .cp-nav) kot tisti pod 620 px,
+     zato je moral biti popravljen TUDI tu - sicer ga spodnji preglasi. */
   .cp-header .cp-nav,
   .cp-top .cp-nav {
     flex: 1 1 100%; width: 100%; gap: 6px; margin-top: 8px;
-    overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap;
-    -webkit-overflow-scrolling: touch;
+    flex-wrap: wrap; overflow: visible;
   }
-  .cp-header .cp-nav::-webkit-scrollbar,
-  .cp-top .cp-nav::-webkit-scrollbar { display: none; }
   .cp-tab { padding: 6px 11px; font-size: 12px; flex: 0 0 auto; }
 }
 .cp-tab {
@@ -2604,12 +2606,7 @@ body.theme-dark .cp-plank-cta { color: #60a5fa; }
   .cp-plank-grid { grid-template-columns: 1fr; }
 }
 /* puščica "drsi" za vodoravne trakove z več vsebine, kot jo ima zaslon (fade + diskretna puščica) */
-@media (max-width: 620px) {
-  .cp-nav {
-    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
-    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
-  }
-}
+/* (maska za vodoravno drsenje ni vec potrebna - navigacija se prelomi) */
 
 /* ---- v2.0.0: Prave <a href> povezave, hitri predizbori mer, ZVOP-2/GDPR soglasje + kolofon ---- */
 a.cp-brand,
@@ -2951,14 +2948,16 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 }
 
 @media (max-width: 620px) {
-  /* Mobilno: navigacija v ENI vrstici z vodoravnim drsenjem.
-     Prej je bila mreža 2×2 in je pet zavihkov zlomila v tri vrstice,
-     "Pomoč" pa je obvisela sama — glava je bila visoka 189 px. */
+  /* Mobilno: navigacija se PRELOMI v dve vrstici.
+     Prej je bila v eni vrstici z vodoravnim drsenjem, a je bilo izmerjeno,
+     da je "Moji projekti" pri 449 px in "Pomoč" pri 530 px, medtem ko je
+     zaslon 390 px - oba gumba sta bila ODCENANA za robom (videla se je
+     odrezana M, '?' pa sploh ne). Vodoravno drsenje v glavi ni rešitev:
+     uporabnik ne ugane, da mora drseti. Dve vrstici pomenita vsa gumba
+     sta vidna, glava ostane kompaktna (4 + 1 zavihek). */
   .cp-nav {
-    display: flex; flex-wrap: nowrap; gap: 6px; width: 100%;
-    overflow-x: auto; overflow-y: hidden; padding: 2px 0 6px;
-    scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    display: flex; flex-wrap: wrap; gap: 6px; width: 100%;
+    overflow: visible; padding: 2px 0 6px;
   }
   .cp-nav::-webkit-scrollbar { display: none; }
   /* Odkritljivost drsenja: brez tega uporabnik ne ve, da sta "Moji projekti"
@@ -2968,7 +2967,7 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
   .cp-nav.is-scrollable:not(.at-end) {
     box-shadow: inset -18px 0 14px -14px rgba(15, 23, 42, .45);
   }
-  .cp-nav .cp-tab { flex: 0 0 auto; text-align: center; padding: 8px 12px; font-size: 12px; scroll-snap-align: start; }
+  .cp-nav .cp-tab { flex: 0 0 auto; text-align: center; padding: 7px 11px; font-size: 12px; }
   .cp-nav > * { min-width: 0; }
   .cp-top { gap: 8px; padding-bottom: 10px; }
   .cp-brand div span { font-size: 11px; }

@@ -1998,14 +1998,16 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     ok(false, 'pisarna: DOM Pisarne se izriše (' + e.message + ')');
   }
 
-  // --- (5) Glava: ena vrstica z drsenjem, ne tri vrste ---
-  ok(/\.cp-nav \{\s*display: flex; flex-wrap: nowrap/.test(appCss.replace(/\n/g, ' ').replace(/\s+/g, ' ')) ||
-     /flex-wrap: nowrap; gap: 6px; width: 100%;\s*overflow-x: auto/.test(appCss),
-    'glava: navigacija na ozkem zaslonu je v eni vrstici z vodoravnim drsenjem');
+  // --- (5) Glava na telefonu: PRELOM v dve vrstici (ne vodoravno drsenje) ---
+  // Prej je bila ena vrstica z overflow-x: auto; izmerjeno pri 390 px:
+  // "Moji projekti" right 449, "? Pomoč" right 530 - oba ODCENANA.
+  // Vodoravno drsenje v glavi ni resitev: uporabnik ne ugane, da mora drseti.
+  ok(/\.cp-top \.cp-nav \{[^}]*flex-wrap: wrap/.test(appCss.replace(/\n/g, ' ').replace(/\s+/g, ' ')),
+    'glava: navigacija na telefonu se prelomi v dve vrstici (ne odreze gumbov)');
+  ok(!/\.cp-top \.cp-nav \{[^}]*flex-wrap: nowrap/.test(appCss.replace(/\n/g, ' ').replace(/\s+/g, ' ')),
+    'glava: pri 390 px ni vec flex-wrap: nowrap (prej odrezana gumba)');
   ok(!/\.cp-nav \{ display: grid; grid-template-columns: 1fr 1fr/.test(appCss),
     'glava: stara mreža 2×2 (ki je lomila glavo v 3 vrste) odstranjena');
-  ok(/scrollbar-width: none/.test(appCss) && /scroll-snap-type: x/.test(appCss),
-    'glava: drsenje je gladko in brez vidnega drsnika');
   // <button> ne podeduje pisave/višine vrstice -> "? Pomoč" je bil 2 px nižje in Arial.
   // POZOR: na telefonu obstaja lastno pravilo .cp-tab (6px/12px, flex: 0 0 auto),
   // zato prvo ujemanje ni osnovno pravilo. Iscemo pravilo, ki nosi font-family

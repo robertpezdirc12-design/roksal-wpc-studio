@@ -310,7 +310,14 @@ export function deckGeometry(o) {
         genKey, compId: joistComp.id, name: 'Podporna letev', profileId: o.joistProfile || 'wpc-letev-40x60',
         profile: `40×60×${round(b - a)}`,
         L: alongLength ? 60 : b - a, W: alongLength ? b - a : 60, H: 60,
-        pos: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2, z: 5 },
+        // Z-VISINA LETVE: deska je pri z = 10,5 z H = 21 (od 0 do +21 mm),
+        // letev pa je visoka 60 mm. Prej je bila pri z = 5 (od -25 do +35),
+        // torej 14 mm CEZ zgornjo ploskev desk - terasa je v 3D izgledala kot
+        // resetka ze pred Rentgenom. Letev mora biti POD desko: zgornji rob
+        // naj bo natanko ob spodnjem robu deske (0), torej z = -H/2 = -30
+        // (od -60 do 0 mm). Tako se sreca tudi s podnozjem (vrh pri -25 mm
+        // pri H = 150) in Rentgen ima kaj razkriti.
+        pos: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2, z: -30 },
         fixing: 'vijak 4×35 skozi letev v podnožje', role: 'joist',
       }));
       const supports = Math.max(2, Math.floor((b - a) / supportSpacing) + 1);

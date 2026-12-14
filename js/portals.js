@@ -1668,11 +1668,18 @@ function cpPredlagajMere() {
   const prazno = (v) => v === '' || v == null || !(Number(String(v).replace(',', '.')) >= 300);
   if (prazno(_cpState.lengthMm)) { _cpState.lengthMm = defL; spremenjeno = true; }
   if (prazno(_cpState.widthOrHeightMm)) { _cpState.widthOrHeightMm = defW; spremenjeno = true; }
-  // Ograje L/U oblike imajo se stranici B in C - predlagaj le, ce je oblika odprta.
+  // Ograje INterase L/U oblike imajo se stranici B in C - predlagaj le, ce
+  // je oblika odprta. Prej je bil pogoj samo za ograje, zato je pri terasi
+  // klik na L-oblika pustil Stranico B PRAZNO in predogled je se naprej
+  // risal pravokotnik - stranka je morala sama uganiti, kaj vpisati.
   const isFence = isFenceCategory(_cpState.category);
-  if (isFence && _cpState.shape !== 'I') {
-    if (prazno(_cpState.sideBMm)) { _cpState.sideBMm = Math.max(300, Math.round(defL * 0.6)); spremenjeno = true; }
-    if ((_cpState.shape === 'U') && prazno(_cpState.sideCMm)) { _cpState.sideCMm = Math.max(300, Math.round(defL * 0.6)); spremenjeno = true; }
+  const imaObliko = isFence || _cpState.category === 'deck';
+  if (imaObliko && _cpState.shape !== 'I') {
+    // Krak pri terasi je 0,4 x dolzina (6,0 m -> 2,4 m) - razmerje, ki ga
+    // stranka takoj prepozna kot L, ne pa pol terase.
+    const krak = isFence ? 0.6 : 0.4;
+    if (prazno(_cpState.sideBMm)) { _cpState.sideBMm = Math.max(300, Math.round(defL * krak)); spremenjeno = true; }
+    if ((_cpState.shape === 'U') && prazno(_cpState.sideCMm)) { _cpState.sideCMm = Math.max(300, Math.round(defL * krak)); spremenjeno = true; }
   }
   if (spremenjeno) _cpState._merePredlagane = true;
   return spremenjeno;
@@ -4441,8 +4448,6 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       ].map(o => `<button type="button" class="cp-choice-card ${_cpState.mountType===o.id?'active':''}" data-cp-mount="${o.id}" aria-pressed="${_cpState.mountType===o.id?'true':'false'}"><b>${esc(o.label)}</b><small>${esc(o.sub)}</small></button>`).join('')}
     </div>
 
-    ${cpKontroleHTML(_cpState, _cpState.category)}
-
     ${isFence ? `
     <div class="cp-step-label" style="margin-top:14px">Steber (osnova)</div>
     <div class="cp-mount-grid" role="radiogroup" aria-label="Tip stebra">
@@ -4958,6 +4963,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <div><span>Št. desk/lamel (ocena)</span><b>${previewDimsOk ? `${previewEst.boards} kos` : 'Po meri'}</b></div>
           <div><span>Sestava sistema</span><b>${esc(previewEst.specLabel)}</b></div>
         </div>
+        ${cpKontroleHTML(previewSt, previewCat.id)}
         ${previewDimsOk ? cpStockLengthCompareHTML(previewSt) : ''}
         ${step < 4 ? `
         <div class="cp-quote-note" style="margin-top:10px">
@@ -5901,6 +5907,10 @@ function renderCustomerPortal() {
   host.querySelectorAll('[data-cp-shape]').forEach((b) => b.addEventListener('click', () => {
     cpUndoPush();
     _cpState.shape = b.dataset.cpShape || 'I';
+    // Klik na L/U mora TAKOJ izrisati obliko: ce je Stranica B (ali C pri U)
+    // prazna, jo predlagaj zdaj - drugace predogled ostane pravokotnik,
+    // dokler stranka sama ne ugane vrednosti.
+    cpPredlagajMere();
     const maxSeg = _cpState.shape === 'U' ? 2 : (_cpState.shape === 'L' ? 1 : 0);
     if ((+_cpState.gateSegment || 0) > maxSeg) { _cpState.gateSegment = 0; _cpState.gateBayIndex = -1; _cpState.hasGate = false; }
     if (maxSeg < 2) { _cpState.segBayWidthsC = null; _cpState.segBayCountC = 0; _cpState.segHeightCMm = 0; _cpState.terrainDeltaCMm = 0; }

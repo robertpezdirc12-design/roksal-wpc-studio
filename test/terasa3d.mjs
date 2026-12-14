@@ -212,7 +212,62 @@ for (const kat of ['fasada', 'napusc']) {
   check(slika.odtenkov > 40, `${kat}: globinsko senčenje (${slika.odtenkov} odtenkov)`);
 }
 
-console.log('\n11) Brez napak');
+console.log('\n11) Letev pod desko (z-visina) in L-oblika s privzetim B');
+{
+  // Letve so bile pri z = 5 (od -25 do +35), deska pa od 0 do +21 - torej
+  // 14 mm CEZ zgornjo ploskev. Terasa je v 3D izgledala kot resetka ze
+  // pred Rentgenom. Zdaj mora biti vrh letve natanko ob spodnjem robu deske.
+  // Geometrijo preberemo v Node (v brskalniku deck.js ne more uvoziti
+  // @flatten-js/core brez import mapa).
+  const { deckGeometry } = await import('../js/deck.js');
+  const gz = deckGeometry({ lengthMm: 6000, widthM: 3600, shape: 'rect' });
+  const jz = gz.model.find((e) => e.role === 'joist');
+  const bz = gz.model.find((e) => e.role === 'board');
+  const pz = gz.model.find((e) => e.role === 'pedestal');
+  const zg = {
+    letevVrh: jz.pos.z + jz.H / 2, letevDno: jz.pos.z - jz.H / 2,
+    deskaDno: bz.pos.z - bz.H / 2, deskaVrh: bz.pos.z + bz.H / 2,
+    podnozVrh: pz.pos.z + pz.H / 2,
+  };
+  check(zg.letevVrh <= zg.deskaDno + 0.5, `letev se ne dvigne cez desko (${zg.letevVrh} <= ${zg.deskaDno})`);
+  check(zg.letevDno < zg.deskaDno - 20, `letev je POD desko (dno ${zg.letevDno})`);
+  check(zg.podnozVrh >= zg.letevDno - 0.5 && zg.podnozVrh <= zg.letevVrh + 30,
+    `podnozje se sreca z letvijo (podnoz vrh ${zg.podnozVrh}, letev ${zg.letevDno}..${zg.letevVrh})`);
+
+  // L-oblika: klik na gumb mora TAKOJ predlagati Stranico B (prej prazno polje
+  // in pravokotnik, dokler stranka ni sama uganila vrednosti).
+  await page.setViewport({ width: 1440, height: 1000 });
+  await page.goto(BASE + '/izris/terasa', { waitUntil: 'domcontentloaded', timeout: 90000 });
+  // Osnutek iz prejsnjega koraka bi prinesel staro vrednost B - pocistimo,
+  // da test res meri PRIVZETO vrednost, ki jo predlaga aplikacija.
+  await page.evaluate(() => {
+    try { sessionStorage.removeItem('roksal-cp-draft-v1'); localStorage.removeItem('roksal-cp-draft-v1'); } catch (e) { /* tiho */ }
+  });
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 90000 });
+  await page.waitForSelector('.cp-stepper-btn', { timeout: 90000 });
+  await new Promise((r) => setTimeout(r, 2400));
+  await page.evaluate(() => {
+    for (const b of document.querySelectorAll('.cp-stepper-btn')) if (/Mere/.test(b.textContent)) b.click();
+  });
+  await new Promise((r) => setTimeout(r, 1300));
+  await page.evaluate(() => document.querySelector('[data-cp-shape="L"]')?.click());
+  await new Promise((r) => setTimeout(r, 1300));
+  const l = await page.evaluate(() => {
+    const sb = document.getElementById('cp-side-b');
+    return {
+      obstaja: !!sb, skrit: sb ? sb.hidden : true, vrednost: sb ? sb.value : '',
+      aktiven: document.querySelector('[data-cp-shape="L"]')?.classList.contains('active') || false,
+      kpi: [...document.querySelectorAll('.cp-kpis b')].map((e) => e.textContent),
+    };
+  });
+  check(l.obstaja && !l.skrit, 'L-oblika: polje Stranica B je vidno');
+  check(+l.vrednost >= 300, `L-oblika: Stranica B ima privzeto vrednost (${l.vrednost} mm)`);
+  check(l.aktiven, 'L-oblika: gumb je aktiven');
+  check(l.kpi.some((t) => /L-oblika/.test(t)), 'L-oblika: povzetek navaja L-oblika');
+  check(!l.kpi.some((t) => /^21,6 m/.test(t)), `L-oblika: povrsina ni vec pravokotnik 21,6 (${l.kpi.slice(0, 4).join(' · ')})`);
+}
+
+console.log('\n12) Brez napak');
 check(errs.length === 0, `brez JS napak (${errs.length})${errs.length ? ': ' + errs[0] : ''}`);
 
 await b.close();
