@@ -42,6 +42,38 @@ jobs:
             echo "::error title=E2E diagnostic::$detail"
           fi
           exit "$test_status"
+      - name: Drsniki mer (Chromium)
+        shell: bash
+        env:
+          TEST_PORT: '8016'
+        run: |
+          set +e
+          node test/drsniki.mjs 2>&1 | tee /tmp/drsniki.log
+          st=${PIPESTATUS[0]}
+          echo '--- ZACETEK DNEVNIKA DRSNIKOV ---'
+          cat /tmp/drsniki.log
+          echo '--- KONEC DNEVNIKA DRSNIKOV ---'
+          exit $st
+      - name: Palice (Chromium)
+        shell: bash
+        run: node test/palice.mjs
+        env:
+          TEST_PORT: '8017'
+      - name: Spodnja vrstica (Chromium)
+        shell: bash
+        run: node test/spodnja.mjs
+        env:
+          TEST_PORT: '8018'
+      - name: Pogledi (Chromium)
+        shell: bash
+        run: node test/pogledi.mjs
+        env:
+          TEST_PORT: '8019'
+      - name: Metodologija (Chromium)
+        shell: bash
+        run: node test/metodologija.mjs
+        env:
+          TEST_PORT: '8020'
       - name: Shrani E2E dnevnik za diagnostiko
         if: always()
         uses: actions/upload-artifact@v4

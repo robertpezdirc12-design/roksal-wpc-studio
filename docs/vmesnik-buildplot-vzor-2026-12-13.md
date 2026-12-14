@@ -81,9 +81,14 @@ Vsaka faza je samostojen commit + testi + PR. Faze se ne mešajo.
 - Obstoječi `cutplan.js` že vrne `wastePct` po dolžini
 - Prikaz: »3 m · 18 % odpadka / 3,6 m · 32 % / 4,2 m · 42 %« + gumb »Uporabi 3 m«
 
-### FAZA V7 — Javna metodologija
-- Stran `/metodologija` z vsako formulo in virom (SIST/EN, ETA)
-- Vsebina že obstaja v `docs/` — treba jo je objaviti v vmesniku
+### FAZA V7 — Javna metodologija ✅ NAREJENO
+- Stran `/metodologija` objavljena: 6 sekcij, 12 formul, 0 JS napak
+- Formule prepisane iz kode (`cutplan.js`, `estimateCustomerPreview`), ne izmišljene
+- **Center strani je §5 »Česa izračun NE zajema«** — statika, temeljenje, beton, elektrika, odmiki od meje
+- Primer 6,00 × 3,60 m na strani se ujema z izračunom v portalu (24 vrst, 21,6 m²)
+- Izmerjeno: **35 kontrol** (`test/metodologija.mjs`), tudi 390 px brez preliva
+- Povezava v nogi portala (»Kako izračunamo«), canonical + `index, follow`
+- Popravljena napaka: fasade so imele telefone združene z ograjami (030 namesto **064 120 969**)
 
 ---
 

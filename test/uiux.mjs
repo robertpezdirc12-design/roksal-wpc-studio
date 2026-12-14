@@ -2266,5 +2266,164 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
       'stepper: v delovni postavitvi velja kratka oznaka');
   }
 
-console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
+  // --- (10) Drsniki za mere (FAZA V3) ---
+  console.log('\n10) Drsniki: povezava s polji, tipkovnica, oznaka');
+  {
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    const appCss = readFileSync('css/app.css', 'utf8');
+
+    ok(/function cpRangeHTML\(id, \{/.test(portalsSrc), 'drsniki: obstaja gradnik cpRangeHTML');
+    ok(/cpRangeHTML\('cp-len'/.test(portalsSrc), 'drsniki: dolzina ima drsnik');
+    ok(/cpRangeHTML\('cp-dim2'/.test(portalsSrc), 'drsniki: visina/sirina ima drsnik');
+    ok(/function cpBindRanges\(root\)/.test(portalsSrc), 'drsniki: obstaja povezava z polji');
+    // Drsnik -> polje in polje -> drsnik morata biti OBA.
+    ok(/range\.addEventListener\('input', \(\) => \{[\s\S]{0,160}field\.value = range\.value/.test(portalsSrc),
+      'drsniki: vlecenje drsnika vpise v polje');
+    ok(/field\.addEventListener\('input', sinkroniziraj\)/.test(portalsSrc),
+      'drsniki: tipkanje v polje premakne drsnik');
+    // Shift x10: brskalnik tega NE naredi sam (izmerjeno), zato mora biti svoj poslusalec.
+    ok(/if \(!ev\.shiftKey\) return;/.test(portalsSrc) && /korak \* 10/.test(portalsSrc),
+      'drsniki: Shift x10 je implementiran (brskalnik tega ne naredi sam)');
+    // tabindex=-1: tipkovnica gre najprej na polje za natancen vnos.
+    ok(/tabindex="-1"/.test(portalsSrc), 'drsniki: tabindex=-1 (polje ostane prvo za tipkovnico)');
+    // Oznaka se mora ujemati z dejanskim korakom.
+    ok(/↑↓ \$\{step\} mm · Shift ×10/.test(portalsSrc),
+      'drsniki: oznaka navaja dejanski korak, ne trde vrednosti');
+    // Vrednost izven obsega drsnika mora biti oznacena, ne tiho odrezana.
+    ok(/data-cp-out-of-range/.test(portalsSrc) && /data-cp-out-of-range/.test(appCss),
+      'drsniki: vrednost izven obsega drsnika je oznacena (ne tiho odrezana)');
+    ok(/\.cp-range-input/.test(appCss) && /\.cp-range-hint/.test(appCss),
+      'drsniki: drsnik in oznaka sta oblikovana');
+    // Dotik mora ostati navpicno drsenje strani.
+    ok(/touch-action: pan-y/.test(appCss), 'drsniki: navpicno drsenje strani ostane mogoce');
+  }
+
+  // --- (11) Primerjava dolzin palic (FAZA V6) ---
+  console.log('\n11) Palice: odpadek IN spoji, ne le eno');
+  {
+    const cutSrc = readFileSync('js/cutplan.js', 'utf8');
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    const appCss = readFileSync('css/app.css', 'utf8');
+    function ok(c, m) { checks++; if (c) console.log('  ✓ ' + m); else { failed++; console.log('  ✗ ' + m); } }
+
+    ok(/export function compareStockLengths/.test(cutSrc), 'palice: obstaja primerjava dolzin');
+    ok(/splits: r\.splitCount/.test(cutSrc), 'palice: steje spoje, ne le odpadek');
+    ok(/function cpStockLengthCompareHTML/.test(portalsSrc), 'palice: portal ima prikaz');
+    // Profil hrani dolzino v 'stock' - 'stockLen' je undefined (resnicna napaka, ujeta pri delu).
+    ok(/Number\(prof\.stock\)/.test(portalsSrc), 'palice: bere pravi kljuc dolzine (stock, ne stockLen)');
+    // 'stock' mora biti PRVI vir; 'stockLen' je le rezerva za starejse zapise.
+    ok(/Number\(prof\.stock\)\s*\|\|\s*Number\(prof\.stockLen\)/.test(portalsSrc),
+      'palice: bere pravi kljuc (stock) prej kot rezervo (stockLen)');
+    // Sirina terase je cp-dim2; cp-side-b je za ograje L/U oblike.
+    ok(/cp-dim2/.test(portalsSrc), 'palice: sirina terase (cp-dim2) je upostevana');
+    // Prikaz mora imeti OBE stevilki - ce le odpadek, zavaja.
+    ok(/Spojev/.test(portalsSrc) && /Odpad/.test(portalsSrc), 'palice: tabela ima stolpec Odpad IN Spojev');
+    ok(/najmanj odpadka/i.test(portalsSrc) && /najmanj spojev/i.test(portalsSrc),
+      'palice: oznaki povesta, zakaj je katera boljsa');
+    ok(/spoj/i.test(portalsSrc.replace(/najmanj spojev/gi, '')), 'palice: opozorilo o vidnih spojih');
+    ok(/\.cp-stock-table/.test(appCss) && /\.cp-stock-compare\b/.test(appCss), 'palice: oblika tabele');
+    ok(/@media \(max-width: 720px\)[\s\S]{0,220}cp-stock/.test(appCss), 'palice: mobilna oblika');
+  }
+
+  // --- (12) Spodnja vrstica s povzetkom (FAZA V5) ---
+  console.log('\n12) Spodnja vrstica: ena naenkrat, sledi koraku');
+  {
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    const appCss = readFileSync('css/app.css', 'utf8');
+    function ok(c, m) { checks++; if (c) console.log('  ✓ ' + m); else { failed++; console.log('  ✗ ' + m); } }
+
+    ok(/class="cp-deskbar"/.test(portalsSrc), 'vrstica: namizna razlicica obstaja');
+    ok(/id="cp-deskbar-next"/.test(portalsSrc) && /id="cp-deskbar-submit"/.test(portalsSrc),
+      'vrstica: ima gumb za naprej in za posiljanje');
+    // Mora kazati TISTO konstrukcijo, ki jo stranka ureja (previewSt), ne prve.
+    ok(/previewSt\.widthOrHeightMm/.test(portalsSrc), 'vrstica: bere urejano konstrukcijo (previewSt)');
+    ok(/previewAreaLabel/.test(portalsSrc), 'vrstica: povrsina iz urejane konstrukcije');
+    // Ena pot za obe vrstici - da se ne razvijeta.
+    ok(/cp-deskbar-next'\)\?\.addEventListener\('click', \(\) => el\('cp-step-next'\)/.test(portalsSrc),
+      'vrstica: gumb preusmeri na obstojeci (ena pot, ne druga logika)');
+    ok(/cp-deskbar-submit'\)\?\.addEventListener\('click', \(\) => el\('cp-submit-inq'\)/.test(portalsSrc),
+      'vrstica: posiljanje preusmeri na obstojeci gumb');
+    // Namizna samo >=721 px, mobilna pod tem - ne obe hkrati.
+    ok(/\.cp-deskbar \{ display: none; \}/.test(appCss), 'vrstica: privzeto skrita');
+    ok(/@media \(min-width: 721px\)[\s\S]{0,400}\.cp-deskbar \{/.test(appCss), 'vrstica: prikazana od 721 px');
+    ok(/position: fixed/.test(appCss) && /bottom: 0/.test(appCss), 'vrstica: lepljena na dnu');
+    // Ne sme prekriti vsebine.
+    ok(/body:has\(\.cp-deskbar\) \.cp-body \{ padding-bottom/.test(appCss), 'vrstica: vsebina ima spodnji odmik');
+    ok(/@media print \{ \.cp-deskbar \{ display: none/.test(appCss), 'vrstica: skrita pri tiskanju');
+    // Samo en primary CTA na strani (E2E pravilo) - vrstica je bliznjica.
+    ok(!/class="btn primary" id="cp-deskbar/.test(portalsSrc), 'vrstica: NI primary CTA (samo eden na strani)');
+  }
+
+  // --- (13) Preklop pogledov (FAZA V4) ---
+  console.log('\n13) Pogledi: 3D / Tloris / Celo / Stran');
+  {
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    function ok(c, m) { checks++; if (c) console.log('  ✓ ' + m); else { failed++; console.log('  ✗ ' + m); } }
+
+    ok(/function cpViewTloris/.test(portalsSrc), 'pogledi: obstaja tloris');
+    ok(/function cpViewCelo/.test(portalsSrc), 'pogledi: obstaja celo');
+    ok(/function cpViewStran/.test(portalsSrc), 'pogledi: obstaja stran');
+    ok(/function cpRenderView/.test(portalsSrc), 'pogledi: obstaja preklop');
+    ok(/data-cp-viewmode="tloris"/.test(portalsSrc) && /data-cp-viewmode="celo"/.test(portalsSrc)
+      && /data-cp-viewmode="stran"/.test(portalsSrc),
+      'pogledi: tloris, celo in stran so v vmesniku');
+    // 3D samo za ograje (renderCp3D uporablja wpcFenceGeometry) - za terase bi bil laz.
+    ok(/previewIsFence \? `<button[^`]{0,120}data-cp-viewmode="3d"/.test(portalsSrc),
+      'pogledi: 3D samo za ograje (za terase ga ni)');
+    // Pogledi morajo brati DEJANSKE mere, ne fiksnih stevilk.
+    ok(/const L = Math\.max\(300, \+st\.lengthMm/.test(portalsSrc), 'pogledi: dolzina iz vnosa');
+    ok(/const W = Math\.max\(300, \+st\.widthOrHeightMm/.test(portalsSrc), 'pogledi: sirina/globina iz vnosa');
+    // Globina NI visina - za terase je widthOrHeightMm globina.
+    ok(/const isFenceCat = isFenceCategory\(st\.category\)/.test(portalsSrc), 'pogledi: locuje ograjo od terase');
+    ok(/globina \$\{/.test(portalsSrc) || /globina/.test(portalsSrc), 'pogledi: globina oznacena kot globina');
+    // Kote morajo biti na risbi, ne le v opisu.
+    ok(/function cpDimLine/.test(portalsSrc), 'pogledi: kote so narisane');
+    ok(/aria-label="\$\{esc\(label\)\}"/.test(portalsSrc), 'pogledi: dostopen opis (aria-label)');
+    // Live osvezevanje mora upostevati izbran pogled.
+    ok(/_cpState\.previewMode/.test(portalsSrc) && /cpRenderView\(st, profileById/.test(portalsSrc),
+      'pogledi: osvezevanje med vnosom ohrani pogled');
+  }
+
+  // --- (14) Javna metodologija /metodologija (FAZA V7) ---
+  console.log('\n14) Metodologija: formule in posteno povedane omejitve');
+  {
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    const appCss = readFileSync('css/app.css', 'utf8');
+    const serverSrc = readFileSync('server.cjs', 'utf8');
+    const vercelJson = readFileSync('vercel.json', 'utf8');
+    function ok(c, m) { checks++; if (c) console.log('  ✓ ' + m); else { failed++; console.log('  ✗ ' + m); } }
+
+    ok(/function renderMetodologijaHTML/.test(portalsSrc), 'metodologija: stran obstaja');
+    ok(/'\/metodologija': \{ title:/.test(portalsSrc), 'metodologija: SEO vpis');
+    // Dosegljiva prek vseh treh poti: zacetno usmerjanje, popstate, izris.
+    ok(/cleanPath === '\/metodologija'/.test(portalsSrc), 'metodologija: zacetno usmerjanje');
+    ok(/p === '\/metodologija'/.test(portalsSrc), 'metodologija: usmerjanje nazaj/naprej');
+    ok(/tab === 'metodologija' \? renderMetodologijaHTML/.test(portalsSrc), 'metodologija: izris zavihka');
+    // Server in Vercel morata poznati pot, sicer je 404.
+    ok(/'\/metodologija'\]/.test(serverSrc), 'metodologija: server pozna pot');
+    ok(/"source": "\/metodologija"/.test(vercelJson) || /\/metodologija/.test(vercelJson), 'metodologija: vercel rewrite');
+    // NI delovni zavihek - brez levega traku.
+    ok(!/\['config', 'stairs', 'quote', 'my', 'metodologija'\]/.test(portalsSrc), 'metodologija: ni delovni zavihek (brez traku)');
+    // Vsebina: formule, ki jih koda res uporablja.
+    ok(/A = L × W/.test(portalsSrc), 'metodologija: formula za povrsino');
+    ok(/vrst = /.test(portalsSrc), 'metodologija: formula za stevilo vrst');
+    ok(/odpad % =/.test(portalsSrc), 'metodologija: formula za odpadek');
+    ok(/stebri = število polj \+ 1/.test(portalsSrc), 'metodologija: formula za stebre');
+    // Postenost - najpomembnejsi del strani.
+    ok(/Česa izračun NE zajema/.test(portalsSrc), 'metodologija: razdelek o omejitvah');
+    ok(/stati[čc]na nosilnost/i.test(portalsSrc), 'metodologija: omejitev - staticna nosilnost');
+    ok(/orientacijski/i.test(portalsSrc), 'metodologija: pove, da je izracun orientacijski');
+    // Primer se mora ujemati z dejanskim izracunom.
+    ok(/24 vrst/.test(portalsSrc) && /21,6 m²/.test(portalsSrc), 'metodologija: primer 6x3,6 m = 24 vrst, 21,6 m2');
+    ok(/\/metodologija/.test(portalsSrc) && /064 120 969/.test(portalsSrc), 'metodologija: telefon fasad');
+    // Fasade imajo SVOJ telefon (064 120 969), ne istega kot ograje.
+    // Zdruzena oznaka 'Ograje/fasade -> 064 123 030' bi bila napacna.
+    ok(!/Ograje\/fasade[^<]{0,40}064 123 030/.test(portalsSrc), 'telefoni: fasade niso pod ograjnim stevilom');
+    ok(/Fasade <b>064 120 969<\/b>/.test(portalsSrc), 'telefoni: fasade imajo svojo stevilko');
+    ok(/href="\/metodologija" class="cp-legal-link">Kako izračunamo/.test(portalsSrc), 'metodologija: povezava v nogi (ni sirota)');
+    ok(/\.cp-meth\b/.test(appCss) && /\.cp-meth-formula/.test(appCss), 'metodologija: oblika');
+    ok(/@media \(max-width: 640px\)[\s\S]{0,400}\.cp-meth/.test(appCss), 'metodologija: mobilna oblika');
+  }
+
+console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);

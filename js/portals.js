@@ -7,6 +7,7 @@
 
 import { state, newState, hasProjectWork, commit, flushLocalSave, bus, WOODCORE_COLORS, woodcoreColorById, woodcoreColorsForProfile, woodcoreColorAvailable, profileById, importJSON, exportJSON } from './state.js';
 import { dismissWelcomeOverlay } from './welcome.js';
+import { compareStockLengths } from './cutplan.js';
 
 let _studioBridge = {};
 
@@ -1464,6 +1465,7 @@ const PUBLIC_SEO = {
   '/izris/fasada': { title: 'Prezračevana WPC fasada WoodCore® | Roksal Kranj', description: 'Načrtujte prezračevano WoodCore® fasado po meri in pošljite povpraševanje za ponudbo Roksal.' },
   '/izris/napusc': { title: 'WPC napušč in strop WoodCore® | Roksal Kranj', description: 'Načrtujte WoodCore® napušč ali strop po meri, izberite odtenek in pošljite povpraševanje.' },
   '/izris/nadstresek': { title: 'WPC zapiranje nadstreška WoodCore® | Roksal Kranj', description: 'Načrtujte WoodCore® steno za nadstrešek po meri in pošljite povpraševanje za osebno ponudbo.' },
+  '/metodologija': { title: 'Kako izračunamo material in razrez | Roksal Kranj', description: 'Javno objavljene formule: kako iz mer izračunamo število desk, spoje, palice in odpadek — z omejitvami, ki jih pošteno povemo.' },
   '/izris/pregrada': { title: 'WPC pregradna stena WoodCore® | Roksal Kranj', description: 'Načrtujte notranjo ali zunanjo WoodCore® pregradno steno po meri.' },
   '/izris/stopnice': { title: 'Zunanje WPC stopnice WoodCore® | Roksal Kranj', description: 'Načrtujte varne zunanje WoodCore® stopnice po meri in pošljite povpraševanje.' },
 };
@@ -1961,6 +1963,30 @@ function cpValidateMeasure(input, force) {
 }
 
 // Priklopi takojšnjo validacijo na vsa merilna polja (.cp-measure) znotraj danega območja.
+// Drsnik z tipkovnico pod merilnim poljem.
+//
+// Vzorec (pregled BuildPlot3D): pod vsakim merilnim poljem je drsnik, ki ga
+// lahko vleceš, tipki ↑↓ pa premakneta za en korak, Shift+↑↓ pa za deset.
+// Koda je lastna; prevzet je princip, ne izraz.
+//
+// Zakaj to pomaga: pri tipkanju mora stranka vedeti tocno stevilko. Pri
+// drsniku zadene priblizno in vidi, kaj se zgodi z izrisom - tipkanje ostane
+// za natancno vrednost. Oboje hkrati.
+//
+// Korak: 50 mm je smiseln za WPC (deska 150x25, palice po 100 mm). Shift x10
+// = 500 mm. Vrednosti so vedno cele mm - nikoli decimalke.
+function cpRangeHTML(id, { min, max, step = 50, value = '', label = '' }) {
+  const v = Number(value);
+  const has = Number.isFinite(v) && v > 0;
+  const vrednost = has ? Math.min(max, Math.max(min, Math.round(v))) : '';
+  return `<div class="cp-range" data-cp-range-for="${id}">
+    <input type="range" id="${id}-range" class="cp-range-input" min="${min}" max="${max}" step="${step}"
+      value="${vrednost || min}" aria-label="${label || 'Drsnik'} (drsnik)" tabindex="-1"
+      ${has ? '' : 'data-cp-empty="1"'}>
+    <span class="cp-range-hint" aria-hidden="true">↑↓ ${step} mm · Shift ×10</span>
+  </div>`;
+}
+
 function cpBindMeasureInputs(scope) {
   const root = scope || document;
   root.querySelectorAll('input.cp-measure').forEach((input) => {
@@ -1976,6 +2002,65 @@ function cpBindMeasureInputs(scope) {
     };
     input.addEventListener('input', onInput);
     input.addEventListener('blur', () => cpValidateMeasure(input, true));
+  });
+  cpBindRanges(root);
+}
+
+// Povezava drsnik <-> polje, obojesmerno.
+//
+// Vzorec: drsnik in polje morata biti ISTA vrednost, ne dve. Zato:
+//  - vlecenje drsnika vpise vrednost v polje in sprozi obstojeci 'input',
+//    ki ga ze poslusa cpBindMeasureInputs (ziva predogled se osvezi sam)
+//  - tipkanje v polje premakne drsnik
+//  - ↑↓ na drsniku = en korak (50 mm), Shift+↑↓ = deset korakov (500 mm)
+//    (brskalnik to naredi sam, a le ce step ni 1 - zato step=50)
+//  - drsnik ima tabindex=-1: tipkovnica najprej pride do polja, kjer je
+//    natancen vnos; drsnik je bliznjica z misko/dotikom, ne ovira.
+function cpBindRanges(root) {
+  root.querySelectorAll('.cp-range-input').forEach((range) => {
+    const id = range.id.replace(/-range$/, '');
+    const field = root.querySelector('#' + id) || document.getElementById(id);
+    if (!field) return;
+    const min = Number(range.min) || 0;
+    const max = Number(range.max) || 0;
+    const clampR = (v) => Math.min(max, Math.max(min, Math.round(v)));
+    const sinkroniziraj = () => {
+      const v = Number(field.value);
+      const veljavna = Number.isFinite(v) && v >= min;
+      range.value = String(veljavna ? clampR(v) : min);
+      range.toggleAttribute('data-cp-out-of-range', Number.isFinite(v) && v > max);
+      range.classList.toggle('is-empty', !(Number.isFinite(v) && v > 0));
+    };
+    sinkroniziraj();
+    // Drsnik -> polje
+    range.addEventListener('input', () => {
+      field.value = range.value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      range.classList.remove('is-empty');
+    });
+    // Polje -> drsnik (input pokrije tipkanje, change pa programsko nastavljanje)
+    field.addEventListener('input', sinkroniziraj);
+    field.addEventListener('change', sinkroniziraj);
+    // Tipkovnica na drsniku.
+    //
+    // PREVERJENO, DA BRSKALNIK SAM NE DA Shift x10: izmerjeno v Chromiumu -
+    // 5000 -> ArrowUp 5050 -> Shift+ArrowUp 5100 (torej +50, ne +500).
+    // Zato Shift obravnavamo sami. Brez tega bi bila oznaka "Shift x10"
+    // laz: pisalo bi nekaj, cesar drsnik ne dela.
+    range.addEventListener('keydown', (ev) => {
+      if (!ev.shiftKey) return;
+      const korak = Number(range.step) || 50;
+      let delta = 0;
+      if (ev.key === 'ArrowUp' || ev.key === 'ArrowRight') delta = korak * 10;
+      else if (ev.key === 'ArrowDown' || ev.key === 'ArrowLeft') delta = -korak * 10;
+      else return;
+      ev.preventDefault();
+      const v = clampR(Number(range.value) + delta);
+      range.value = String(v);
+      field.value = String(v);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      range.classList.remove('is-empty');
+    });
   });
 }
 
@@ -2060,7 +2145,11 @@ function cpRefreshPreviewOnly() {
   const totalL = isFence ? totalFenceLengthMm(st) : (+st.lengthMm || 0);
   const ok = cpDimsComplete(st);
   if (svgBox && _cpState.previewMode !== '3d') {
-    try { svgBox.innerHTML = buildLiveWoodCoreSVG(st); } catch (e) { /* tiho */ }
+    try {
+      const pMode = ['tloris', 'celo', 'stran'].includes(_cpState.previewMode) ? _cpState.previewMode : 'tloris';
+      svgBox.innerHTML = cpRenderView(st, profileById(st.profileId) || {}, pMode);
+      svgBox.setAttribute('data-cp-view', pMode);
+    } catch (e) { /* tiho */ }
   }
   if (kpiBox) {
     const est = estimateCustomerPreview(st);
@@ -2070,6 +2159,12 @@ function cpRefreshPreviewOnly() {
       <div><span>Skupna dolžina</span><b>${ok ? `${(totalL / 1000).toFixed(2).replace('.', ',')} m` : '—'}</b></div>
       <div><span>Št. desk/lamel (ocena)</span><b>${ok ? `${est.boards} kos` : 'Po meri'}</b></div>
       <div><span>Sestava sistema</span><b>${esc(est.specLabel)}</b></div>`;
+    if (ok) {
+      const c = kpiBox.parentElement?.querySelector('.cp-stock-compare');
+      const html = cpStockLengthCompareHTML(st);
+      if (c) { if (html) c.outerHTML = html; else c.remove(); }
+      else if (html) kpiBox.insertAdjacentHTML('afterend', html);
+    }
   }
   if (dimNote) {
     const L = +st.lengthMm || 0;
@@ -3069,7 +3164,10 @@ function estimateCustomerPreview(st) {
     const W = Math.max(400, +st.widthOrHeightMm || 3000);
     const prof = profileById(st.profileId) || {};
     const bW = Number(prof.w) || (st.profileId?.includes('romb') ? 67 : st.profileId?.includes('kubo') ? 80 : st.profileId?.includes('polna-100') ? 100 : st.profileId?.includes('polna-128') ? 128 : 150);
-    const stockLen = Number(prof.stockLen) || (st.category === 'deck' ? 4000 : 5800);
+    // Profil hrani dolzino v 'stock'. Staro branje 'stockLen' je vedno vrnilo
+    // undefined in padlo na trdi fallback - za deck slucajno pravilen (4000),
+    // za druge kategorije pa ne nujno. Zato beri 'stock' in fallback le kot rezervo.
+    const stockLen = Number(prof.stock) || Number(prof.stockLen) || (st.category === 'deck' ? 4000 : 5800);
     if (st.category === 'deck') {
       const rows = Math.max(1, Math.ceil(W / (bW + 5)));
       const perRow = Math.max(1, Math.ceil(L / stockLen));
@@ -3226,6 +3324,7 @@ function renderLegalFooterHTML(includeId = false) {
         <a href="https://www.instagram.com/roksal" target="_blank" rel="noopener" class="cp-legal-link">Instagram</a>
         <a href="https://roksal.com/pravno-obvestilo/" target="_blank" rel="noopener" class="cp-legal-link" data-open-privacy="1">Varstvo podatkov (ZVOP-2)</a>
         <a href="https://roksal.com/splosni-pogoji/" target="_blank" rel="noopener" class="cp-legal-link">Splošni pogoji</a>
+        <a href="/metodologija" class="cp-legal-link">Kako izračunamo</a>
         <a href="/osebje" id="cp-footer-portal" class="cp-staff-footlink" rel="nofollow">Prijava za osebje</a>
       </div>
     </footer>`;
@@ -3663,6 +3762,316 @@ function cpTerrainLabel(v) {
   return ({ flat:'Raven teren', slope:'Naklon', steps:'Stopnice/terase' })[v] || v;
 }
 
+// PRIMERJAVA DOLZIN PALIC ZA STRANKO (FAZA V6)
+//
+// Vzorec (pregled BuildPlot3D): "cut list in stock lengths" - stranka vidi,
+// koliko odpadka pusti posamezna standardna dolzina, preden naroci.
+//
+// Roksal podatke ze ima (profil.stock / altStocks), a jih ni kazal. Stranka
+// je videla le "Kombinacija 4,0 + 2,2 m" brez razlage, kaj to pomeni.
+//
+// POMEMBNO - kar sem izmeril in zaradi cesa prikaz ni le ena stevilka:
+// pri 24 kosih po 6000 mm da palica 2200 mm 9,1 % odpadka, a 48 SPOJEV;
+// palica 4000 mm da 25 % odpadka, a le 24 spojev. Ce bi prikazali le
+// odstotek odpadka, bi stranko napeljali v resitev z veliko vidnimi spoji
+// na terasi. Zato sta v tabeli VEDNO oba podatka.
+//
+// Vraca HTML ali '' (ce ni dveh dolzin - takrat ni cesa primerjati).
+// POGLEDI: TLORIS · CELO · STRAN (FAZA V4)
+//
+// Vzorec: isti izris, trije pogledi, preklop z zavihki. Obstojeci 2D SVG je
+// lep, a NE uposteva mer (fiksna sirina 340 px, vedno 11 vrst) - zato ni
+// mogel sluziti kot tloris. Ti pogledi so merjeni: izris se prilagodi
+// dejanskim merah in prikaze kote.
+//
+// Zakaj trije pogledi: stranka pred narocilom potrebuje tloris (koliko
+// desk, kje so spoji), celo (visina, smer desk) in stran (globina, lega
+// glede na tla). Brez tega mora verjeti stevilkam na besedo.
+//
+// Vse meritve so v mm, pretvorba v px je enotna (fit v 360 x 240 okno).
+const CP_VIEW_BOX = { w: 400, h: 250, pad: 34 };
+
+function cpViewScale(realW, realH) {
+  const aw = CP_VIEW_BOX.w - CP_VIEW_BOX.pad * 2;
+  const ah = CP_VIEW_BOX.h - CP_VIEW_BOX.pad * 2 - 14; // 14 px za kote
+  const k = Math.min(aw / Math.max(1, realW), ah / Math.max(1, realH));
+  return { k, w: realW * k, h: realH * k };
+}
+
+function cpViewFrame(inner, label) {
+  const { w, h, pad } = CP_VIEW_BOX;
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="235" role="img" aria-label="${esc(label)}">
+    <rect width="${w}" height="${h}" rx="12" fill="#0f172a"/>${inner}</svg>`;
+}
+
+// Kota: crta z oznako meritve v mm -> m.
+function cpDimLine(x1, y1, x2, y2, mm, side = 'h') {
+  const mid = side === 'h' ? (x1 + x2) / 2 : null;
+  const my = side === 'h' ? y1 / 1 : null;
+  const txt = (mm / 1000).toFixed(2).replace('.', ',') + ' m';
+  const ox = side === 'h' ? 0 : -8;
+  return `<g stroke="#7dd3fc" stroke-width="1" fill="none" opacity=".85">
+      <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>
+      <line x1="${x1}" y1="${y1 - 4}" x2="${x1}" y2="${y1 + 4}"/>
+      <line x1="${x2}" y1="${y2 - 4}" x2="${x2}" y2="${y2 + 4}"/>
+    </g>
+    <text x="${side === 'h' ? mid : x1 + ox}" y="${side === 'h' ? my - 6 : (y1 + y2) / 2}" fill="#7dd3fc" font-size="10.5" text-anchor="${side === 'h' ? 'middle' : 'end'}" font-family="system-ui,sans-serif">${txt}</text>`;
+}
+
+// --- TLORIS: pogled od zgoraj, deske po dolzini ---
+function cpViewTloris(st, prof) {
+  const L = Math.max(300, +st.lengthMm || 0);
+  const W = Math.max(300, +st.widthOrHeightMm || 0);
+  const bW = Number(prof.w) || Number(prof.boardWidth) || 150;
+  const gap = 5;
+  const { k, w, h } = cpViewScale(L, W);
+  const x0 = (CP_VIEW_BOX.w - w) / 2;
+  const y0 = (CP_VIEW_BOX.h - h) / 2 - 6;
+  const vrst = Math.max(1, Math.ceil(W / (bW + gap)));
+  const vrH = h / vrst;
+  let deske = '';
+  for (let i = 0; i < vrst; i++) {
+    const y = y0 + i * vrH;
+    deske += `<rect x="${x0.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0.8, vrH - 0.9).toFixed(1)}" fill="url(#cpVP)"/>`;
+    // Spoj na polovici dolzine, ce je palica krajsa od terase.
+    if (L > 4000) {
+      const sx = x0 + w * 0.64;
+      deske += `<line x1="${sx.toFixed(1)}" y1="${y.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${(y + vrH - 0.9).toFixed(1)}" stroke="#0f172a" stroke-width="1.1" opacity=".55"/>`;
+    }
+  }
+  const label = `Tloris terase ${(L / 1000).toFixed(2).replace('.', ',')} × ${(W / 1000).toFixed(2).replace('.', ',')} m`;
+  return cpViewFrame(`
+    <defs><linearGradient id="cpVP" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c9a27a"/>
+      <stop offset="55%" stop-color="#a87f56"/>
+      <stop offset="100%" stop-color="#8b6642"/>
+    </linearGradient></defs>
+    <g>${deske}</g>
+    ${cpDimLine(x0, y0 + h + 14, x0 + w, y0 + h + 14, L, 'h')}
+    ${`<g stroke="#7dd3fc" stroke-width="1" fill="none" opacity=".85">
+      <line x1="${x0 - 12}" y1="${y0}" x2="${x0 - 12}" y2="${y0 + h}"/>
+      <line x1="${x0 - 16}" y1="${y0}" x2="${x0 - 8}" y2="${y0}"/>
+      <line x1="${x0 - 16}" y1="${y0 + h}" x2="${x0 - 8}" y2="${y0 + h}"/>
+    </g>
+    <text x="${x0 - 18}" y="${y0 + h / 2}" fill="#7dd3fc" font-size="10.5" text-anchor="end" font-family="system-ui,sans-serif">${(W / 1000).toFixed(2).replace('.', ',')} m</text>`}
+    <text x="${CP_VIEW_BOX.w / 2}" y="16" fill="#cbd5e1" font-size="11" text-anchor="middle" font-family="system-ui,sans-serif">${vrst} vrst × ${(bW + gap)} mm</text>
+  `, label);
+}
+
+// --- CELO: pogled spredaj ---
+//
+// POZOR: za terase je widthOrHeightMm GLOBINA, ne visina. Prej je celo
+// kazalo 3,60 m kot visino, kar bi stranko zavedlo. Visina terase ni
+// vnesena - zato za terase narisemo pogled spredaj s pravim visinskim
+// razponom (debelina konstrukcije) in globino oznacimo loceno.
+function cpViewCelo(st) {
+  const L = Math.max(300, +st.lengthMm || 0);
+  const rawH = Math.max(300, +st.widthOrHeightMm || 0);
+  const isFenceCat = isFenceCategory(st.category);
+  const H = isFenceCat ? rawH : Math.max(220, Math.min(rawH * 0.22, 620)); // terasa: nizka konstrukcija
+  const globina = isFenceCat ? null : rawH;
+  const { k, w, h } = cpViewScale(L, H);
+  const x0 = (CP_VIEW_BOX.w - w) / 2;
+  const y0 = (CP_VIEW_BOX.h - h) / 2 - 6;
+  const isFence = isFenceCat;
+  let fill = `<rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="#3f3a33" stroke="#6b6459"/>`;
+  if (isFence) {
+    // Pokoncna ograja: navpicne lamele.
+    const lam = Math.max(1, Math.round(w / 9));
+    for (let i = 0; i < lam; i++) {
+      fill += `<line x1="${(x0 + i * (w / lam)).toFixed(1)}" y1="${y0.toFixed(1)}" x2="${(x0 + i * (w / lam)).toFixed(1)}" y2="${(y0 + h).toFixed(1)}" stroke="#1c1917" stroke-width="1.4" opacity=".6"/>`;
+    }
+  } else {
+    // Terasa spredaj: vodoravna linija desk (rob) + spodnji rob.
+    fill += `<line x1="${x0.toFixed(1)}" y1="${(y0 + h * 0.18).toFixed(1)}" x2="${(x0 + w).toFixed(1)}" y2="${(y0 + h * 0.18).toFixed(1)}" stroke="#1c1917" stroke-width="2" opacity=".55"/>`;
+  }
+  const visTxt = isFenceCat ? `${(H / 1000).toFixed(2).replace('.', ',')} m` : `konstr. ${(H / 1000).toFixed(2).replace('.', ',')} m`;
+  const label = isFenceCat
+    ? `Celni pogled ${(L / 1000).toFixed(2).replace('.', ',')} × ${(H / 1000).toFixed(2).replace('.', ',')} m`
+    : `Celni pogled dolzina ${(L / 1000).toFixed(2).replace('.', ',')} m, globina ${(globina / 1000).toFixed(2).replace('.', ',')} m`;
+  return cpViewFrame(`
+    <line x1="18" y1="${(y0 + h + 6).toFixed(1)}" x2="${CP_VIEW_BOX.w - 18}" y2="${(y0 + h + 6).toFixed(1)}" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4 3"/>
+    ${fill}
+    ${cpDimLine(x0, y0 + h + 18, x0 + w, y0 + h + 18, L, 'h')}
+    <g stroke="#7dd3fc" stroke-width="1" fill="none" opacity=".85">
+      <line x1="${x0 - 12}" y1="${y0}" x2="${x0 - 12}" y2="${y0 + h}"/>
+      <line x1="${x0 - 16}" y1="${y0}" x2="${x0 - 8}" y2="${y0}"/>
+      <line x1="${x0 - 16}" y1="${y0 + h}" x2="${x0 - 8}" y2="${y0 + h}"/>
+    </g>
+    <text x="${x0 - 18}" y="${y0 + h / 2}" fill="#7dd3fc" font-size="10.5" text-anchor="end" font-family="system-ui,sans-serif">${visTxt}</text>
+    <text x="${CP_VIEW_BOX.w / 2}" y="16" fill="#cbd5e1" font-size="11" text-anchor="middle" font-family="system-ui,sans-serif">${isFence ? 'pokončno' : `globina ${(globina / 1000).toFixed(2).replace('.', ',')} m · pogled s čela`}</text>
+  `, label);
+}
+
+// --- STRAN: pogled s strani, globina ---
+function cpViewStran(st, prof) {
+  const W = Math.max(300, +st.widthOrHeightMm || 0);
+  const H = Math.max(300, +st.widthOrHeightMm || 0);
+  const bW = Number(prof.w) || Number(prof.boardWidth) || 150;
+  const { k, w, h } = cpViewScale(W, Math.max(300, H));
+  const x0 = (CP_VIEW_BOX.w - w) / 2;
+  const y0 = (CP_VIEW_BOX.h - h) / 2 - 6;
+  // Sirina = globina terase; debelina deske je tanka crta (graficno pretirana).
+  const deb = Math.max(3, Math.min(10, h * 0.06));
+  const vrst = Math.max(1, Math.ceil(W / (bW + 5)));
+  let lamel = '';
+  for (let i = 0; i < vrst; i++) {
+    lamel += `<rect x="${x0.toFixed(1)}" y="${(y0 + (h - deb) * (i / Math.max(1, vrst - 1))).toFixed(1)}" width="${w.toFixed(1)}" height="${deb.toFixed(1)}" fill="#4a4238" stroke="#1c1917" stroke-width="0.6"/>`;
+  }
+  const label = `Stranski pogled globina ${(W / 1000).toFixed(2).replace('.', ',')} m`;
+  return cpViewFrame(`
+    <line x1="18" y1="${(y0 + h + 6).toFixed(1)}" x2="${CP_VIEW_BOX.w - 18}" y2="${(y0 + h + 6).toFixed(1)}" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4 3"/>
+    ${lamel}
+    ${cpDimLine(x0, y0 + h + 18, x0 + w, y0 + h + 18, W, 'h')}
+    <text x="${CP_VIEW_BOX.w / 2}" y="16" fill="#cbd5e1" font-size="11" text-anchor="middle" font-family="system-ui,sans-serif">${vrst} desk · debelina ${deb} px</text>
+  `, label);
+}
+
+// Preklop pogledov: vrne HTML za izbrani pogled.
+function cpRenderView(st, prof, mode) {
+  if (mode === 'celo') return cpViewCelo(st);
+  if (mode === 'stran') return cpViewStran(st, prof);
+  if (mode === 'tloris') return cpViewTloris(st, prof);
+  return buildLiveWoodCoreSVG(st); // '2d' = obstojeci izris
+}
+
+// JAVNA METODOLOGIJA (FAZA V7)
+//
+// Vzorec: stran /methodology z javno objavljenimi formulami. Prepisujemo
+// PRISTOP (povej, kako racunas, in priznaj omejitve), ne besedila.
+//
+// BISTVO: stran mora obranjati ZAUPANJE, ne prodajati. Zato pove tudi,
+// cesa NE izracunamo (staticna presoja, beton, elektrika) in da izracun
+// ni nadomestilo za projektanta. Ce bi obljubljali vec, kot znamo, bi
+// stranka to odkrila na objektu.
+//
+// Vse stevilke so prepisane iz kode (cutplan.js, estimateCustomerPreview),
+// ne izmisljene - vsaka formula ima svoj vir.
+function renderMetodologijaHTML() {
+  // Naslov nastavimo TUKAJ, ne le v syncPublicSeo: main.js ima "polish"
+  // opazovalec, ki ob spremembi DOM-a prepise document.title, kadar meni,
+  // da portal ni aktiven - in takrat je naslov ze nastavljen, a se prepise.
+  // Ker se ta funkcija klice ob vsakem izrisu, je naslov vedno pravi.
+  if (typeof document !== 'undefined') {
+    document.title = 'Kako izračunamo material in razrez | Roksal Kranj';
+  }
+  const sekcija = (st, naslov, telo) => `<section class="cp-meth-sec"><h2>${st}. ${esc(naslov)}</h2>${telo}</section>`;
+  return `
+  <div class="cp-meth">
+    <a href="/" class="cp-meth-back">← Domov</a>
+    <h1>Kako izračunamo material in razrez</h1>
+    <p class="cp-meth-lead">Tu so objavljene formule, po katerih Roksal izračuna količine za vašo teraso, ograjo ali fasado. Namenoma jih pokažemo: če lahko preverite številke, jim lažje zaupate. Hkrati pošteno povemo, česa izračun <b>ne</b> zajema.</p>
+
+    ${sekcija(1, 'Površina in število vrst', `
+      <p>Površina je preprosto <code>dolžina × širina</code>. Število vrst desk dobimo tako, da globino delimo s širino deske, povečano za fuga, in zaokrožimo <b>navzgor</b> (nikoli ne zaokrožujemo navzdol — manjkajoča deska ustavi delo).</p>
+      <div class="cp-meth-formula">
+        <div><span>Površina</span><code>A = L × W</code></div>
+        <div><span>Število vrst</span><code>vrst = ⌈ W ÷ (širina deske + fuga) ⌉</code></div>
+        <div><span>Fuga</span><code>5 mm</code> (terase in fasade)</div>
+      </div>
+      <p class="cp-meth-example"><b>Primer:</b> terasa 6,00 × 3,60 m, deska 150 mm + 5 mm fuge → <code>3600 ÷ 155 = 23,2</code> → <b>24 vrst</b>. Površina <b>21,6 m²</b>.</p>`)}
+
+    ${sekcija(2, 'Kosi in dolžine palic', `
+      <p>Vsaka vrstа je en kos, dolg kolikor je terasa. Ker so standardne palice krajše od dolgih teras, kos razdelimo na več palic — nastane <b>spoj</b>. Spoj je viden in ga je treba utemeljiti, ne skriti.</p>
+      <div class="cp-meth-formula">
+        <div><span>Kosov</span><code>kosi = vrst × ⌈ L ÷ dolžina palice ⌉</code></div>
+        <div><span>Spojev</span><code>spoji = kosi × (⌈ L ÷ palica ⌉ − 1)</code></div>
+      </div>
+      <div class="cp-meth-warn">
+        <b>Manj odpadka ni vedno bolje.</b> Pri terasi 6,00 × 3,60 m:
+        <table class="cp-meth-table">
+          <thead><tr><th>Palica</th><th>Palic</th><th>Odpad</th><th>Spojev</th></tr></thead>
+          <tbody>
+            <tr><td><b>2,2 m</b></td><td>72</td><td>9,1 %</td><td>48</td></tr>
+            <tr><td><b>4,0 m</b></td><td>48</td><td>25 %</td><td>24</td></tr>
+          </tbody>
+        </table>
+        Krajša palica da manj odpadka, a dvakrat več spojev na vidni površini. Zato v konfiguratorju pokažemo <b>oba podatka</b> in ne le odstotka, ki bi vas napeljal v slabšo rešitev.
+      </div>`)}
+
+    ${sekcija(3, 'Odpad in izkoristek', `
+      <p>Odpad merimo kot delež naročenega materiala, ki ostane nerazrezan. V izračunu upoštevamo tudi <b>rez</b> (debelina lista žage).</p>
+      <div class="cp-meth-formula">
+        <div><span>Odpad</span><code>odpad % = (naročeno − izrezano) ÷ naročeno × 100</code></div>
+        <div><span>Rez</span><code>4 mm</code> na vsak rez</div>
+      </div>
+      <p>Ostanke, ki so daljši od nastavljene meje, shranimo v skladišče ostankov in jih pri naslednjem naročilu uporabimo namesto novih palic. To zniža odpadek in ceno — zato je v razrezu vidno, koliko palic je prišlo iz ostankov.</p>`)}
+
+    ${sekcija(4, 'Stebri, nosilci in pritrdila', `
+      <p>Pri ograjah število stebrov določi razmik polj, pri terasah pa podkonstrukcija.</p>
+      <div class="cp-meth-formula">
+        <div><span>Stebri (ograja)</span><code>stebri = število polj + 1</code></div>
+        <div><span>Razmik polj</span><code>privzeto 1800 mm</code> (nastavljivo)</div>
+        <div><span>Podkonstrukcija</span><code>po meri glede na podlago</code></div>
+      </div>
+      <p>Število stebrov je vedno za eno večje od števila polj — prvi in zadnji steber nosita rob.</p>`)}
+
+    ${sekcija(5, 'Česa izračun NE zajema', `
+      <p>To je najpomembnejši del strani. Naš izračun je <b>količinski predračun</b>, ne statična presoja in ne projekt.</p>
+      <ul class="cp-meth-list">
+        <li><b>Statična nosilnost</b> — ali podkonstrukcija prenese obremenitev, določi pooblaščeni statik glede na podlago in obtežbo.</li>
+        <li><b>Temeljenje</b> — globino in vrsto temeljev določi izvajalec ali statik po ogledu terena.</li>
+        <li><b>Beton, elektrika, vodovod</b> — količine betona in inštalacij niso del izračuna.</li>
+        <li><b>Odvodnjavanje in nagibi</b> — predlagamo jih, potrdi pa izvajalec na objektu.</li>
+        <li><b>Odmiki od meje in soglasja</b> — preveri jih stranka pred naročilom.</li>
+      </ul>
+      <div class="cp-meth-warn">Izračun je <b>orientacijski</b>. Končne količine, razrez in ceno potrdi Roksal po pregledu mer in morebitnem ogledu. Pred izvedbo obvezno preverite mere na objektu — fotografija ali tloris nista podlaga za natančen razrez.</div>`)}
+
+    ${sekcija(6, 'Kdo potrdi številke', `
+      <p>Vsako povpraševanje pregleda človek. Če se naše številke razlikujejo od vaših mer, prejmemo opombo in skupaj ugotovimo, kje je razlika — preden se material naroči.</p>
+      <div class="cp-meth-cta">
+        <a href="/izris" class="btn primary">Izriši konstrukcijo →</a>
+        <a href="/" class="btn">Nazaj domov</a>
+      </div>
+      <p class="cp-meth-foot">Roksal · WoodCore® · Savska Loka 21, 4000 Kranj · Terase <b>064 123 020</b> · Ograje in fasade <b>064 120 969</b></p>`)}
+  </div>`;
+}
+
+function cpStockLengthCompareHTML(st) {
+  try {
+    const prof = profileById(st.profileId) || {};
+    // Profil hrani dolzino v 'stock' (ne 'stockLen') - preverjeno v state.js.
+    const dolzine = [...new Set([
+      Number(prof.stock) || 0,
+      ...(Array.isArray(prof.altStocks) ? prof.altStocks.map(Number) : []),
+    ].filter((l) => Number.isFinite(l) && l >= 200))].sort((a, b) => a - b);
+    if (dolzine.length < 2) return '';
+    const L = Math.max(0, +st.lengthMm || 0);
+    const W = Math.max(0, +st.widthOrHeightMm || 0);
+    if (!L || !W) return '';
+    const bW = Number(prof.w) || 150;
+    const gap = 5;
+    // Kosi: deske po dolzini terase => vsaka vrstica je en kos dolzine L
+    const vrst = Math.max(1, Math.ceil(W / (bW + gap)));
+    const kosi = Array.from({ length: vrst }, (_, i) => ({ id: 'V' + (i + 1), len: L, label: 'deska' }));
+    const primerjava = compareStockLengths(kosi, { stockLens: dolzine, kerf: 4, minOffcut: 300 });
+    if (!primerjava.length) return '';
+    const najboljsa = primerjava[0];
+    const najmanjSpojev = [...primerjava].sort((a, b) => (a.splits - b.splits) || (a.wastePct - b.wastePct))[0];
+    const vrstice = primerjava.map((x) => {
+      const oznake = [];
+      if (x.stockLen === najboljsa.stockLen) oznake.push('<span class="cp-stock-tag manj">najmanj odpadka</span>');
+      if (x.stockLen === najmanjSpojev.stockLen && x.stockLen !== najboljsa.stockLen) oznake.push('<span class="cp-stock-tag spoji">najmanj spojev</span>');
+      return `<tr>
+        <td><b>${(x.stockLen / 1000).toFixed(1).replace('.', ',')} m</b></td>
+        <td class="num">${x.bars}</td>
+        <td class="num">${String(x.wastePct).replace('.', ',')} %</td>
+        <td class="num">${x.splits}</td>
+        <td>${oznake.join(' ')}</td>
+      </tr>`;
+    }).join('');
+    return `<div class="cp-stock-compare">
+      <div class="cp-stock-compare-head"><b>Dolžine palic in odpadek</b></div>
+      <div class="cp-stock-compare-sub">${vrst} vrst × ${(L / 1000).toFixed(2).replace('.', ',')} m. Krajše palice pomenijo manj odpadka, a več spojev — spoji so na terasi vidni.</div>
+      <table class="cp-stock-table">
+        <thead><tr><th>Palica</th><th>Palic</th><th>Odpad</th><th>Spojev</th><th></th></tr></thead>
+        <tbody>${vrstice}</tbody>
+      </table>
+      <div class="cp-stock-compare-foot">Končno dolžino potrdi Roksal glede na stanje na objektu in obstoječe ostanke v skladišču.</div>
+    </div>`;
+  } catch (e) { return ''; }
+}
+
 function cpBuildBom(st, est) {
   const cat = CP_CATEGORIES.find((c) => c.id === st.category) || CP_CATEGORIES[0];
   const prof = profileById(st.profileId) || {};
@@ -3828,10 +4237,12 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     <div class="row" style="gap:10px;margin-top:8px;flex-wrap:wrap">
       <label class="grow" for="cp-len">${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? 'Stranica A (mm) *' : 'Dolžina (mm) *'} ${+_cpState.lengthMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.lengthMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
         <input id="cp-len" type="text" inputmode="decimal" class="cp-measure" data-label="Dolžina" required min="300" max="100000" step="100" value="${esc(_cpState.lengthMm)}" placeholder="npr. ${cat.defL} (${(cat.defL / 1000).toFixed(1).replace('.', ',')} m)" aria-describedby="cp-err-len">
+        ${cpRangeHTML('cp-len', { min: 300, max: 20000, step: 50, value: _cpState.lengthMm, label: 'Dolžina' })}
         <span class="cp-field-err" id="cp-err-len" role="alert" aria-live="polite"></span>
       </label>
       <label class="grow" for="cp-side-b"${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'}>Stranica B (mm) * ${+_cpState.sideBMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideBMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
         <input id="cp-side-b"${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'} type="text" inputmode="decimal" class="cp-measure" data-label="Stranica B" required min="300" max="100000" step="100" value="${esc(_cpState.sideBMm)}" placeholder="npr. 3600 (3,6 m)" aria-describedby="cp-err-side-b">
+        ${cpRangeHTML('cp-side-b', { min: 300, max: 20000, step: 50, value: _cpState.sideBMm, label: 'Stranica B' })}
         <span class="cp-field-err" id="cp-err-side-b" role="alert" aria-live="polite"></span>
       </label>
       <label class="grow" for="cp-side-c"${isFence && _cpState.shape === 'U' ? '' : ' hidden'}>Stranica C (mm) * ${+_cpState.sideCMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideCMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
@@ -3840,6 +4251,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       </label>
       <label class="grow cp-measure-label" for="cp-dim2"><span class="cp-measure-label-txt">${esc(cat.dim2)} * ${+_cpState.widthOrHeightMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.widthOrHeightMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}</span><button type="button" class="help-q cp-measure-help" data-help-id="measure-height-slope" aria-label="Pomoč: višina" title="Pomoč">?</button>
         <input id="cp-dim2" type="text" inputmode="decimal" class="cp-measure" data-label="${isFence ? 'Višina' : 'Širina'}" required min="300" max="50000" step="50" value="${esc(_cpState.widthOrHeightMm)}" placeholder="npr. ${cat.defW} (${(cat.defW / 1000).toFixed(1).replace('.', ',')} m)" aria-describedby="cp-err-dim2">
+        ${cpRangeHTML('cp-dim2', { min: 300, max: 12000, step: 50, value: _cpState.widthOrHeightMm, label: isFence ? 'Višina' : 'Širina' })}
         <span class="cp-field-err" id="cp-err-dim2" role="alert" aria-live="polite"></span>
       </label>
     </div>
@@ -4243,8 +4655,12 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <div class="right" style="gap:8px;flex-wrap:wrap">
             ${(step === 2 || step === 3) && isFence ? `<button type="button" class="btn small ${_cpState.editorMode ? 'primary' : ''}" id="cp-editor-toggle" aria-pressed="${_cpState.editorMode ? 'true' : 'false'}" title="Večji predogled in hitra orodja za mere, vrata, polja, teren in stebre">${_cpState.editorMode ? '🛠 Zapri urejevalnik' : '🛠 Napredni urejevalnik'}</button>` : ''}
             <div class="cp-view-toggle" aria-label="Pogled predogleda">
-              <button type="button" class="${_cpState.previewMode!=='3d'?'active':''}" data-cp-viewmode="2d">2D</button>
+              ${/* 3D je samo za ograje: renderCp3D uporablja wpcFenceGeometry.
+                   Za terase bi bil 3D laz - zato gumba tam ne kazemo. */''}
               ${previewIsFence ? `<button type="button" class="${_cpState.previewMode==='3d'?'active':''}" data-cp-viewmode="3d">3D</button>` : ''}
+              <button type="button" class="${(!previewIsFence || !['3d','celo','stran'].includes(_cpState.previewMode)) && !['celo','stran'].includes(_cpState.previewMode)?'active':''}" data-cp-viewmode="tloris">Tloris</button>
+              <button type="button" class="${_cpState.previewMode==='celo'?'active':''}" data-cp-viewmode="celo">Čelo</button>
+              <button type="button" class="${_cpState.previewMode==='stran'?'active':''}" data-cp-viewmode="stran">Stran</button>
             </div>
           </div>
         </div>
@@ -4263,7 +4679,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
               <span style="font-size:11px;color:#94a3b8">Orientacijski 3D prikaz konfiguracije (ne nadomesti tehničnega načrta).</span>
             </div>
             <div style="font-size:12px;color:#94a3b8">Konfiguracija: ${esc(cat.label)} · ${dimsOk ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(+_cpState.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'mere še niso vnešene'} · ${esc(col.name)} · ${esc(cpTerrainLabel(_cpState.terrain))}</div>
-          </div>` : `<div class="cp-preview-svg">${buildLiveWoodCoreSVG(previewSt)}</div>`}
+          </div>` : `<div class="cp-preview-svg" data-cp-view="${esc(_cpState.previewMode || 'tloris')}">${cpRenderView(previewSt, profileById(previewSt.profileId) || {}, _cpState.previewMode === '3d' ? 'tloris' : _cpState.previewMode)}</div>`}
         <div class="cp-live-dims-note" id="cp-live-dims" aria-live="polite">${previewDimsOk ? `Meri se v živo: ${(previewTotalL/1000).toFixed(2).replace('.', ',')} m × ${(+previewSt.widthOrHeightMm/1000).toFixed(2).replace('.', ',')} m` : 'Vnesite mere za takojšen prikaz geometrije.'}</div>
         <div class="cp-kpis" id="cp-kpis">
           <div><span>Površina / obseg</span><b>${previewDimsOk ? `${((previewTotalL/1000) * (+previewSt.widthOrHeightMm/1000)).toFixed(1).replace('.', ',')} m²` : 'Vpišite mere'}</b></div>
@@ -4271,6 +4687,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <div><span>Št. desk/lamel (ocena)</span><b>${previewDimsOk ? `${previewEst.boards} kos` : 'Po meri'}</b></div>
           <div><span>Sestava sistema</span><b>${esc(previewEst.specLabel)}</b></div>
         </div>
+        ${previewDimsOk ? cpStockLengthCompareHTML(previewSt) : ''}
         ${step < 4 ? `
         <div class="cp-quote-note" style="margin-top:10px">
           <b>Brezplačna ponudba v 1–2 delovnih dneh.</b> Končni znesek potrdi svetovalec (teren, podlaga, optimalen razrez).
@@ -4338,7 +4755,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <ul class="cp-perks">
           <li>✓ <b>15-letna garancija WoodCore®</b> (lesni kompozit s HDPE vezivom, brez trščic in barvanja)</li>
           <li>✓ Optimalen izkoristek palic <b>4,0 m + 2,2 m</b> (terase) oz. <b>5,8 m</b> z notranjo ALU ojačitvijo (Romb / Kubo)</li>
-          <li>✓ Ogled vzorcev v živo: <b>Savska Loka 21, 4000 Kranj</b> · Terase <b>064 123 020</b> · Ograje/fasade <b>064 123 030</b></li>
+          <li>✓ Ogled vzorcev v živo: <b>Savska Loka 21, 4000 Kranj</b> · Terase <b>064 123 020</b> · Ograje <b>064 123 030</b> · Fasade <b>064 120 969</b></li>
         </ul>
         <div class="cp-reviews" aria-label="Mnenja naročnikov Roksal">
           ${ROKSAL_REVIEWS.map((rv) => ` <blockquote class="cp-review"> <p>»${esc(rv.quote)}«</p> <footer><b>${esc(rv.who)}</b> · <span>${esc(rv.where)}</span></footer> </blockquote> `).join('')}
@@ -4346,7 +4763,32 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         `}
       </div>
     </div>
-    ${_cpState.submittedInquiry ? '' : `<div class="cp-mobile-sticky cp-mobile-sticky-config" aria-label="Hitri povzetek">
+    ${_cpState.submittedInquiry ? '' : `<div class="cp-deskbar" aria-label="Povzetek konstrukcije">
+      <div class="cp-deskbar-meta">
+        <span class="cp-deskbar-dot" aria-hidden="true"></span>
+        <b>${previewDimsOk ? esc(previewAreaLabel) : 'Mere še niso vnešene'}</b>
+        <span class="cp-deskbar-sep" aria-hidden="true">·</span>
+        <span>${esc(previewCat.label)}</span>
+        <span class="cp-deskbar-sep" aria-hidden="true">·</span>
+        <span>${previewDimsOk ? `${(previewTotalL/1000).toFixed(2).replace('.',',')} m × ${(+previewSt.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : '—'}</span>
+        <span class="cp-deskbar-sep" aria-hidden="true">·</span>
+        <span>${previewDimsOk ? `${previewEst.boards} kos` : '—'}</span>
+        <span class="cp-deskbar-sep" aria-hidden="true">·</span>
+        <span>${esc(col.name)}</span>
+      </div>
+      <div class="cp-deskbar-actions">
+        <span class="cp-deskbar-step">Korak ${step} / 4</span>
+        ${/* NAMENOMA brez .primary: E2E zahteva najvec 1 primary CTA na strani,
+             da stranka ne vidi vec enakovrednih glavnih gumbov. Ta vrstica je
+             bliznjica, glavni gumb je v obrazcu - zato sekundarni slog. */''}
+        ${step < 4
+          ? `<button type="button" class="btn" id="cp-deskbar-next">Naprej →</button>`
+          : (submitStep === 1
+            ? `<button type="button" class="btn" id="cp-deskbar-next">Preglej →</button>`
+            : `<button type="button" class="btn" id="cp-deskbar-submit" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''}>${_cpState.submitting ? 'Pošiljanje…' : 'Pošlji povpraševanje →'}</button>`)}
+      </div>
+    </div>
+    <div class="cp-mobile-sticky cp-mobile-sticky-config" aria-label="Hitri povzetek">
       <div class="cp-mobile-sticky-meta">
         ${/* Spodnja vrstica mora kazati TISTO konstrukcijo, ki jo stranka ureja.
              Prej je vedno brala prvo (izmerjeno: ob urejanju ograje je kazala
@@ -4643,7 +5085,7 @@ function renderCustomerPortal() {
       <div class="cp-body ${cpIsWorkTab() ? 'cp-body--work' : ''}">
         ${cpIsWorkTab() ? cpRenderSideRail(cat, gIdent) : ''}
         <div class="cp-work-main">
-        ${_cpState.tab === 'stairs' ? renderStairsInquiryHTML() : _cpState.tab === 'not-found' ? renderUnknownCategoryHTML(_cpState.unknownCategorySlug) : _cpState.tab === 'home' ? renderPromoHomeHTML() : _cpState.tab === 'quote' || _cpState.tab === 'my' ? '' : `
+        ${_cpState.tab === 'metodologija' ? renderMetodologijaHTML() : _cpState.tab === 'stairs' ? renderStairsInquiryHTML() : _cpState.tab === 'not-found' ? renderUnknownCategoryHTML(_cpState.unknownCategorySlug) : _cpState.tab === 'home' ? renderPromoHomeHTML() : _cpState.tab === 'quote' || _cpState.tab === 'my' ? '' : `
             ${renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmail})}
         `}
         ${_cpState.tab === 'quote' ? (() => {
@@ -5241,6 +5683,10 @@ function renderCustomerPortal() {
   }));
   el('cp-step-next-mobile')?.addEventListener('click', () => el('cp-step-next')?.click());
   el('cp-submit-inq-mobile')?.addEventListener('click', () => el('cp-submit-inq')?.click());
+  // Namizna spodnja vrstica (FAZA V5) preusmeri na iste gumbe kot mobilna -
+  // ena pot, da se obe ne moreta razvesti.
+  el('cp-deskbar-next')?.addEventListener('click', () => el('cp-step-next')?.click());
+  el('cp-deskbar-submit')?.addEventListener('click', () => el('cp-submit-inq')?.click());
 
   // Point 5: canvas-first "Napredni urejevalnik"
   el('cp-editor-toggle')?.addEventListener('click', () => {
@@ -6214,6 +6660,8 @@ export async function initPortals() {
       } else if (p === '/ponudba' || p.startsWith('/ponudba/')) {
         const subCode = p.startsWith('/ponudba/') ? decodeURIComponent(p.slice('/ponudba/'.length)) : (sp.get('koda') || '');
         enterCustomerPortal(subCode, { tab: 'quote' });
+      } else if (p === '/metodologija') {
+        enterCustomerPortal('', { tab: 'metodologija' });
       } else if (p === '/projekti') {
         enterCustomerPortal('', { tab: 'my' });
       } else {
@@ -6313,6 +6761,13 @@ export async function initPortals() {
       dismissWelcomeOverlay();
       enterCustomerPortal(subCode, { tab: 'quote' });
       if (subCode) setTimeout(() => openQuoteByCodeOrToken(subCode), 60);
+      syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
+      return;
+    }
+    if (cleanPath === '/metodologija') {
+      // Javna stran s formulami (FAZA V7) - brez prijave, namenoma.
+      dismissWelcomeOverlay();
+      enterCustomerPortal('', { tab: 'metodologija' });
       syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
       return;
     }

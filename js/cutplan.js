@@ -137,6 +137,40 @@ export function compareStrategies(pieces, opts = {}) {
   });
 }
 
+// PRIMERJAVA DOLZIN PALIC ZA EN PROFIL
+//
+// Vzorec (pregled BuildPlot3D): pri izbiri materiala se pokaze, koliko
+// odpadka pusti posamezna dolzina palice, in gumb, da izberes boljso.
+// Roksal te podatke ZE IMA (altStocks + planCuts), a jih ni kazal v enem
+// pogledu - stranka je morala dolzino izbrati na pamet.
+//
+// Zakaj je to pomembno: pri deskah 4000/2200 je razlika med "vzamem 4 m"
+// in "vzamem 2,2 m" lahko 15-20 odstotnih tock odpada. To je denar.
+//
+// Vraca: za vsako dolzino { stockLen, bars, wastePct, wasteLen, offcuts }
+// urejeno po NATANCEM stevilu palic, nato po odpadku (najboljsa prva).
+export function compareStockLengths(pieces, opts = {}) {
+  if (!Array.isArray(pieces) || !pieces.length) return [];
+  const dolzine = [...new Set([
+    ...(opts.stockLens || []),
+    Number(opts.stockLen) || 0,
+  ].filter((l) => Number.isFinite(l) && l >= 200))].sort((a, b) => a - b);
+  return dolzine.map((len) => {
+    const r = planCuts(pieces, { ...opts, stockLen: len, stockLens: null });
+    return {
+      stockLen: len,
+      bars: r.barsCount,
+      wastePct: r.wastePct,
+      wasteLen: r.wasteLen,
+      totalStock: r.totalStock,
+      offcuts: r.savedOffcuts.length,
+      // Spajanje: koliko kosov se mora sestaviti iz vec palic. Vec palic
+      // pomeni vec spojev - pri terasi so vidni in jih je treba utemeljiti.
+      splits: r.splitCount || 0,
+    };
+  }).sort((a, b) => (a.wastePct - b.wastePct) || (a.bars - b.bars));
+}
+
 // oznaka kosov: profil + zaporedna številka (npr. D21-140-007)
 export function labelPieces(pieces, code = 'KOS') {
   const clean = String(code).replace(/[^A-Za-z0-9-]/g, '') || 'KOS';
