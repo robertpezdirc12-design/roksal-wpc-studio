@@ -19,6 +19,18 @@ export const MATERIALS = {
 export function materialFor(profileId, role = '') {
   const p = profileById(profileId) || {};
   const k = p.kind || '';
+  // Profili WoodCore (wc-*) v katalogu nimajo polja 'kind' - imajo pa
+  // 'boardWidth' (deske) ali pa so po idu ocitno letve/ročaji/stebri.
+  // Prej so zato vse terasne deske padle v material 'drugo' (siva), 3D pa
+  // ni kazal izbranega odtenka. Zdaj jih prepoznamo po prerezu in imenu.
+  const wcId = String(p.id || profileId || '');
+  if (wcId.startsWith('wc-')) {
+    if (role === 'substrate' || role === 'joist') return 'les';
+    if (/steber|alu-cev/.test(wcId)) return 'aluminij';
+    if (/rocaj|zakljucna|podlozna/.test(wcId)) return 'wpc';
+    if (p.boardWidth || p.boardThick || role === 'board' || role === 'fascia') return 'wpc';
+    return 'wpc';
+  }
   if (k === 'screw' || k === 'clip' || k === 'anchor' && role !== 'footing') return 'vijak';
   if (k === 'anchor' || k === 'concrete' || role === 'footing') return 'beton';
   if ((p.id || '').startsWith('wpc')) return 'wpc';
@@ -174,6 +186,10 @@ const FACE_IDX = [
 
 export function renderModel(ctx, w, h, scene) {
   const { elements, cam, hidden = new Set(), selected = null, highlight = [], explode = 0, dimOthers = false, grid = true, hover = null, sky = null, shadows = true } = scene;
+  // RENTGEN: prozorne zgornje plasti (deske), da se vidi podkonstrukcija.
+  // Brez tega stranka pri terasi vidi le vrhnjo ploskev, letve in podnozja
+  // pa so skriti pod deskami - natanko to je bilo v porocilu pogresano.
+  const xray = Array.isArray(scene.xrayRoles) ? scene.xrayRoles : [];
   // nebo z mehkim gradientom (profesionalni videz ogledovalnika)
   // WebGL način: sceno (nebo/mreža/sence/ploskve) riše webgl3d, 2D ostane le za HUD
   const mainInert = typeof document !== 'undefined' && !!document.querySelector('main')?.hasAttribute('inert');
@@ -251,7 +267,9 @@ export function renderModel(ctx, w, h, scene) {
     const pos = { x: e.pos.x + ex.x * explode, y: e.pos.y + ex.y * explode, z: e.pos.z + ex.z * explode };
     const corners = boxCorners({ ...e, pos });
     const verts = corners.map(project);
-    const base = MATERIALS[e.material]?.color || MATERIALS.drugo.color;
+    // colorOverride: kategorija lahko vsili barvo dolocenemu materialu
+    // (npr. terasa naj kaze odtenek, ki ga je stranka izbrala).
+    const base = (scene.colorOverride && scene.colorOverride[e.material]) || MATERIALS[e.material]?.color || MATERIALS.drugo.color;
     const isBg = e.role === 'substrate';
     for (const fi of FACE_IDX) {
       const v = fi.map(i => verts[i]);
@@ -272,10 +290,12 @@ export function renderModel(ctx, w, h, scene) {
       const dimmed = dimOthers && !isHi && !isSel && !isBg && !isHov;
       const clamp255 = (v) => Math.max(0, Math.min(255, v));
       const col = isSel ? [70, 120, 220] : isHi ? [230, 140, 40] : isHov ? [clamp255(base[0] * 0.75 + 80), clamp255(base[1] * 0.75 + 80), clamp255(base[2] * 0.75 + 80)] : base;
+      const xr = xray.includes(e.role);
       const face = {
         depth, pts: v.map(p => ({ x: p.x, y: p.y })),
         fill: `rgb(${Math.round(col[0] * k * (dimmed ? 0.55 : 1))},${Math.round(col[1] * k * (dimmed ? 0.55 : 1))},${Math.round(col[2] * k * (dimmed ? 0.55 : 1))})`,
         stroke: isSel || isHi ? '#24406e' : isHov ? '#0e7490' : 'rgba(40,50,65,0.35)',
+        alpha: xr ? 0.22 : 1,
       };
       (isBg ? bgFaces : faces).push(face);
     }
@@ -284,11 +304,16 @@ export function renderModel(ctx, w, h, scene) {
     ctx.beginPath();
     f.pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
     ctx.closePath();
+    ctx.globalAlpha = f.alpha != null ? f.alpha : 1;
     ctx.fillStyle = f.fill;
     ctx.fill();
-    ctx.strokeStyle = f.stroke;
-    ctx.lineWidth = (f.stroke === '#24406e' || f.stroke === '#0e7490') ? 1.6 : 0.7;
-    ctx.stroke();
+    // Pri rentgenu ne risemo obrob - sicer prozorna deska izgleda polna.
+    if (f.alpha == null || f.alpha > 0.9) {
+      ctx.strokeStyle = f.stroke;
+      ctx.lineWidth = (f.stroke === '#24406e' || f.stroke === '#0e7490') ? 1.6 : 0.7;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   };
   bgFaces.sort((a, b) => b.depth - a.depth);
   faces.sort((a, b) => b.depth - a.depth);

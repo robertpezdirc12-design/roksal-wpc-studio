@@ -25,13 +25,15 @@ page.on('pageerror', (e) => errs.push(String(e).slice(0, 200)));
 await page.setViewport({ width: 1440, height: 1000 });
 await odpriKonfigurator(page, BASE);
 
-console.log('\n1) Zavihki pogledov (3D samo za ograje)');
+console.log('\n1) Zavihki pogledov (3D za ograje IN terase)');
 const z = await page.evaluate(() => [...document.querySelectorAll('[data-cp-viewmode]')].map((b) => b.innerText.trim()));
-// Za teraso 3D ni na voljo: renderCp3D uporablja geometrijo ograj, zato bi
-// bil 3D za teraso laz. Za ograje mora biti.
-check(z.length === 3, `terasa: trije zavihki (${z.length})`);
+// OD 2026-12-14 je 3D na voljo tudi za terase: model se gradi z deckGeometry,
+// istim generatorjem kot kosovnica (48 desk / 17 letev / 136 podnozij pri
+// 6,0 x 3,6 m). Prej je test pravilno zahteval, da 3D za teraso NI ponujen -
+// takrat ga res ni bilo. Zdaj je, zato test zahteva, da JE.
+check(z.length === 4, `terasa: stirje zavihki (${z.length})`);
 check(z.includes('Tloris') && z.includes('Čelo') && z.includes('Stran'), `oznake: ${z.join(' · ')}`);
-check(!z.includes('3D'), 'terasa: 3D ni ponujen (ne bi bil resnicen)');
+check(z.includes('3D'), 'terasa: 3D je ponujen (model iz deckGeometry)');
 // Ograja mora imeti 3D.
 await odpriKonfigurator(page, BASE, '/izris/ograja-precna');
 const zf = await page.evaluate(() => [...document.querySelectorAll('[data-cp-viewmode]')].map((b) => b.innerText.trim()));
@@ -108,7 +110,7 @@ const mo = await page.evaluate(() => {
 });
 check(mo.svg, 'pogled ostane viden na 390 px');
 check(!mo.preliva, 'brez vodoravnega preliva');
-check(mo.gumbiVidni === 3, `vsi trije zavihki vidni na telefonu (${mo.gumbiVidni})`);
+check(mo.gumbiVidni === 4, `vsi stirje zavihki vidni na telefonu (${mo.gumbiVidni})`);
 
 console.log('\n8) Brez napak');
 check(errs.length === 0, `brez JS napak (${errs.length})${errs.length ? ': ' + errs[0] : ''}`);

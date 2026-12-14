@@ -74,6 +74,21 @@ jobs:
         run: node test/metodologija.mjs
         env:
           TEST_PORT: '8020'
+      - name: Popravki iz zivega pregleda (Chromium)
+        shell: bash
+        run: node test/popravki.mjs
+        env:
+          TEST_PORT: '8021'
+      - name: 3D terase (Chromium)
+        shell: bash
+        run: node test/terasa3d.mjs
+        env:
+          TEST_PORT: '8022'
+      - name: Tehnicne kontrole (Chromium)
+        shell: bash
+        run: node test/kontrole.mjs
+        env:
+          TEST_PORT: '8023'
       - name: Shrani E2E dnevnik za diagnostiko
         if: always()
         uses: actions/upload-artifact@v4

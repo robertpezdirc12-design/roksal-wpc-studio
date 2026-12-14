@@ -40,7 +40,11 @@ check(a.obstaja, 'namizna vrstica je v DOM');
 check(a.display === 'flex', `prikazana na 1440 px (display: ${a.display})`);
 check(a.position === 'fixed', 'lepljena na dnu (position: fixed)');
 check(a.naDnu, 'res na dnu okna');
-check(/Mere še niso vnešene/i.test(a.meta), 'pred vnosom mer pove, da mer ni');
+// SPREMEMBA (privzete mere): vrstica ob odprtju ni vec prazna - model zivi od
+// prve sekunde. Namesto praznine mora povedati, da so mere PREDLAGANE, sicer
+// bi stranka mislila, da je Roksal ze izmeril njen objekt.
+check(/predlagane mere/i.test(a.meta), `pove, da so mere predlagane, ne izmerjene (${a.meta.slice(0, 60)})`);
+check(!/Mere še niso vnešene/i.test(a.meta), 'ne trdi vec, da mer ni (model je ze izracunan)');
 check(/Naprej/i.test(a.gumb), `gumb za naprej (${a.gumb})`);
 
 console.log('\n2) Po vnosu mer kaze prave stevilke');

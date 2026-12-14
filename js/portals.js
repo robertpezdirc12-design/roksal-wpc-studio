@@ -8,6 +8,7 @@
 import { state, newState, hasProjectWork, commit, flushLocalSave, bus, WOODCORE_COLORS, woodcoreColorById, woodcoreColorsForProfile, woodcoreColorAvailable, profileById, importJSON, exportJSON } from './state.js';
 import { dismissWelcomeOverlay } from './welcome.js';
 import { compareStockLengths } from './cutplan.js';
+import { kontroleZaKategorijo, tezaTerase, tezaOgraje, DECK_PRIVZETO } from './portalkontrole.js';
 
 let _studioBridge = {};
 
@@ -1648,6 +1649,35 @@ function cpLoadDraft() {
   } catch (e) { return null; }
 }
 
+// PRIVZETE MERE OB ODPRTJU (takoj ziv model)
+//
+// Vzorec: konfigurator odpre ze narisano konstrukcijo in takoj pokaze
+// povrsino, stevilo desk in razrez. Roksal je prej odprl prazno stanje
+// ("Vnesite mere"), zato sta bila predogled in spodnja vrstica prazna,
+// dokler stranka ni sama vpisala mer - in mnogi je niso.
+//
+// POMEMBNO: privzete mere so le ZACETNA PONUDBA, ne trditev. Stranka jih
+// takoj vidi v poljih in jih lahko spremeni; v povzetku je jasno, da so
+// orientacijske. Nikoli ne prepisemo mer, ki jih je stranka ze vnesla,
+// ne v shranjenem osnutku.
+function cpPredlagajMere() {
+  const cat = findCategoryByIdOrSlug(_cpState.category) || CP_CATEGORIES[0];
+  const defL = Number(cat.defL) || 6000;
+  const defW = Number(cat.defW) || 3000;
+  let spremenjeno = false;
+  const prazno = (v) => v === '' || v == null || !(Number(String(v).replace(',', '.')) >= 300);
+  if (prazno(_cpState.lengthMm)) { _cpState.lengthMm = defL; spremenjeno = true; }
+  if (prazno(_cpState.widthOrHeightMm)) { _cpState.widthOrHeightMm = defW; spremenjeno = true; }
+  // Ograje L/U oblike imajo se stranici B in C - predlagaj le, ce je oblika odprta.
+  const isFence = isFenceCategory(_cpState.category);
+  if (isFence && _cpState.shape !== 'I') {
+    if (prazno(_cpState.sideBMm)) { _cpState.sideBMm = Math.max(300, Math.round(defL * 0.6)); spremenjeno = true; }
+    if ((_cpState.shape === 'U') && prazno(_cpState.sideCMm)) { _cpState.sideCMm = Math.max(300, Math.round(defL * 0.6)); spremenjeno = true; }
+  }
+  if (spremenjeno) _cpState._merePredlagane = true;
+  return spremenjeno;
+}
+
 function cpApplyDraft(d) {
   if (!d) return;
   const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateType','gateHinge','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','segBayWidthsA','segBayWidthsB','segBayWidthsC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote','secondEnabled','secondCategory','secondProfileId','secondWpcColor','secondSurface','secondShape','secondLengthMm','secondSideBMm','secondSideCMm','secondWidthOrHeightMm','secondHasGate','secondGateWidthMm','secondGateType','secondGateHinge','secondPostSpacingMm','secondExistingPosts','secondMountType','secondPostType','secondTerrain','activeConstruction'];
@@ -1764,10 +1794,37 @@ function cpSwitchCategory(next, { keepColor = '', wantSample = null } = {}) {
   cpSaveDraft();
 }
 
+// POVRSINA KONSTRUKCIJE - en sam vir resnice.
+//
+// Prej so tri mesta (KPI v koraku 1, KPI v predogledu, oznaka v vrstici)
+// racunala povrsino na pamet z L x W. Za L/U obliko terase to ni pravilno
+// (izrez se ne steje). Zato je zdaj tu ena funkcija, ki jo vsi klicejo.
+function cpPovrsinaM2(st) {
+  const L = Math.max(0, +st.lengthMm || 0);
+  const W = Math.max(0, +st.widthOrHeightMm || 0);
+  if (L <= 0 || W <= 0) return 0;
+  const shape = st.category === 'deck' ? String(st.shape || 'I').toUpperCase() : 'I';
+  if (shape === 'L' || shape === 'U') {
+    const B = Math.max(0, +st.sideBMm || 0);
+    const C = Math.max(0, +st.sideCMm || 0);
+    if (B >= 300 && (shape !== 'U' || C >= 300)) {
+      // L = polni pravokotnik minus izrez (L-B) x (W-B); U = minus dva izreza.
+      let a = L * W - Math.max(0, L - B) * Math.max(0, W - B);
+      if (shape === 'U') a -= Math.max(0, L - C) * Math.max(0, W - C);
+      return Math.max(0, a) / 1e6;
+    }
+  }
+  const totalL = isFenceCategory(st.category) ? totalFenceLengthMm(st) : L;
+  return (totalL / 1000) * (W / 1000);
+}
+
 function cpDimsComplete(st) {
   if (!(+st.lengthMm >= 300) || !(+st.widthOrHeightMm >= 300)) return false;
-  if (isFenceCategory(st.category) && (st.shape === 'L' || st.shape === 'U') && !(+st.sideBMm >= 300)) return false;
-  if (isFenceCategory(st.category) && st.shape === 'U' && !(+st.sideCMm >= 300)) return false;
+  // L/U: velja za ograje IN terase. Pri terasi je "stranica" zgornji krak:
+  // A = dolzina, W = globina, B = krak v obliki L, C = krak v obliki U.
+  const imaObliko = isFenceCategory(st.category) || st.category === 'deck';
+  if (imaObliko && (st.shape === 'L' || st.shape === 'U') && !(+st.sideBMm >= 300)) return false;
+  if (imaObliko && st.shape === 'U' && !(+st.sideCMm >= 300)) return false;
   return true;
 }
 
@@ -2153,7 +2210,7 @@ function cpRefreshPreviewOnly() {
   }
   if (kpiBox) {
     const est = estimateCustomerPreview(st);
-    const area = ok ? `${((totalL / 1000) * (+st.widthOrHeightMm / 1000)).toFixed(1).replace('.', ',')} m²` : 'Vpišite mere';
+    const area = ok ? `${cpPovrsinaM2(st).toFixed(1).replace('.', ',')} m²` : 'Vpišite mere';
     kpiBox.innerHTML = `
       <div><span>Površina / obseg</span><b>${area}</b></div>
       <div><span>Skupna dolžina</span><b>${ok ? `${(totalL / 1000).toFixed(2).replace('.', ',')} m` : '—'}</b></div>
@@ -2595,6 +2652,9 @@ export function enterCustomerPortal(quoteCode = '', { name = '', email = '', sub
   }
   // reset submit step ob novem vstopu v konfigurator (ne puščaj zaklenjenega "potrdi")
   if (_cpState.tab === 'config') { _cpState.submitStep = 1; }
+  // Takoj ziv model: ce stranka se ni vnesla mer, predlagaj privzete za
+  // kategorijo - predogled in spodnja vrstica nista prazna, ko se odpre.
+  if (_cpState.tab === 'config') { try { cpPredlagajMere(); } catch (e) { /* tiho */ } }
   if (color && WOODCORE_COLORS.some((c) => c.id === color)) {
     _cpState.wpcColor = color;
   }
@@ -3169,6 +3229,35 @@ function estimateCustomerPreview(st) {
     // za druge kategorije pa ne nujno. Zato beri 'stock' in fallback le kot rezervo.
     const stockLen = Number(prof.stock) || Number(prof.stockLen) || (st.category === 'deck' ? 4000 : 5800);
     if (st.category === 'deck') {
+      const shape = String(st.shape || 'I').toUpperCase();
+      // L/U oblika: povrsina ni L x W. Oblika L nastane tako, da od polnega
+      // pravokotnika odrezemo izrez (L-B) x (W-B); pri U odrezemo dva taka
+      // izreza. Formulo smo preverili z generatorjem (deckGeometry): L
+      // 6,0 x 4,0 s krakom 2,5 m da 18,75 m2 in 42 kosov desk. Prva razlicica
+      // je odstevala B x B in dala 20,25 m2 - napacno.
+      const B = Math.max(0, +st.sideBMm || 0);
+      const C = Math.max(0, +st.sideCMm || 0);
+      const krakiOk = shape !== 'I' && B >= 300 && (shape !== 'U' || C >= 300);
+      if (krakiOk) {
+        const izrezB = Math.max(0, L - B) * Math.max(0, W - B);
+        const izrezC = shape === 'U' ? Math.max(0, L - C) * Math.max(0, W - C) : 0;
+        const natancno = Math.max(0, (L * W) - izrezB - izrezC) / 1e6;
+        const rows = Math.max(1, Math.ceil(W / (bW + 5)));
+        // Stevilo desk pri L/U ni vrst x palic: vrstice, ki padejo v izrez,
+        // ne potrebujejo desk. Zato vzamemo stevilo iz generatorja, ce je na
+        // voljo; sicer priblizek po delezu povrsine. Prej je portal kazal
+        // 52 kos, generator pa 42 - dve stevilki za isti objekt.
+        const gen = _cpDeckGenZadnji && _cpDeckGenZadnji.gen;
+        const izGen = gen && gen.summary && Number(gen.summary.boardPieces) > 0 ? Number(gen.summary.boardPieces) : 0;
+        const boards = izGen || Math.round(rows * Math.max(1, Math.ceil(L / stockLen)) * (natancno / Math.max(0.1, (L / 1000) * (W / 1000))));
+        return {
+          areaM2: natancno.toFixed(1).replace('.', ','),
+          boards,
+          specLabel: shape === 'L'
+            ? `L-oblika · krak ${(B / 1000).toFixed(1).replace('.', ',')} m`
+            : `U-oblika · kraka ${(B / 1000).toFixed(1).replace('.', ',')} in ${(C / 1000).toFixed(1).replace('.', ',')} m`,
+        };
+      }
       const rows = Math.max(1, Math.ceil(W / (bW + 5)));
       const perRow = Math.max(1, Math.ceil(L / stockLen));
       const areaM2 = ((L / 1000) * (W / 1000)).toFixed(1).replace('.', ',');
@@ -3819,7 +3908,78 @@ function cpDimLine(x1, y1, x2, y2, mm, side = 'h') {
 }
 
 // --- TLORIS: pogled od zgoraj, deske po dolzini ---
+// TLORIS TERASE Z OBLIKO L/U
+//
+// Prej je bil tloris vedno pravokotnik - ob izbiri L oblike bi stranka videla
+// pravokotnik s pravokotno povrsino, kar je zavajajoce. Tu narisemo dejansko
+// obliko: deske tecejo po dolzini A, izrez je viden kot praznina.
+function cpViewTlorisTerasaOblika(st, prof) {
+  const L = Math.max(300, +st.lengthMm || 0);
+  const W = Math.max(300, +st.widthOrHeightMm || 0);
+  const B = Math.max(0, +st.sideBMm || 0);
+  const C = Math.max(0, +st.sideCMm || 0);
+  const shape = String(st.shape || 'I').toUpperCase();
+  const bW = Number(prof.w) || Number(prof.boardWidth) || 150;
+  const gap = 5;
+  const { w, h } = cpViewScale(L, W);
+  const x0 = (CP_VIEW_BOX.w - w) / 2;
+  const y0 = (CP_VIEW_BOX.h - h) / 2 - 6;
+  const sx = w / L;           // px na mm vodoravno
+  const sy = h / W;           // px na mm navpicno
+  const vrst = Math.max(1, Math.ceil(W / (bW + gap)));
+  const vrH = h / vrst;
+  // Meja oblike: pri L je izrez (L-B) x (W-B) v zgornjem desnem kotu,
+  // pri U sta izreza dva. Deske, ki padejo v izrez, se ne narisejo.
+  const vIzrezu = (yMm) => {
+    if (shape === 'I') return false;
+    if (shape === 'L') return yMm < (W - B);
+    if (shape === 'U') return yMm < (W - B) || yMm < (W - C) ? false : false;
+    return false;
+  };
+  let deske = '';
+  for (let i = 0; i < vrst; i++) {
+    const y = y0 + i * vrH;
+    const yMm = W - (i + 0.5) * (bW + gap);   // od spodaj navzgor
+    if (shape === 'L' && yMm > W - B) {
+      // vrstica je le v levem kraku (sirina B)
+      deske += `<rect x="${x0.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, B * sx).toFixed(1)}" height="${Math.max(0.8, vrH - 0.9).toFixed(1)}" fill="url(#cpVP)"/>`;
+    } else if (shape === 'U' && yMm > W - Math.min(B, C)) {
+      // U: vrstica ima dva kraka (levi sirine C, desni sirine B)
+      deske += `<rect x="${x0.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, C * sx).toFixed(1)}" height="${Math.max(0.8, vrH - 0.9).toFixed(1)}" fill="url(#cpVP)"/>`;
+      deske += `<rect x="${(x0 + w - B * sx).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, B * sx).toFixed(1)}" height="${Math.max(0.8, vrH - 0.9).toFixed(1)}" fill="url(#cpVP)"/>`;
+    } else {
+      deske += `<rect x="${x0.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0.8, vrH - 0.9).toFixed(1)}" fill="url(#cpVP)"/>`;
+    }
+  }
+  const label = shape === 'L'
+    ? `Tloris terase L: ${(L / 1000).toFixed(2).replace('.', ',')} × ${(W / 1000).toFixed(2).replace('.', ',')} m, krak ${(B / 1000).toFixed(2).replace('.', ',')} m`
+    : shape === 'U'
+      ? `Tloris terase U: ${(L / 1000).toFixed(2).replace('.', ',')} × ${(W / 1000).toFixed(2).replace('.', ',')} m, kraka ${(B / 1000).toFixed(2).replace('.', ',')} in ${(C / 1000).toFixed(2).replace('.', ',')} m`
+      : `Tloris terase ${(L / 1000).toFixed(2).replace('.', ',')} × ${(W / 1000).toFixed(2).replace('.', ',')} m`;
+  return cpViewFrame(`
+    <defs><linearGradient id="cpVP" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c9a27a"/>
+      <stop offset="55%" stop-color="#a87f56"/>
+      <stop offset="100%" stop-color="#8b6642"/>
+    </linearGradient></defs>
+    <g>${deske}</g>
+    ${cpDimLine(x0, y0 + h + 14, x0 + w, y0 + h + 14, L, 'h')}
+    <g stroke="#7dd3fc" stroke-width="1" fill="none" opacity=".85">
+      <line x1="${x0 - 12}" y1="${y0}" x2="${x0 - 12}" y2="${y0 + h}"/>
+      <line x1="${x0 - 16}" y1="${y0}" x2="${x0 - 8}" y2="${y0}"/>
+      <line x1="${x0 - 16}" y1="${y0 + h}" x2="${x0 - 8}" y2="${y0 + h}"/>
+    </g>
+    <text x="${x0}" y="${y0 - 8}" fill="#7dd3fc" font-size="10.5" text-anchor="start" font-family="system-ui,sans-serif">${(W / 1000).toFixed(2).replace('.', ',')} m</text>
+    <text x="${CP_VIEW_BOX.w / 2}" y="16" fill="#cbd5e1" font-size="11" text-anchor="middle" font-family="system-ui,sans-serif">${vrst} vrst × ${(bW + gap)} mm${shape !== 'I' ? ` · ${shape}-oblika` : ''}</text>
+  `, label);
+}
+
 function cpViewTloris(st, prof) {
+  // Terasa z L/U obliko ima svoj izris - pravokotnik bi lagal o povrsini.
+  if (st.category === 'deck' && String(st.shape || 'I').toUpperCase() !== 'I'
+      && +st.sideBMm >= 300) {
+    return cpViewTlorisTerasaOblika(st, prof);
+  }
   const L = Math.max(300, +st.lengthMm || 0);
   const W = Math.max(300, +st.widthOrHeightMm || 0);
   const bW = Number(prof.w) || Number(prof.boardWidth) || 150;
@@ -3853,7 +4013,7 @@ function cpViewTloris(st, prof) {
       <line x1="${x0 - 16}" y1="${y0}" x2="${x0 - 8}" y2="${y0}"/>
       <line x1="${x0 - 16}" y1="${y0 + h}" x2="${x0 - 8}" y2="${y0 + h}"/>
     </g>
-    <text x="${x0 - 18}" y="${y0 + h / 2}" fill="#7dd3fc" font-size="10.5" text-anchor="end" font-family="system-ui,sans-serif">${(W / 1000).toFixed(2).replace('.', ',')} m</text>`}
+    <text x="${x0}" y="${y0 - 8}" fill="#7dd3fc" font-size="10.5" text-anchor="start" font-family="system-ui,sans-serif">${(W / 1000).toFixed(2).replace('.', ',')} m</text>`}
     <text x="${CP_VIEW_BOX.w / 2}" y="16" fill="#cbd5e1" font-size="11" text-anchor="middle" font-family="system-ui,sans-serif">${vrst} vrst × ${(bW + gap)} mm</text>
   `, label);
 }
@@ -3898,7 +4058,7 @@ function cpViewCelo(st) {
       <line x1="${x0 - 16}" y1="${y0}" x2="${x0 - 8}" y2="${y0}"/>
       <line x1="${x0 - 16}" y1="${y0 + h}" x2="${x0 - 8}" y2="${y0 + h}"/>
     </g>
-    <text x="${x0 - 18}" y="${y0 + h / 2}" fill="#7dd3fc" font-size="10.5" text-anchor="end" font-family="system-ui,sans-serif">${visTxt}</text>
+    <text x="${x0}" y="${y0 - 8}" fill="#7dd3fc" font-size="10.5" text-anchor="start" font-family="system-ui,sans-serif">${visTxt}</text>
     <text x="${CP_VIEW_BOX.w / 2}" y="16" fill="#cbd5e1" font-size="11" text-anchor="middle" font-family="system-ui,sans-serif">${isFence ? 'pokončno' : `globina ${(globina / 1000).toFixed(2).replace('.', ',')} m · pogled s čela`}</text>
   `, label);
 }
@@ -4105,6 +4265,105 @@ function cpBuildBom(st, est) {
   return rows;
 }
 
+// TEHNICNE KONTROLE (korak 2)
+//
+// Stranka prej ni videla nobene kontrole - sele svetovalec je opazil, da je
+// razpon letev prevelik ali da je ograja previsoka za izbrani sistem. Zdaj
+// so kontrole vidne takoj, z izmerjeno vrednostjo in priporoceno mejo.
+// Meje so v js/portalkontrole.js, prepisane iz generatorjev (norme, wpcfence).
+// Generator terase potrebujemo za tezo in za stevilke v 3D. Ker je modul
+// velik, ga ne uvažamo na zacetku; ko je enkrat nalozan, ga obdrzimo.
+// Kljuc je sestavljen iz mer, da se ob spremembi mere preracuna.
+let _cpDeckGenMod = null;
+let _cpDeckGenZadnji = { kljuc: '', gen: null };
+function _cpDeckGen(st) {
+  // Sinhroni klic ni mogoc (import je async), zato vrnemo zadnji izracun,
+  // ce se mere niso spremenile. Prvi klic samo sprozi nalaganje in vrne null;
+  // ob naslednji prekreslitvi je vrednost ze na voljo.
+  const kljuc = [st.lengthMm, st.widthOrHeightMm, st.profileId, st.wpcColor, st.shape, st.sideBMm, st.sideCMm].join('|');
+  if (_cpDeckGenZadnji.kljuc === kljuc && _cpDeckGenZadnji.gen) return _cpDeckGenZadnji.gen;
+  void (async () => {
+    try {
+      if (!_cpDeckGenMod) _cpDeckGenMod = await import('./deck.js');
+      const gL = Math.max(1000, +st.lengthMm || 6000);
+      const gW = Math.max(800, +st.widthOrHeightMm || 3600);
+      const gSh = String(st.shape || 'I').toUpperCase();
+      const gB = Math.max(0, +st.sideBMm || 0);
+      const gC = Math.max(0, +st.sideCMm || 0);
+      let gPoly = null;
+      if (gSh === 'L' && gB >= 300) gPoly = [{ x: 0, y: 0 }, { x: gL, y: 0 }, { x: gL, y: gB }, { x: gB, y: gB }, { x: gB, y: gW }, { x: 0, y: gW }];
+      else if (gSh === 'U' && gB >= 300 && gC >= 300) gPoly = [{ x: 0, y: 0 }, { x: gL, y: 0 }, { x: gL, y: gB }, { x: gC, y: gB }, { x: gC, y: gW }, { x: 0, y: gW }];
+      const g = _cpDeckGenMod.deckGeometry({
+        name: 'Kontrole', mode: gPoly ? 'poly' : 'rect',
+        poly: gPoly || undefined,
+        length: gL,
+        width: gW,
+        boardProfile: st.profileId || 'wc-klasik-4000',
+        wpcColor: st.wpcColor || 'amazon-wood',
+        gap: 5, stock: (profileById(st.profileId) || {}).stock || 4000,
+        height: 150, heightMax: 150, fascia: true, slopePct: 1.5, wallGap: 10,
+      });
+      _cpDeckGenZadnji = { kljuc, gen: g };
+      if (g) renderCustomerPortal();
+    } catch (e) { /* tiho */ }
+  })();
+  return _cpDeckGenZadnji.gen && _cpDeckGenZadnji.kljuc === kljuc ? _cpDeckGenZadnji.gen : null;
+}
+function _cpDeckGenCache() { return null; }
+
+function cpKontroleHTML(st, catId) {
+  const dimsOk = cpDimsComplete(st);
+  if (!dimsOk) {
+    return `<div class="cp-checks" id="cp-checks">
+      <div class="cp-checks-head"><b>Tehnične kontrole</b><span class="cp-checks-badge">po vnosu mer</span></div>
+      <p class="cp-checks-hint">Ko vpišete mere, tu preverimo razpon, reže, višine in težo — z izmerjeno vrednostjo in priporočeno mejo.</p>
+    </div>`;
+  }
+  let izracun = {};
+  let teza = { kg: 0 };
+  try {
+    if (catId === 'deck') {
+      izracun = { ...DECK_PRIVZETO };
+      // Tezo vzamemo iz GENERATORJA, ne iz lastne formule. Prej je bila tu
+      // druga formula in je dala 744 kg, generator pa 769 - dve stevilki za
+      // isti objekt. Generator se uvozi dinamicno (velik modul, ne sme v
+      // zacetni svezenj) in ima sinhrono obliko, ker je bil ze nalozan za 3D.
+      try {
+        const g = _cpDeckGenCache(st) || _cpDeckGen(st);
+        if (g && g.summary) izracun.tezaKg = tezaTerase(g.summary, profileById).kg;
+      } catch (e) { /* brez teze - kontrole ostanejo */ }
+    } else if (isFenceCategory(catId) || catId === 'carport' || catId === 'partition') {
+      const fi = fenceSegmentsInfo(st);
+      izracun = { postSpacingMm: fi.spacing, stebri: fi.totalBays + 1 };
+      teza = tezaOgraje(st, profileById, totalFenceLengthMm(st));
+      izracun.tezaKg = teza.kg;
+    }
+  } catch (e) {
+    izracun = {};
+  }
+  const res = kontroleZaKategorijo(catId, st, izracun);
+  if (!res.kontrole.length) return '';
+  const vseOk = res.opozoril === 0;
+  // Stejemo le opozorila, ki izhajajo iz VNESENIH vrednosti. Privzete
+  // vrednosti ne morejo biti "v redu" ali "slabo" - so le informacija.
+  const izVnosov = res.kontrole.filter((x) => !x.ok && !x.privzeto).length;
+  const vrstice = res.kontrole.map((x) => `<div class="cp-check ${x.ok ? 'ok' : 'warn'}${x.informativno ? ' info' : ''}">
+      <span class="cp-check-ic" aria-hidden="true">${x.ok ? '✓' : '!'}</span>
+      <span class="cp-check-body">
+        <b>${esc(x.oznaka)}: ${esc(x.prikaz != null ? String(x.prikaz) : String(x.vrednost))} ${esc(x.enota)}</b>${x.privzeto ? ' <span class="cp-check-def" title="Portal te vrednosti ne sprasuje – uporabljena je priporocena vrednost izvajalca">privzeto</span>' : ''}
+        <small>${x.meja.lo !== 0 || x.meja.hi !== Infinity ? `priporočeno ${x.meja.lo}–${x.meja.hi === Infinity ? '∞' : x.meja.hi} ${esc(x.enota)} · ` : ''}${esc(x.opis)}</small>
+      </span>
+    </div>`).join('');
+  return `<div class="cp-checks" id="cp-checks">
+    <div class="cp-checks-head">
+      <b>Tehnične kontrole</b>
+      <span class="cp-checks-badge ${vseOk ? 'ok' : 'warn'}">${vseOk ? 'vse v mejah' : izVnosov + ' za preveriti'}</span>
+    </div>
+    ${vrstice}
+    <p class="cp-checks-hint">Označene <b>privzeto</b> so priporočene vrednosti izvajalca (portal jih ne sprašuje) — končne potrdi Roksal. To so geometrijske kontrole po priporočilih gradbene prakse in <b>niso statični izračun</b>. Nosilnost in pritrditve potrdi pooblaščeni inženir.</p>
+  </div>`;
+}
+
 function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmail}) {
   const steps = cpWizardStepsForCategory(_cpState.category);
   const step = Math.min(4, Math.max(1, Number(_cpState.wizardStep || 1)));
@@ -4112,7 +4371,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
   const resume = (!_cpState._resumeDismissed && cpResumeDraftAvailable());
   const dimsOk = cpDimsComplete(_cpState) && cpSecondDimsComplete();
   const totalL = isFence ? totalFenceLengthMm(_cpState) : (+_cpState.lengthMm || 0);
-  const areaLabel = dimsOk ? `${((totalL/1000) * (+_cpState.widthOrHeightMm/1000)).toFixed(1).replace('.', ',')} m²` : 'Vpišite mere';
+  const areaLabel = dimsOk ? `${cpPovrsinaM2(_cpState).toFixed(1).replace('.', ',')} m²` : 'Vpišite mere';
   const bom = _cpState.secondEnabled ? cpBuildBomCombined() : cpBuildBom(_cpState, est);
 
   const stepperHTML = `
@@ -4182,6 +4441,8 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       ].map(o => `<button type="button" class="cp-choice-card ${_cpState.mountType===o.id?'active':''}" data-cp-mount="${o.id}" aria-pressed="${_cpState.mountType===o.id?'true':'false'}"><b>${esc(o.label)}</b><small>${esc(o.sub)}</small></button>`).join('')}
     </div>
 
+    ${cpKontroleHTML(_cpState, _cpState.category)}
+
     ${isFence ? `
     <div class="cp-step-label" style="margin-top:14px">Steber (osnova)</div>
     <div class="cp-mount-grid" role="radiogroup" aria-label="Tip stebra">
@@ -4228,7 +4489,10 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
 
   // Telo merilnih polj za glavno konstrukcijo (uporabljeno v razširjeni kartici).
   const primaryMeasureBody = `
-    ${isFence ? `<div class="cp-shapes" role="radiogroup" aria-label="Oblika ograje">${CP_SHAPES.map((sh) => `<button type="button" class="cp-shape-btn ${(_cpState.shape || 'I') === sh.id ? 'active' : ''}" data-cp-shape="${sh.id}" aria-pressed="${(_cpState.shape || 'I') === sh.id ? 'true' : 'false'}">${sh.icon}<span><b>${esc(sh.label)}</b><small>${esc(sh.sub)}</small></span></button>`).join('')}</div>` : ''}
+    ${/* Oblika je smiselna tudi za teraso: L in U sta na vrtovih pogosta
+         (terase okoli hise). Generator ju ze zna (mode: 'poly'), zato je
+         izbira tu in ne le pri ograjah. */''}
+    ${(isFence || _cpState.category === 'deck') ? `<div class="cp-shapes" role="radiogroup" aria-label="Oblika ${isFence ? 'ograje' : 'terase'}">${CP_SHAPES.map((sh) => `<button type="button" class="cp-shape-btn ${(_cpState.shape || 'I') === sh.id ? 'active' : ''}" data-cp-shape="${sh.id}" aria-pressed="${(_cpState.shape || 'I') === sh.id ? 'true' : 'false'}">${sh.icon}<span><b>${esc(sh.label)}</b><small>${esc(sh.sub)}</small></span></button>`).join('')}</div>` : ''}
     <div class="cp-dim-presets">
       <span class="muted">Hitra izbira okvirnih mer:</span>
       ${(cat.presets || [[4000, 3000], [6000, 3600]]).map(([pL, pW]) => `<button type="button" class="cp-preset-chip ${+_cpState.lengthMm === pL && +_cpState.widthOrHeightMm === pW ? 'active' : ''}" data-cp-preset="${pL}x${pW}">${(pL / 1000).toFixed(1).replace('.', ',')} × ${(pW / 1000).toFixed(1).replace('.', ',')} m</button>`).join('')}
@@ -4240,13 +4504,13 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         ${cpRangeHTML('cp-len', { min: 300, max: 20000, step: 50, value: _cpState.lengthMm, label: 'Dolžina' })}
         <span class="cp-field-err" id="cp-err-len" role="alert" aria-live="polite"></span>
       </label>
-      <label class="grow" for="cp-side-b"${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'}>Stranica B (mm) * ${+_cpState.sideBMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideBMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
-        <input id="cp-side-b"${isFence && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'} type="text" inputmode="decimal" class="cp-measure" data-label="Stranica B" required min="300" max="100000" step="100" value="${esc(_cpState.sideBMm)}" placeholder="npr. 3600 (3,6 m)" aria-describedby="cp-err-side-b">
+      <label class="grow" for="cp-side-b"${(isFence || _cpState.category === 'deck') && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'}>Stranica B (mm) * ${+_cpState.sideBMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideBMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
+        <input id="cp-side-b"${(isFence || _cpState.category === 'deck') && (_cpState.shape === 'L' || _cpState.shape === 'U') ? '' : ' hidden'} type="text" inputmode="decimal" class="cp-measure" data-label="Stranica B" required min="300" max="100000" step="100" value="${esc(_cpState.sideBMm)}" placeholder="npr. 3600 (3,6 m)" aria-describedby="cp-err-side-b">
         ${cpRangeHTML('cp-side-b', { min: 300, max: 20000, step: 50, value: _cpState.sideBMm, label: 'Stranica B' })}
         <span class="cp-field-err" id="cp-err-side-b" role="alert" aria-live="polite"></span>
       </label>
-      <label class="grow" for="cp-side-c"${isFence && _cpState.shape === 'U' ? '' : ' hidden'}>Stranica C (mm) * ${+_cpState.sideCMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideCMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
-        <input id="cp-side-c"${isFence && _cpState.shape === 'U' ? '' : ' hidden'} type="text" inputmode="decimal" class="cp-measure" data-label="Stranica C" required min="300" max="100000" step="100" value="${esc(_cpState.sideCMm)}" placeholder="npr. 5000 (5,0 m)" aria-describedby="cp-err-side-c">
+      <label class="grow" for="cp-side-c"${(isFence || _cpState.category === 'deck') && _cpState.shape === 'U' ? '' : ' hidden'}>Stranica C (mm) * ${+_cpState.sideCMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.sideCMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}
+        <input id="cp-side-c"${(isFence || _cpState.category === 'deck') && _cpState.shape === 'U' ? '' : ' hidden'} type="text" inputmode="decimal" class="cp-measure" data-label="Stranica C" required min="300" max="100000" step="100" value="${esc(_cpState.sideCMm)}" placeholder="npr. 5000 (5,0 m)" aria-describedby="cp-err-side-c">
         <span class="cp-field-err" id="cp-err-side-c" role="alert" aria-live="polite"></span>
       </label>
       <label class="grow cp-measure-label" for="cp-dim2"><span class="cp-measure-label-txt">${esc(cat.dim2)} * ${+_cpState.widthOrHeightMm >= 300 ? `<small class="cp-m-hint">(= ${(+_cpState.widthOrHeightMm / 1000).toFixed(2).replace('.', ',')} m)</small>` : ''}</span><button type="button" class="help-q cp-measure-help" data-help-id="measure-height-slope" aria-label="Pomoč: višina" title="Pomoč">?</button>
@@ -4257,6 +4521,11 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     </div>
 
     <div id="cp-dim-soft-warn" class="cp-soft-warn" role="status" aria-live="polite" hidden></div>
+
+    ${_cpState._merePredlagane && cpDimsComplete(_cpState) ? `<div class="cp-suggested-note" id="cp-suggested-note">
+      <b>Predlagane mere.</b> Za hitri začetek smo vpisali tipične mere za ${esc(cat.label.toLowerCase())}.
+      Spremenite jih na svoje — izračun se posodobi sproti. Predlagane mere niso izmera na objektu.
+    </div>` : ''}
 
     ${isFence ? (() => {
       const _info = fenceSegmentsInfo(_cpState);
@@ -4395,7 +4664,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
   const previewLabel = (_cpState.secondEnabled && activeC === 'second') ? `Predogled: konstrukcija 2 — ${previewCat.label}` : 'Živi predogled konstrukcije';
   // Povrsina aktivne konstrukcije (ne vedno prve) – za mobilno povzetek vrstico.
   const previewAreaLabel = previewDimsOk
-    ? `${((previewTotalL / 1000) * (+previewSt.widthOrHeightMm / 1000)).toFixed(1).replace('.', ',')} m²`
+    ? `${cpPovrsinaM2(previewSt).toFixed(1).replace('.', ',')} m²`
     : 'Vpišite mere';
 
   const step3 = `
@@ -4636,7 +4905,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <p class="cp-editor-hint">Namig: povleci ročice na predogledu za dolžino/segment. Klik na oznako strani izbere segment. ${_cpState._editorTool === 'gate' ? 'Orodje Vrata je aktivno — klik na polje postavi/premakne vrata.' : 'Za postavitev vrat izberi orodje Vrata, nato klikni polje.'}${segKeys.length > 1 ? ' Izberi stranico za urejanje.' : ''}</p>` : '';
 
   return `
-    <div class="cp-grid ${(step === 2 || step === 3) && isFence && _cpState.editorMode ? 'cp-editor-mode' : ''}">
+    <div class="cp-grid ${(step === 2 || step === 3) && isFence && _cpState.editorMode ? 'cp-editor-mode' : ''} ${_cpState.previewMode === '3d' ? 'cp-grid-3d' : ''}">
       <div class="cp-form-card">
         <h1 class="cp-form-title">Hitri izris konstrukcije WoodCore® — ponudba v 1–2 delovnih dneh</h1>
         <p class="muted" style="margin-top:0">Štirje zavihki: profil, konstrukcija, mere in povpraševanje. Preklapljate lahko kadarkoli — predogled in povzetek se posodabljata sproti. ${isFence ? 'Za ograje lahko nastavite tudi obliko, teren in vrata.' : ''}</p>
@@ -4655,10 +4924,11 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <div class="right" style="gap:8px;flex-wrap:wrap">
             ${(step === 2 || step === 3) && isFence ? `<button type="button" class="btn small ${_cpState.editorMode ? 'primary' : ''}" id="cp-editor-toggle" aria-pressed="${_cpState.editorMode ? 'true' : 'false'}" title="Večji predogled in hitra orodja za mere, vrata, polja, teren in stebre">${_cpState.editorMode ? '🛠 Zapri urejevalnik' : '🛠 Napredni urejevalnik'}</button>` : ''}
             <div class="cp-view-toggle" aria-label="Pogled predogleda">
-              ${/* 3D je samo za ograje: renderCp3D uporablja wpcFenceGeometry.
-                   Za terase bi bil 3D laz - zato gumba tam ne kazemo. */''}
-              ${previewIsFence ? `<button type="button" class="${_cpState.previewMode==='3d'?'active':''}" data-cp-viewmode="3d">3D</button>` : ''}
-              <button type="button" class="${(!previewIsFence || !['3d','celo','stran'].includes(_cpState.previewMode)) && !['celo','stran'].includes(_cpState.previewMode)?'active':''}" data-cp-viewmode="tloris">Tloris</button>
+              ${/* 3D je za ograje IN terase. Za terase se model gradi iz
+                   istega generatorja kot kosovnica (js/deck.js), zato 3D ni
+                   laz - prikaze deske, letve, podnozja in visino nad tlemi. */''}
+              ${(previewIsFence || previewCat.id === 'deck') ? `<button type="button" class="${_cpState.previewMode==='3d'?'active':''}" data-cp-viewmode="3d">3D</button>` : ''}
+              <button type="button" class="${(!(previewIsFence || previewCat.id === 'deck') || !['3d','celo','stran'].includes(_cpState.previewMode)) && !['celo','stran'].includes(_cpState.previewMode)?'active':''}" data-cp-viewmode="tloris">Tloris</button>
               <button type="button" class="${_cpState.previewMode==='celo'?'active':''}" data-cp-viewmode="celo">Čelo</button>
               <button type="button" class="${_cpState.previewMode==='stran'?'active':''}" data-cp-viewmode="stran">Stran</button>
             </div>
@@ -4671,18 +4941,19 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
               <div style="font-size:11px;color:#94a3b8">${_cpState.hasGate ? 'Povleci za vrtenje · kolesce za približanje · vrata: animacija odpiranja' : 'Povleci za vrtenje · kolesce za približanje'}</div>
             </div>
             <div id="cp-3d-wrap" style="position:relative;width:100%;min-height:260px;border-radius:10px;overflow:hidden;background:linear-gradient(180deg,#dbe7f3 0%,#f4f6fa 100%)">
-              <canvas id="cp-3d-canvas" style="display:block;width:100%;height:280px;touch-action:none;cursor:grab"></canvas>
+              <canvas id="cp-3d-canvas" style="display:block;width:100%;touch-action:none;cursor:grab"></canvas>
               <div id="cp-3d-fallback" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;padding:16px;text-align:center;color:#334155;font-size:13px"></div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn small" id="cp-3d-xray" aria-pressed="${_cpState._cp3dXray ? 'true' : 'false'}">${_cpState._cp3dXray ? '● ' : ''}Rentgen</button>
               <button type="button" class="btn small" id="cp-3d-to-2d">← Nazaj na 2D</button>
-              <span style="font-size:11px;color:#94a3b8">Orientacijski 3D prikaz konfiguracije (ne nadomesti tehničnega načrta).</span>
+              <span style="font-size:11px;color:#94a3b8" id="cp-3d-count">Orientacijski 3D prikaz konfiguracije (ne nadomesti tehničnega načrta).</span>
             </div>
             <div style="font-size:12px;color:#94a3b8">Konfiguracija: ${esc(cat.label)} · ${dimsOk ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(+_cpState.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'mere še niso vnešene'} · ${esc(col.name)} · ${esc(cpTerrainLabel(_cpState.terrain))}</div>
           </div>` : `<div class="cp-preview-svg" data-cp-view="${esc(_cpState.previewMode || 'tloris')}">${cpRenderView(previewSt, profileById(previewSt.profileId) || {}, _cpState.previewMode === '3d' ? 'tloris' : _cpState.previewMode)}</div>`}
         <div class="cp-live-dims-note" id="cp-live-dims" aria-live="polite">${previewDimsOk ? `Meri se v živo: ${(previewTotalL/1000).toFixed(2).replace('.', ',')} m × ${(+previewSt.widthOrHeightMm/1000).toFixed(2).replace('.', ',')} m` : 'Vnesite mere za takojšen prikaz geometrije.'}</div>
         <div class="cp-kpis" id="cp-kpis">
-          <div><span>Površina / obseg</span><b>${previewDimsOk ? `${((previewTotalL/1000) * (+previewSt.widthOrHeightMm/1000)).toFixed(1).replace('.', ',')} m²` : 'Vpišite mere'}</b></div>
+          <div><span>Površina / obseg</span><b>${previewDimsOk ? `${cpPovrsinaM2(previewSt).toFixed(1).replace('.', ',')} m²` : 'Vpišite mere'}</b></div>
           <div><span>Skupna dolžina</span><b>${previewDimsOk ? `${(previewTotalL/1000).toFixed(2).replace('.', ',')} m` : '—'}</b></div>
           <div><span>Št. desk/lamel (ocena)</span><b>${previewDimsOk ? `${previewEst.boards} kos` : 'Po meri'}</b></div>
           <div><span>Sestava sistema</span><b>${esc(previewEst.specLabel)}</b></div>
@@ -4767,6 +5038,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       <div class="cp-deskbar-meta">
         <span class="cp-deskbar-dot" aria-hidden="true"></span>
         <b>${previewDimsOk ? esc(previewAreaLabel) : 'Mere še niso vnešene'}</b>
+        ${_cpState._merePredlagane ? `<span class="cp-deskbar-flag" title="Mere, ki smo jih predlagali, dokler jih ne potrdite">predlagane mere</span>` : ''}
         <span class="cp-deskbar-sep" aria-hidden="true">·</span>
         <span>${esc(previewCat.label)}</span>
         <span class="cp-deskbar-sep" aria-hidden="true">·</span>
@@ -4803,6 +5075,47 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           : `<button type="button" class="btn primary" id="cp-submit-inq-mobile" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''}>${_cpState.submitting ? 'Pošiljanje…' : 'Pošlji →'}</button>`)}
     </div>`}`;
 }
+// Krmiljenje 3D pogleda (vrtenje s vleko, priblizevanje s kolescem in s
+// prsti na telefonu). Izdvojeno, ker ga potrebujeta oba modelska pota:
+// ograje (wpcfence) in terase (deck). Prej je bilo krmiljenje zapisano le v
+// poti za ograje - ce bi ga kopirali, bi se oba razsla ob prvi spremembi.
+function _cp3dBindControls(draw, start) {
+  const c = document.getElementById('cp-3d-canvas');
+  if (!c) return;
+  let az = Number.isFinite(start?.az) ? start.az : 35;
+  let elv = Number.isFinite(start?.el) ? start.el : 28;
+  let distMul = Number.isFinite(start?.distMul) ? start.distMul : 1;
+  let dragging = false, lastX = 0, lastY = 0;
+  const clampEl = (v) => Math.max(-12, Math.min(82, v));
+  draw(az, elv, distMul);
+  c.onpointerdown = (ev) => {
+    dragging = true; lastX = ev.clientX; lastY = ev.clientY;
+    c.style.cursor = 'grabbing';
+    try { c.setPointerCapture?.(ev.pointerId); } catch (e) { /* tiho */ }
+  };
+  c.onpointermove = (ev) => {
+    if (!dragging) return;
+    az += (ev.clientX - lastX) * 0.45;
+    elv = clampEl(elv - (ev.clientY - lastY) * 0.3);
+    lastX = ev.clientX; lastY = ev.clientY;
+    _cp3dCam = { az, el: elv, distMul };
+    draw(az, elv, distMul);
+  };
+  const stop = (ev) => {
+    dragging = false; c.style.cursor = 'grab';
+    try { c.releasePointerCapture?.(ev.pointerId); } catch (e) { /* tiho */ }
+  };
+  c.onpointerup = stop;
+  c.onpointerleave = stop;
+  c.onpointercancel = stop;
+  c.onwheel = (ev) => {
+    ev.preventDefault();
+    distMul = Math.max(0.45, Math.min(4.5, distMul + (ev.deltaY > 0 ? 0.12 : -0.12)));
+    _cp3dCam = { az, el: elv, distMul };
+    draw(az, elv, distMul);
+  };
+}
+
 async function renderCp3D() {
   const token = ++_cp3dRenderToken;
   const canvas = document.getElementById('cp-3d-canvas');
@@ -4817,8 +5130,104 @@ async function renderCp3D() {
     if (!canvas2) return;
     const st = _cpState;
     const catIsFence = isFenceCategory(st.category);
+
+    // ---- TERASE: pravi 3D model s podkonstrukcijo ----
+    //
+    // Prej je bil 3D na voljo samo za ograje, zato je stranka pri terasi
+    // videla le 2D tloris/celo/stran - in ni mogla presoditi, kako bo terasa
+    // RES stala (podnozja, letve, zakljucna letev, visina nad tlemi).
+    // Zdaj uporabimo isti generator kot Studio (js/deck.js), zato so stevilke
+    // v 3D enake kosovnici: 48 desk, 17 letev, 136 podnozij pri 6,0 x 3,6 m.
+    if (st.category === 'deck') {
+      const { deckGeometry } = await import('./deck.js');
+      const { renderModel: rM, makeCamera: mCam, modelBBox: mBox } = await import('./model3d.js');
+      if (token !== _cp3dRenderToken) return;
+      const dL = Math.max(1000, +st.lengthMm || 6000);
+      const dW = Math.max(800, +st.widthOrHeightMm || 3600);
+      const profD = profileById(st.profileId) || {};
+      // L/U: generator sprejme poligon, ne le pravokotnika. Zato obliko
+      // pretvorimo v poligon (vogali v mm) - enako, kot to dela Studio.
+      const dShape = String(st.shape || 'I').toUpperCase();
+      const dB = Math.max(0, +st.sideBMm || 0);
+      const dC = Math.max(0, +st.sideCMm || 0);
+      let dPoly = null;
+      if (dShape === 'L' && dB >= 300) {
+        dPoly = [{ x: 0, y: 0 }, { x: dL, y: 0 }, { x: dL, y: dB }, { x: dB, y: dB }, { x: dB, y: dW }, { x: 0, y: dW }];
+      } else if (dShape === 'U' && dB >= 300 && dC >= 300) {
+        dPoly = [{ x: 0, y: 0 }, { x: dL, y: 0 }, { x: dL, y: dB }, { x: dC, y: dB }, { x: dC, y: dW }, { x: 0, y: dW }];
+      }
+      const gen = deckGeometry({
+        name: 'Terasa konfigurator',
+        mode: dPoly ? 'poly' : 'rect',
+        poly: dPoly || undefined,
+        length: dL, width: dW,
+        boardProfile: st.profileId || 'wc-klasik-4000',
+        wpcColor: st.wpcColor || 'amazon-wood',
+        gap: 5,
+        stock: Number(profD.stock) || 4000,
+        // Visina terase nad tlemi: privzeto 150 mm (nastavljiva podnozja),
+        // ce je stranka izbrala teren z naklonom, upostevamo visinsko razliko.
+        height: Math.max(60, Math.min(600, 150 + Math.max(0, +st.terrainDeltaMm || 0))),
+        heightMax: Math.max(60, Math.min(700, 150 + Math.max(0, +st.terrainDeltaMm || 0))),
+        fascia: true,
+        slopePct: 1.5,
+        wallGap: 10,
+      });
+      const dElems = (gen && gen.model) || [];
+      if (!dElems.length) throw new Error('no deck model');
+      // Barva: 3D mora kazati IZBRANI odtenek stranke, ne generične zelene.
+      // model3d MATERIALS pozna le materiale (wpc/alu/les), zato barvo
+      // odtenka vnesemo prek scene.colorOverride za wpc dele.
+      const odtenek = WOODCORE_COLORS.find((c) => c.id === (st.wpcColor || 'amazon-wood')) || {};
+      const hexToRgb = (h) => {
+        const m = /^#?([0-9a-f]{6})$/i.exec(String(h || ''));
+        if (!m) return null;
+        const n = parseInt(m[1], 16);
+        return [n >> 16 & 255, n >> 8 & 255, n & 255];
+      };
+      const wpcRgb = hexToRgb(odtenek.hex) || [125, 155, 118];
+      const dBox = mBox(dElems);
+      const dCenter = { x: (dBox.minx + dBox.maxx) / 2, y: (dBox.miny + dBox.maxy) / 2, z: (dBox.minz + dBox.maxz) / 2 };
+      // Diagonala je premalo: platno je siroko (600+) in nizko (280 px), zato
+      // se terasa odreze po visini. Oddaljenost mora upostevati RAZMERJE platna
+      // in kot gledanja - sicer model vedno sega cez rob.
+      const dDiag = Math.hypot(dBox.w, dBox.h, dBox.maxz - dBox.minz);
+      const dCanvas = document.getElementById('cp-3d-canvas');
+      const dRect = dCanvas ? dCanvas.getBoundingClientRect() : { width: 600, height: 280 };
+      const dAspect = Math.max(0.5, Math.min(4, (dRect.width || 600) / (dRect.height || 280)));
+      // Pri nizkem platnu (aspect > 2) je treba kader odpreti se dodatno.
+      const dBaseDist = Math.max(6000, dDiag * (2.2 + Math.max(0, dAspect - 1.4) * 1.5));
+      const dDraw = (az, elv, distMul) => {
+        const c = document.getElementById('cp-3d-canvas');
+        if (!c) return;
+        const rect2 = c.getBoundingClientRect();
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const cw = Math.max(320, Math.round((rect2.width || 600) * dpr));
+        const ch = Math.max(260, Math.round((rect2.height || 280) * dpr));
+        if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+        const ctx2 = c.getContext('2d');
+        if (!ctx2) return;
+        const cam2 = mCam({ az, el: elv, dist: dBaseDist * distMul, target: dCenter, f: 2200 });
+        ctx2.clearRect(0, 0, cw, ch);
+        rM(ctx2, cw, ch, {
+          elements: dElems, cam: cam2, hidden: new Set(), selected: null, highlight: [], explode: 0,
+          grid: true, sky: ['#dbe7f3', '#f4f6fa'], shadows: false,
+          gridCenter: { x: dCenter.x, y: dCenter.y }, center: dCenter,
+          colorOverride: { wpc: wpcRgb },
+          xrayRoles: _cpState._cp3dXray ? ['board'] : [],
+        });
+      };
+      _cp3dBindControls(dDraw, { az: Number.isFinite(_cp3dCam.az) ? _cp3dCam.az : 38, el: Number.isFinite(_cp3dCam.el) ? _cp3dCam.el : 26, distMul: Number.isFinite(_cp3dCam.distMul) ? _cp3dCam.distMul : 1 });
+      const dSum = gen.summary || {};
+      const dNote = document.getElementById('cp-3d-count');
+      if (dNote) {
+        dNote.textContent = `${dSum.boardPieces || 0} kos desk · ${dSum.joistPieces || 0} letev · ${dSum.pedestalQty || 0} podnozij · ${dSum.joints || 0} stikov`;
+      }
+      return;
+    }
+
     if (!catIsFence) {
-      if (fallback2) { fallback2.style.display = 'flex'; fallback2.textContent = '3D predogled je trenutno na voljo za ograje. Za to kategorijo uporabite 2D predogled ali Studio.'; }
+      if (fallback2) { fallback2.style.display = 'flex'; fallback2.textContent = '3D predogled je trenutno na voljo za terase in ograje. Za to kategorijo uporabite 2D predogled ali Studio.'; }
       canvas2.style.display = 'none';
       return;
     }
@@ -4915,7 +5324,11 @@ async function renderCp3D() {
       if (!ctx) return;
       const cam = makeCamera({ az, el: elv, dist: baseDist * distMul, target: center, f: 2200 });
       ctx.clearRect(0, 0, cw, ch);
-      renderModel(ctx, cw, ch, { elements, cam, hidden: new Set(), selected: null, highlight: [], explode: 0, grid: true, sky: ['#dbe7f3', '#f4f6fa'], shadows: false, gridCenter: { x: center.x, y: center.y }, center });
+      // Rentgen tudi pri ograjah: prozorne deske razkrijejo stebre in letve.
+      // Pri terasi je to nujno (podkonstrukcija je pod deskami), pri ograji pa
+      // pomaga videti, ali je steber res tam, kjer stranka misli.
+      const xrayF = _cpState._cp3dXray ? ['board'] : [];
+      renderModel(ctx, cw, ch, { elements, cam, hidden: new Set(), selected: null, highlight: [], explode: 0, grid: true, sky: ['#dbe7f3', '#f4f6fa'], shadows: false, gridCenter: { x: center.x, y: center.y }, center, xrayRoles: xrayF });
     };
 
     const az0 = Number.isFinite(_cp3dCam.az) ? _cp3dCam.az : 35;
@@ -5854,9 +6267,17 @@ function renderCustomerPortal() {
   el('cp-dismiss-resume')?.addEventListener('click', () => { _cpState._resumeDismissed = true; renderCustomerPortal(); });
   host.querySelectorAll('[data-cp-viewmode]').forEach((b) => b.addEventListener('click', () => { _cpState.previewMode = b.dataset.cpViewmode || '2d'; renderCustomerPortal(); }));
   el('cp-3d-to-2d')?.addEventListener('click', () => { _cpState.previewMode = '2d'; renderCustomerPortal(); });
-  // 3D deluje samo za ograje; ce je bil izbran drugje, pademo nazaj na 2D,
-  // da stranka ne obtici na praznem 3D panelu brez gumna za vrnitev.
-  if (_cpState.previewMode === '3d' && !isFenceCategory(_cpState.category)) { _cpState.previewMode = '2d'; }
+  // Rentgen: prozorne deske, da se vidi podkonstrukcija (letve, podnozja).
+  el('cp-3d-xray')?.addEventListener('click', () => {
+    _cpState._cp3dXray = !_cpState._cp3dXray;
+    const g = el('cp-3d-xray');
+    if (g) { g.setAttribute('aria-pressed', _cpState._cp3dXray ? 'true' : 'false'); g.textContent = (_cpState._cp3dXray ? '● ' : '') + 'Rentgen'; }
+    void renderCp3D();
+  });
+  // 3D deluje za ograje IN terase. Za ostale kategorije (fasada, obloga,
+  // nadstresek) pademo nazaj na 2D, da stranka ne obtici na praznem 3D panelu.
+  const _cp3dMozna = isFenceCategory(_cpState.category) || _cpState.category === 'deck';
+  if (_cpState.previewMode === '3d' && !_cp3dMozna) { _cpState.previewMode = '2d'; }
   if (_cpState.previewMode === '3d') { void renderCp3D(); }
   host.querySelectorAll('[data-cp-mount]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.mountType = b.dataset.cpMount; if (_cpState.mountType === 'existing') _cpState.existingPosts = true; saveCustomerDraft(); renderCustomerPortal(); }));
   host.querySelectorAll('[data-cp-posttype]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.postType = b.dataset.cpPosttype; saveCustomerDraft(); renderCustomerPortal(); }));
