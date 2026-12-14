@@ -1648,6 +1648,35 @@ function cpLoadDraft() {
   } catch (e) { return null; }
 }
 
+// PRIVZETE MERE OB ODPRTJU (takoj ziv model)
+//
+// Vzorec: konfigurator odpre ze narisano konstrukcijo in takoj pokaze
+// povrsino, stevilo desk in razrez. Roksal je prej odprl prazno stanje
+// ("Vnesite mere"), zato sta bila predogled in spodnja vrstica prazna,
+// dokler stranka ni sama vpisala mer - in mnogi je niso.
+//
+// POMEMBNO: privzete mere so le ZACETNA PONUDBA, ne trditev. Stranka jih
+// takoj vidi v poljih in jih lahko spremeni; v povzetku je jasno, da so
+// orientacijske. Nikoli ne prepisemo mer, ki jih je stranka ze vnesla,
+// ne v shranjenem osnutku.
+function cpPredlagajMere() {
+  const cat = findCategoryByIdOrSlug(_cpState.category) || CP_CATEGORIES[0];
+  const defL = Number(cat.defL) || 6000;
+  const defW = Number(cat.defW) || 3000;
+  let spremenjeno = false;
+  const prazno = (v) => v === '' || v == null || !(Number(String(v).replace(',', '.')) >= 300);
+  if (prazno(_cpState.lengthMm)) { _cpState.lengthMm = defL; spremenjeno = true; }
+  if (prazno(_cpState.widthOrHeightMm)) { _cpState.widthOrHeightMm = defW; spremenjeno = true; }
+  // Ograje L/U oblike imajo se stranici B in C - predlagaj le, ce je oblika odprta.
+  const isFence = isFenceCategory(_cpState.category);
+  if (isFence && _cpState.shape !== 'I') {
+    if (prazno(_cpState.sideBMm)) { _cpState.sideBMm = Math.max(300, Math.round(defL * 0.6)); spremenjeno = true; }
+    if ((_cpState.shape === 'U') && prazno(_cpState.sideCMm)) { _cpState.sideCMm = Math.max(300, Math.round(defL * 0.6)); spremenjeno = true; }
+  }
+  if (spremenjeno) _cpState._merePredlagane = true;
+  return spremenjeno;
+}
+
 function cpApplyDraft(d) {
   if (!d) return;
   const keep = ['category','profileId','wpcColor','surface','delivery','shape','lengthMm','sideBMm','sideCMm','widthOrHeightMm','hasGate','gateWidthMm','gateType','gateHinge','gateBayIndex','gateSegment','postSpacingMm','existingPosts','wantMontage','wantSample','mountType','postType','terrain','terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm','segHeightMm','segHeightBMm','segHeightCMm','segBayCountA','segBayCountB','segBayCountC','segBayWidthsA','segBayWidthsB','segBayWidthsC','wizardStep','submitStep','draftName','draftPhone','draftEmail','draftLoc','draftSampleAddr','draftNote','secondEnabled','secondCategory','secondProfileId','secondWpcColor','secondSurface','secondShape','secondLengthMm','secondSideBMm','secondSideCMm','secondWidthOrHeightMm','secondHasGate','secondGateWidthMm','secondGateType','secondGateHinge','secondPostSpacingMm','secondExistingPosts','secondMountType','secondPostType','secondTerrain','activeConstruction'];
@@ -2595,6 +2624,9 @@ export function enterCustomerPortal(quoteCode = '', { name = '', email = '', sub
   }
   // reset submit step ob novem vstopu v konfigurator (ne puščaj zaklenjenega "potrdi")
   if (_cpState.tab === 'config') { _cpState.submitStep = 1; }
+  // Takoj ziv model: ce stranka se ni vnesla mer, predlagaj privzete za
+  // kategorijo - predogled in spodnja vrstica nista prazna, ko se odpre.
+  if (_cpState.tab === 'config') { try { cpPredlagajMere(); } catch (e) { /* tiho */ } }
   if (color && WOODCORE_COLORS.some((c) => c.id === color)) {
     _cpState.wpcColor = color;
   }
@@ -3853,7 +3885,7 @@ function cpViewTloris(st, prof) {
       <line x1="${x0 - 16}" y1="${y0}" x2="${x0 - 8}" y2="${y0}"/>
       <line x1="${x0 - 16}" y1="${y0 + h}" x2="${x0 - 8}" y2="${y0 + h}"/>
     </g>
-    <text x="${x0 - 18}" y="${y0 + h / 2}" fill="#7dd3fc" font-size="10.5" text-anchor="end" font-family="system-ui,sans-serif">${(W / 1000).toFixed(2).replace('.', ',')} m</text>`}
+    <text x="${x0}" y="${y0 - 8}" fill="#7dd3fc" font-size="10.5" text-anchor="start" font-family="system-ui,sans-serif">${(W / 1000).toFixed(2).replace('.', ',')} m</text>`}
     <text x="${CP_VIEW_BOX.w / 2}" y="16" fill="#cbd5e1" font-size="11" text-anchor="middle" font-family="system-ui,sans-serif">${vrst} vrst × ${(bW + gap)} mm</text>
   `, label);
 }
@@ -3898,7 +3930,7 @@ function cpViewCelo(st) {
       <line x1="${x0 - 16}" y1="${y0}" x2="${x0 - 8}" y2="${y0}"/>
       <line x1="${x0 - 16}" y1="${y0 + h}" x2="${x0 - 8}" y2="${y0 + h}"/>
     </g>
-    <text x="${x0 - 18}" y="${y0 + h / 2}" fill="#7dd3fc" font-size="10.5" text-anchor="end" font-family="system-ui,sans-serif">${visTxt}</text>
+    <text x="${x0}" y="${y0 - 8}" fill="#7dd3fc" font-size="10.5" text-anchor="start" font-family="system-ui,sans-serif">${visTxt}</text>
     <text x="${CP_VIEW_BOX.w / 2}" y="16" fill="#cbd5e1" font-size="11" text-anchor="middle" font-family="system-ui,sans-serif">${isFence ? 'pokončno' : `globina ${(globina / 1000).toFixed(2).replace('.', ',')} m · pogled s čela`}</text>
   `, label);
 }
@@ -4257,6 +4289,11 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     </div>
 
     <div id="cp-dim-soft-warn" class="cp-soft-warn" role="status" aria-live="polite" hidden></div>
+
+    ${_cpState._merePredlagane && cpDimsComplete(_cpState) ? `<div class="cp-suggested-note" id="cp-suggested-note">
+      <b>Predlagane mere.</b> Za hitri začetek smo vpisali tipične mere za ${esc(cat.label.toLowerCase())}.
+      Spremenite jih na svoje — izračun se posodobi sproti. Predlagane mere niso izmera na objektu.
+    </div>` : ''}
 
     ${isFence ? (() => {
       const _info = fenceSegmentsInfo(_cpState);

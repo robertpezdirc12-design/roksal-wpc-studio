@@ -1994,6 +1994,14 @@ body.theme-dark .pa-scard { background: #182132; border-color: #2d3a52; }
 .cp-field-err:empty { display: none; }
 .cp-soft-warn { margin: 10px 0 2px; padding: 10px 12px; border-radius: 10px; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; font-size: 12.5px; line-height: 1.5; }
 .cp-soft-warn[hidden] { display: none; }
+/* Predlagane mere: mirna, informativna oznaka - ne opozorilo. Stranka mora
+   vedeti, da stevilke niso njene, a je ne smemo prestrasiti z oranzno. */
+.cp-suggested-note {
+  margin: 10px 0 2px; padding: 9px 12px; border-radius: 10px;
+  background: #f4f7fb; border: 1px solid #d7e3f0; color: #3f5673;
+  font-size: 12.5px; line-height: 1.5;
+}
+.cp-suggested-note b { color: #2c4a6b; }
 .ho-checks { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; border-radius: 10px; background: var(--v2-surface-2, #f8fafc); border: 1px solid var(--v2-line, #dbe3ef); font-size: 13px; }
 body.theme-dark .ho-checks { background: #182132; border-color: #2d3a52; }
 
@@ -2116,6 +2124,9 @@ body.theme-dark .cp-rail-item.active { background: #3b2609; border-color: #a1620
    (trak ze ponuja iste moznosti). Dvakrat je zmeda - zato se v tem stanju
    skrije, trak pa prevzame vlogo. Na telefonu trak ni viden, zato se blok
    tam pokaze naprej (glej media query spodaj). */
+/* Trak je viden od 721 px navzgor -> tam je izbira v obrazcu PODVOJENA in se skrije.
+   Na telefonu (pod 721 px) traku NI (glej spodaj), zato mora blok ostati viden -
+   drugace stranka ne more izbrati vrste konstrukcije. */
 @media (min-width: 721px) {
   .cp-body--work .cp-cats-block { display: none; }
 }
@@ -2129,17 +2140,15 @@ body.theme-dark .cp-rail-item.active { background: #3b2609; border-color: #a1620
   .cp-rail-group { gap: 4px; align-items: center; width: 100%; }
   .cp-rail-group + .cp-rail-group { border-top: 1px solid var(--v2-line, #e2e8f0); padding-top: 10px; }
 }
-/* Pod 720 px se trak umakne - na telefonu je vsebina pomembnejsa. */
+/* Pod 720 px se trak POPOLNOMA umakne.
+   Prej je postal vodoravni trak z lastnim drsenjem - izmerjeno na 390 px:
+   (a) podvajal je izbiro vrste konstrukcije (cp-cats-block je skrit le >=721 px),
+   (b) njegove ikone so segale do 460 px, torej 70 px cez zaslon.
+   Ker je vsebina na telefonu pomembnejsa, ga tu ni - izbiro kategorije
+   prevzame cp-cats-block. */
 @media (max-width: 720px) {
   .cp-body--work { grid-template-columns: minmax(0, 1fr); }
-  .cp-rail {
-    position: static; flex-direction: row; overflow-x: auto; gap: 4px;
-    padding: 6px; scrollbar-width: none;
-  }
-  .cp-rail::-webkit-scrollbar { display: none; }
-  .cp-rail-group { flex-direction: row; gap: 4px; border-top: 0 !important; padding-top: 0 !important; }
-  .cp-rail-group + .cp-rail-group { border-left: 1px solid var(--v2-line, #e2e8f0); padding-left: 6px; }
-  .cp-rail-account { display: none; }
+  .cp-rail { display: none !important; }
 }
 
 
@@ -2149,6 +2158,21 @@ body.theme-dark .cp-rail-item.active { background: #3b2609; border-color: #a1620
 .cp-brand b { display: block; font-size: 16px; }
 .cp-brand div span { display: block; font-size: 12px; opacity: .78; }
 .cp-nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* TELEFON (390 px): glava je prelivala - izmerjeno 'Moji projekti' do 485 px,
+   '? Pomoč' do 573 px (183 px cez zaslon). Vzrok: zavihki so skupaj z
+   logotipom v isti vrstici in se niso smeli prelomiti. Tu jih damo v svojo
+   vrstico pod blagovno znamko in skrajsamo oznake. */
+@media (max-width: 720px) {
+  .cp-header .cp-nav,
+  .cp-top .cp-nav {
+    flex: 1 1 100%; width: 100%; gap: 6px; margin-top: 8px;
+    overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+  }
+  .cp-header .cp-nav::-webkit-scrollbar,
+  .cp-top .cp-nav::-webkit-scrollbar { display: none; }
+  .cp-tab { padding: 6px 11px; font-size: 12px; flex: 0 0 auto; }
+}
 .cp-tab {
   border: 1.5px solid var(--v2-line, #cbd5e1); background: var(--panel, #fff); color: inherit;
   border-radius: 999px; padding: 7px 14px; font-weight: 600; font-size: 13px; cursor: pointer;
@@ -2587,6 +2611,11 @@ body.theme-dark .cp-preset-chip { background: #1e293b; border-color: #334155; }
 .cp-m-hint {
   font-weight: 700;
   color: #047857;
+  /* Izmerjeno na zavihku Mere: "(= 3,50 m)" se je prelomil v dve vrstici,
+     ker je bilo oznako mogoce lomiti sredi stevilke. Vrednost mora ostati
+     v enem kosu - sicer je ne beres kot mero. */
+  white-space: nowrap;
+  display: inline-block;
 }
 body.theme-dark .cp-m-hint { color: #34d399; }
 .cp-consent-box {
@@ -3255,6 +3284,25 @@ body.theme-dark .cp-body--work .cp-stepper-btn.active { color: #fcd34d; border-b
 .cp-stepper-btn{display:flex;align-items:flex-start;gap:8px;padding:10px 10px;border:1px solid var(--v2-line,#e2e8f0);background:#fff;border-radius:12px;cursor:pointer;text-align:left;min-width:0}
 .cp-stepper-btn:hover{border-color:#93c5fd;background:#f8fbff}
 .cp-stepper-btn.active{border-color:#2563eb;background:#eff6ff;box-shadow:0 0 0 2px rgba(37,99,235,.08)}
+
+/* TELEFON (390 px): vsi stirje zavihki morajo biti VIDNI brez drsenja.
+   Izmerjeno: cetrti zavihek je segal do 477 px (87 px cez zaslon), ker so
+   bile oznake predolge in flex:0 0 auto ni dovolil krčenja. Tu enakomerno
+   razdelimo sirino in skrajsamo oznake. Pravilo je NAMENOMA za zgoraj
+   navedenimi pravili - enaka specificnost, zato mora priti pozneje. */
+@media (max-width: 720px) {
+  .cp-body--work .cp-stepper { overflow-x: visible; gap: 0; }
+  .cp-body--work .cp-stepper-btn {
+    flex: 1 1 0; min-width: 0; padding: 8px 2px 9px; gap: 4px;
+    justify-content: center; white-space: normal;
+  }
+  .cp-body--work .cp-stepper-meta { min-width: 0; text-align: center; }
+  .cp-body--work .cp-stepper-meta b {
+    font-size: 11px; display: block; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+  }
+  .cp-body--work .cp-stepper-num { flex: 0 0 20px; width: 20px; height: 20px; font-size: 10px; }
+}
 .cp-stepper-btn.done{border-color:#86efac;background:#f0fdf4}
 .cp-stepper-num{flex:0 0 24px;width:24px;height:24px;border-radius:999px;background:#e2e8f0;color:#334155;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
 .cp-stepper-btn.active .cp-stepper-num{background:#2563eb;color:#fff}

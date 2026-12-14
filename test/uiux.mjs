@@ -1835,8 +1835,13 @@ console.log('REGRESIJA: izris portala za stranke');
     // Kartice konstrukcij: dokler prva nima mer, ostane odprta, druga je skrčena.
     const cards = host.querySelectorAll('.cp-construction-card');
     ok(cards.length === 2, 'združeno: korak 3 prikaže dve kartici konstrukcij (' + cards.length + ')');
+    // SPREMEMBA (privzete mere): prva konstrukcija ima ob odprtju ze predlagane
+    // mere (terasa 6,0 x 3,6), zato se ob vklopu druge odpre druga - stranka
+    // zacne takoj, brez praznih polj. Pravilo "prva ostane odprta" velja le,
+    // ko prva mer SE NIMA - to preverimo loceno spodaj.
     const primaryOpen = !!host.querySelector('#cp-len') && !host.querySelector('#cp-second-len');
-    ok(primaryOpen, 'združeno: prva konstrukcija ostane odprta, dokler nima vnesenih mer');
+    ok(!primaryOpen && !!host.querySelector('#cp-second-len'),
+      'združeno: prva ima privzete mere, zato se ob vklopu odpre druga (brez praznih polj)');
     // vnesi mere prve
     const l1 = host.querySelector('#cp-len');
     const w1 = host.querySelector('#cp-dim2');
@@ -2002,7 +2007,10 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   ok(/scrollbar-width: none/.test(appCss) && /scroll-snap-type: x/.test(appCss),
     'glava: drsenje je gladko in brez vidnega drsnika');
   // <button> ne podeduje pisave/višine vrstice -> "? Pomoč" je bil 2 px nižje in Arial.
-  const cpTabRule = (appCss.match(/\.cp-tab \{[\s\S]*?\}/) || [''])[0];
+  // POZOR: na telefonu obstaja lastno pravilo .cp-tab (6px/12px, flex: 0 0 auto),
+  // zato prvo ujemanje ni osnovno pravilo. Iscemo pravilo, ki nosi font-family
+  // (osnovno), ne glede na vrstni red v datoteki.
+  const cpTabRule = (appCss.match(/\.cp-tab \{[^{}]*font-family: inherit[^{}]*\}/) || [''])[0];
   ok(/font-family: inherit/.test(cpTabRule),
     'glava: .cp-tab podeduje pisavo (gumb "? Pomoč" ni več Arial)');
   ok(/line-height: 1\.35/.test(cpTabRule) && /display: inline-flex/.test(cpTabRule),

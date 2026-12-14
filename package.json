@@ -22,7 +22,8 @@
     "test:palice": "node test/palice.mjs",
     "test:spodnja": "node test/spodnja.mjs",
     "test:pogledi": "node test/pogledi.mjs",
-    "test:metodologija": "node test/metodologija.mjs"
+    "test:metodologija": "node test/metodologija.mjs",
+    "test:popravki": "node test/popravki.mjs"
   },
   "devDependencies": {
     "@axe-core/puppeteer": "^4.14.1",
