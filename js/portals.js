@@ -8,6 +8,7 @@
 import { state, newState, hasProjectWork, commit, flushLocalSave, bus, WOODCORE_COLORS, woodcoreColorById, woodcoreColorsForProfile, woodcoreColorAvailable, profileById, importJSON, exportJSON } from './state.js';
 import { dismissWelcomeOverlay } from './welcome.js';
 import { compareStockLengths } from './cutplan.js';
+import { kontroleZaKategorijo, tezaTerase, tezaOgraje, DECK_PRIVZETO } from './portalkontrole.js';
 
 let _studioBridge = {};
 
@@ -4137,6 +4138,96 @@ function cpBuildBom(st, est) {
   return rows;
 }
 
+// TEHNICNE KONTROLE (korak 2)
+//
+// Stranka prej ni videla nobene kontrole - sele svetovalec je opazil, da je
+// razpon letev prevelik ali da je ograja previsoka za izbrani sistem. Zdaj
+// so kontrole vidne takoj, z izmerjeno vrednostjo in priporoceno mejo.
+// Meje so v js/portalkontrole.js, prepisane iz generatorjev (norme, wpcfence).
+// Generator terase potrebujemo za tezo in za stevilke v 3D. Ker je modul
+// velik, ga ne uvažamo na zacetku; ko je enkrat nalozan, ga obdrzimo.
+// Kljuc je sestavljen iz mer, da se ob spremembi mere preracuna.
+let _cpDeckGenMod = null;
+let _cpDeckGenZadnji = { kljuc: '', gen: null };
+function _cpDeckGen(st) {
+  // Sinhroni klic ni mogoc (import je async), zato vrnemo zadnji izracun,
+  // ce se mere niso spremenile. Prvi klic samo sprozi nalaganje in vrne null;
+  // ob naslednji prekreslitvi je vrednost ze na voljo.
+  const kljuc = [st.lengthMm, st.widthOrHeightMm, st.profileId, st.wpcColor].join('|');
+  if (_cpDeckGenZadnji.kljuc === kljuc && _cpDeckGenZadnji.gen) return _cpDeckGenZadnji.gen;
+  void (async () => {
+    try {
+      if (!_cpDeckGenMod) _cpDeckGenMod = await import('./deck.js');
+      const g = _cpDeckGenMod.deckGeometry({
+        name: 'Kontrole', mode: 'rect',
+        length: Math.max(1000, +st.lengthMm || 6000),
+        width: Math.max(800, +st.widthOrHeightMm || 3600),
+        boardProfile: st.profileId || 'wc-klasik-4000',
+        wpcColor: st.wpcColor || 'amazon-wood',
+        gap: 5, stock: (profileById(st.profileId) || {}).stock || 4000,
+        height: 150, heightMax: 150, fascia: true, slopePct: 1.5, wallGap: 10,
+      });
+      _cpDeckGenZadnji = { kljuc, gen: g };
+      if (g) renderCustomerPortal();
+    } catch (e) { /* tiho */ }
+  })();
+  return _cpDeckGenZadnji.gen && _cpDeckGenZadnji.kljuc === kljuc ? _cpDeckGenZadnji.gen : null;
+}
+function _cpDeckGenCache() { return null; }
+
+function cpKontroleHTML(st, catId) {
+  const dimsOk = cpDimsComplete(st);
+  if (!dimsOk) {
+    return `<div class="cp-checks" id="cp-checks">
+      <div class="cp-checks-head"><b>Tehnične kontrole</b><span class="cp-checks-badge">po vnosu mer</span></div>
+      <p class="cp-checks-hint">Ko vpišete mere, tu preverimo razpon, reže, višine in težo — z izmerjeno vrednostjo in priporočeno mejo.</p>
+    </div>`;
+  }
+  let izracun = {};
+  let teza = { kg: 0 };
+  try {
+    if (catId === 'deck') {
+      izracun = { ...DECK_PRIVZETO };
+      // Tezo vzamemo iz GENERATORJA, ne iz lastne formule. Prej je bila tu
+      // druga formula in je dala 744 kg, generator pa 769 - dve stevilki za
+      // isti objekt. Generator se uvozi dinamicno (velik modul, ne sme v
+      // zacetni svezenj) in ima sinhrono obliko, ker je bil ze nalozan za 3D.
+      try {
+        const g = _cpDeckGenCache(st) || _cpDeckGen(st);
+        if (g && g.summary) izracun.tezaKg = tezaTerase(g.summary, profileById).kg;
+      } catch (e) { /* brez teze - kontrole ostanejo */ }
+    } else if (isFenceCategory(catId) || catId === 'carport' || catId === 'partition') {
+      const fi = fenceSegmentsInfo(st);
+      izracun = { postSpacingMm: fi.spacing, stebri: fi.totalBays + 1 };
+      teza = tezaOgraje(st, profileById, totalFenceLengthMm(st));
+      izracun.tezaKg = teza.kg;
+    }
+  } catch (e) {
+    izracun = {};
+  }
+  const res = kontroleZaKategorijo(catId, st, izracun);
+  if (!res.kontrole.length) return '';
+  const vseOk = res.opozoril === 0;
+  // Stejemo le opozorila, ki izhajajo iz VNESENIH vrednosti. Privzete
+  // vrednosti ne morejo biti "v redu" ali "slabo" - so le informacija.
+  const izVnosov = res.kontrole.filter((x) => !x.ok && !x.privzeto).length;
+  const vrstice = res.kontrole.map((x) => `<div class="cp-check ${x.ok ? 'ok' : 'warn'}${x.informativno ? ' info' : ''}">
+      <span class="cp-check-ic" aria-hidden="true">${x.ok ? '✓' : '!'}</span>
+      <span class="cp-check-body">
+        <b>${esc(x.oznaka)}: ${esc(x.prikaz != null ? String(x.prikaz) : String(x.vrednost))} ${esc(x.enota)}</b>${x.privzeto ? ' <span class="cp-check-def" title="Portal te vrednosti ne sprasuje – uporabljena je priporocena vrednost izvajalca">privzeto</span>' : ''}
+        <small>${x.meja.lo !== 0 || x.meja.hi !== Infinity ? `priporočeno ${x.meja.lo}–${x.meja.hi === Infinity ? '∞' : x.meja.hi} ${esc(x.enota)} · ` : ''}${esc(x.opis)}</small>
+      </span>
+    </div>`).join('');
+  return `<div class="cp-checks" id="cp-checks">
+    <div class="cp-checks-head">
+      <b>Tehnične kontrole</b>
+      <span class="cp-checks-badge ${vseOk ? 'ok' : 'warn'}">${vseOk ? 'vse v mejah' : izVnosov + ' za preveriti'}</span>
+    </div>
+    ${vrstice}
+    <p class="cp-checks-hint">Označene <b>privzeto</b> so priporočene vrednosti izvajalca (portal jih ne sprašuje) — končne potrdi Roksal. To so geometrijske kontrole po priporočilih gradbene prakse in <b>niso statični izračun</b>. Nosilnost in pritrditve potrdi pooblaščeni inženir.</p>
+  </div>`;
+}
+
 function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmail}) {
   const steps = cpWizardStepsForCategory(_cpState.category);
   const step = Math.min(4, Math.max(1, Number(_cpState.wizardStep || 1)));
@@ -4213,6 +4304,8 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         {id:'existing', label:'Obstoječa podkonstrukcija', sub:'Obstoječi stebri/podlaga – po ogledu potrdimo ustreznost.'},
       ].map(o => `<button type="button" class="cp-choice-card ${_cpState.mountType===o.id?'active':''}" data-cp-mount="${o.id}" aria-pressed="${_cpState.mountType===o.id?'true':'false'}"><b>${esc(o.label)}</b><small>${esc(o.sub)}</small></button>`).join('')}
     </div>
+
+    ${cpKontroleHTML(_cpState, _cpState.category)}
 
     ${isFence ? `
     <div class="cp-step-label" style="margin-top:14px">Steber (osnova)</div>
