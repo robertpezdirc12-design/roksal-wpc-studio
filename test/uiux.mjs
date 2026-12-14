@@ -2042,10 +2042,11 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   // Naslov ne sme imeti inline font-size, sicer ga media query ne more skrciti.
   ok(!/cp-form-title"[^>]*style="[^"]*font-size/.test(portalsSrc),
     'mobilni: naslov konfiguratorja nima inline font-size (drugace ga CSS ne skrci)');
-  // 3D gumb samo tam, kjer 3D res deluje (ograje).
-  ok(/\$\{previewIsFence \? `<button type="button" class="\$\{_cpState\.previewMode==='3d'\?'active':''\}" data-cp-viewmode="3d">3D<\/button>` : ''\}/.test(portalsSrc),
-    'mobilni: gumb 3D se prikaze samo za ograje (za teraso 3D ni na voljo)');
-  ok(/previewMode === '3d' && !isFenceCategory\(_cpState\.category\)\) \{ _cpState\.previewMode = '2d'; \}/.test(portalsSrc),
+  // 3D gumb tam, kjer 3D res deluje: ograje IN terase (od 2026-12-14 tudi
+  // terase dobijo pravi model iz istega generatorja kot kosovnica).
+  ok(/\$\{\(previewIsFence \|\| previewCat\.id === 'deck'\) \? `<button[^`]{0,140}data-cp-viewmode="3d"/.test(portalsSrc),
+    'mobilni: gumb 3D za ograje in terase (terase dobijo pravi 3D model)');
+  ok(/_cp3dMozna = isFenceCategory\(_cpState\.category\) \|\| _cpState\.category === 'deck'/.test(portalsSrc),
     'mobilni: ob menjavi na kategorijo brez 3D pade pogled varno nazaj na 2D');
 
   // --- (6a-2) Stikalo za drugo konstrukcijo mora biti TAM, KJER SE ODKLOCI ---
@@ -2375,9 +2376,13 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     ok(/data-cp-viewmode="tloris"/.test(portalsSrc) && /data-cp-viewmode="celo"/.test(portalsSrc)
       && /data-cp-viewmode="stran"/.test(portalsSrc),
       'pogledi: tloris, celo in stran so v vmesniku');
-    // 3D samo za ograje (renderCp3D uporablja wpcFenceGeometry) - za terase bi bil laz.
-    ok(/previewIsFence \? `<button[^`]{0,120}data-cp-viewmode="3d"/.test(portalsSrc),
-      'pogledi: 3D samo za ograje (za terase ga ni)');
+    // 3D za ograje IN terase. Za terase se model gradi z deckGeometry - isti
+    // generator kot kosovnica, zato so stevilke (48 desk, 17 letev, 136
+    // podnozij) enake v 2D in 3D.
+    ok(/\(previewIsFence \|\| previewCat\.id === 'deck'\) \? `<button[^`]{0,140}data-cp-viewmode="3d"/.test(portalsSrc),
+      'pogledi: 3D za ograje in terase (terasa ima pravi 3D model)');
+    ok(/st\.category === 'deck'/.test(portalsSrc) && /deckGeometry\(\{/.test(portalsSrc),
+      'pogledi: terasni 3D uporablja deckGeometry (ne lastne geometrije)');
     // Pogledi morajo brati DEJANSKE mere, ne fiksnih stevilk.
     ok(/const L = Math\.max\(300, \+st\.lengthMm/.test(portalsSrc), 'pogledi: dolzina iz vnosa');
     ok(/const W = Math\.max\(300, \+st\.widthOrHeightMm/.test(portalsSrc), 'pogledi: sirina/globina iz vnosa');

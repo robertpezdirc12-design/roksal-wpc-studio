@@ -23,7 +23,8 @@
     "test:spodnja": "node test/spodnja.mjs",
     "test:pogledi": "node test/pogledi.mjs",
     "test:metodologija": "node test/metodologija.mjs",
-    "test:popravki": "node test/popravki.mjs"
+    "test:popravki": "node test/popravki.mjs",
+    "test:terasa3d": "node test/terasa3d.mjs"
   },
   "devDependencies": {
     "@axe-core/puppeteer": "^4.14.1",

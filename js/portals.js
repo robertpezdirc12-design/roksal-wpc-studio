@@ -4673,7 +4673,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <p class="cp-editor-hint">Namig: povleci ročice na predogledu za dolžino/segment. Klik na oznako strani izbere segment. ${_cpState._editorTool === 'gate' ? 'Orodje Vrata je aktivno — klik na polje postavi/premakne vrata.' : 'Za postavitev vrat izberi orodje Vrata, nato klikni polje.'}${segKeys.length > 1 ? ' Izberi stranico za urejanje.' : ''}</p>` : '';
 
   return `
-    <div class="cp-grid ${(step === 2 || step === 3) && isFence && _cpState.editorMode ? 'cp-editor-mode' : ''}">
+    <div class="cp-grid ${(step === 2 || step === 3) && isFence && _cpState.editorMode ? 'cp-editor-mode' : ''} ${_cpState.previewMode === '3d' ? 'cp-grid-3d' : ''}">
       <div class="cp-form-card">
         <h1 class="cp-form-title">Hitri izris konstrukcije WoodCore® — ponudba v 1–2 delovnih dneh</h1>
         <p class="muted" style="margin-top:0">Štirje zavihki: profil, konstrukcija, mere in povpraševanje. Preklapljate lahko kadarkoli — predogled in povzetek se posodabljata sproti. ${isFence ? 'Za ograje lahko nastavite tudi obliko, teren in vrata.' : ''}</p>
@@ -4692,10 +4692,11 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <div class="right" style="gap:8px;flex-wrap:wrap">
             ${(step === 2 || step === 3) && isFence ? `<button type="button" class="btn small ${_cpState.editorMode ? 'primary' : ''}" id="cp-editor-toggle" aria-pressed="${_cpState.editorMode ? 'true' : 'false'}" title="Večji predogled in hitra orodja za mere, vrata, polja, teren in stebre">${_cpState.editorMode ? '🛠 Zapri urejevalnik' : '🛠 Napredni urejevalnik'}</button>` : ''}
             <div class="cp-view-toggle" aria-label="Pogled predogleda">
-              ${/* 3D je samo za ograje: renderCp3D uporablja wpcFenceGeometry.
-                   Za terase bi bil 3D laz - zato gumba tam ne kazemo. */''}
-              ${previewIsFence ? `<button type="button" class="${_cpState.previewMode==='3d'?'active':''}" data-cp-viewmode="3d">3D</button>` : ''}
-              <button type="button" class="${(!previewIsFence || !['3d','celo','stran'].includes(_cpState.previewMode)) && !['celo','stran'].includes(_cpState.previewMode)?'active':''}" data-cp-viewmode="tloris">Tloris</button>
+              ${/* 3D je za ograje IN terase. Za terase se model gradi iz
+                   istega generatorja kot kosovnica (js/deck.js), zato 3D ni
+                   laz - prikaze deske, letve, podnozja in visino nad tlemi. */''}
+              ${(previewIsFence || previewCat.id === 'deck') ? `<button type="button" class="${_cpState.previewMode==='3d'?'active':''}" data-cp-viewmode="3d">3D</button>` : ''}
+              <button type="button" class="${(!(previewIsFence || previewCat.id === 'deck') || !['3d','celo','stran'].includes(_cpState.previewMode)) && !['celo','stran'].includes(_cpState.previewMode)?'active':''}" data-cp-viewmode="tloris">Tloris</button>
               <button type="button" class="${_cpState.previewMode==='celo'?'active':''}" data-cp-viewmode="celo">Čelo</button>
               <button type="button" class="${_cpState.previewMode==='stran'?'active':''}" data-cp-viewmode="stran">Stran</button>
             </div>
@@ -4708,12 +4709,13 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
               <div style="font-size:11px;color:#94a3b8">${_cpState.hasGate ? 'Povleci za vrtenje · kolesce za približanje · vrata: animacija odpiranja' : 'Povleci za vrtenje · kolesce za približanje'}</div>
             </div>
             <div id="cp-3d-wrap" style="position:relative;width:100%;min-height:260px;border-radius:10px;overflow:hidden;background:linear-gradient(180deg,#dbe7f3 0%,#f4f6fa 100%)">
-              <canvas id="cp-3d-canvas" style="display:block;width:100%;height:280px;touch-action:none;cursor:grab"></canvas>
+              <canvas id="cp-3d-canvas" style="display:block;width:100%;touch-action:none;cursor:grab"></canvas>
               <div id="cp-3d-fallback" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;padding:16px;text-align:center;color:#334155;font-size:13px"></div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn small" id="cp-3d-xray" aria-pressed="${_cpState._cp3dXray ? 'true' : 'false'}">${_cpState._cp3dXray ? '● ' : ''}Rentgen</button>
               <button type="button" class="btn small" id="cp-3d-to-2d">← Nazaj na 2D</button>
-              <span style="font-size:11px;color:#94a3b8">Orientacijski 3D prikaz konfiguracije (ne nadomesti tehničnega načrta).</span>
+              <span style="font-size:11px;color:#94a3b8" id="cp-3d-count">Orientacijski 3D prikaz konfiguracije (ne nadomesti tehničnega načrta).</span>
             </div>
             <div style="font-size:12px;color:#94a3b8">Konfiguracija: ${esc(cat.label)} · ${dimsOk ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(+_cpState.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'mere še niso vnešene'} · ${esc(col.name)} · ${esc(cpTerrainLabel(_cpState.terrain))}</div>
           </div>` : `<div class="cp-preview-svg" data-cp-view="${esc(_cpState.previewMode || 'tloris')}">${cpRenderView(previewSt, profileById(previewSt.profileId) || {}, _cpState.previewMode === '3d' ? 'tloris' : _cpState.previewMode)}</div>`}
@@ -4841,6 +4843,47 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           : `<button type="button" class="btn primary" id="cp-submit-inq-mobile" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''}>${_cpState.submitting ? 'Pošiljanje…' : 'Pošlji →'}</button>`)}
     </div>`}`;
 }
+// Krmiljenje 3D pogleda (vrtenje s vleko, priblizevanje s kolescem in s
+// prsti na telefonu). Izdvojeno, ker ga potrebujeta oba modelska pota:
+// ograje (wpcfence) in terase (deck). Prej je bilo krmiljenje zapisano le v
+// poti za ograje - ce bi ga kopirali, bi se oba razsla ob prvi spremembi.
+function _cp3dBindControls(draw, start) {
+  const c = document.getElementById('cp-3d-canvas');
+  if (!c) return;
+  let az = Number.isFinite(start?.az) ? start.az : 35;
+  let elv = Number.isFinite(start?.el) ? start.el : 28;
+  let distMul = Number.isFinite(start?.distMul) ? start.distMul : 1;
+  let dragging = false, lastX = 0, lastY = 0;
+  const clampEl = (v) => Math.max(-12, Math.min(82, v));
+  draw(az, elv, distMul);
+  c.onpointerdown = (ev) => {
+    dragging = true; lastX = ev.clientX; lastY = ev.clientY;
+    c.style.cursor = 'grabbing';
+    try { c.setPointerCapture?.(ev.pointerId); } catch (e) { /* tiho */ }
+  };
+  c.onpointermove = (ev) => {
+    if (!dragging) return;
+    az += (ev.clientX - lastX) * 0.45;
+    elv = clampEl(elv - (ev.clientY - lastY) * 0.3);
+    lastX = ev.clientX; lastY = ev.clientY;
+    _cp3dCam = { az, el: elv, distMul };
+    draw(az, elv, distMul);
+  };
+  const stop = (ev) => {
+    dragging = false; c.style.cursor = 'grab';
+    try { c.releasePointerCapture?.(ev.pointerId); } catch (e) { /* tiho */ }
+  };
+  c.onpointerup = stop;
+  c.onpointerleave = stop;
+  c.onpointercancel = stop;
+  c.onwheel = (ev) => {
+    ev.preventDefault();
+    distMul = Math.max(0.45, Math.min(4.5, distMul + (ev.deltaY > 0 ? 0.12 : -0.12)));
+    _cp3dCam = { az, el: elv, distMul };
+    draw(az, elv, distMul);
+  };
+}
+
 async function renderCp3D() {
   const token = ++_cp3dRenderToken;
   const canvas = document.getElementById('cp-3d-canvas');
@@ -4855,8 +4898,91 @@ async function renderCp3D() {
     if (!canvas2) return;
     const st = _cpState;
     const catIsFence = isFenceCategory(st.category);
+
+    // ---- TERASE: pravi 3D model s podkonstrukcijo ----
+    //
+    // Prej je bil 3D na voljo samo za ograje, zato je stranka pri terasi
+    // videla le 2D tloris/celo/stran - in ni mogla presoditi, kako bo terasa
+    // RES stala (podnozja, letve, zakljucna letev, visina nad tlemi).
+    // Zdaj uporabimo isti generator kot Studio (js/deck.js), zato so stevilke
+    // v 3D enake kosovnici: 48 desk, 17 letev, 136 podnozij pri 6,0 x 3,6 m.
+    if (st.category === 'deck') {
+      const { deckGeometry } = await import('./deck.js');
+      const { renderModel: rM, makeCamera: mCam, modelBBox: mBox } = await import('./model3d.js');
+      if (token !== _cp3dRenderToken) return;
+      const dL = Math.max(1000, +st.lengthMm || 6000);
+      const dW = Math.max(800, +st.widthOrHeightMm || 3600);
+      const profD = profileById(st.profileId) || {};
+      const gen = deckGeometry({
+        name: 'Terasa konfigurator', mode: 'rect',
+        length: dL, width: dW,
+        boardProfile: st.profileId || 'wc-klasik-4000',
+        wpcColor: st.wpcColor || 'amazon-wood',
+        gap: 5,
+        stock: Number(profD.stock) || 4000,
+        // Visina terase nad tlemi: privzeto 150 mm (nastavljiva podnozja),
+        // ce je stranka izbrala teren z naklonom, upostevamo visinsko razliko.
+        height: Math.max(60, Math.min(600, 150 + Math.max(0, +st.terrainDeltaMm || 0))),
+        heightMax: Math.max(60, Math.min(700, 150 + Math.max(0, +st.terrainDeltaMm || 0))),
+        fascia: true,
+        slopePct: 1.5,
+        wallGap: 10,
+      });
+      const dElems = (gen && gen.model) || [];
+      if (!dElems.length) throw new Error('no deck model');
+      // Barva: 3D mora kazati IZBRANI odtenek stranke, ne generične zelene.
+      // model3d MATERIALS pozna le materiale (wpc/alu/les), zato barvo
+      // odtenka vnesemo prek scene.colorOverride za wpc dele.
+      const odtenek = WOODCORE_COLORS.find((c) => c.id === (st.wpcColor || 'amazon-wood')) || {};
+      const hexToRgb = (h) => {
+        const m = /^#?([0-9a-f]{6})$/i.exec(String(h || ''));
+        if (!m) return null;
+        const n = parseInt(m[1], 16);
+        return [n >> 16 & 255, n >> 8 & 255, n & 255];
+      };
+      const wpcRgb = hexToRgb(odtenek.hex) || [125, 155, 118];
+      const dBox = mBox(dElems);
+      const dCenter = { x: (dBox.minx + dBox.maxx) / 2, y: (dBox.miny + dBox.maxy) / 2, z: (dBox.minz + dBox.maxz) / 2 };
+      // Diagonala je premalo: platno je siroko (600+) in nizko (280 px), zato
+      // se terasa odreze po visini. Oddaljenost mora upostevati RAZMERJE platna
+      // in kot gledanja - sicer model vedno sega cez rob.
+      const dDiag = Math.hypot(dBox.w, dBox.h, dBox.maxz - dBox.minz);
+      const dCanvas = document.getElementById('cp-3d-canvas');
+      const dRect = dCanvas ? dCanvas.getBoundingClientRect() : { width: 600, height: 280 };
+      const dAspect = Math.max(0.5, Math.min(4, (dRect.width || 600) / (dRect.height || 280)));
+      // Pri nizkem platnu (aspect > 2) je treba kader odpreti se dodatno.
+      const dBaseDist = Math.max(6000, dDiag * (2.2 + Math.max(0, dAspect - 1.4) * 1.5));
+      const dDraw = (az, elv, distMul) => {
+        const c = document.getElementById('cp-3d-canvas');
+        if (!c) return;
+        const rect2 = c.getBoundingClientRect();
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const cw = Math.max(320, Math.round((rect2.width || 600) * dpr));
+        const ch = Math.max(260, Math.round((rect2.height || 280) * dpr));
+        if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+        const ctx2 = c.getContext('2d');
+        if (!ctx2) return;
+        const cam2 = mCam({ az, el: elv, dist: dBaseDist * distMul, target: dCenter, f: 2200 });
+        ctx2.clearRect(0, 0, cw, ch);
+        rM(ctx2, cw, ch, {
+          elements: dElems, cam: cam2, hidden: new Set(), selected: null, highlight: [], explode: 0,
+          grid: true, sky: ['#dbe7f3', '#f4f6fa'], shadows: false,
+          gridCenter: { x: dCenter.x, y: dCenter.y }, center: dCenter,
+          colorOverride: { wpc: wpcRgb },
+          xrayRoles: _cpState._cp3dXray ? ['board'] : [],
+        });
+      };
+      _cp3dBindControls(dDraw, { az: Number.isFinite(_cp3dCam.az) ? _cp3dCam.az : 38, el: Number.isFinite(_cp3dCam.el) ? _cp3dCam.el : 26, distMul: Number.isFinite(_cp3dCam.distMul) ? _cp3dCam.distMul : 1 });
+      const dSum = gen.summary || {};
+      const dNote = document.getElementById('cp-3d-count');
+      if (dNote) {
+        dNote.textContent = `${dSum.boardPieces || 0} kos desk · ${dSum.joistPieces || 0} letev · ${dSum.pedestalQty || 0} podnozij · ${dSum.joints || 0} stikov`;
+      }
+      return;
+    }
+
     if (!catIsFence) {
-      if (fallback2) { fallback2.style.display = 'flex'; fallback2.textContent = '3D predogled je trenutno na voljo za ograje. Za to kategorijo uporabite 2D predogled ali Studio.'; }
+      if (fallback2) { fallback2.style.display = 'flex'; fallback2.textContent = '3D predogled je trenutno na voljo za terase in ograje. Za to kategorijo uporabite 2D predogled ali Studio.'; }
       canvas2.style.display = 'none';
       return;
     }
@@ -5892,9 +6018,17 @@ function renderCustomerPortal() {
   el('cp-dismiss-resume')?.addEventListener('click', () => { _cpState._resumeDismissed = true; renderCustomerPortal(); });
   host.querySelectorAll('[data-cp-viewmode]').forEach((b) => b.addEventListener('click', () => { _cpState.previewMode = b.dataset.cpViewmode || '2d'; renderCustomerPortal(); }));
   el('cp-3d-to-2d')?.addEventListener('click', () => { _cpState.previewMode = '2d'; renderCustomerPortal(); });
-  // 3D deluje samo za ograje; ce je bil izbran drugje, pademo nazaj na 2D,
-  // da stranka ne obtici na praznem 3D panelu brez gumna za vrnitev.
-  if (_cpState.previewMode === '3d' && !isFenceCategory(_cpState.category)) { _cpState.previewMode = '2d'; }
+  // Rentgen: prozorne deske, da se vidi podkonstrukcija (letve, podnozja).
+  el('cp-3d-xray')?.addEventListener('click', () => {
+    _cpState._cp3dXray = !_cpState._cp3dXray;
+    const g = el('cp-3d-xray');
+    if (g) { g.setAttribute('aria-pressed', _cpState._cp3dXray ? 'true' : 'false'); g.textContent = (_cpState._cp3dXray ? '● ' : '') + 'Rentgen'; }
+    void renderCp3D();
+  });
+  // 3D deluje za ograje IN terase. Za ostale kategorije (fasada, obloga,
+  // nadstresek) pademo nazaj na 2D, da stranka ne obtici na praznem 3D panelu.
+  const _cp3dMozna = isFenceCategory(_cpState.category) || _cpState.category === 'deck';
+  if (_cpState.previewMode === '3d' && !_cp3dMozna) { _cpState.previewMode = '2d'; }
   if (_cpState.previewMode === '3d') { void renderCp3D(); }
   host.querySelectorAll('[data-cp-mount]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.mountType = b.dataset.cpMount; if (_cpState.mountType === 'existing') _cpState.existingPosts = true; saveCustomerDraft(); renderCustomerPortal(); }));
   host.querySelectorAll('[data-cp-posttype]').forEach((b) => b.addEventListener('click', () => { cpUndoPush(); _cpState.postType = b.dataset.cpPosttype; saveCustomerDraft(); renderCustomerPortal(); }));
