@@ -4804,6 +4804,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       <div class="cp-deskbar-meta">
         <span class="cp-deskbar-dot" aria-hidden="true"></span>
         <b>${previewDimsOk ? esc(previewAreaLabel) : 'Mere še niso vnešene'}</b>
+        ${_cpState._merePredlagane ? `<span class="cp-deskbar-flag" title="Mere, ki smo jih predlagali, dokler jih ne potrdite">predlagane mere</span>` : ''}
         <span class="cp-deskbar-sep" aria-hidden="true">·</span>
         <span>${esc(previewCat.label)}</span>
         <span class="cp-deskbar-sep" aria-hidden="true">·</span>
