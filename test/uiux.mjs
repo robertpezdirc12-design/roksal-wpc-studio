@@ -1762,6 +1762,8 @@ console.log('REGRESIJA: izris portala za stranke');
   await sleep(200);
   host.querySelector('[data-cp-step="3"]')?.click();
   await sleep(200);
+  host.querySelector('[data-cp-viewmode="tloris"]')?.click();
+  await sleep(200);
   {
     const lenI = host.querySelector('#cp-len');
     const dimI = host.querySelector('#cp-dim2');
@@ -1949,14 +1951,22 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     'mere: gumb za pomoč je postavljen absolutno in ne porine polja navzdol');
 
   // --- (3) Berljive mere na risbi + enake sličice profilov ---
-  uploadLiveSvgFonts: {
+  // Privzeto je 3D na namizju; za preverjanje 2D risbe preklopimo na 2D.
+  {
+    const to2d = host.querySelector('#cp-3d-to-2d');
+    if (to2d) to2d.click();
+    else host.querySelector('[data-cp-viewmode="tloris"]')?.click();
+  }
+  await sleep(200);
+  {
     const svg = host.querySelector('.cp-preview-svg svg');
     ok(!!svg, 'risba: predogled je izrisan');
-    const sizes = [...svg.querySelectorAll('text')].map((t) => parseFloat(t.getAttribute('font-size') || '0'));
-    const smallest = Math.min(...sizes.filter((n) => n > 0));
+    const sizes = svg ? [...svg.querySelectorAll('text')].map((t) => parseFloat(t.getAttribute('font-size') || '0')) : [];
+    const positive = sizes.filter((n) => n > 0);
+    const smallest = positive.length ? Math.min(...positive) : 0;
     ok(smallest >= 8, 'risba: najmanjša pisava mer je berljiva (' + smallest + ' px, prej 6.2–8)');
-    const foot = [...svg.querySelectorAll('text')].filter((t) => parseFloat(t.getAttribute('font-size') || '0') >= 11);
-    ok(foot.length >= 2, 'risba: glavni meri in opis so povečani (' + foot.length + ' elementov >= 11)');
+    const foot = sizes.filter((n) => n >= 11);
+    ok(foot.length >= 2, 'risba: glavni meri in opis sta povečani (' + foot.length + ' elementov >= 11)');
   }
   ok(/\.cp-prof-thumb\.has-svg \{[^}]*width: 96px; height: 68px/s.test(appCss),
     'profil: SVG sličica je enake velikosti kot fotografija (96×68)');
@@ -2109,7 +2119,7 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   // Prepovedano: trdo zapisan 020 v glavi in na strani stopnic (stopnice resuje Irena).
   ok(!/cp-top-phone[^`]{0,120}38664123020/.test(portalsSrc),
     'telefon: v glavi ni vec trdo zapisanega 064 123 020');
-  ok(/renderStairsInquiryHTML[\s\S]{0,1400}?tel:\+38664123030/.test(portalsSrc),
+  ok(/renderStairsInquiryHTML[\s\S]{0,4000}?tel:\+38664123030/.test(portalsSrc),
     'telefon: stran stopnic napoti na 030 (ograje/fasade)');
   // Vse tri stevilke morajo biti vidne tam, kjer izdelek se ni izbran.
   // Vir: roksal.com/o-nas navaja TRI locene stevilke - terase 020, ograje 030,
@@ -2187,16 +2197,16 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     ok(/\.cp-contact-strip a, \.cp-lp-outlink \{ display: inline-flex/.test(appCss),
       'kontakti: povezava ohrani min-height 24 px (WCAG 2.2 cilj velikosti)');
 
-    // Preload hero slike mora biti pogojen na '/', sicer se na vsaki podstrani
-    // prednaloži ~200 kB slike, ki se ne uporabi.
+    // Hero slika se prioritizira brez inline JS (CSP script-src 'self' v produkciji
+    // blokira inline skripte). Rešitev: fetchpriority="high" neposredno na <img>
+    // (brez pogojnega preload skripta v <head>).
     const htmlSrc = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
     ok(!/<link rel="preload" as="image" href="\/docs\/photos\/hero-sunrose7\.webp"/.test(htmlSrc),
       'preload: hero slika NI več brezpogojno prednaložena v <head>');
-    ok(/location\.pathname/.test(htmlSrc) && /hero-sunrose7/.test(htmlSrc),
-      'preload: hero slika se prednaloži samo prek pogoja na pot');
-    // Ker vsi naslovi strežejo isti index.html, mora pogoj obstajati.
-    ok(/p === '\/' \|\| p === '\/index\.html'/.test(htmlSrc),
-      'preload: pogoj pokriva natanko "/" in "/index.html"');
+    ok(!/<script>[\s\S]*?hero-sunrose7[\s\S]*?<\/script>/.test(htmlSrc),
+      'preload: ni inline JS preload skripta za hero (CSP varno)');
+    ok(/<img[^>]+src="\/docs\/photos\/hero-sunrose7\.webp"[^>]+fetchpriority="high"|<img[^>]+fetchpriority="high"[^>]+src="\/docs\/photos\/hero-sunrose7\.webp"/.test(portalsSrc),
+      'preload: hero <img> ima fetchpriority="high"');
 
     // Prazno stanje na /ponudba: prej je pod poljem za kodo ostal prazen zaslon.
     ok(/cp-quote-empty/.test(portalsSrc), 'ponudba: prazno stanje ima razlago postopka');
@@ -2442,6 +2452,44 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     ok(/href="\/metodologija" class="cp-legal-link">Kako izračunamo/.test(portalsSrc), 'metodologija: povezava v nogi (ni sirota)');
     ok(/\.cp-meth\b/.test(appCss) && /\.cp-meth-formula/.test(appCss), 'metodologija: oblika');
     ok(/@media \(max-width: 640px\)[\s\S]{0,400}\.cp-meth/.test(appCss), 'metodologija: mobilna oblika');
+  }
+
+
+  // --- (15) Terasa L/U: 2D privzeto, števec kosov, CSP, stopnice, privzeti 3D ---
+  console.log('\n15) Terasa L/U + CSP + stopnice + privzeti 3D');
+  {
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    const indexSrc = readFileSync('index.html', 'utf8');
+    const model3dSrc = readFileSync('js/model3d.js', 'utf8');
+    const storeSrc = readFileSync('api/store.js', 'utf8');
+    function ok(c, m) { checks++; if (c) console.log('  ✓ ' + m); else { failed++; console.log('  ✗ ' + m); } }
+
+    // CSP: brez inline JS skripta v index.html (JSON-LD ni JS).
+    const indexNoJsonLd = indexSrc.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/i, '');
+    ok(!/<script\b(?![^>]*\bsrc\b)[^>]*>/.test(indexNoJsonLd), 'index.html: brez inline JS skripta (CSP script-src self)');
+
+    // 2D privzeti pogled za L/U terase
+    ok(/function cpRenderView[\s\S]*?shape === 'L'[\s\S]*?shape === 'U'[\s\S]*?cpViewTlorisTerasaOblika/.test(portalsSrc), 'cpRenderView: privzeti 2D za L/U terase uporablja resnično geometrijo');
+
+    // Cache invalidation / key check
+    ok(/_cpDeckGenZadnji\s*=\s*\{\s*kljuc:\s*''\s*,\s*gen:\s*null\s*\}/.test(portalsSrc), 'deck cache: razveljavitev predpomnilnika ob spremembi oblike/krakov');
+    ok(/_cpDeckGenZadnji\.kljuc\s*===\s*kljuc/.test(portalsSrc), 'ocena desk: šteje le predpomnilnik, ki ustreza trenutnim meram');
+
+    // Deterministic layer sort
+    ok(/ROLE_LAYER/.test(model3dSrc) && /byLayerThenDepth/.test(model3dSrc), 'model3d: deterministično ločevanje slojev (substrate/pedestal/joist/board)');
+    ok(/xrayActive[\s\S]*?byDepth[\s\S]*?byLayerThenDepth/.test(model3dSrc), 'model3d: rentgen ohrani globinsko sortiranje, normalni 3D pa sloje');
+
+    // Desktop default 3D
+    ok(/cpDefaultPreviewMode/.test(portalsSrc) && /window\.innerWidth\s*>=\s*1024/.test(portalsSrc), 'privzeti pogled: na namizju 3D za konstrukcije s podporo 3D');
+
+    // Stairs form
+    ok(/function renderStairsInquiryHTML[\s\S]*?cp-stairs-form[\s\S]*?Pošlji povpraševanje/.test(portalsSrc), 'stopnice: interaktivni obrazec (ne samo mailto)');
+    ok(/cp-stairs-width/.test(portalsSrc) && /cp-stairs-count/.test(portalsSrc) && /cp-stairs-height/.test(portalsSrc), 'stopnice: polja širina, število stopnic, višina');
+    ok(/category:\s*'stairs'/.test(portalsSrc) && /action:\s*'inquiry\.submit'/.test(portalsSrc), 'stopnice: oddaja v isti POV sistem');
+    ok(/stairs:\s*'Zunanje stopnice WoodCore/.test(storeSrc), 'API: kategorija stairs sprejeta v POV sistemu');
+
+    // Grammar fix
+    ok(!/tipične mere za \$\{esc\(cat\.label\.toLowerCase\(\)\)\}/.test(portalsSrc), 'besedilo: brez napačne sklanjatve "za terasa ..." (nevtralni zapis)');
   }
 
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);

@@ -17,7 +17,14 @@ const b = await puppeteer.launch({
 });
 const page = await b.newPage();
 const errs = [];
+const consoleErrs = [];
 page.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
+page.on('console', (msg) => {
+  if (msg.type() !== 'error') return;
+  const text = String(msg.text() || '').slice(0, 220);
+  if (/favicon\.ico/i.test(text) && /404|Failed to load resource/i.test(text)) return;
+  consoleErrs.push(text);
+});
 
 console.log('\n1) Takoj ziv model: privzete mere ob odprtju');
 await page.setViewport({ width: 1440, height: 1000 });
@@ -106,6 +113,9 @@ check(mob.cats === 'block', 'izbira kategorije vidna na telefonu');
 
 console.log('\n6) Brez napak');
 check(errs.length === 0, `brez JS napak (${errs.length})${errs.length ? ': ' + errs[0] : ''}`);
+const csp = consoleErrs.filter((x) => /Content Security Policy|Refused to|CSP/i.test(x));
+check(csp.length === 0, `brez CSP napak (${csp.length})${csp.length ? ': ' + csp[0] : ''}`);
+check(consoleErrs.length === 0, `brez konzolnih napak (${consoleErrs.length})${consoleErrs.length ? ': ' + consoleErrs[0] : ''}`);
 
 await b.close();
 ustavi();

@@ -16,21 +16,8 @@
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="sl_SI">
 <meta name="twitter:card" content="summary_large_image">
-<!-- Hero fotografija se uporablja SAMO na domači strani portala. Ker vsi naslovi
-     (/izris, /izris/terasa, /ponudba …) strežejo ta isti index.html, je moral biti
-     preload pogojen — sicer brskalnik na vsaki podstrani prednaloži ~200 kB slike,
-     ki je nikoli ne uporabi (Chrome: "resource was preloaded but not used"). -->
-<script>
-(function () {
-  var p = location.pathname;
-  if (p === '/' || p === '/index.html') {
-    var l = document.createElement('link');
-    l.rel = 'preload'; l.as = 'image'; l.type = 'image/webp'; l.fetchPriority = 'high';
-    l.href = '/docs/photos/hero-sunrose7.webp';
-    document.head.appendChild(l);
-  }
-})();
-</script>
+<!-- Hero fotografija: prednost nalaganja je nastavljena neposredno na <img> (fetchpriority="high")
+     na domači strani. Inline preload skript je bil odstranjen, ker ga CSP (script-src 'self') blokira. -->
 <link rel="icon" href="/docs/icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/docs/icons/icon-192.png">
 <link rel="stylesheet" href="/css/app.css">

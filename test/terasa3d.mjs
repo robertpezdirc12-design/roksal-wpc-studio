@@ -21,7 +21,14 @@ const b = await puppeteer.launch({
 });
 const page = await b.newPage();
 const errs = [];
+const consoleErrs = [];
 page.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
+page.on('console', (msg) => {
+  if (msg.type() !== 'error') return;
+  const text = String(msg.text() || '').slice(0, 220);
+  if (/favicon\.ico/i.test(text) && /404|Failed to load resource/i.test(text)) return;
+  consoleErrs.push(text);
+});
 
 // steje, koliko pikslov NI ozadje - in koliko jih je na robovih (odrezano)
 const meriPiksle = () => {
@@ -124,7 +131,7 @@ check(!mob.previs, `3D platno se prilega zaslonu (${mob.platno})`);
 check(mob.platnoVisina <= 340, `3D ne zavzame celega zaslona - vidi se tudi obrazec (${mob.platnoVisina} px od ${mob.visinaZaslona})`);
 check(mob.zavihki.length === 4 && mob.zavihki.every((r) => r <= 391), `zavihki znotraj zaslona (${mob.zavihki.join(',')})`);
 
-console.log('\n8) L-oblika terase: povrsina, deske, tloris in 3D');
+console.log('\n8) L-oblika terase: 2D, 3D in številke se ujemajo (6,0×3,6 m, krak 2,4 m = 40 kos)');
 await page.setViewport({ width: 1440, height: 1050 });
 await page.goto(BASE + '/izris/terasa', { waitUntil: 'domcontentloaded', timeout: 90000 });
 await page.waitForSelector('.cp-stepper-btn', { timeout: 90000 });
@@ -133,7 +140,7 @@ await klikniZavihek(page, 'Mere');
 await new Promise((r) => setTimeout(r, 1400));
 await page.evaluate(() => {
   const f = (id, v) => { const e = document.getElementById(id); if (e) { e.value = String(v); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } };
-  f('cp-len', 6000); f('cp-dim2', 4000);
+  f('cp-len', 6000); f('cp-dim2', 3600);
 });
 await new Promise((r) => setTimeout(r, 1400));
 const oblige = await page.evaluate(() => [...document.querySelectorAll('[data-cp-shape]')].map((e) => e.dataset.cpShape));
@@ -147,7 +154,7 @@ const stranicaB = await page.evaluate(() => {
 check(stranicaB.viden, 'polje za krak B se odpre ob izbiri L');
 await page.evaluate(() => {
   const e = document.getElementById('cp-side-b');
-  if (e) { e.value = '2500'; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }
+  if (e) { e.value = '2400'; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }
 });
 await new Promise((r) => setTimeout(r, 2800));
 const l = await page.evaluate(() => ({
@@ -156,16 +163,15 @@ const l = await page.evaluate(() => ({
   barM2: (document.querySelector('.cp-deskbar-meta')?.innerText.match(/([\d,]+) m²/) || [])[1],
   spec: (document.querySelector('.cp-kpis')?.innerText.match(/Sestava sistema\s*(.+)/) || [])[1] || '',
 }));
-// Pravilna povrsina L 6,0 x 4,0 s krakom 2,5 = 18,75 m2, ne 24,0 (polni pravokotnik).
-check(l.kpiM2 === '18,8', `povrsina L-obilke je 18,8 m2, ne polni pravokotnik 24,0 (${l.kpiM2})`);
+check(l.kpiM2 === '17,3', `površina L-oblike je 17,3 m2, ne polni pravokotnik 21,6 (${l.kpiM2})`);
 check(l.barM2 === l.kpiM2, `spodnja vrstica se ujema s KPI (${l.barM2} = ${l.kpiM2})`);
-check(l.kpiKos === '42', `stevilo desk iz generatorja (${l.kpiKos}, prej 52 po nepravilni formuli)`);
+check(l.kpiKos === '40', `številka desk je takoj prava (${l.kpiKos}, pričakovano 40)`);
 check(/L-oblika/.test(l.spec), `sestava pove obliko (${l.spec})`);
 await page.evaluate(() => document.querySelector('[data-cp-viewmode="tloris"]')?.click());
 await new Promise((r) => setTimeout(r, 1500));
 const tl = await page.evaluate(() => {
   const s = document.querySelector('.cp-preview-svg svg');
-  const rects = s ? [...s.querySelectorAll('rect[fill="url(#cpVP)"]')].map((r) => ({ x: +r.getAttribute('x'), w: +r.getAttribute('width') })) : [];
+  const rects = s ? [...s.querySelectorAll('rect[fill="url(#cpVP)\"]')].map((r) => ({ x: +r.getAttribute('x'), w: +r.getAttribute('width') })) : [];
   return { stevilo: rects.length, ozke: rects.filter((r) => r.w < 200).length, tekst: s ? [...s.querySelectorAll('text')].map((t) => t.textContent.trim()).join(' ') : '' };
 });
 check(/L-oblika/.test(tl.tekst), 'tloris oznaci L-obliko');
@@ -173,8 +179,36 @@ check(tl.ozke > 0, `tloris ima zožene vrstice v kraku, ne polnih (${tl.ozke} od
 await page.evaluate(() => document.querySelector('[data-cp-viewmode="3d"]')?.click());
 await new Promise((r) => setTimeout(r, 4800));
 const t3 = await page.evaluate(() => document.getElementById('cp-3d-count')?.textContent || '');
-check(/42 kos desk/.test(t3), `3D uposteva izrez (${t3.slice(0, 40)})`);
-check(/126 podnozij/.test(t3), '3D steje tudi podnozja za obliko');
+check(/40 kos desk/.test(t3), `3D upošteva L-izrez (${t3.slice(0, 50)})`);
+check(/106 podnozij/.test(t3), `3D šteje podnožja za L-obliko (${t3.slice(0, 50)})`);
+
+// Privzeti 2D pogled (mobilni, mode '2d') mora prikazati L, ne pravokotnika.
+await page.setViewport({ width: 390, height: 844 });
+await page.goto(BASE + '/izris/terasa', { waitUntil: 'domcontentloaded', timeout: 90000 });
+await page.waitForSelector('.cp-stepper-btn', { timeout: 90000 });
+await new Promise((r) => setTimeout(r, 2200));
+await klikniZavihek(page, 'Mere');
+await new Promise((r) => setTimeout(r, 1200));
+await page.evaluate(() => {
+  const f = (id, v) => { const e = document.getElementById(id); if (e) { e.value = String(v); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } };
+  f('cp-len', 6000); f('cp-dim2', 3600);
+});
+await new Promise((r) => setTimeout(r, 1200));
+await page.evaluate(() => document.querySelector('[data-cp-shape="L"]')?.click());
+await new Promise((r) => setTimeout(r, 1200));
+await page.evaluate(() => { const e = document.getElementById('cp-side-b'); if (e) { e.value = '2400'; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } });
+await new Promise((r) => setTimeout(r, 2800));
+const d2 = await page.evaluate(() => {
+  const s = document.querySelector('.cp-preview-svg svg');
+  const mode = document.querySelector('.cp-preview-svg')?.dataset?.cpView || '';
+  const rects = s ? [...s.querySelectorAll('rect[fill="url(#cpVP)\"]')].map((r) => ({ x: +r.getAttribute('x'), w: +r.getAttribute('width') })) : [];
+  return { mode, stevilo: rects.length, ozke: rects.filter((r) => r.w < 200).length, tekst: s ? [...s.querySelectorAll('text')].map((t) => t.textContent.trim()).join(' ') : '' };
+});
+check(d2.mode === '2d', `privzeti mobilni pogled je '2d' (${d2.mode})`);
+check(/L-oblika/.test(d2.tekst), `privzeti 2D pogled na mobilnem pokaže L-obliko (${d2.tekst.slice(0, 70)})`);
+check(d2.ozke > 0, `privzeti 2D pogled ima zožene vrstice v kraku (${d2.ozke} od ${d2.stevilo})`);
+const mobKos = await page.evaluate(() => (document.getElementById('cp-kpis')?.innerText.match(/(\d+) kos/) || [])[1] || '');
+check(mobKos === '40', `številka na mobilnem se ujema (${mobKos})`);
 
 console.log('\n9) Rentgen deluje tudi pri ograji');
 await page.setViewport({ width: 1440, height: 1000 });
@@ -269,6 +303,9 @@ console.log('\n11) Letev pod desko (z-visina) in L-oblika s privzetim B');
 
 console.log('\n12) Brez napak');
 check(errs.length === 0, `brez JS napak (${errs.length})${errs.length ? ': ' + errs[0] : ''}`);
+const csp = consoleErrs.filter((x) => /Content Security Policy|Refused to|CSP/i.test(x));
+check(csp.length === 0, `brez CSP napak (${csp.length})${csp.length ? ': ' + csp[0] : ''}`);
+check(consoleErrs.length === 0, `brez konzolnih napak (${consoleErrs.length})${consoleErrs.length ? ': ' + consoleErrs[0] : ''}`);
 
 await b.close();
 ustavi();

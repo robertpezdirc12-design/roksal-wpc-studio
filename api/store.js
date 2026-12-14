@@ -611,6 +611,7 @@ module.exports = async function handler(req, res) {
       soffit: 'WPC napušč / strop',
       facade: 'Prezračevana fasada',
       partition: 'Pregradna stena (notranja/zunanja)',
+      stairs: 'Zunanje stopnice WoodCore®',
     };
     const INQ_FENCE_CATS = new Set(['fence-horiz', 'fence-vert', 'carport', 'partition']);
     const normalizeConstruction = (raw) => {
