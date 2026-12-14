@@ -1465,6 +1465,7 @@ const PUBLIC_SEO = {
   '/izris/fasada': { title: 'Prezračevana WPC fasada WoodCore® | Roksal Kranj', description: 'Načrtujte prezračevano WoodCore® fasado po meri in pošljite povpraševanje za ponudbo Roksal.' },
   '/izris/napusc': { title: 'WPC napušč in strop WoodCore® | Roksal Kranj', description: 'Načrtujte WoodCore® napušč ali strop po meri, izberite odtenek in pošljite povpraševanje.' },
   '/izris/nadstresek': { title: 'WPC zapiranje nadstreška WoodCore® | Roksal Kranj', description: 'Načrtujte WoodCore® steno za nadstrešek po meri in pošljite povpraševanje za osebno ponudbo.' },
+  '/metodologija': { title: 'Kako izračunamo material in razrez | Roksal Kranj', description: 'Javno objavljene formule: kako iz mer izračunamo število desk, spoje, palice in odpadek — z omejitvami, ki jih pošteno povemo.' },
   '/izris/pregrada': { title: 'WPC pregradna stena WoodCore® | Roksal Kranj', description: 'Načrtujte notranjo ali zunanjo WoodCore® pregradno steno po meri.' },
   '/izris/stopnice': { title: 'Zunanje WPC stopnice WoodCore® | Roksal Kranj', description: 'Načrtujte varne zunanje WoodCore® stopnice po meri in pošljite povpraševanje.' },
 };
@@ -3323,6 +3324,7 @@ function renderLegalFooterHTML(includeId = false) {
         <a href="https://www.instagram.com/roksal" target="_blank" rel="noopener" class="cp-legal-link">Instagram</a>
         <a href="https://roksal.com/pravno-obvestilo/" target="_blank" rel="noopener" class="cp-legal-link" data-open-privacy="1">Varstvo podatkov (ZVOP-2)</a>
         <a href="https://roksal.com/splosni-pogoji/" target="_blank" rel="noopener" class="cp-legal-link">Splošni pogoji</a>
+        <a href="/metodologija" class="cp-legal-link">Kako izračunamo</a>
         <a href="/osebje" id="cp-footer-portal" class="cp-staff-footlink" rel="nofollow">Prijava za osebje</a>
       </div>
     </footer>`;
@@ -3931,6 +3933,98 @@ function cpRenderView(st, prof, mode) {
   if (mode === 'stran') return cpViewStran(st, prof);
   if (mode === 'tloris') return cpViewTloris(st, prof);
   return buildLiveWoodCoreSVG(st); // '2d' = obstojeci izris
+}
+
+// JAVNA METODOLOGIJA (FAZA V7)
+//
+// Vzorec: stran /methodology z javno objavljenimi formulami. Prepisujemo
+// PRISTOP (povej, kako racunas, in priznaj omejitve), ne besedila.
+//
+// BISTVO: stran mora obranjati ZAUPANJE, ne prodajati. Zato pove tudi,
+// cesa NE izracunamo (staticna presoja, beton, elektrika) in da izracun
+// ni nadomestilo za projektanta. Ce bi obljubljali vec, kot znamo, bi
+// stranka to odkrila na objektu.
+//
+// Vse stevilke so prepisane iz kode (cutplan.js, estimateCustomerPreview),
+// ne izmisljene - vsaka formula ima svoj vir.
+function renderMetodologijaHTML() {
+  // Naslov nastavimo TUKAJ, ne le v syncPublicSeo: main.js ima "polish"
+  // opazovalec, ki ob spremembi DOM-a prepise document.title, kadar meni,
+  // da portal ni aktiven - in takrat je naslov ze nastavljen, a se prepise.
+  // Ker se ta funkcija klice ob vsakem izrisu, je naslov vedno pravi.
+  if (typeof document !== 'undefined') {
+    document.title = 'Kako izračunamo material in razrez | Roksal Kranj';
+  }
+  const sekcija = (st, naslov, telo) => `<section class="cp-meth-sec"><h2>${st}. ${esc(naslov)}</h2>${telo}</section>`;
+  return `
+  <div class="cp-meth">
+    <a href="/" class="cp-meth-back">← Domov</a>
+    <h1>Kako izračunamo material in razrez</h1>
+    <p class="cp-meth-lead">Tu so objavljene formule, po katerih Roksal izračuna količine za vašo teraso, ograjo ali fasado. Namenoma jih pokažemo: če lahko preverite številke, jim lažje zaupate. Hkrati pošteno povemo, česa izračun <b>ne</b> zajema.</p>
+
+    ${sekcija(1, 'Površina in število vrst', `
+      <p>Površina je preprosto <code>dolžina × širina</code>. Število vrst desk dobimo tako, da globino delimo s širino deske, povečano za fuga, in zaokrožimo <b>navzgor</b> (nikoli ne zaokrožujemo navzdol — manjkajoča deska ustavi delo).</p>
+      <div class="cp-meth-formula">
+        <div><span>Površina</span><code>A = L × W</code></div>
+        <div><span>Število vrst</span><code>vrst = ⌈ W ÷ (širina deske + fuga) ⌉</code></div>
+        <div><span>Fuga</span><code>5 mm</code> (terase in fasade)</div>
+      </div>
+      <p class="cp-meth-example"><b>Primer:</b> terasa 6,00 × 3,60 m, deska 150 mm + 5 mm fuge → <code>3600 ÷ 155 = 23,2</code> → <b>24 vrst</b>. Površina <b>21,6 m²</b>.</p>`)}
+
+    ${sekcija(2, 'Kosi in dolžine palic', `
+      <p>Vsaka vrstа je en kos, dolg kolikor je terasa. Ker so standardne palice krajše od dolgih teras, kos razdelimo na več palic — nastane <b>spoj</b>. Spoj je viden in ga je treba utemeljiti, ne skriti.</p>
+      <div class="cp-meth-formula">
+        <div><span>Kosov</span><code>kosi = vrst × ⌈ L ÷ dolžina palice ⌉</code></div>
+        <div><span>Spojev</span><code>spoji = kosi × (⌈ L ÷ palica ⌉ − 1)</code></div>
+      </div>
+      <div class="cp-meth-warn">
+        <b>Manj odpadka ni vedno bolje.</b> Pri terasi 6,00 × 3,60 m:
+        <table class="cp-meth-table">
+          <thead><tr><th>Palica</th><th>Palic</th><th>Odpad</th><th>Spojev</th></tr></thead>
+          <tbody>
+            <tr><td><b>2,2 m</b></td><td>72</td><td>9,1 %</td><td>48</td></tr>
+            <tr><td><b>4,0 m</b></td><td>48</td><td>25 %</td><td>24</td></tr>
+          </tbody>
+        </table>
+        Krajša palica da manj odpadka, a dvakrat več spojev na vidni površini. Zato v konfiguratorju pokažemo <b>oba podatka</b> in ne le odstotka, ki bi vas napeljal v slabšo rešitev.
+      </div>`)}
+
+    ${sekcija(3, 'Odpad in izkoristek', `
+      <p>Odpad merimo kot delež naročenega materiala, ki ostane nerazrezan. V izračunu upoštevamo tudi <b>rez</b> (debelina lista žage).</p>
+      <div class="cp-meth-formula">
+        <div><span>Odpad</span><code>odpad % = (naročeno − izrezano) ÷ naročeno × 100</code></div>
+        <div><span>Rez</span><code>4 mm</code> na vsak rez</div>
+      </div>
+      <p>Ostanke, ki so daljši od nastavljene meje, shranimo v skladišče ostankov in jih pri naslednjem naročilu uporabimo namesto novih palic. To zniža odpadek in ceno — zato je v razrezu vidno, koliko palic je prišlo iz ostankov.</p>`)}
+
+    ${sekcija(4, 'Stebri, nosilci in pritrdila', `
+      <p>Pri ograjah število stebrov določi razmik polj, pri terasah pa podkonstrukcija.</p>
+      <div class="cp-meth-formula">
+        <div><span>Stebri (ograja)</span><code>stebri = število polj + 1</code></div>
+        <div><span>Razmik polj</span><code>privzeto 1800 mm</code> (nastavljivo)</div>
+        <div><span>Podkonstrukcija</span><code>po meri glede na podlago</code></div>
+      </div>
+      <p>Število stebrov je vedno za eno večje od števila polj — prvi in zadnji steber nosita rob.</p>`)}
+
+    ${sekcija(5, 'Česa izračun NE zajema', `
+      <p>To je najpomembnejši del strani. Naš izračun je <b>količinski predračun</b>, ne statična presoja in ne projekt.</p>
+      <ul class="cp-meth-list">
+        <li><b>Statična nosilnost</b> — ali podkonstrukcija prenese obremenitev, določi pooblaščeni statik glede na podlago in obtežbo.</li>
+        <li><b>Temeljenje</b> — globino in vrsto temeljev določi izvajalec ali statik po ogledu terena.</li>
+        <li><b>Beton, elektrika, vodovod</b> — količine betona in inštalacij niso del izračuna.</li>
+        <li><b>Odvodnjavanje in nagibi</b> — predlagamo jih, potrdi pa izvajalec na objektu.</li>
+        <li><b>Odmiki od meje in soglasja</b> — preveri jih stranka pred naročilom.</li>
+      </ul>
+      <div class="cp-meth-warn">Izračun je <b>orientacijski</b>. Končne količine, razrez in ceno potrdi Roksal po pregledu mer in morebitnem ogledu. Pred izvedbo obvezno preverite mere na objektu — fotografija ali tloris nista podlaga za natančen razrez.</div>`)}
+
+    ${sekcija(6, 'Kdo potrdi številke', `
+      <p>Vsako povpraševanje pregleda človek. Če se naše številke razlikujejo od vaših mer, prejmemo opombo in skupaj ugotovimo, kje je razlika — preden se material naroči.</p>
+      <div class="cp-meth-cta">
+        <a href="/izris" class="btn primary">Izriši konstrukcijo →</a>
+        <a href="/" class="btn">Nazaj domov</a>
+      </div>
+      <p class="cp-meth-foot">Roksal · WoodCore® · Savska Loka 21, 4000 Kranj · Terase <b>064 123 020</b> · Ograje in fasade <b>064 120 969</b></p>`)}
+  </div>`;
 }
 
 function cpStockLengthCompareHTML(st) {
@@ -4661,7 +4755,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <ul class="cp-perks">
           <li>✓ <b>15-letna garancija WoodCore®</b> (lesni kompozit s HDPE vezivom, brez trščic in barvanja)</li>
           <li>✓ Optimalen izkoristek palic <b>4,0 m + 2,2 m</b> (terase) oz. <b>5,8 m</b> z notranjo ALU ojačitvijo (Romb / Kubo)</li>
-          <li>✓ Ogled vzorcev v živo: <b>Savska Loka 21, 4000 Kranj</b> · Terase <b>064 123 020</b> · Ograje/fasade <b>064 123 030</b></li>
+          <li>✓ Ogled vzorcev v živo: <b>Savska Loka 21, 4000 Kranj</b> · Terase <b>064 123 020</b> · Ograje <b>064 123 030</b> · Fasade <b>064 120 969</b></li>
         </ul>
         <div class="cp-reviews" aria-label="Mnenja naročnikov Roksal">
           ${ROKSAL_REVIEWS.map((rv) => ` <blockquote class="cp-review"> <p>»${esc(rv.quote)}«</p> <footer><b>${esc(rv.who)}</b> · <span>${esc(rv.where)}</span></footer> </blockquote> `).join('')}
@@ -4991,7 +5085,7 @@ function renderCustomerPortal() {
       <div class="cp-body ${cpIsWorkTab() ? 'cp-body--work' : ''}">
         ${cpIsWorkTab() ? cpRenderSideRail(cat, gIdent) : ''}
         <div class="cp-work-main">
-        ${_cpState.tab === 'stairs' ? renderStairsInquiryHTML() : _cpState.tab === 'not-found' ? renderUnknownCategoryHTML(_cpState.unknownCategorySlug) : _cpState.tab === 'home' ? renderPromoHomeHTML() : _cpState.tab === 'quote' || _cpState.tab === 'my' ? '' : `
+        ${_cpState.tab === 'metodologija' ? renderMetodologijaHTML() : _cpState.tab === 'stairs' ? renderStairsInquiryHTML() : _cpState.tab === 'not-found' ? renderUnknownCategoryHTML(_cpState.unknownCategorySlug) : _cpState.tab === 'home' ? renderPromoHomeHTML() : _cpState.tab === 'quote' || _cpState.tab === 'my' ? '' : `
             ${renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmail})}
         `}
         ${_cpState.tab === 'quote' ? (() => {
@@ -6566,6 +6660,8 @@ export async function initPortals() {
       } else if (p === '/ponudba' || p.startsWith('/ponudba/')) {
         const subCode = p.startsWith('/ponudba/') ? decodeURIComponent(p.slice('/ponudba/'.length)) : (sp.get('koda') || '');
         enterCustomerPortal(subCode, { tab: 'quote' });
+      } else if (p === '/metodologija') {
+        enterCustomerPortal('', { tab: 'metodologija' });
       } else if (p === '/projekti') {
         enterCustomerPortal('', { tab: 'my' });
       } else {
@@ -6665,6 +6761,13 @@ export async function initPortals() {
       dismissWelcomeOverlay();
       enterCustomerPortal(subCode, { tab: 'quote' });
       if (subCode) setTimeout(() => openQuoteByCodeOrToken(subCode), 60);
+      syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
+      return;
+    }
+    if (cleanPath === '/metodologija') {
+      // Javna stran s formulami (FAZA V7) - brez prijave, namenoma.
+      dismissWelcomeOverlay();
+      enterCustomerPortal('', { tab: 'metodologija' });
       syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
       return;
     }

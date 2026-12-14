@@ -2384,5 +2384,46 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
       'pogledi: osvezevanje med vnosom ohrani pogled');
   }
 
-console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspešnih.`);
+  // --- (14) Javna metodologija /metodologija (FAZA V7) ---
+  console.log('\n14) Metodologija: formule in posteno povedane omejitve');
+  {
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    const appCss = readFileSync('css/app.css', 'utf8');
+    const serverSrc = readFileSync('server.cjs', 'utf8');
+    const vercelJson = readFileSync('vercel.json', 'utf8');
+    function ok(c, m) { checks++; if (c) console.log('  ✓ ' + m); else { failed++; console.log('  ✗ ' + m); } }
+
+    ok(/function renderMetodologijaHTML/.test(portalsSrc), 'metodologija: stran obstaja');
+    ok(/'\/metodologija': \{ title:/.test(portalsSrc), 'metodologija: SEO vpis');
+    // Dosegljiva prek vseh treh poti: zacetno usmerjanje, popstate, izris.
+    ok(/cleanPath === '\/metodologija'/.test(portalsSrc), 'metodologija: zacetno usmerjanje');
+    ok(/p === '\/metodologija'/.test(portalsSrc), 'metodologija: usmerjanje nazaj/naprej');
+    ok(/tab === 'metodologija' \? renderMetodologijaHTML/.test(portalsSrc), 'metodologija: izris zavihka');
+    // Server in Vercel morata poznati pot, sicer je 404.
+    ok(/'\/metodologija'\]/.test(serverSrc), 'metodologija: server pozna pot');
+    ok(/"source": "\/metodologija"/.test(vercelJson) || /\/metodologija/.test(vercelJson), 'metodologija: vercel rewrite');
+    // NI delovni zavihek - brez levega traku.
+    ok(!/\['config', 'stairs', 'quote', 'my', 'metodologija'\]/.test(portalsSrc), 'metodologija: ni delovni zavihek (brez traku)');
+    // Vsebina: formule, ki jih koda res uporablja.
+    ok(/A = L × W/.test(portalsSrc), 'metodologija: formula za povrsino');
+    ok(/vrst = /.test(portalsSrc), 'metodologija: formula za stevilo vrst');
+    ok(/odpad % =/.test(portalsSrc), 'metodologija: formula za odpadek');
+    ok(/stebri = število polj \+ 1/.test(portalsSrc), 'metodologija: formula za stebre');
+    // Postenost - najpomembnejsi del strani.
+    ok(/Česa izračun NE zajema/.test(portalsSrc), 'metodologija: razdelek o omejitvah');
+    ok(/stati[čc]na nosilnost/i.test(portalsSrc), 'metodologija: omejitev - staticna nosilnost');
+    ok(/orientacijski/i.test(portalsSrc), 'metodologija: pove, da je izracun orientacijski');
+    // Primer se mora ujemati z dejanskim izracunom.
+    ok(/24 vrst/.test(portalsSrc) && /21,6 m²/.test(portalsSrc), 'metodologija: primer 6x3,6 m = 24 vrst, 21,6 m2');
+    ok(/\/metodologija/.test(portalsSrc) && /064 120 969/.test(portalsSrc), 'metodologija: telefon fasad');
+    // Fasade imajo SVOJ telefon (064 120 969), ne istega kot ograje.
+    // Zdruzena oznaka 'Ograje/fasade -> 064 123 030' bi bila napacna.
+    ok(!/Ograje\/fasade[^<]{0,40}064 123 030/.test(portalsSrc), 'telefoni: fasade niso pod ograjnim stevilom');
+    ok(/Fasade <b>064 120 969<\/b>/.test(portalsSrc), 'telefoni: fasade imajo svojo stevilko');
+    ok(/href="\/metodologija" class="cp-legal-link">Kako izračunamo/.test(portalsSrc), 'metodologija: povezava v nogi (ni sirota)');
+    ok(/\.cp-meth\b/.test(appCss) && /\.cp-meth-formula/.test(appCss), 'metodologija: oblika');
+    ok(/@media \(max-width: 640px\)[\s\S]{0,400}\.cp-meth/.test(appCss), 'metodologija: mobilna oblika');
+  }
+
+console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);

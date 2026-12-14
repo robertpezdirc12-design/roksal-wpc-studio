@@ -161,7 +161,7 @@ const server = http.createServer(async (req, res) => {
     if (isNoIndexRoute) {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     }
-    const SPA_ROUTES = new Set(['/', '/portal', '/osebje', '/izris', '/salon', '/ponudba', '/projekti']);
+    const SPA_ROUTES = new Set(['/', '/portal', '/osebje', '/izris', '/salon', '/ponudba', '/projekti', '/metodologija']);
     const isPonudbaSubroute = /^\/ponudba\/[A-Za-z0-9_.-]+$/.test(cleanRoute);
     const isIzrisSubroute = /^\/izris\/[A-Za-z0-9_-]+$/.test(cleanRoute);
     const relPath = (SPA_ROUTES.has(cleanRoute) || isPonudbaSubroute || isIzrisSubroute) ? 'index.html' : pathname.replace(/^\/+/, '');

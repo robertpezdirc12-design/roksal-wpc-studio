@@ -3412,6 +3412,45 @@ details.cp-more-actions:not([open]) > :not(summary){display:none !important;}
 /* FAZA V5 - namizna spodnja vrstica s povzetkom. Vzorec: "LIVE 15 m x 1,8 m
    · 9 polj · 10 stebrov" + CTA. Mobilna razlicica ze obstaja; tu je namizna,
    da stranka ves cas vidi, kaj sestavlja, in ima gumb pri roki. */
+/* FAZA V7 - javna metodologija. Namenoma mirna, berljiva stran: to ni
+   prodajna stran, ampak dokaz, da je izracun mogoce preveriti. Zato veliko
+   praznega prostora in ozke vrstice (branje z razumevanjem, ne skeniranje). */
+.cp-meth { max-width: 760px; margin: 0 auto; padding: 28px 20px 92px; }
+.cp-meth-back { font-size: 12.5px; color: var(--cedra); text-decoration: none; }
+.cp-meth-back:hover { text-decoration: underline; }
+.cp-meth h1 { font-size: 27px; line-height: 1.2; margin: 14px 0 10px; color: #2b2620; }
+.cp-meth-lead { font-size: 14.5px; line-height: 1.7; color: #4a453d; margin: 0 0 26px; }
+.cp-meth-sec { margin: 0 0 30px; padding-top: 22px; border-top: 1px solid var(--line); }
+.cp-meth-sec h2 { font-size: 17px; margin: 0 0 10px; color: var(--cedra); }
+.cp-meth-sec p { font-size: 13.5px; line-height: 1.7; color: #4a453d; margin: 0 0 12px; }
+.cp-meth-sec code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;
+  background: #f4efe8; padding: 1.5px 5px; border-radius: 4px; color: #6b4a2b; }
+.cp-meth-formula { display: grid; gap: 7px; margin: 12px 0; padding: 14px 16px;
+  background: #faf7f3; border-left: 3px solid var(--cedra); border-radius: 0 8px 8px 0; }
+.cp-meth-formula > div { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.cp-meth-formula span { font-size: 12px; color: #8a837a; min-width: 120px; }
+.cp-meth-formula code { background: #fff; font-size: 12.5px; }
+.cp-meth-example { background: #f7f4ef; padding: 10px 13px; border-radius: 7px; font-size: 12.5px !important; }
+.cp-meth-warn { background: #fdf7ec; border: 1px solid #f0dfc0; border-radius: 8px;
+  padding: 13px 15px; font-size: 13px; line-height: 1.65; color: #6b5730; margin: 12px 0; }
+.cp-meth-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 9px 0; background: #fff; }
+.cp-meth-table th { text-align: left; font-weight: 600; color: #8a837a; padding: 5px 8px; border-bottom: 1px solid #e8dcc6; }
+.cp-meth-table td { padding: 5px 8px; border-bottom: 1px solid #f0ece6; }
+.cp-meth-table td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.cp-meth-table th:not(:first-child) { text-align: right; }
+.cp-meth-list { margin: 10px 0 12px; padding-left: 20px; }
+.cp-meth-list li { font-size: 13.5px; line-height: 1.7; color: #4a453d; margin-bottom: 7px; }
+.cp-meth-cta { display: flex; gap: 10px; flex-wrap: wrap; margin: 18px 0 14px; }
+.cp-meth-cta .btn { text-decoration: none; }
+.cp-meth-foot { font-size: 12px; color: #8a837a; line-height: 1.7; padding-top: 14px; border-top: 1px solid var(--line); }
+@media (max-width: 640px) {
+  .cp-meth { padding: 20px 15px 84px; }
+  .cp-meth h1 { font-size: 22px; }
+  .cp-meth-lead { font-size: 13.5px; }
+  .cp-meth-sec p, .cp-meth-list li { font-size: 13px; }
+  .cp-meth-formula span { min-width: 100%; }
+}
+
 .cp-deskbar { display: none; }
 @media (min-width: 721px) {
   .cp-deskbar {
