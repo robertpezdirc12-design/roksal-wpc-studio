@@ -112,8 +112,8 @@ console.log('\n6b) Drsnik Stranica C: vrednost ne skoci nazaj ob preklopu pogled
   const prej = await page.evaluate(() => {
     const c = document.getElementById('cp-side-c');
     const r = document.getElementById('cp-side-c-range');
-    if (c) { c.value = '2400'; c.dispatchEvent(new Event('input', { bubbles: true })); }
-    if (r) { r.value = '2400'; r.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (c) { c.value = '2100'; c.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (r) { r.value = '2100'; r.dispatchEvent(new Event('input', { bubbles: true })); }
     return { c: c?.value || '', r: r?.value || '' };
   });
   await new Promise((r) => setTimeout(r, 250));
@@ -132,10 +132,10 @@ console.log('\n6b) Drsnik Stranica C: vrednost ne skoci nazaj ob preklopu pogled
     svg: !!document.querySelector('.cp-preview-svg svg'),
     txt: [...document.querySelectorAll('.cp-preview-svg svg text')].map((t) => t.textContent.trim()).join(' '),
   }));
-  check(prej.c === '2400' && prej.r === '2400', `drsnik C nastavljen na 2400 pred preklopom (${prej.c}/${prej.r})`);
-  check(poCelu.c === '2400', `Stranica C ostane 2400 po preklopu na Celo (${poCelu.c})`);
-  check(poCelu.r === '2400', `drsnik C ostane 2400 po preklopu na Celo (${poCelu.r})`);
-  check(poTlorisu.c === '2400' && poTlorisu.r === '2400', `Stranica C in drsnik ostaneta 2400 po vrnitvi na Tloris (${poTlorisu.c}/${poTlorisu.r})`);
+  check(prej.c === '2100' && prej.r === '2100', `drsnik C nastavljen na 2100 pred preklopom (${prej.c}/${prej.r})`);
+  check(poCelu.c === '2100', `Stranica C ostane 2100 po preklopu na Celo (${poCelu.c})`);
+  check(poCelu.r === '2100', `drsnik C ostane 2100 po preklopu na Celo (${poCelu.r})`);
+  check(poTlorisu.c === '2100' && poTlorisu.r === '2100', `Stranica C in drsnik ostaneta 2100 po vrnitvi na Tloris (${poTlorisu.c}/${poTlorisu.r})`);
   check(poTlorisu.svg && /U-oblika/.test(poTlorisu.txt), 'tloris U-oblika se izrise z novo vrednostjo');
 }
 

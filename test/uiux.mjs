@@ -2521,7 +2521,7 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     ok(/const natancno = cpDeckAreaMm2\(st\) \/ 1e6/.test(portalsSrc), 'površina: estimateCustomerPreview uporablja cpDeckAreaMm2');
     ok(/return cpDeckAreaMm2\(st\) \/ 1e6/.test(portalsSrc), 'površina: cpPovrsinaM2 uporablja cpDeckAreaMm2');
     ok(!/if \(shape === 'U'\) a -= Math\.max\(0, L - C\) \* Math\.max\(0, W - C\)/.test(portalsSrc), 'površina: stara dvojna U-formula odstranjena');
-    ok(/Math\.max\(0, L - B - C\) \* Math\.max\(0, W - B\)/.test(portalsSrc), 'površina: U formula uporablja (L-B-C)*(W-B)');
+    ok(/function cpDeckPolygon\(st\)/.test(portalsSrc) && /const pts = cpDeckPolygon\(st\)/.test(portalsSrc), 'površina: U in 3D uporabljata skupni poligon terasne geometrije');
 
     // Runtime DOM check: U 6,0×3,6 m B=2,4 C=2,4 => 20,2 m² (ne 13,0 m²)
     portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
