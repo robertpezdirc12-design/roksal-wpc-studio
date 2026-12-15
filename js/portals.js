@@ -5463,7 +5463,7 @@ function _cp3dBindPicker(canvas, pickElement, canvasPointToPixels, elements, dra
   if (!canvas) return;
   const ctx = canvas._cpPickCtx || (canvas._cpPickCtx = {});
   const incoming = Array.isArray(elements) ? elements : [];
-  const stable = e => e ? `${e.role}|${e.name}|${Math.round(e.pos?.x || 0)}` : null;
+  const stable = e => e ? `${e.role}|${e.name}|${Math.round(e.pos?.x || 0)}|${Math.round(e.pos?.y || 0)}|${Math.round(e.pos?.z || 0)}` : null;
   const old = ctx.elements || [];
   const previousSelected = old.find(e => e.id === ctx.selected);
   const previousHover = old.find(e => e.id === ctx.hover);
@@ -5482,7 +5482,7 @@ function _cp3dBindPicker(canvas, pickElement, canvasPointToPixels, elements, dra
     if (!element) { tip.textContent = ''; tip.hidden = true; return; }
     const roles = { board:'deska', joist:'letev', pedestal:'podnožje', fascia:'obroba', post:'stebriček ograje', batten:'letev', carrier:'nosilec', anchor:'sidro', substrate:'podlaga', counter:'kontraletva' };
     const role = roles[element.role] || element.role || 'kos';
-    const count = ctx.elements.filter(e => e.role === element.role && e.name === element.name).length;
+    const count = ctx.elements.filter(e => e.role === element.role && Math.round(e.L) === Math.round(element.L) && Math.round(e.W) === Math.round(element.W) && Math.round(e.H) === Math.round(element.H)).length;
     tip.textContent = `${element.name} · ${role} · ${Math.round(element.L)} × ${Math.round(element.W)} × ${Math.round(element.H)} mm · ${count}× v sestavi`;
     tip.hidden = false;
   };
@@ -5501,7 +5501,7 @@ function _cp3dBindPicker(canvas, pickElement, canvasPointToPixels, elements, dra
     if (c.pointer && (ev.buttons & 1) === 0) c.pointer = null;
     if (c.pointer && Math.abs(ev.clientX-c.pointer.x)+Math.abs(ev.clientY-c.pointer.y)>5) return;
     const hit = identify(ev); c.hover = hit?.id || null;
-    c.hoverKey = hit ? `${hit.role}|${hit.name}|${Math.round(hit.pos?.x || 0)}` : null;
+c.hoverKey = hit ? `${hit.role}|${hit.name}|${Math.round(hit.pos?.x || 0)}|${Math.round(hit.pos?.y || 0)}|${Math.round(hit.pos?.z || 0)}` : null;
     canvas.style.cursor = hit ? 'pointer' : 'grab';
     c.updateTooltip?.(hit); c.draw?.();
   });
@@ -5510,14 +5510,14 @@ function _cp3dBindPicker(canvas, pickElement, canvasPointToPixels, elements, dra
     const c=canvas._cpPickCtx;
     if(c?.pointer && Math.abs(ev.clientX-c.pointer.x)+Math.abs(ev.clientY-c.pointer.y)<6) {
       const hit=identify(ev); c.selected=hit?.id||null; c.hover=c.selected;
-      c.selectedKey = c.hoverKey = hit ? `${hit.role}|${hit.name}|${Math.round(hit.pos?.x || 0)}` : null;
+      c.selectedKey = c.hoverKey = hit ? `${hit.role}|${hit.name}|${Math.round(hit.pos?.x || 0)}|${Math.round(hit.pos?.y || 0)}|${Math.round(hit.pos?.z || 0)}` : null;
       c.updateTooltip?.(hit); c.draw?.();
     }
     if(c)c.pointer=null;
   });
   for(const name of ['pointerleave','pointercancel']) canvas.addEventListener(name,()=>{
     const c=canvas._cpPickCtx; if(!c)return;
-    c.pointer=null;c.hover=null;
+    c.pointer=null;c.hover=null;c.hoverKey=null;
     c.updateTooltip?.(c.elements.find(e=>e.id===c.selected)||null);c.draw?.();
   });
   canvas.addEventListener('keydown',ev=>{
@@ -5527,7 +5527,7 @@ function _cp3dBindPicker(canvas, pickElement, canvasPointToPixels, elements, dra
     if(ev.key==='ArrowRight')i=(i+1)%list.length;
     else if(ev.key==='ArrowLeft')i=i<=0?list.length-1:i-1;
     else i=i<0?0:i;
-    const hit=list[i];c.selected=c.hover=hit.id;c.selectedKey=c.hoverKey=`${hit.role}|${hit.name}|${Math.round(hit.pos?.x||0)}`;c.updateTooltip?.(hit);c.draw?.();
+    const hit=list[i];c.selected=c.hover=hit.id;c.selectedKey=c.hoverKey=`${hit.role}|${hit.name}|${Math.round(hit.pos?.x||0)}|${Math.round(hit.pos?.y||0)}|${Math.round(hit.pos?.z||0)}`;c.updateTooltip?.(hit);c.draw?.();
   });
 }
 
@@ -5645,7 +5645,7 @@ async function renderCp3D() {
         const updateTooltip = (element) => {
           if (!tooltip) return;
           const roleName = ({ board:'deska', joist:'letev', pedestal:'podnožje', fascia:'obroba', post:'stebriček ograje' })[element?.role] || element?.role || '';
-          const count = element ? dPickCtx.elements.filter(e => e.role === element.role && e.name === element.name).length : 0;
+          const count = element ? dPickCtx.elements.filter(e => e.role === element.role && Math.round(e.L) === Math.round(element.L) && Math.round(e.W) === Math.round(element.W) && Math.round(e.H) === Math.round(element.H)).length : 0;
           tooltip.textContent = element ? `${element.name} · ${roleName} · ${Math.round(element.L)} × ${Math.round(element.W)} × ${Math.round(element.H)} mm · ${count}× v sestavi` : '';
           tooltip.hidden = !element;
         };
@@ -5882,9 +5882,9 @@ async function renderCp3D() {
       const ctx = c.getContext('2d');
       if (!ctx) return;
       const cam = makeCamera({ az, el: elv, dist: baseDist * distMul, target: center, f: 2200 });
-      const byStable = key => elements.find(e => `${e.role}|${e.name}|${Math.round(e.pos?.x || 0)}` === key);
-      fencePickCtx.selected = byStable(fencePickCtx.selectedKey)?.id || fencePickCtx.selected;
-      fencePickCtx.hover = byStable(fencePickCtx.hoverKey)?.id || fencePickCtx.hover;
+      const byStable = key => elements.find(e => `${e.role}|${e.name}|${Math.round(e.pos?.x || 0)}|${Math.round(e.pos?.y || 0)}|${Math.round(e.pos?.z || 0)}` === key);
+      fencePickCtx.selected = elements.some(e => e.id === fencePickCtx.selected) ? fencePickCtx.selected : (byStable(fencePickCtx.selectedKey)?.id || null);
+      fencePickCtx.hover = elements.some(e => e.id === fencePickCtx.hover) ? fencePickCtx.hover : (byStable(fencePickCtx.hoverKey)?.id || null);
       Object.assign(fencePickCtx, { elements, cam, draw: () => draw(_cp3dCam.az, _cp3dCam.el, _cp3dCam.distMul) });
       ctx.clearRect(0, 0, cw, ch);
       // Rentgen tudi pri ograjah: prozorne deske razkrijejo stebre in letve.
