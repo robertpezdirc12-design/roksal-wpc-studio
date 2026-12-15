@@ -160,6 +160,12 @@ export function explodeVector(e, center) {
 }
 
 // ---- 3D izris (mali programski izrisovalnik na canvas 2D) ----
+export function fitCameraDistance(diagonal, aspect, wideFactor = 2.4, minDistance = 3000, narrowFactor = 4) {
+  const d = Number.isFinite(+diagonal) ? Math.max(0, +diagonal) : 0;
+  const a = Number.isFinite(+aspect) ? +aspect : 1;
+  return Math.max(minDistance, d * (a < 1.2 ? narrowFactor : wideFactor));
+}
+
 export function makeCamera({ az = 35, el = 28, dist = 26000, target = { x: 0, y: 0, z: 0 }, f = 2200 } = {}) {
   return { az, el, dist, target, f };
 }

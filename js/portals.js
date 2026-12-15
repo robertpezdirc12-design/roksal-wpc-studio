@@ -5459,6 +5459,69 @@ function _cp3dBindControls(draw, start) {
   };
 }
 
+function _cp3dBindPicker(canvas, pickElement, canvasPointToPixels, elements, draw) {
+  if (!canvas) return;
+  const ctx = canvas._cpPickCtx || (canvas._cpPickCtx = {});
+  const incoming = Array.isArray(elements) ? elements : [];
+  Object.assign(ctx, {
+    elements: incoming,
+    hover: incoming.some(e => e.id === ctx.hover) ? ctx.hover : null,
+    selected: incoming.some(e => e.id === ctx.selected) ? ctx.selected : null,
+  });
+  const paint = draw || ctx.draw;
+  if (paint) ctx.draw = paint;
+  const tip = document.getElementById('cp-3d-tooltip');
+  ctx.updateTooltip = (element) => {
+    if (!tip) return;
+    if (!element) { tip.textContent = ''; tip.hidden = true; return; }
+    const roles = { board:'deska', joist:'letev', pedestal:'podnožje', fascia:'obroba', post:'stebriček ograje', batten:'letev', carrier:'nosilec', anchor:'sidro', substrate:'podlaga', counter:'kontraletva' };
+    const role = roles[element.role] || element.role || 'kos';
+    const count = ctx.elements.filter(e => e.role === element.role && e.name === element.name).length;
+    tip.textContent = `${element.name} · ${role} · ${Math.round(element.L)} × ${Math.round(element.W)} × ${Math.round(element.H)} mm · ${count}× v sestavi`;
+    tip.hidden = false;
+  };
+  if (canvas.dataset.cpPickBound) return;
+  canvas.dataset.cpPickBound = '1';
+  const identify = (ev) => {
+    const r = canvas.getBoundingClientRect();
+    const c = canvas._cpPickCtx;
+    if (!r.width || !r.height || !c?.cam) return null;
+    const { x, y } = canvasPointToPixels(ev.clientX, ev.clientY, r, canvas.width, canvas.height);
+    return pickElement(c.elements || [], c.cam, canvas.width, canvas.height, x, y);
+  };
+  canvas.addEventListener('pointermove', (ev) => {
+    const c = canvas._cpPickCtx;
+    if (!c) return;
+    if (c.pointer && (ev.buttons & 1) === 0) c.pointer = null;
+    if (c.pointer && Math.abs(ev.clientX-c.pointer.x)+Math.abs(ev.clientY-c.pointer.y)>5) return;
+    const hit = identify(ev); c.hover = hit?.id || null;
+    c.updateTooltip?.(hit); c.draw?.();
+  });
+  canvas.addEventListener('pointerdown', ev => { canvas._cpPickCtx.pointer={x:ev.clientX,y:ev.clientY}; });
+  canvas.addEventListener('pointerup', ev => {
+    const c=canvas._cpPickCtx;
+    if(c?.pointer && Math.abs(ev.clientX-c.pointer.x)+Math.abs(ev.clientY-c.pointer.y)<6) {
+      const hit=identify(ev); c.selected=hit?.id||null; c.hover=c.selected;
+      c.updateTooltip?.(hit); c.draw?.();
+    }
+    if(c)c.pointer=null;
+  });
+  for(const name of ['pointerleave','pointercancel']) canvas.addEventListener(name,()=>{
+    const c=canvas._cpPickCtx; if(!c)return;
+    c.pointer=null;c.hover=null;
+    c.updateTooltip?.(c.elements.find(e=>e.id===c.selected)||null);c.draw?.();
+  });
+  canvas.addEventListener('keydown',ev=>{
+    const c=canvas._cpPickCtx, list=c?.elements||[];
+    if(!list.length||!['ArrowLeft','ArrowRight','Enter'].includes(ev.key))return;
+    ev.preventDefault();let i=list.findIndex(e=>e.id===c.selected);
+    if(ev.key==='ArrowRight')i=(i+1)%list.length;
+    else if(ev.key==='ArrowLeft')i=i<=0?list.length-1:i-1;
+    else i=i<0?0:i;
+    const hit=list[i];c.selected=c.hover=hit.id;c.updateTooltip?.(hit);c.draw?.();
+  });
+}
+
 async function renderCp3D() {
   const token = ++_cp3dRenderToken;
   const canvas = document.getElementById('cp-3d-canvas');
@@ -5466,7 +5529,7 @@ async function renderCp3D() {
   if (!canvas) return;
   try {
     const { wpcFenceGeometry } = await import('./wpcfence.js');
-    const { renderModel, makeCamera, modelBBox } = await import('./model3d.js');
+    const { renderModel, makeCamera, modelBBox, pickElement, canvasPointToPixels, fitCameraDistance } = await import('./model3d.js');
     if (token !== _cp3dRenderToken) return;
     const canvas2 = document.getElementById('cp-3d-canvas');
     const fallback2 = document.getElementById('cp-3d-fallback');
@@ -5540,11 +5603,12 @@ async function renderCp3D() {
       const dRect = dCanvas ? dCanvas.getBoundingClientRect() : { width: 600, height: 280 };
       const dAspect = Math.max(0.5, Math.min(4, (dRect.width || 600) / (dRect.height || 280)));
       // Pri nizkem platnu (aspect > 2) je treba kader odpreti se dodatno.
-      const dBaseDist = Math.max(6000, dDiag * (2.2 + Math.max(0, dAspect - 1.4) * 1.5));
+      const dBaseDist = fitCameraDistance(dDiag, dAspect, 2.2 + Math.max(0, dAspect - 1.4) * 1.5, 6000, 4.0);
       const hitCanvas = document.getElementById('cp-3d-canvas');
       const dPickCtx = hitCanvas ? (hitCanvas._cpPickCtx || (hitCanvas._cpPickCtx = {})) : {};
       Object.assign(dPickCtx, { elements: dElems, hover: dElems.some(e => e.id === dPickCtx.hover) ? dPickCtx.hover : null, selected: dElems.some(e => e.id === dPickCtx.selected) ? dPickCtx.selected : null, pointer: null, cameraState: _cp3dCam });
       const dDraw = (az, elv, distMul) => {
+        _cp3dCam = { az, el: elv, distMul };
         const c = document.getElementById('cp-3d-canvas');
         if (!c) return;
         const rect2 = c.getBoundingClientRect();
@@ -5572,7 +5636,8 @@ async function renderCp3D() {
         const updateTooltip = (element) => {
           if (!tooltip) return;
           const roleName = ({ board:'deska', joist:'letev', pedestal:'podnožje', fascia:'obroba', post:'stebriček ograje' })[element?.role] || element?.role || '';
-          tooltip.textContent = element ? `${element.name} · ${roleName} · ${Math.round(element.L)} × ${Math.round(element.W)} × ${Math.round(element.H)} mm` : '';
+          const count = element ? dPickCtx.elements.filter(e => e.role === element.role && e.name === element.name).length : 0;
+          tooltip.textContent = element ? `${element.name} · ${roleName} · ${Math.round(element.L)} × ${Math.round(element.W)} × ${Math.round(element.H)} mm · ${count}× v sestavi` : '';
           tooltip.hidden = !element;
         };
         dPickCtx.updateTooltip = updateTooltip;
@@ -5670,8 +5735,10 @@ async function renderCp3D() {
       // Fasada je PLOSKOVNA (6,0 x 2,8 m) in pri kotu 12° se odpre po celi
       // sirini - 2,2x diagonala je premalo, model sega cez rob. 3,4x + rezerva
       // za razmerje platna da celo fasado v kader.
-      const fBaseDist = Math.max(6000, fDiag * (3.4 + Math.max(0, fAspect - 1.4) * 1.6));
+      const fBaseDist = fitCameraDistance(fDiag, fAspect, 3.4 + Math.max(0, fAspect - 1.4) * 1.6, 6000, 4.5);
+      const fPickCtx = fCanvas ? (fCanvas._cpPickCtx || (fCanvas._cpPickCtx = {})) : {};
       const fDraw = (az, elv, distMul) => {
+        _cp3dCam = { az, el: elv, distMul };
         const c = document.getElementById('cp-3d-canvas');
         if (!c) return;
         const rect3 = c.getBoundingClientRect();
@@ -5682,9 +5749,10 @@ async function renderCp3D() {
         const ctx3 = c.getContext('2d');
         if (!ctx3) return;
         const cam3 = mCam2({ az, el: elv, dist: fBaseDist * distMul, target: fCenter, f: 2200 });
+        Object.assign(fPickCtx, { elements: fElems, cam: cam3, draw: () => fDraw(_cp3dCam.az, _cp3dCam.el, _cp3dCam.distMul) });
         ctx3.clearRect(0, 0, cw, ch);
         rM2(ctx3, cw, ch, {
-          elements: fElems, cam: cam3, hidden: new Set(), selected: null, highlight: [], explode: 0,
+          elements: fPickCtx.elements, cam: cam3, hidden: new Set(), selected: fPickCtx.selected, hover: fPickCtx.hover, highlight: [], explode: 0,
           grid: true, sky: ['#dbe7f3', '#f4f6fa'], shadows: false,
           gridCenter: { x: fCenter.x, y: fCenter.y }, center: fCenter,
           colorOverride: { wpc: fRgb },
@@ -5692,6 +5760,7 @@ async function renderCp3D() {
           xrayRoles: _cpState._cp3dXray ? ['board'] : [],
         });
       };
+      _cp3dBindPicker(fCanvas, pickElement, canvasPointToPixels, fElems, () => fDraw(_cp3dCam.az, _cp3dCam.el, _cp3dCam.distMul));
       _cp3dBindControls(fDraw, { az: Number.isFinite(_cp3dCam.az) ? _cp3dCam.az : 30, el: Number.isFinite(_cp3dCam.el) ? _cp3dCam.el : 12, distMul: Number.isFinite(_cp3dCam.distMul) ? _cp3dCam.distMul : 1 });
       const fS = fGen.summary || {};
       const fNote = document.getElementById('cp-3d-count');
@@ -5785,9 +5854,14 @@ async function renderCp3D() {
     const minx = box?.minx ?? 0, maxx = box?.maxx ?? L, miny = box?.miny ?? 0, maxy = box?.maxy ?? 200, minz = box?.minz ?? 0, maxz = box?.maxz ?? W;
     const center = { x: (minx + maxx) / 2, y: (miny + maxy) / 2, z: (minz + maxz) / 2 };
     const size = Math.max(maxx - minx, maxy - miny, maxz - minz, 1000);
-    const baseDist = Math.max(3000, Math.hypot((box?.w ?? (maxx-minx)), (box?.h ?? (maxy-miny)), (maxz - minz)) * 2.4);
+    const fenceDiag = Math.hypot((box?.w ?? (maxx-minx)), (box?.h ?? (maxy-miny)), (maxz - minz));
+    const fenceRect = canvas2.getBoundingClientRect();
+    const fenceAspect = Math.max(0.5, Math.min(4, (fenceRect.width || 600) / (fenceRect.height || 280)));
+    const baseDist = fitCameraDistance(fenceDiag, fenceAspect, 2.4, 3000, 4.2);
+    const fencePickCtx = canvas2._cpPickCtx || (canvas2._cpPickCtx = {});
 
     const draw = (az, elv, distMul) => {
+      _cp3dCam = { az, el: elv, distMul };
       const c = document.getElementById('cp-3d-canvas');
       if (!c) return;
       const rect = c.getBoundingClientRect();
@@ -5798,18 +5872,20 @@ async function renderCp3D() {
       const ctx = c.getContext('2d');
       if (!ctx) return;
       const cam = makeCamera({ az, el: elv, dist: baseDist * distMul, target: center, f: 2200 });
+      Object.assign(fencePickCtx, { elements, cam, draw: () => draw(az, elv, distMul) });
       ctx.clearRect(0, 0, cw, ch);
       // Rentgen tudi pri ograjah: prozorne deske razkrijejo stebre in letve.
       // Pri terasi je to nujno (podkonstrukcija je pod deskami), pri ograji pa
       // pomaga videti, ali je steber res tam, kjer stranka misli.
       const xrayF = _cpState._cp3dXray ? ['board'] : [];
-      renderModel(ctx, cw, ch, { elements, cam, hidden: new Set(), selected: null, highlight: [], explode: 0, grid: true, sky: ['#dbe7f3', '#f4f6fa'], shadows: false, gridCenter: { x: center.x, y: center.y }, center, xrayRoles: xrayF });
+      renderModel(ctx, cw, ch, { elements: fencePickCtx.elements, cam, hidden: new Set(), selected: fencePickCtx.selected, hover: fencePickCtx.hover, highlight: [], explode: 0, grid: true, sky: ['#dbe7f3', '#f4f6fa'], shadows: false, gridCenter: { x: center.x, y: center.y }, center, xrayRoles: xrayF });
     };
 
     const az0 = Number.isFinite(_cp3dCam.az) ? _cp3dCam.az : 35;
     const el0 = Number.isFinite(_cp3dCam.el) ? _cp3dCam.el : 28;
     const dm0 = Number.isFinite(_cp3dCam.distMul) ? _cp3dCam.distMul : 1.0;
     let az = az0, elv = el0, distMul = dm0;
+    _cp3dBindPicker(canvas2, pickElement, canvasPointToPixels, elements, () => draw(az, elv, distMul));
     draw(az, elv, distMul);
     // B2 fine: subtle gate-leaf opening animation (shows 3D leaf geometry)
     if (gatesBase.length > 0) {
