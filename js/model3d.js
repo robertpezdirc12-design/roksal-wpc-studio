@@ -359,21 +359,64 @@ function faceNormal(pts) {
   return { x: n.x / l, y: n.y / l, z: n.z / l };
 }
 
-// izbira elementa s klikom (projekcija ovojnice)
-export function pickElement(elements, cam, w, h, mx, my, hidden = new Set()) {
+// Mapiranje koordinat CSS-piksla v dejanske ločljivosti platna (tudi DPR/Retina).
+export function canvasPointToPixels(clientX, clientY, rect, width, height) {
+  const r = rect || { left: 0, top: 0, width, height };
+  return {
+    x: (clientX - r.left) * width / (r.width || width || 1),
+    y: (clientY - r.top) * height / (r.height || height || 1),
+  };
+}
+
+function convexHull2D(points) {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (sorted.length <= 2) return sorted;
+  const cross = (o, a, b) => (a.x-o.x)*(b.y-o.y) - (a.y-o.y)*(b.x-o.x);
+  const lower = [], upper = [];
+  for (const p of sorted) {
+    while (lower.length >= 2 && cross(lower.at(-2), lower.at(-1), p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  for (const p of [...sorted].reverse()) {
+    while (upper.length >= 2 && cross(upper.at(-2), upper.at(-1), p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop(); upper.pop();
+  return lower.concat(upper);
+}
+function distanceToSegment(px, py, a, b) {
+  const dx=b.x-a.x, dy=b.y-a.y, d2=dx*dx+dy*dy;
+  const t=d2 ? Math.max(0,Math.min(1,((px-a.x)*dx+(py-a.y)*dy)/d2)) : 0;
+  return Math.hypot(px-(a.x+t*dx),py-(a.y+t*dy));
+}
+function pointInConvexHull(x, y, hull, tolerance = 4) {
+  if (!hull.length) return false;
+  if (hull.length === 1) return Math.hypot(x-hull[0].x,y-hull[0].y) <= tolerance;
+  if (hull.length === 2) return distanceToSegment(x,y,hull[0],hull[1]) <= tolerance;
+  let inside = true;
+  for (let i=0;i<hull.length;i++) {
+    const a=hull[i], b=hull[(i+1)%hull.length];
+    const cross=(b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x);
+    if (cross < 0) inside = false;
+    if (distanceToSegment(x,y,a,b) <= tolerance) return true;
+  }
+  return inside;
+}
+
+// izbira elementa: samo projicirana geometrija (z minimalnim 4px hit area), ne središčni krog.
+export function pickElement(elements, cam, w, h, mx, my, hidden = new Set(), explode = 0, center = null) {
   const project = projector(cam, w, h);
   let best = null;
+  const explodeCenter = center || { x: 0, y: 0, z: 0 };
   for (const e of elements) {
     if (hidden.has(e.id)) continue;
-    const pts = boxCorners(e).map(project);
-    const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-    const rad = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2;
-    const d = Math.hypot(mx - cx, my - cy);
-    if (d <= Math.max(rad, 12)) {
-      const depth = pts.reduce((s, p) => s + p.depth, 0) / pts.length;
-      if (!best || depth > best.depth) best = { e, depth };
-    }
+    const ex = explode ? explodeVector(e, explodeCenter) : { x: 0, y: 0, z: 0 };
+    const pos = { x: e.pos.x + ex.x * explode, y: e.pos.y + ex.y * explode, z: e.pos.z + ex.z * explode };
+    const projected = boxCorners({ ...e, pos }).map(project);
+    const hull = convexHull2D(projected);
+    if (!pointInConvexHull(mx, my, hull, 4)) continue;
+    const depth = projected.reduce((s, p) => s + p.depth, 0) / projected.length;
+    if (!best || depth > best.depth) best = { e, depth };
   }
   return best ? best.e : null;
 }
@@ -582,7 +625,9 @@ export function initModel3D() {
   canvas.addEventListener('pointerup', (ev) => {
     const r = canvas.getBoundingClientRect();
     if (ui.drag && ui.drag.click) {
-      const el = pickElement(visibleElements(), ui.cam, canvas.clientWidth, canvas.clientHeight, ui.drag.click.x, ui.drag.click.y, ui.hidden);
+      const els = visibleElements();
+      const el = pickElement(els, ui.cam, canvas.clientWidth, canvas.clientHeight, ui.drag.click.x, ui.drag.click.y, ui.hidden,
+        ui.explode / 100 * Math.max(1500, ui.cam.dist * 0.13), els.length ? modelCenter(els) : { x: 0, y: 0, z: 0 });
       if (ui.measureMode) {
         handleMeasureClick(el);
       } else {
@@ -922,7 +967,9 @@ export function getSelectedElement() { return allModelElements().find(x => x.id 
 export function pickAt3D(mx, my) {
   const canvas = typeof document !== 'undefined' ? document.getElementById('m3-canvas') : null;
   if (!canvas) return null;
-  return pickElement(visibleElements(), ui.cam, canvas.clientWidth, canvas.clientHeight, mx, my, ui.hidden);
+  const els = visibleElements();
+  return pickElement(els, ui.cam, canvas.clientWidth, canvas.clientHeight, mx, my, ui.hidden,
+    ui.explode / 100 * Math.max(1500, ui.cam.dist * 0.13), els.length ? modelCenter(els) : { x: 0, y: 0, z: 0 });
 }
 
 function selectElement(id) {

@@ -204,17 +204,28 @@ export function deckGeometry(o) {
   const dDrain = { name: 'Detajl odvodnjavanja', entities: [], dims: [] };
 
   const model = []; // 3D model – isti podatki kot risbe
+  // Predznačena ploščina določi, na kateri strani roba leži zunanja normala.
+  const signedArea = poly.reduce((sum, p, i) => {
+    const q = poly[(i + 1) % poly.length];
+    return sum + p.x * q.y - q.x * p.y;
+  }, 0) / 2;
+  const outwardSign = signedArea >= 0 ? 1 : -1;
   // obod
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i], b = poly[(i + 1) % poly.length];
     plan.entities.push(L(a, b, 'l-objekt', null, 'outline', genKey));
     if (fascia) {
+      const edgeLen = dist(a, b);
+      if (edgeLen <= 1e-3) continue;
       plan.entities.push(L(a, b, 'l-letve', fasciaComp.id, 'fascia', genKey));
       const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+      // Zunaj oboda (13.5 mm: polovica širine + 1 mm), z 1 mm odmika
+      // na obeh koncih in 0.5 mm višinskega odmika, da STEP ne zlepi
+      // fasade z deskami/letvami/sosednjo fasado v isto telo.
       model.push(elBox({
-        genKey, compId: fasciaComp.id, name: `Zaključna letev ${round(dist(a, b))} mm`, profileId: 'wpc-konec-21x140',
-        profile: `10×60×${round(dist(a, b))}`, L: dist(a, b), W: 25, H: 60,
-        pos: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: -55 },
+        genKey, compId: fasciaComp.id, name: `Zaključna letev ${round(Math.max(1, edgeLen - 2))} mm`, profileId: 'wpc-konec-21x140',
+        profile: `10×60×${round(Math.max(1, edgeLen - 2))}`, L: Math.max(1, edgeLen - 2), W: 25, H: 60,
+        pos: { x: (a.x + b.x) / 2 + outwardSign * (b.y - a.y) / edgeLen * 13.5, y: (a.y + b.y) / 2 - outwardSign * (b.x - a.x) / edgeLen * 13.5, z: -9.5 },
         rot: { z: ang }, fixing: 'vijak 4,2×50 skozi letve v podkonstrukcijo', role: 'fascia',
       }));
     }
