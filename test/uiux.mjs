@@ -1670,6 +1670,10 @@ console.log('REGRESIJA: izris portala za stranke');
   ok(!!grid && grid.children.length === 2 && grid.children[0].classList.contains('cp-form-card') && grid.children[1].classList.contains('cp-preview-card'),
     'config: .cp-grid ima točno obrazec + predogled v pravilnem vrstnem redu');
   ok(!!host.querySelector('.cp-stepper'), 'config: wizard stepper je prisoten');
+  const guideStep1 = host.querySelector('.cp-step-guide');
+  ok(!!guideStep1 && /Korak 1 od 4/.test(guideStep1.textContent) && /Profil in barva/.test(guideStep1.textContent)
+    && /Sledi:/.test(guideStep1.textContent) && /Konstrukcija/.test(guideStep1.textContent),
+    'vodič: korak 1 pove, kje je stranka in kaj sledi');
   ok(host.querySelectorAll('.cp-prof-card').length >= 2, 'config: kartice WoodCore profila so izrisane');
   ok(host.querySelectorAll('.cp-swatch-tile').length >= 3, 'config: barvni odtenki so izrisani');
   ok(host.querySelectorAll('[data-cp-surface]').length >= 2, 'config: izbirnik površine deske (terase) je viden');
@@ -1679,6 +1683,9 @@ console.log('REGRESIJA: izris portala za stranke');
   host.querySelector('#cp-step-next')?.click(); await sleep(60);
   host.querySelector('#cp-step-next')?.click(); await sleep(60);
   ok(!!host.querySelector('#cp-len') && !!host.querySelector('#cp-dim2'), 'config: vnosni polji Dolžina in druga mera sta prisotni');
+  const guideStep3 = host.querySelector('.cp-step-guide');
+  ok(!!guideStep3 && /Korak 3 od 4/.test(guideStep3.textContent) && /Sledi:/.test(guideStep3.textContent) && /Povpraševanje/.test(guideStep3.textContent),
+    'vodič: korak 3 kaže trenutni korak in naslednji korak');
   host.querySelector('#cp-len').value = '6200';
   const configUrl = new URL(portalMod.buildCustomerConfigLink(), 'https://example.test');
   const sharedCfg = JSON.parse(configUrl.searchParams.get('cfg'));
@@ -1700,6 +1707,8 @@ console.log('REGRESIJA: izris portala za stranke');
   // wizard: oddaja je na koraku 4 (potrditveni korak)
   host.querySelector('#cp-step-next')?.click(); await sleep(60);
   ok(!!host.querySelector('#cp-name') && !!host.querySelector('#cp-phone'), 'config: kontaktna polja so prisotna');
+  ok(/Zadnji korak/.test(host.querySelector('.cp-step-guide')?.textContent || ''),
+    'vodič: zadnji korak je označen kot zadnji');
   // potrditveni korak pokaže gumb za oddajo
   host.querySelector('#cp-name').value = 'Test Uporabnik';
   host.querySelector('#cp-phone').value = '041123456';
@@ -2084,8 +2093,8 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   // Izmerjeno: ob urejanju ograje je kazal "15,0 m² · 40 kos" od terase.
   ok(/<b>\$\{previewDimsOk \? esc\(previewAreaLabel\) : 'Vnesite mere'\}<\/b>/.test(portalsSrc),
     'druga konstrukcija: spodnja vrstica bere povrsino aktivne konstrukcije (prej vedno prve)');
-  ok(/<span>\$\{previewDimsOk \? `\$\{previewEst\.boards\} kos · \$\{\(previewTotalL\/1000\)/.test(portalsSrc),
-    'druga konstrukcija: spodnja vrstica bere deske in dolzino aktivne konstrukcije');
+  ok(/<span>Korak \$\{step\} od 4 · \$\{esc\(curStep\.label\)\}\$\{previewDimsOk \? ` · \$\{previewEst\.boards\} kos · \$\{\(previewTotalL\/1000\)/.test(portalsSrc),
+    'druga konstrukcija: spodnja vrstica bere deske in dolzino aktivne konstrukcije in doda korak');
   ok(/\.cp-second-summary \{ display: flex;/.test(cssSrc) && /\.cp-second-toggle \{ padding: 12px;/.test(cssSrc),
     'druga konstrukcija: povzetek in stikalo imata svoj slog');
 
@@ -2182,6 +2191,20 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     'osebje: pod prijavo je namensko ozadje za zaposlene, ne domača stran');
   ok(/\.help-nav\{[^}]*padding:0 6px 10px 0/.test(appCss) && /\.help-nav \.help-cat\{flex:0 0 auto\}/.test(appCss),
     'pomoč: seznam kategorij ima spodnji odmik in lastno drsenje, da ni odrezan');
+
+  // --- (6c) UX/dostopnostni paket 2: vodič po korakih + preglednejši povzetek ---
+  ok(/class="cp-step-guide" aria-label="Vodič po korakih"/.test(portalsSrc)
+    && /class="cp-guide-next">Sledi: <b>/.test(portalsSrc)
+    && /<span class="cp-deskbar-step">Korak \$\{step\} \/ 4 · \$\{esc\(curStep\.short \|\| curStep\.label\)\}<\/span>/.test(portalsSrc)
+    && /<div class="cp-preview-context">Korak \$\{step\} od 4 · \$\{esc\(curStep\.label\)\} · \$\{esc\(previewCat\.label\)\}<\/div>/.test(portalsSrc)
+    && /<span>Korak \$\{step\} od 4 · \$\{esc\(curStep\.label\)\}/.test(portalsSrc),
+    'vodič: trak korakov, predogled in spodnji vrstici kažejo korak z imenom, ne le številke');
+  ok(/\.cp-step-guide \{[^}]*border-left: 3px solid #8b5a34/.test(appCss)
+    && /body\.theme-dark \.cp-step-guide \{/.test(appCss)
+    && /@media \(max-width: 720px\) \{[\s\S]{0,260}\.cp-step-guide \{/.test(appCss),
+    'vodič: trak je berljiv na telefonu in v temnem načinu');
+  ok(/\.cp-kpis \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(120px, 1fr\)\);/.test(appCss),
+    'povzetek: KPI plošča se poravna (2×2 v ožjem stolpcu, ena vrstica v širokem)');
 
   // --- (7) White: lastna paleta POLNE DESKE-100 (8 barv), fotografija usklajena s studijskimi posnetki ---
   const stateSrc = readFileSync('js/state.js', 'utf8');
