@@ -349,6 +349,8 @@ export function closePortalAuthModal() {
   el('modal-portal-auth')?.classList.remove('open');
 }
 
+function portalAuthSessionIsReal(sess) { return !!sess && !(sess.portal === 'stranka' && !sess.email); }
+
 function renderPortalAuthBody() {
   const host = el('portal-auth-body');
   if (!host) return;
@@ -367,7 +369,7 @@ function renderPortalAuthBody() {
       </button>
     </div>
 
-    ${sess ? `<div class="pa-active-banner">
+    ${portalAuthSessionIsReal(sess) ? `<div class="pa-active-banner">
       <span>Trenutno prijavljeni: <b>${esc((sess.portal || '').toUpperCase())} – ${esc(sess.name || '')}</b>${sess.email ? ` <span class="muted">(${esc(sess.email)})</span>` : ''}</span>
       <button type="button" class="btn small" id="pa-logout-btn">Odjava</button>
     </div>` : ''}
@@ -2701,8 +2703,19 @@ async function fetchMyCustomerItems() {
 let _openSharedQuoteCb = null;
 export function setCustomerQuoteOpener(fn) { _openSharedQuoteCb = fn; }
 
+let _staffAuthBackdrop = false;
+
+// Na /osebje, /pisarna, /monter in /portal se pod prijavnim oknom ne izrisuje
+// celotna domača stran (.cp-lp), ampak namensko ozadje za zaposlene.
+export function openStaffAuthBackdrop() {
+  _staffAuthBackdrop = true;
+  openCustomerPortalUI();
+  syncRoleBodyClasses();
+}
+
 export function enterCustomerPortal(quoteCode = '', { name = '', email = '', sub = '', provider = '', category = '', color = '', wantSample = false, tab = '' } = {}) {
   restoreCustomerDraft();
+  _staffAuthBackdrop = false;
   applySharedCustomerConfig();
   const prev = getPortalSession();
   const resolvedEmail = email || (prev?.portal === 'stranka' ? prev.email : '') || '';
@@ -2772,6 +2785,7 @@ function openCustomerPortalUI() {
 }
 
 export function closeCustomerPortalUI() {
+  _staffAuthBackdrop = false;
   const host = el('customer-portal');
   if (host) {
     host.hidden = true;
@@ -3797,11 +3811,12 @@ function renderPromoHomeHTML() {
         </div>
         <p class="cp-lp-sub">Prijavite se na e-novice Roksal in bodite obveščeni o akcijah in delovnem času.</p>
       </div>
-      <form class="cp-newsletter" id="cp-newsletter-form">
+      <form class="cp-newsletter" id="cp-newsletter-form" novalidate>
         <label class="grow">E-poštni naslov
-          <input type="email" id="cp-nl-email" placeholder="vas@email.si" aria-label="E-poštni naslov za e-novice" required>
+          <input type="email" id="cp-nl-email" placeholder="vas@email.si" aria-label="E-poštni naslov za e-novice" aria-describedby="cp-nl-error" required>
         </label>
-        <label class="cp-nl-consent" for="cp-nl-consent"><input type="checkbox" id="cp-nl-consent" required><span>Izrecno soglašam, da Roksal d.o.o. moj e-poštni naslov uporablja za pošiljanje e-novic in ponudb. Privolitev lahko kadarkoli prekličem. <a href="/zasebnost" target="_blank" rel="noopener">Obvestilo o zasebnosti</a>.</span></label>
+        <label class="cp-nl-consent" for="cp-nl-consent"><input type="checkbox" id="cp-nl-consent" aria-describedby="cp-nl-error" required><span><b>Obvezno soglasje:</b> Izrecno soglašam, da Roksal d.o.o. moj e-poštni naslov uporablja za pošiljanje e-novic in ponudb. Privolitev lahko kadarkoli prekličem. <a href="/zasebnost" target="_blank" rel="noopener">Obvestilo o zasebnosti</a>.</span></label>
+        <div class="cp-nl-error cp-field-err" id="cp-nl-error" role="alert" aria-live="polite"></div>
         <button type="submit" class="btn" id="cp-nl-btn">Prijavi se</button>
       </form>
       <div id="cp-nl-status" class="muted" style="font-size:12px;margin-top:6px" aria-live="polite"></div>
@@ -4568,7 +4583,7 @@ function cpStockLengthCompareHTML(st) {
       <div class="cp-stock-compare-head"><b>Dolžine palic in odpadek</b></div>
       <div class="cp-stock-compare-sub">${vrst} vrst × ${(L / 1000).toFixed(2).replace('.', ',')} m. Krajše palice pomenijo manj odpadka, a več spojev — spoji so na terasi vidni.</div>
       <table class="cp-stock-table">
-        <thead><tr><th>Palica</th><th>Palic</th><th>Odpad</th><th>Spojev</th><th></th></tr></thead>
+        <thead><tr><th scope="col">Palica</th><th scope="col">Palic</th><th scope="col">Odpad</th><th scope="col">Spojev</th><th scope="col"><span class="sr-only">Izbor</span></th></tr></thead>
         <tbody>${vrstice}</tbody>
       </table>
       <div class="cp-stock-compare-foot">Končno dolžino potrdi Roksal glede na stanje na objektu in obstoječe ostanke v skladišču.</div>
@@ -4718,12 +4733,12 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
   const bom = _cpState.secondEnabled ? cpBuildBomCombined() : cpBuildBom(_cpState, est);
 
   const stepperHTML = `
-    <div class="cp-stepper" aria-label="Koraki konfiguratorja">
+    <nav class="cp-stepper" aria-label="Koraki konfiguratorja">
       ${steps.map(s => `<button type="button" class="cp-stepper-btn ${step===s.n?'active':''} ${step>s.n?'done':''}" data-cp-step="${s.n}" aria-current="${step===s.n?'step':'false'}">
         <span class="cp-stepper-num">${step>s.n ? '✓' : s.n}</span>
         <span class="cp-stepper-meta"><b><span class="cp-step-full">${esc(s.label)}</span><span class="cp-step-short" aria-hidden="true">${esc(s.short || s.label)}</span></b><small>${esc(s.sub)}</small></span>
       </button>`).join('')}
-    </div>`;
+    </nav>`;
 
   const resumeHTML = resume ? `
     <div class="cp-resume-banner" role="status">
@@ -5265,7 +5280,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <h2 style="margin:0">${esc(previewLabel)}</h2>
           <div class="right" style="gap:8px;flex-wrap:wrap">
             ${(step === 2 || step === 3) && isFence ? `<button type="button" class="btn small ${_cpState.editorMode ? 'primary' : ''}" id="cp-editor-toggle" aria-pressed="${_cpState.editorMode ? 'true' : 'false'}" title="Večji predogled in hitra orodja za mere, vrata, polja, teren in stebre">${_cpState.editorMode ? '🛠 Zapri urejevalnik' : '🛠 Napredni urejevalnik'}</button>` : ''}
-            <div class="cp-view-toggle" aria-label="Pogled predogleda">
+            <div class="cp-view-toggle" role="group" aria-label="Pogled predogleda">
               ${/* 3D je za ograje IN terase. Za terase se model gradi iz
                    istega generatorja kot kosovnica (js/deck.js), zato 3D ni
                    laz - prikaze deske, letve, podnozja in visino nad tlemi. */''}
@@ -5280,7 +5295,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         ${_cpState.previewMode === '3d' ? `<div class="cp-3d-panel" style="border:1px solid #e2e8f0;border-radius:12px;background:#0f172a;color:#e2e8f0;padding:12px;min-height:260px;display:flex;flex-direction:column;gap:8px">
             <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
               <div style="font-size:14px;font-weight:700">3D predogled</div>
-              <div style="font-size:11px;color:#94a3b8">${_cpState.hasGate ? 'Povleci za vrtenje · kolesce za približanje · vrata: animacija odpiranja' : 'Povleci za vrtenje · kolesce za približanje'}</div>
+              <div style="font-size:12px;color:#cbd5e1">${_cpState.hasGate ? 'Povleci za vrtenje · kolesce za približanje · vrata: animacija odpiranja' : 'Povleci za vrtenje · kolesce za približanje'}</div>
             </div>
             <div id="cp-3d-wrap" style="position:relative;width:100%;min-height:260px;border-radius:10px;overflow:hidden;background:linear-gradient(180deg,#dbe7f3 0%,#f4f6fa 100%)">
               <canvas id="cp-3d-canvas" tabindex="0" aria-label="3D model: uporabite puščici levo/desno za pregled kosov ali Enter za izbiro" style="display:block;width:100%;touch-action:none;cursor:grab"></canvas><div id="cp-3d-tooltip" class="cp-3d-tooltip" role="status" aria-live="polite"></div>
@@ -5289,9 +5304,9 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               <button type="button" class="btn small" id="cp-3d-xray" aria-pressed="${_cpState._cp3dXray ? 'true' : 'false'}">${_cpState._cp3dXray ? '● ' : ''}Rentgen</button>
               <button type="button" class="btn small" id="cp-3d-to-2d">← Nazaj na 2D</button>
-              <span style="font-size:11px;color:#94a3b8" id="cp-3d-count">Orientacijski 3D prikaz konfiguracije (ne nadomesti tehničnega načrta).</span>
+              <span style="font-size:12px;color:#cbd5e1" id="cp-3d-count">Orientacijski 3D prikaz konfiguracije (ne nadomesti tehničnega načrta).</span>
             </div>
-            <div style="font-size:12px;color:#94a3b8">Konfiguracija: ${esc(cat.label)} · ${dimsOk ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(+_cpState.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'mere še niso vnešene'} · ${esc(col.name)} · ${esc(cpTerrainLabel(_cpState.terrain))}</div>
+            <div style="font-size:12px;color:#cbd5e1">Konfiguracija: ${esc(cat.label)} · ${dimsOk ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(+_cpState.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'mere še niso vnešene'} · ${esc(col.name)} · ${esc(cpTerrainLabel(_cpState.terrain))}</div>
           </div>` : `<div class="cp-preview-svg" data-cp-view="${esc(_cpState.previewMode || 'tloris')}">${cpRenderView(previewSt, profileById(previewSt.profileId) || {}, _cpState.previewMode === '3d' ? 'tloris' : _cpState.previewMode)}</div>`}
         <div class="cp-live-dims-note" id="cp-live-dims" aria-live="polite">${previewDimsOk ? `Meri se v živo: ${(previewTotalL/1000).toFixed(2).replace('.', ',')} m × ${(+previewSt.widthOrHeightMm/1000).toFixed(2).replace('.', ',')} m` : 'Vnesite mere za takojšen prikaz geometrije.'}</div>
         <div class="cp-kpis" id="cp-kpis">
@@ -5331,7 +5346,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
               <li>✓ Optimalen izkoristek palic <b>4,0 m + 2,2 m</b> (terase) oz. <b>5,8 m</b> (ALU ojačitev)</li>
               <li>✓ Ogled vzorcev: <b>Savska Loka 21, Kranj</b> · 064 123 020 / 030 / 969</li>
             </ul>
-            <div class="cp-trust-badges" aria-label="Roksal zagotovila">
+            <div class="cp-trust-badges" role="group" aria-label="Roksal zagotovila">
               <span><b>20 let</b> na trgu</span>
               <span><b>15 let</b> garancije</span>
               <span><b>9.000+</b> strank</span>
@@ -5360,7 +5375,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <div class="cp-quote-note">
           <b>Osebna ponudba v 1–2 delovnih dneh:</b> končni znesek je odvisen od podlage, terena in optimalnega razreza palic brez nepotrebnega odpada — natančen izračun pripravi svetovalec v Kranju.
         </div>
-        <div class="cp-trust-badges" aria-label="Roksal zagotovila">
+        <div class="cp-trust-badges" role="group" aria-label="Roksal zagotovila">
           <span><b>20 let</b> na trgu</span>
           <span><b>15 let</b> garancije</span>
           <span><b>Več kot 9.000</b> strank</span>
@@ -5371,13 +5386,13 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           <li>✓ Optimalen izkoristek palic <b>4,0 m + 2,2 m</b> (terase) oz. <b>5,8 m</b> z notranjo ALU ojačitvijo (Romb / Kubo)</li>
           <li>✓ Ogled vzorcev v živo: <b>Savska Loka 21, 4000 Kranj</b> · Terase <b>064 123 020</b> · Ograje <b>064 123 030</b> · Fasade <b>064 120 969</b></li>
         </ul>
-        <div class="cp-reviews" aria-label="Mnenja naročnikov Roksal">
+        <section class="cp-reviews" aria-label="Mnenja naročnikov Roksal">
           ${ROKSAL_REVIEWS.map((rv) => ` <blockquote class="cp-review"> <p>»${esc(rv.quote)}«</p> <footer><b>${esc(rv.who)}</b> · <span>${esc(rv.where)}</span></footer> </blockquote> `).join('')}
-        </div>
+        </section>
         `}
       </div>
     </div>
-    ${_cpState.submittedInquiry ? '' : `<div class="cp-deskbar" aria-label="Povzetek konstrukcije">
+    ${_cpState.submittedInquiry ? '' : `<div class="cp-deskbar" role="region" aria-label="Povzetek konstrukcije">
       <div class="cp-deskbar-meta">
         <span class="cp-deskbar-dot" aria-hidden="true"></span>
         <b>${previewDimsOk ? esc(previewAreaLabel) : 'Mere še niso vnešene'}</b>
@@ -5403,7 +5418,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
             : `<button type="button" class="btn" id="cp-deskbar-submit" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''}>${_cpState.submitting ? 'Pošiljanje…' : 'Pošlji povpraševanje →'}</button>`)}
       </div>
     </div>
-    <div class="cp-mobile-sticky cp-mobile-sticky-config" aria-label="Hitri povzetek">
+    <div class="cp-mobile-sticky cp-mobile-sticky-config" role="region" aria-label="Hitri povzetek">
       <div class="cp-mobile-sticky-meta">
         ${/* Spodnja vrstica mora kazati TISTO konstrukcijo, ki jo stranka ureja.
              Prej je vedno brala prvo (izmerjeno: ob urejanju ograje je kazala
@@ -6010,6 +6025,28 @@ function cpRailShortLabel(c) {
 function renderCustomerPortal() {
   const host = el('customer-portal');
   if (!host) return;
+  if (_staffAuthBackdrop) {
+    if (typeof document !== 'undefined') document.title = 'Portal za zaposlene | Roksal d.o.o. Kranj';
+    host.innerHTML = `
+      <div class="cp-shell cp-staff-auth-shell">
+        <header class="cp-top">
+          <a href="/" class="cp-brand" aria-label="Roksal WoodCore – na domačo stran">
+            <span class="cp-logo" aria-hidden="true">R</span>
+            <div>
+              <b>Roksal · WoodCore®</b>
+              <span>Razstavni salon Savska Loka 21, Kranj</span>
+            </div>
+          </a>
+        </header>
+        <div class="cp-staff-auth-main">
+          <p class="cp-lp-eyebrow">Portal za osebje</p>
+          <h1>Prijava za zaposlene Roksal</h1>
+          <p>Za vstop v Pisarno Kranj ali terenski portal Monter uporabite prijavno okno.</p>
+          <a href="/" class="btn">Nazaj na javno stran</a>
+        </div>
+      </div>`;
+    return;
+  }
   const cat = CP_CATEGORIES.find((c) => c.id === _cpState.category) || CP_CATEGORIES[0];
   if (!cat.profiles.includes(_cpState.profileId)) _cpState.profileId = cat.profiles[0];
   normalizeCpSurface(); // površina mora ustrezati družini profila (KLASIK / RUSTIC)
@@ -7544,16 +7581,29 @@ function renderCustomerPortal() {
   if (nlForm) {
     nlForm.addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      const email = (el('cp-nl-email')?.value || '').trim();
+      const emailInput = el('cp-nl-email');
+      const consentInput = el('cp-nl-consent');
+      const email = (emailInput?.value || '').trim();
       const btn = el('cp-nl-btn');
       const status = el('cp-nl-status');
+      const errBox = el('cp-nl-error');
+      const showErr = (msg, field) => {
+        if (errBox) errBox.textContent = msg;
+        if (field) { field.setAttribute('aria-invalid', 'true'); field.focus(); }
+      };
+      const clearErr = () => {
+        if (errBox) errBox.textContent = '';
+        emailInput?.removeAttribute('aria-invalid');
+        consentInput?.removeAttribute('aria-invalid');
+      };
+      clearErr();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-        if (status) status.textContent = 'Vpišite veljaven e-poštni naslov.';
+        showErr('Vpišite veljaven e-poštni naslov (npr. ime@example.si).', emailInput);
         return;
       }
-      const consent = el('cp-nl-consent')?.checked === true;
+      const consent = consentInput?.checked === true;
       if (!consent) {
-        if (status) status.textContent = 'Za prijavo na e-novice morate izrecno soglašati z uporabo e-pošte za ta namen.';
+        showErr('Za prijavo je potrebno obvezno soglasje. Potrdite polje »Obvezno soglasje«.', consentInput);
         return;
       }
       if (btn) { btn.disabled = true; btn.textContent = 'Pošiljanje…'; }
@@ -7869,7 +7919,7 @@ export async function initPortals() {
     }
     if (roleIntent === 'monter' || roleIntent === 'pisarna') {
       dismissWelcomeOverlay();
-      if (!hasStaffPortalSession()) enterCustomerPortal('', { tab: 'home' });
+      if (!hasStaffPortalSession()) openStaffAuthBackdrop();
       const targetTab = roleIntent;
       openPortalAuthModal(targetTab);
       if (typeof document !== 'undefined') document.title = 'Portal za zaposlene | Roksal d.o.o. Kranj';

@@ -120,6 +120,9 @@ main { padding: 14px 16px 40px; }
 .cp-newsletter .cp-nl-consent input { width: 16px; height: 16px; margin: 2px 0 0; }
 .cp-newsletter > button { align-self: flex-start; flex: 0 0 auto; }
 .cp-newsletter .cp-nl-consent { margin-top: 4px; }
+.cp-nl-error { font-size: 12.5px; line-height: 1.45; margin-top: -4px; }
+.cp-nl-error:empty { display: none; }
+body.theme-dark .cp-nl-error { color: #fca5a5; }
 .cp-promo-footer a { color: var(--v2-ink-2, #334155); text-decoration: underline; text-underline-offset: 2px; }
 #cp-contractor-open { display: inline-block; vertical-align: middle; line-height: 1.4; }
 .hint { color: var(--muted); font-size:12px; line-height: 1.55; }
@@ -2012,7 +2015,7 @@ body.theme-dark .pa-scard { background: #182132; border-color: #2d3a52; }
 .cp-checks-badge { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
 .cp-checks-badge.ok { background: #e8f6ec; color: #1f7a3d; border: 1px solid #bfe6ca; }
 .cp-checks-badge.warn { background: #fff4e5; color: #92400e; border: 1px solid #f5d5a8; }
-.cp-checks-hint { margin: 8px 0 0; font-size: 11.5px; line-height: 1.5; color: #6b7684; }
+.cp-checks-hint { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: #475569; }
 .cp-check { display: flex; gap: 9px; padding: 6px 0; border-top: 1px solid #eef1f5; }
 .cp-check:first-of-type { border-top: 0; }
 .cp-check-ic { flex: 0 0 auto; width: 17px; height: 17px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; margin-top: 1px; }
@@ -2021,13 +2024,15 @@ body.theme-dark .pa-scard { background: #182132; border-color: #2d3a52; }
 .cp-check.info .cp-check-ic { background: #eaf1f9; color: #33587d; }
 .cp-check-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cp-check-body b { font-size: 12.5px; color: #22303f; font-weight: 600; }
-.cp-check-body small { font-size: 11.5px; line-height: 1.45; color: #6b7684; }
+.cp-check-body small { font-size: 12px; line-height: 1.45; color: #475569; }
 /* Oznaka mora biti "pill" ob vrednosti, ne vrstica cez vso sirino.
    .cp-check-body je stolpec (flex-direction: column), zato span sam po sebi
    zavzame vso sirino - zato align-self: flex-start. */
-.cp-check-def { align-self: flex-start; font-size: 9.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #7c8794; background: #eef1f5; border-radius: 4px; padding: 1px 6px; margin-top: 1px; }
+.cp-check-def { align-self: flex-start; font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #334155; background: #e2e8f0; border-radius: 4px; padding: 1px 6px; margin-top: 1px; }
 body.theme-dark .cp-checks { background: #141c2e; border-color: #2a364f; }
 body.theme-dark .cp-checks-head b, body.theme-dark .cp-check-body b { color: #e2e8f0; }
+body.theme-dark .cp-check-body small, body.theme-dark .cp-checks-hint { color: #cbd5e1; }
+body.theme-dark .cp-check-def { color: #cbd5e1; background: #1e293b; }
 body.theme-dark .cp-check { border-top-color: #2a364f; }
 .ho-checks { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; border-radius: 10px; background: var(--v2-surface-2, #f8fafc); border: 1px solid var(--v2-line, #dbe3ef); font-size: 13px; }
 body.theme-dark .ho-checks { background: #182132; border-color: #2d3a52; }
@@ -2052,6 +2057,11 @@ body.theme-dark .wc-warranty-item { background: #161f30; border-color: #2d3a52; 
 .customer-portal { position: fixed; inset: 0; z-index: 210; background: var(--bg, #f1f5f9); color: var(--ink, #0f172a); overflow-y: auto; }
 body.theme-dark .customer-portal { background: #0b1120; color: #f1f5f9; }
 .cp-shell { max-width: 1140px; margin: 0 auto; padding: 16px 20px 40px; }
+.cp-staff-auth-shell { min-height: 100%; display: flex; flex-direction: column; }
+.cp-staff-auth-main { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 48px 16px 80px; }
+.cp-staff-auth-main h1 { margin: 0; font-size: clamp(24px, 3vw, 34px); line-height: 1.15; }
+.cp-staff-auth-main p { margin: 0; max-width: 46ch; color: #475569; font-size: 14px; line-height: 1.6; }
+body.theme-dark .cp-staff-auth-main p { color: #cbd5e1; }
 /* ---------- Drsniki pod merilnimi polji ----------
    Vzorec: pod poljem je drsnik, ki ga lahko vleces; tipki ↑↓ dajeta korak
    50 mm, Shift+↑↓ pa 500 mm. Polje ostane za natancen vnos - drsnik je
@@ -2117,9 +2127,10 @@ body.theme-dark .cp-range-hint { color: #64748b; }
 }
 body.theme-dark .cp-rail { background: #141c2e; border-color: #2a364f; }
 .cp-rail-group { display: flex; flex-direction: column; gap: 3px; }
+body.theme-dark .cp-rail-head { color: #cbd5e1; }
 .cp-rail-head {
-  font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
-  color: #94a3b8; padding: 2px 8px 6px;
+  font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
+  color: #475569; padding: 2px 8px 6px;
 }
 .cp-rail-item {
   display: flex; align-items: center; gap: 9px;
@@ -2786,7 +2797,7 @@ body.theme-dark .cp-privacy-dialog { background: #0f172a; border-color: #334155;
 .cp-lp-hero { display: grid; grid-template-columns: 1.04fr 1fr; gap: 34px; align-items: center; margin-top: 20px; }
 .cp-lp-hero__media { margin: 0; position: relative; border-radius: 20px; overflow: hidden; background: #0f172a; box-shadow: 0 30px 70px -30px rgba(15, 23, 42, .6); }
 .cp-lp-hero__media img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; }
-.cp-lp-hero__media figcaption { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(15, 23, 42, .74); color: #f8fafc; font-size: 11.5px; font-weight: 600; line-height: 1.35; backdrop-filter: blur(6px); }
+.cp-lp-hero__media figcaption { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(15, 23, 42, .84); color: #f8fafc; font-size: 12px; font-weight: 600; line-height: 1.35; backdrop-filter: blur(6px); }
 .cp-lp-kicker { margin: 0 0 14px; font-size: 11.5px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; color: #8b5a34; }
 body.theme-dark .cp-lp-kicker { color: #e2ab6d; }
 .cp-lp-hero h1 { margin: 0 0 16px; max-width: 20ch; font-size: clamp(26px, 2.8vw, 38px); line-height: 1.08; letter-spacing: -.022em; }
@@ -3739,7 +3750,8 @@ details.cp-more-actions:not([open]) > :not(summary){display:none !important;}
 .help-search-row input{min-width:0}
 #help-search-stat{white-space:nowrap;flex:0 0 auto}
 .help-layout{display:grid;grid-template-columns:200px minmax(220px,300px) minmax(0,1fr);gap:14px;flex:1 1 auto;min-height:0;min-width:0}
-.help-nav{display:flex;flex-direction:column;gap:6px;overflow:auto;min-height:0;padding-right:4px}
+.help-nav{display:flex;flex-direction:column;gap:6px;overflow-y:auto;overflow-x:hidden;min-height:0;padding:0 6px 10px 0;scrollbar-gutter:stable;overscroll-behavior:contain}
+.help-nav .help-cat{flex:0 0 auto}
 .help-cat{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid #dbe5e1;border-radius:10px;background:#f7faf9;color:#1f2f2b;cursor:pointer;text-align:left;font:inherit}
 .help-cat small{color:#64748b;font-size:11px}
 .help-cat.active{background:#eaf6f2;border-color:#8bc7b6;color:#134e43;font-weight:700}

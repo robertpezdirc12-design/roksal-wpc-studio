@@ -2157,6 +2157,32 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   ok(/aria-label="E-novice"/.test(homeNow) && host.querySelector('#cp-newsletter-form'),
     'e-novice: obrazec je v svoji sekciji');
 
+  // --- (6b) UX/dostopnostni paket 1: kontrast, ARIA, /osebje, e-novice, pomoč ---
+  ok(/id="cp-newsletter-form"[^>]*novalidate/.test(portalsSrc) && /id="cp-nl-error"[^>]*aria-live="polite"/.test(portalsSrc)
+    && /<b>Obvezno soglasje:<\/b>/.test(portalsSrc),
+    'e-novice: obrazec ima novalidate, vgrajeno sporočilo napake z aria-live in oznako obveznega soglasja');
+  ok(/\.cp-check-def \{[^}]*font-size: 12px[^}]*color: #334155/.test(appCss)
+    && /\.cp-check-body small \{[^}]*font-size: 12px[^}]*color: #475569/.test(appCss)
+    && /\.cp-rail-head \{[\s\S]{0,140}font-size: 12px[\s\S]{0,80}color: #475569/.test(appCss),
+    'kontrast: pomožna besedila v čarovniku so >=12px in temnejša');
+  ok(/<nav class="cp-stepper"/.test(portalsSrc) && /<\/nav>`;/.test(portalsSrc)
+    && /class="cp-view-toggle" role="group"/.test(portalsSrc)
+    && /class="cp-trust-badges" role="group"/.test(portalsSrc) && /<section class="cp-reviews"/.test(portalsSrc)
+    && /class="cp-deskbar" role="region"/.test(portalsSrc)
+    && /class="cp-mobile-sticky cp-mobile-sticky-config" role="region"/.test(portalsSrc),
+    'a11y: aria-label je na elementih z ustrezno vlogo (nav, group, region, section)');
+  ok(/<th scope="col"><span class="sr-only">Izbor<\/span><\/th>/.test(portalsSrc),
+    'a11y: 5. stolpec tabele palic ima skrito glavo');
+  ok(/function portalAuthSessionIsReal\(sess\) \{ return !!sess && !\(sess\.portal === 'stranka' && !sess\.email\); \}/.test(portalsSrc)
+    && /portalAuthSessionIsReal\(sess\) \?/.test(portalsSrc),
+    'osebje: privzeta anonimna seja stranke ne prikaže pasice Trenutno prijavljeni');
+  ok(/export function openStaffAuthBackdrop\(\)/.test(portalsSrc) && /class="cp-shell cp-staff-auth-shell"/.test(portalsSrc)
+    && /if \(!hasStaffPortalSession\(\)\) openStaffAuthBackdrop\(\);/.test(portalsSrc)
+    && /\.cp-staff-auth-shell \{/.test(appCss),
+    'osebje: pod prijavo je namensko ozadje za zaposlene, ne domača stran');
+  ok(/\.help-nav\{[^}]*padding:0 6px 10px 0/.test(appCss) && /\.help-nav \.help-cat\{flex:0 0 auto\}/.test(appCss),
+    'pomoč: seznam kategorij ima spodnji odmik in lastno drsenje, da ni odrezan');
+
   // --- (7) White: lastna paleta POLNE DESKE-100 (8 barv), fotografija usklajena s studijskimi posnetki ---
   const stateSrc = readFileSync('js/state.js', 'utf8');
   ok(/id: 'white'[\s\S]{0,220}fenceOnly: true/.test(stateSrc),
