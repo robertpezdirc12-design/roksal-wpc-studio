@@ -46,9 +46,13 @@ assert.match(portal, /fitCameraDistance\(dDiag, dAspect/);
 assert.match(portal, /fitCameraDistance\(fDiag, fAspect/);
 assert.match(portal, /fitCameraDistance\(fenceDiag, fenceAspect/);
 assert.ok(fitCameraDistance(5000, 0.9, 2.4, 3000, 4.2) > fitCameraDistance(5000, 1.5, 2.4, 3000, 4.2), 'portrait aspect opens the camera frame');
+assert.ok(fitCameraDistance(5000, 1.5, 3.2, 3000, 4.2, 300) > fitCameraDistance(5000, 1.5, 3.2, 3000, 4.2, 600), '300 px canvas receives additional framing distance');
 const fenceTest = wpcFenceGeometry({segments:[{length:3000}],height:1800,postSpacingMax:1500});
 const facadeTest = facadeGeometry({length:3000,height:1800});
 const catPickCam = makeCamera({az:0,el:0,dist:12000,target:{x:0,y:0,z:0},f:2200});
+const facadeBoard = elBox({name:'Fasada deska',role:'board',L:500,W:200,H:30,pos:{x:0,y:0,z:0}});
+const substrateBehind = elBox({name:'Betonska podlaga',role:'substrate',L:500,W:200,H:30,pos:{x:0,y:0,z:0}});
+assert.equal(pickElement([facadeBoard,substrateBehind],catPickCam,1200,800,600,400),facadeBoard,'front facade board layer wins over deeper substrate hit');
 for (const [category, model] of [['fence',fenceTest.model],['facade',facadeTest.model]]) {
   assert.ok(model.length, `${category} geometry has pickable elements`);
   const piece=model[0], projected=projector(catPickCam,1200,800)(piece.pos);
