@@ -160,6 +160,13 @@ export function explodeVector(e, center) {
 }
 
 // ---- 3D izris (mali programski izrisovalnik na canvas 2D) ----
+export function fitCameraDistance(diagonal, aspect, wideFactor = 2.4, minDistance = 3000, narrowFactor = 4, canvasCssWidth = 600) {
+  const d = Number.isFinite(+diagonal) ? Math.max(0, +diagonal) : 0;
+  const a = Number.isFinite(+aspect) ? +aspect : 1;
+  const widthScale = Math.max(1, 600 / Math.max(260, Number(canvasCssWidth) || 600));
+  return Math.max(minDistance, d * (a < 1.2 ? narrowFactor : wideFactor) * widthScale);
+}
+
 export function makeCamera({ az = 35, el = 28, dist = 26000, target = { x: 0, y: 0, z: 0 }, f = 2200 } = {}) {
   return { az, el, dist, target, f };
 }
@@ -404,21 +411,26 @@ function pointInConvexHull(x, y, hull, tolerance = 4) {
 }
 
 // izbira elementa: samo projicirana geometrija (z minimalnim 4px hit area), ne središčni krog.
-export function pickElement(elements, cam, w, h, mx, my, hidden = new Set(), explode = 0, center = null) {
+export function pickElement(elements, cam, w, h, mx, my, hidden = new Set(), explode = 0, center = null, xrayActive = false) {
   const project = projector(cam, w, h);
-  let best = null;
-  const explodeCenter = center || { x: 0, y: 0, z: 0 };
+  const layers = { substrate:0, anchor:0, pedestal:1, footing:1, post:2, beam:2, stringer:2, brace:2, wall:2, joist:3, counter:3, batten:3, nogging:3, ledger:3, sleeper:3, rail:4, frame:4, infill:4, tread:5, riser:5, board:6, decking:6, panel:6, slat:6, plank:6, fascia:7, cladding:7, gate:7, skirt:7, trim:7, handrail:8, cap:8, nosing:8 };
+  const faces = [], explodeCenter = center || { x:0,y:0,z:0 };
   for (const e of elements) {
     if (hidden.has(e.id)) continue;
-    const ex = explode ? explodeVector(e, explodeCenter) : { x: 0, y: 0, z: 0 };
-    const pos = { x: e.pos.x + ex.x * explode, y: e.pos.y + ex.y * explode, z: e.pos.z + ex.z * explode };
-    const projected = boxCorners({ ...e, pos }).map(project);
-    const hull = convexHull2D(projected);
-    if (!pointInConvexHull(mx, my, hull, 4)) continue;
-    const depth = projected.reduce((s, p) => s + p.depth, 0) / projected.length;
-    if (!best || depth > best.depth) best = { e, depth };
+    const ex = explode ? explodeVector(e, explodeCenter) : {x:0,y:0,z:0};
+    const pos = {x:e.pos.x+ex.x*explode,y:e.pos.y+ex.y*explode,z:e.pos.z+ex.z*explode};
+    const corners = boxCorners({...e,pos}), projected = corners.map(project);
+    for (const indices of FACE_IDX) {
+      const pts = indices.map(i=>projected[i]);
+      const crossZ=(pts[1].x-pts[0].x)*(pts[2].y-pts[0].y)-(pts[1].y-pts[0].y)*(pts[2].x-pts[0].x);
+      if(crossZ<=0) continue;
+      const depth=pts.reduce((s,p)=>s+p.depth,0)/pts.length;
+      faces.push({e,depth,role:e.role||'',hull:convexHull2D(pts)});
+    }
   }
-  return best ? best.e : null;
+  faces.sort((a,b)=> (xrayActive ? 0 : ((layers[a.role]??4)-(layers[b.role]??4))) || (b.depth-a.depth));
+  for(let i=faces.length-1;i>=0;i--) if(pointInConvexHull(mx,my,faces[i].hull,4)) return faces[i].e;
+  return null;
 }
 
 // zaključna obdelava modela: številke kosov + povezave
