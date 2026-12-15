@@ -6752,7 +6752,9 @@ function renderCustomerPortal() {
     _cpState._cp3dXray = !_cpState._cp3dXray;
     const g = el('cp-3d-xray');
     if (g) { g.setAttribute('aria-pressed', _cpState._cp3dXray ? 'true' : 'false'); g.textContent = (_cpState._cp3dXray ? '● ' : '') + 'Rentgen'; }
-    void renderCp3D();
+    const pickCtx = el('cp-3d-canvas')?._cpPickCtx;
+    if (pickCtx?.draw) pickCtx.draw();
+    else void renderCp3D();
   });
   // 3D deluje za ograje IN terase. Za ostale kategorije (fasada, obloga,
   // nadstresek) pademo nazaj na 2D, da stranka ne obtici na praznem 3D panelu.

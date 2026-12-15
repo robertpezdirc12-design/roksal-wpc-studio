@@ -368,21 +368,52 @@ export function canvasPointToPixels(clientX, clientY, rect, width, height) {
   };
 }
 
-// izbira elementa s klikom (projekcija ovojnice)
+function convexHull2D(points) {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (sorted.length <= 2) return sorted;
+  const cross = (o, a, b) => (a.x-o.x)*(b.y-o.y) - (a.y-o.y)*(b.x-o.x);
+  const lower = [], upper = [];
+  for (const p of sorted) {
+    while (lower.length >= 2 && cross(lower.at(-2), lower.at(-1), p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  for (const p of [...sorted].reverse()) {
+    while (upper.length >= 2 && cross(upper.at(-2), upper.at(-1), p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop(); upper.pop();
+  return lower.concat(upper);
+}
+function distanceToSegment(px, py, a, b) {
+  const dx=b.x-a.x, dy=b.y-a.y, d2=dx*dx+dy*dy;
+  const t=d2 ? Math.max(0,Math.min(1,((px-a.x)*dx+(py-a.y)*dy)/d2)) : 0;
+  return Math.hypot(px-(a.x+t*dx),py-(a.y+t*dy));
+}
+function pointInConvexHull(x, y, hull, tolerance = 4) {
+  if (!hull.length) return false;
+  if (hull.length === 1) return Math.hypot(x-hull[0].x,y-hull[0].y) <= tolerance;
+  if (hull.length === 2) return distanceToSegment(x,y,hull[0],hull[1]) <= tolerance;
+  let inside = true;
+  for (let i=0;i<hull.length;i++) {
+    const a=hull[i], b=hull[(i+1)%hull.length];
+    const cross=(b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x);
+    if (cross < 0) inside = false;
+    if (distanceToSegment(x,y,a,b) <= tolerance) return true;
+  }
+  return inside;
+}
+
+// izbira elementa: samo projicirana geometrija (z minimalnim 4px hit area), ne središčni krog.
 export function pickElement(elements, cam, w, h, mx, my, hidden = new Set()) {
   const project = projector(cam, w, h);
   let best = null;
   for (const e of elements) {
     if (hidden.has(e.id)) continue;
-    const pts = boxCorners(e).map(project);
-    const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-    const rad = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2;
-    const d = Math.hypot(mx - cx, my - cy);
-    if (d <= Math.max(rad, 12)) {
-      const depth = pts.reduce((s, p) => s + p.depth, 0) / pts.length;
-      if (!best || depth > best.depth) best = { e, depth };
-    }
+    const projected = boxCorners(e).map(project);
+    const hull = convexHull2D(projected);
+    if (!pointInConvexHull(mx, my, hull, 4)) continue;
+    const depth = projected.reduce((s, p) => s + p.depth, 0) / projected.length;
+    if (!best || depth > best.depth) best = { e, depth };
   }
   return best ? best.e : null;
 }
