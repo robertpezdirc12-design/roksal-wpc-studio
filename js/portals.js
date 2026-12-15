@@ -2181,6 +2181,52 @@ function cpApplyLivePreview(fieldId, rawValue) {
   cpRefreshPreviewOnly();
 }
 
+// Zapiše vrednosti merilnih polj v stanje in osnutek.
+//
+// Klik na pogled (Tloris/3D/Čelo/Stran) prekresli portal iz `_cpState`.
+// Vrednost, ki je bila v polje vnesena samo s tipkanjem ali vlečenjem drsnika
+// (dogodek 'input', brez 'change'/blur), dotlej še ni bila v stanju - polje
+// je po preklopu pogleda skočilo nazaj na staro vrednost (npr. Stranica C).
+function cpFlushMeasureFieldsToState() {
+  if (typeof document === 'undefined') return;
+  const readVisible = (id) => {
+    const input = document.getElementById(id);
+    if (!input || input.hidden) return null;
+    const n = cpReadLiveNum(id, NaN);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+  };
+  const flushed = {};
+  [
+    ['cp-len', 'lengthMm'],
+    ['cp-dim2', 'widthOrHeightMm'],
+    ['cp-side-b', 'sideBMm'],
+    ['cp-side-c', 'sideCMm'],
+    ['cp-second-len', 'secondLengthMm'],
+    ['cp-second-dim2', 'secondWidthOrHeightMm'],
+    ['cp-second-side-b', 'secondSideBMm'],
+    ['cp-second-side-c', 'secondSideCMm'],
+  ].forEach(([id, key]) => {
+    const v = readVisible(id);
+    if (v != null) { _cpState[key] = v; flushed[key] = v; }
+  });
+  // Osnutek: posodobi samo izmerjene mere. Obstoječega osnutka sicer ne
+  // prepišemo s trenutnim korakom čarovnika (preklop pogleda ne sme
+  // spremeniti, na katerem koraku se osnutek odpre ob naslednjem obisku).
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    const raw = sessionStorage.getItem(CP_DRAFT_KEY);
+    if (raw) {
+      const draft = JSON.parse(raw);
+      if (draft && typeof draft === 'object') {
+        Object.assign(draft, flushed);
+        sessionStorage.setItem(CP_DRAFT_KEY, JSON.stringify(draft));
+        return;
+      }
+    }
+    saveCustomerDraft();
+  } catch (e) { /* tiho */ }
+}
+
 // Sestavi začasno stanje iz TRENUTNIH vrednosti vseh merilnih polj na zaslonu.
 // Tako predogled odraža tudi nedokončane vnose (npr. med tipkanjem "6500" še
 // preden uporabnik zapusti polje), ne da bi pri tem pokvaril shranjeno stanje.
@@ -2504,13 +2550,14 @@ export function applySharedCustomerConfig(rawConfig = null) {
         changed = true;
       }
     }
-    if (l >= 300) { _cpState.lengthMm = Math.round(l); changed = true; }
-    if (w >= 300) { _cpState.widthOrHeightMm = Math.round(w); changed = true; }
+    if (Number.isFinite(l) && l >= 300 && l <= 100000) { _cpState.lengthMm = Math.round(l); changed = true; }
+    if (Number.isFinite(w) && w >= 300 && w <= 100000) { _cpState.widthOrHeightMm = Math.round(w); changed = true; }
     if (barva && WOODCORE_COLORS.some((c) => c.id === barva)) { _cpState.wpcColor = barva; changed = true; }
     if (sp.get('oblika') && ['I','L','U'].includes(sp.get('oblika').toUpperCase())) { _cpState.shape = sp.get('oblika').toUpperCase(); changed = true; }
     const vrata = sp.get('vrata');
+    const vrataNum = Number(vrata);
     if (vrata === '1') { _cpState.hasGate = true; changed = true; }
-    else if (vrata && +vrata >= 600) { _cpState.hasGate = true; _cpState.gateWidthMm = Math.round(+vrata); changed = true; }
+    else if (vrata && Number.isFinite(vrataNum) && vrataNum >= 600) { _cpState.hasGate = true; _cpState.gateWidthMm = Math.round(Math.min(4000, vrataNum)); changed = true; }
     if (changed) { _cpState.tab = 'config'; _cpState.wizardStep = 3; return true; }
     return false;
   } catch { return false; }
@@ -3263,7 +3310,7 @@ function buildLiveWoodCoreSVG(st) {
 
 function estimateCustomerPreview(st) {
   try {
-    const MAX_DIM = 50000; // varnostna meja: prepreči zelo dolgo zanko pri ekstremnem vnosu
+    const MAX_DIM = 100000; // varnostna meja: usklajeno z dovoljeno mejo obrazca; prepreči zelo dolgo zanko pri ekstremnem vnosu
     const L = Math.min(MAX_DIM, Math.max(500, +st.lengthMm || 5000));
     const W = Math.min(MAX_DIM, Math.max(400, +st.widthOrHeightMm || 3000));
     const prof = profileById(st.profileId) || {};
@@ -3858,6 +3905,144 @@ function renderUnknownCategoryHTML(slug) {
     </section>`;
 }
 
+// --- Stopnice: živ preračun višine stopnice, priporočene globine in prerez ---
+//
+// Vzorec: stranka vpiše širino, število stopnic in skupno višino, portal pa
+// sproti pokaže:
+//  - višino posamezne stopnice (h = skupna višina / število stopnic) z barvno
+//    oznako ergonomskega razpona 150–200 mm (zunaj razpona opozori, ne blokira),
+//  - priporočeno globino nastopne ploskve iz izbranega profila:
+//    2 × polna deska + 5 mm fuga (npr. Polna deska 128 mm -> 261 mm),
+//  - čist SVG stranski prerez, ki se odzove na vsak vnos.
+// Isti izračun gre tudi v opombo oddanega povpraševanja POV-..., da svetovalec
+// v Pisarni takoj vidi, s katerimi številkami je stranka računala.
+const CP_STAIRS_DEFAULT_PROFILE = 'wc-polna-128';
+const CP_STAIRS_WIDTH_FALLBACK = { 'wc-polna-128': 128, 'wc-polna-100': 100, 'wc-klasik-4000': 150 };
+const CP_STAIRS_RISER_MIN = 150;
+const CP_STAIRS_RISER_MAX = 200;
+
+function cpStairsBoardWidth(profileId) {
+  const p = profileById(profileId) || {};
+  return Number(p.boardWidth) || CP_STAIRS_WIDTH_FALLBACK[profileId] || 150;
+}
+
+function cpStairsCalc(vals) {
+  const v = vals && typeof vals === 'object' ? vals : {};
+  const heightMm = Number(v.heightMm) || 0;
+  const stepCount = Math.round(Number(v.stepCount) || 0);
+  const profileId = v.profileId || CP_STAIRS_DEFAULT_PROFILE;
+  const boardWidth = cpStairsBoardWidth(profileId);
+  const depthMm = Math.round(2 * boardWidth + 5);
+  const hasRiser = heightMm > 0 && stepCount >= 1;
+  const riserMm = hasRiser ? heightMm / stepCount : 0;
+  const riserTxt = hasRiser ? riserMm.toFixed(1).replace('.', ',') : '—';
+  const status = !hasRiser ? 'na'
+    : riserMm < CP_STAIRS_RISER_MIN ? 'low'
+    : riserMm > CP_STAIRS_RISER_MAX ? 'high' : 'ok';
+  return { heightMm, stepCount, profileId, boardWidth, depthMm, hasRiser, riserMm, riserTxt, status };
+}
+
+function cpStairsSideSVG(calc, colorHex) {
+  const W = 400, H = 250;
+  const n = Math.max(1, Math.min(60, Math.round(calc.stepCount || 0)));
+  const riser = calc.hasRiser ? calc.riserMm : 180;
+  const tread = calc.depthMm;
+  const sample = !calc.hasRiser;
+  const runMm = n * tread;
+  const totalH = calc.hasRiser ? calc.heightMm : n * riser;
+  const padL = 46, padR = 34, padT = 48, padB = 48;
+  const k = Math.min((W - padL - padR) / Math.max(1, runMm), (H - padT - padB) / Math.max(1, totalH));
+  const x0 = padL;
+  const yBase = H - padB;
+  const pts = [`${x0.toFixed(1)},${yBase.toFixed(1)}`];
+  for (let i = 1; i <= n; i++) {
+    const xa = x0 + (i - 1) * tread * k;
+    const xb = x0 + i * tread * k;
+    const y = yBase - i * riser * k;
+    pts.push(`${xa.toFixed(1)},${y.toFixed(1)}`);
+    pts.push(`${xb.toFixed(1)},${y.toFixed(1)}`);
+  }
+  const xEnd = x0 + runMm * k;
+  const yTop = yBase - totalH * k;
+  const fill = sample ? '#64748b' : (colorHex || '#8b6642');
+  const riserColor = calc.status === 'ok' ? '#4ade80'
+    : calc.status === 'low' || calc.status === 'high' ? '#fbbf24' : '#94a3b8';
+  const statusShort = calc.status === 'ok' ? 'v razponu 150–200 mm'
+    : calc.status === 'low' ? 'pod 150 mm'
+    : calc.status === 'high' ? 'nad 200 mm' : 'vpišite mere';
+  const midY = (yTop + yBase) / 2;
+  const label = sample
+    ? `Stranski prerez stopnic – vzorčni prikaz (${n} stopnic)`
+    : `Stranski prerez stopnic: ${n} stopnic, višina stopnice ${calc.riserTxt} mm, priporočena globina ${tread} mm`;
+  return cpViewFrame(`
+    <g stroke="#64748b" stroke-width="1.2" stroke-dasharray="4 3">
+      <line x1="14" y1="${yBase.toFixed(1)}" x2="${W - 12}" y2="${yBase.toFixed(1)}"/>
+    </g>
+    <g stroke="#7dd3fc" stroke-width="1" fill="none" opacity=".85">
+      <line x1="${(x0 - 14).toFixed(1)}" y1="${yTop.toFixed(1)}" x2="${(x0 - 14).toFixed(1)}" y2="${yBase.toFixed(1)}"/>
+      <line x1="${(x0 - 18).toFixed(1)}" y1="${yTop.toFixed(1)}" x2="${(x0 - 10).toFixed(1)}" y2="${yTop.toFixed(1)}"/>
+      <line x1="${(x0 - 18).toFixed(1)}" y1="${yBase.toFixed(1)}" x2="${(x0 - 10).toFixed(1)}" y2="${yBase.toFixed(1)}"/>
+      <line x1="${x0.toFixed(1)}" y1="${(yBase + 14).toFixed(1)}" x2="${(x0 + tread * k).toFixed(1)}" y2="${(yBase + 14).toFixed(1)}"/>
+      <line x1="${x0.toFixed(1)}" y1="${(yBase + 10).toFixed(1)}" x2="${x0.toFixed(1)}" y2="${(yBase + 18).toFixed(1)}"/>
+      <line x1="${(x0 + tread * k).toFixed(1)}" y1="${(yBase + 10).toFixed(1)}" x2="${(x0 + tread * k).toFixed(1)}" y2="${(yBase + 18).toFixed(1)}"/>
+    </g>
+    <polygon points="${pts.join(' ')} ${xEnd.toFixed(1)},${yBase.toFixed(1)}"
+      fill="${fill}" fill-opacity="${sample ? '0.35' : '0.9'}"
+      stroke="${sample ? '#94a3b8' : '#e2e8f0'}" stroke-width="1.4"
+      stroke-dasharray="${sample ? '5 3' : 'none'}" stroke-linejoin="round"/>
+    <text x="${(x0 - 22).toFixed(1)}" y="${midY.toFixed(1)}" fill="#7dd3fc" font-size="11" text-anchor="middle"
+      font-family="system-ui,sans-serif" transform="rotate(-90 ${(x0 - 22).toFixed(1)} ${midY.toFixed(1)})">${Math.round(totalH)} mm</text>
+    <text x="16" y="20" fill="#cbd5e1" font-size="11" font-family="system-ui,sans-serif">Stranski prerez · ${n} stopnic</text>
+    <text x="16" y="36" fill="${riserColor}" font-size="11" font-weight="700" font-family="system-ui,sans-serif">h = ${calc.riserTxt} mm · ${statusShort}</text>
+    <text x="${(x0 + (tread * k) / 2).toFixed(1)}" y="${(yBase + 33).toFixed(1)}" fill="#7dd3fc" font-size="10.5" text-anchor="middle"
+      font-family="system-ui,sans-serif">g = ${tread} mm</text>
+  `, label);
+}
+
+function cpStairsCalcInner(vals) {
+  const c = cpStairsCalc(vals);
+  const col = woodcoreColorById(vals && vals.color) || {};
+  const statusMsg = c.status === 'ok'
+    ? `V ergonomskem razponu ${CP_STAIRS_RISER_MIN}–${CP_STAIRS_RISER_MAX} mm.`
+    : c.status === 'low'
+      ? `Pod ${CP_STAIRS_RISER_MIN} mm – za to višino je stopnic preveč.`
+      : c.status === 'high'
+        ? `Nad ${CP_STAIRS_RISER_MAX} mm – za to višino je stopnic premalo.`
+        : 'Vpišite število stopnic in skupno višino.';
+  return `
+    <div class="cp-stairs-calc-stats" aria-live="polite">
+      <div class="cp-stairs-calc-row">
+        <span class="cp-stairs-calc-label">Višina stopnice</span>
+        <b class="cp-stairs-calc-val is-${c.status}" id="cp-stairs-riser">${c.riserTxt}${c.hasRiser ? ' mm' : ''}</b>
+        <span class="cp-stairs-calc-sub" id="cp-stairs-riser-note">${statusMsg}</span>
+      </div>
+      <div class="cp-stairs-calc-row">
+        <span class="cp-stairs-calc-label">Priporočena globina nastopne ploskve</span>
+        <b class="cp-stairs-calc-val" id="cp-stairs-depth">${c.depthMm} mm</b>
+        <span class="cp-stairs-calc-sub" id="cp-stairs-depth-note">2 × polna deska ${c.boardWidth} mm + 5 mm fuga</span>
+      </div>
+      <p class="cp-stairs-calc-note">Izračun je orientacijski: višina stopnice = skupna višina ÷ število stopnic, globina pa 2 × širina deske izbranega profila + 5 mm fuga. Končno geometrijo potrdi svetovalec.</p>
+    </div>
+    <div class="cp-stairs-section" id="cp-stairs-section">${cpStairsSideSVG(c, col.hex)}</div>`;
+}
+
+function cpReadStairsDraftFromDom() {
+  const v = (id) => (el(id)?.value ?? '');
+  return {
+    widthMm: v('cp-stairs-width'),
+    stepCount: v('cp-stairs-count'),
+    heightMm: v('cp-stairs-height'),
+    profileId: el('cp-stairs-profile')?.value || CP_STAIRS_DEFAULT_PROFILE,
+    color: el('cp-stairs-color')?.value || 'amazon-wood',
+    noteRaw: v('cp-stairs-note'),
+    name: v('cp-stairs-name'),
+    phone: v('cp-stairs-phone'),
+    email: v('cp-stairs-email'),
+    loc: v('cp-stairs-loc'),
+    consent: !!el('cp-stairs-consent')?.checked,
+  };
+}
+
 function renderStairsInquiryHTML() {
   const sub = _cpState.stairsSubmitted;
   if (sub && sub.id) {
@@ -3878,11 +4063,11 @@ function renderStairsInquiryHTML() {
 
   const err = _cpState.stairsError || '';
   const d = (_cpState.stairsDraft && typeof _cpState.stairsDraft === 'object') ? _cpState.stairsDraft : {};
-  const selProfile = d.profileId || 'wc-polna-128';
+  const selProfile = d.profileId || CP_STAIRS_DEFAULT_PROFILE;
   const selColor = d.color || 'amazon-wood';
   const profileOptions = [
-    ['wc-polna-128', 'Polna deska 128 × 20 mm'],
-    ['wc-polna-100', 'Polna deska 100 × 20 mm'],
+    ['wc-polna-128', 'Polna deska 128 × 16 mm'],
+    ['wc-polna-100', 'Polna deska 100 × 12 mm'],
     ['wc-klasik-4000', 'Klasik 150 × 25 mm'],
   ].map(([id, label]) => `<option value="${esc(id)}"${selProfile === id ? ' selected' : ''}>${esc(label)}</option>`).join('');
   const colorOptions = (typeof WOODCORE_COLORS !== 'undefined' ? WOODCORE_COLORS : [])
@@ -3915,6 +4100,7 @@ function renderStairsInquiryHTML() {
             <select id="cp-stairs-color">${colorOptions || '<option value="amazon-wood">Amazon Wood</option>'}</select>
           </label>
         </div>
+        <div class="cp-stairs-calc" id="cp-stairs-calc" aria-label="Izračun stopnic">${cpStairsCalcInner({ heightMm: d.heightMm, stepCount: d.stepCount, profileId: selProfile, color: selColor })}</div>
         <label class="cp-stairs-field">Opomba
           <textarea id="cp-stairs-note" rows="3" placeholder="Oblika stopnic, zaključek roba, posebnosti objekta ...">${esc(d.noteRaw || '')}</textarea>
         </label>
@@ -6504,8 +6690,8 @@ function renderCustomerPortal() {
   el('cp-bom-toggle-preview')?.addEventListener('click', () => { _cpState.showBom = !_cpState.showBom; renderCustomerPortal(); });
   el('cp-resume-draft')?.addEventListener('click', () => { const d = cpLoadDraft(); if (d) { cpApplyDraft(d); _cpState._resumeDismissed = true; _cpState.tab = 'config'; saveCustomerDraft(); renderCustomerPortal(); toast('Osnutek naložen.'); } });
   el('cp-dismiss-resume')?.addEventListener('click', () => { _cpState._resumeDismissed = true; renderCustomerPortal(); });
-  host.querySelectorAll('[data-cp-viewmode]').forEach((b) => b.addEventListener('click', () => { _cpState.previewMode = b.dataset.cpViewmode || '2d'; renderCustomerPortal(); }));
-  el('cp-3d-to-2d')?.addEventListener('click', () => { _cpState.previewMode = '2d'; renderCustomerPortal(); });
+  host.querySelectorAll('[data-cp-viewmode]').forEach((b) => b.addEventListener('click', () => { cpFlushMeasureFieldsToState(); _cpState.previewMode = b.dataset.cpViewmode || '2d'; renderCustomerPortal(); }));
+  el('cp-3d-to-2d')?.addEventListener('click', () => { cpFlushMeasureFieldsToState(); _cpState.previewMode = '2d'; renderCustomerPortal(); });
   // Rentgen: prozorne deske, da se vidi podkonstrukcija (letve, podnozja).
   el('cp-3d-xray')?.addEventListener('click', () => {
     _cpState._cp3dXray = !_cpState._cp3dXray;
@@ -6789,6 +6975,30 @@ function renderCustomerPortal() {
   });
   el('cp-editor-terrain-delta')?.addEventListener('change', (e) => { cpUndoPush(); const idx = Math.max(0, Math.min(2, Math.round(+e.target.dataset.cpEditorTerrainDelta || 0))); const keys = ['terrainDeltaMm','terrainDeltaBMm','terrainDeltaCMm']; _cpState[keys[idx]] = Math.max(0, Math.min(5000, +e.target.value || 0)); saveCustomerDraft(); rerenderKeepFocus('cp-editor-terrain-delta'); });
 
+  // Stopnice: živ preračun ob vsakem vnosu (brez prekreslitve obrazca, da
+  // fokus in kazalec ostaneta v polju). Vnos se sproti zapiše v stairsDraft,
+  // da preživi morebitno prekreslitev (npr. napaka pri oddaji).
+  const cpBindStairsLive = () => {
+    const form = el('cp-stairs-form');
+    const box = el('cp-stairs-calc');
+    if (!form || !box) return;
+    const sync = () => {
+      const draft = cpReadStairsDraftFromDom();
+      _cpState.stairsDraft = draft;
+      box.innerHTML = cpStairsCalcInner(draft);
+    };
+    ['cp-stairs-width', 'cp-stairs-count', 'cp-stairs-height'].forEach((id) => {
+      el(id)?.addEventListener('input', sync);
+    });
+    el('cp-stairs-profile')?.addEventListener('change', sync);
+    el('cp-stairs-color')?.addEventListener('change', sync);
+    ['cp-stairs-note', 'cp-stairs-name', 'cp-stairs-phone', 'cp-stairs-email', 'cp-stairs-loc'].forEach((id) => {
+      el(id)?.addEventListener('input', () => { _cpState.stairsDraft = cpReadStairsDraftFromDom(); });
+    });
+    el('cp-stairs-consent')?.addEventListener('change', () => { _cpState.stairsDraft = cpReadStairsDraftFromDom(); });
+  };
+  cpBindStairsLive();
+
   // Stopnice: preprost obrazec -> isti POV-... sistem kot ostale konstrukcije.
   el('cp-stairs-form')?.addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -6800,7 +7010,7 @@ function renderCustomerPortal() {
     const widthMm = Math.round(Number(el('cp-stairs-width')?.value || 0));
     const stepCount = Math.round(Number(el('cp-stairs-count')?.value || 0));
     const heightMm = Math.round(Number(el('cp-stairs-height')?.value || 0));
-    const profileId = el('cp-stairs-profile')?.value || 'wc-klasik-4000';
+    const profileId = el('cp-stairs-profile')?.value || CP_STAIRS_DEFAULT_PROFILE;
     const color = el('cp-stairs-color')?.value || 'amazon-wood';
     const noteRaw = (el('cp-stairs-note')?.value || '').trim();
     const consent = !!el('cp-stairs-consent')?.checked;
@@ -6825,7 +7035,13 @@ function renderCustomerPortal() {
     _cpState.stairsSubmitting = true;
     renderCustomerPortal();
 
-    const note = [`Število stopnic: ${stepCount}`, noteRaw].filter(Boolean).join('\n');
+    const stairsCalc = cpStairsCalc({ heightMm, stepCount, profileId });
+    const note = [
+      `Število stopnic: ${stepCount}`,
+      `Višina stopnice: ${stairsCalc.riserTxt} mm`,
+      `Priporočena globina nastopne ploskve: ${stairsCalc.depthMm} mm (2 × polna deska ${stairsCalc.boardWidth} mm + 5 mm fuga)`,
+      noteRaw,
+    ].filter(Boolean).join('\n');
     const inquiryPayload = {
       customerName: name,
       phone,

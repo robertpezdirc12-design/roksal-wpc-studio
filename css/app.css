@@ -2713,13 +2713,43 @@ body.theme-dark .cp-consent-box { background: #1e293b; border-color: #334155; }
   gap: 4px;
   font-weight: 600;
   font-size: 13px;
-  color: #334155;
+  color: var(--v2-ink-2);
 }
 #cp-stairs-form label.cp-stairs-field > input,
 #cp-stairs-form label.cp-stairs-field > select,
 #cp-stairs-form label.cp-stairs-field > textarea {
   width: 100%;
   box-sizing: border-box;
+}
+/* Stopnice: živ preračun (višina stopnice, priporočena globina) in stranski prerez. */
+.cp-stairs-calc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
+  gap: 12px;
+  align-items: start;
+  padding: 12px;
+  border: 1px solid var(--v2-line, #e2e8f0);
+  border-radius: 12px;
+  background: var(--v2-surface-2, #f8fafc);
+  color: var(--v2-ink, #0f172a);
+}
+.cp-stairs-calc-stats { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.cp-stairs-calc-row { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cp-stairs-calc-label {
+  font-size: 11px; font-weight: 800; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--v2-ink-3, #64748b);
+}
+.cp-stairs-calc-val { font-size: 18px; font-weight: 800; line-height: 1.2; color: var(--v2-ink, #0f172a); }
+.cp-stairs-calc-val.is-ok { color: var(--v2-ok, #047857); }
+.cp-stairs-calc-val.is-warn { color: var(--v2-warn, #b45309); }
+body.theme-dark .cp-stairs-calc-val.is-ok { color: #34d399; }
+body.theme-dark .cp-stairs-calc-val.is-warn { color: #fbbf24; }
+.cp-stairs-calc-sub { font-size: 12px; color: var(--v2-ink-3, #64748b); }
+.cp-stairs-calc-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--v2-ink-2); }
+.cp-stairs-section { min-width: 0; }
+.cp-stairs-section svg { display: block; width: 100%; height: auto; }
+@media (max-width: 720px) {
+  .cp-stairs-calc { grid-template-columns: minmax(0, 1fr); }
 }
 .cp-legal-link {
   font-size: 12.2px;
@@ -3646,6 +3676,13 @@ details.cp-more-actions:not([open]) > :not(summary){display:none !important;}
   .cp-preview-card .cp-preview-svg { max-height: 18vh; }
   .cp-preview-card .cp-preview-svg svg { max-height: 18vh; }
   .cp-live-dims-note { margin-top: 2px; font-size: 11px; }
+}
+/* Telefon (≤480 px): 2D izris zapolni celotno širino kartice – brez praznega
+   desnega roba. Prej je bil SVG z max-height omejen in ožji od kartice
+   (width: auto + margin: 0 auto), zato je ob straneh ostajal prazen prostor. */
+@media (max-width: 480px) {
+  .cp-preview-card .cp-preview-svg { max-height: none; }
+  .cp-preview-card .cp-preview-svg svg { width: 100%; height: auto; max-height: none; max-width: 100%; margin: 0; }
 }
 
 /* Point 5: Napredni urejevalnik (canvas-first) */

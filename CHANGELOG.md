@@ -5,6 +5,20 @@ Vse pomembnejše spremembe projekta. Format sledi [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Stopnice: živ preračun, stranski prerez in popravki iz pregleda PR #47
+- **Pametni preračun in 2D stranski prerez na `/izris/stopnice` (`js/portals.js`, `css/app.css`):**
+  - Ob vpisu širine, števila stopnic in skupne višine se sproti izračuna **višina posamezne stopnice** (`h = skupna višina ÷ število stopnic`, mm) in obarva glede na ergonomski razpon **150–200 mm** (zeleno v razponu, oranžno opozorilo pod 150 / nad 200 mm).
+  - Prikaže se **priporočena globina nastopne ploskve** glede na izbran profil: **2 × širina deske + 5 mm fuga** (Polna deska 128 → 261 mm, Polna deska 100 → 205 mm, Klasik 150 → 305 mm).
+  - Ob vnosu se sproti izriše **čist SVG stranski prerez stopnic** s kotami (`h`, `g`, skupna višina), v barvi izbranega odtenka.
+  - Izračunani podatki (višina stopnice, priporočena globina) se zapišejo tudi v **opombo oddanega povpraševanja `POV-...`**, da jih svetovalec v Pisarni vidi takoj.
+  - Vnos stopniškega obrazca se sproti zapiše v `stairsDraft` in preživi morebitno prekreslitev; usklajen je privzeti profil (`wc-polna-128`) med izrisom in oddajo.
+- **Popravki iz pregleda PR #47 (`js/portals.js`, `css/app.css`):**
+  - Oznake polj stopniškega obrazca uporabljajo tematsko barvo `var(--v2-ink-2)` namesto trde `#334155` (berljivost v temnem načinu).
+  - Pred preklopom pogleda (Tloris/3D/Čelo/Stran) in ob gumbu „Nazaj na 2D“ se vrednosti vseh merilnih polj in drsnikov (posebej **Stranica C**) zapišejo v stanje in osnutek, zato vrednost ob kliku ne skoči več nazaj.
+  - `estimateCustomerPreview()` uporablja zgornjo mejo dimenzij **100000 mm** (usklajeno z obrazcem, prej 50000 mm); preprosti query parametri `?l=`/`?w=`/`?vrata=` sprejmejo samo končna števila v dovoljeni meji (prepreči `Infinity` in neskončne zanke).
+  - Na telefonu (≤480 px) 2D SVG predogled zapolni celotno širino kartice (`width: 100%; height: auto`) brez praznega desnega roba.
+- **Testi:** novi preverjanji v `test/uiux.mjs`, `test/popravki.mjs`, `test/pogledi.mjs` in `test/terasa3d.mjs` pokrijejo drsnik Stranica C ob preklopu pogleda, tematsko barvo stopniških oznak, živ preračun/SVG prerez z vsebino opombe POV ter polno širino mobilnega 2D SVG-ja.
+
 ### Omejevanje zahtevkov in preklic sej tudi brez KV (PostgreSQL)
 - **Strežniško omejevanje zahtevkov (`api/access.js`, `api/store.js`, `docs/postgres-schema.sql`):** ko `KV_REST_API_URL`/`KV_REST_API_TOKEN` nista nastavljena, se skupni števec vodi v centralnem PostgreSQL (`portal_rate_limits`, atomski `INSERT … ON CONFLICT … RETURNING hits`). S tem produkcijski API ni več zaprt s `503` samo zato, ker KV ni povezan, omejevanje pa ostaja trajno in skupno med instancami.
 - **Preklic sej prek PostgreSQL (`api/access.js`, `docs/postgres-schema.sql`):** odjava in razveljavitev ukradenega žetona se zapišeta v `portal_revoked_sessions` (shranjuje se samo SHA-256 odtis žetona). KV ostaja primarna, hitrejša pot; ob izpadu KV se preklic preveri v bazi. Brez KV **in** brez baze ostane vedenje fail-closed.

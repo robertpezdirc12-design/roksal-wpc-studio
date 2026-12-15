@@ -131,6 +131,40 @@ check(!mob.previs, `3D platno se prilega zaslonu (${mob.platno})`);
 check(mob.platnoVisina <= 340, `3D ne zavzame celega zaslona - vidi se tudi obrazec (${mob.platnoVisina} px od ${mob.visinaZaslona})`);
 check(mob.zavihki.length === 4 && mob.zavihki.every((r) => r <= 391), `zavihki znotraj zaslona (${mob.zavihki.join(',')})`);
 
+// 2D tloris na telefonu (≤480 px): SVG zapolni celotno širino kartice brez praznega desnega roba.
+console.log('\n7b) Telefon 390 px: 2D SVG na polno širino kartice');
+await page.evaluate(() => document.querySelector('[data-cp-viewmode="tloris"]')?.click());
+await new Promise((r) => setTimeout(r, 1500));
+const mob2d = await page.evaluate(() => {
+  const card = document.querySelector('.cp-preview-card');
+  const box = document.querySelector('.cp-preview-svg');
+  const svg = box?.querySelector('svg');
+  if (!card || !box || !svg) return { svg: false };
+  const csCard = getComputedStyle(card);
+  const cr = card.getBoundingClientRect();
+  const br = box.getBoundingClientRect();
+  const sr = svg.getBoundingClientRect();
+  const notranjaSirina = cr.width - parseFloat(csCard.paddingLeft || '0') - parseFloat(csCard.paddingRight || '0');
+  return {
+    svg: true,
+    kartica: Math.round(cr.width),
+    notranja: Math.round(notranjaSirina),
+    box: Math.round(br.width),
+    svgW: Math.round(sr.width),
+    svgH: Math.round(sr.height),
+    leviRob: Math.round(sr.left - br.left),
+    desniRob: Math.round(br.right - sr.right),
+    overflow: document.documentElement.scrollWidth > 392,
+  };
+});
+check(mob2d.svg, '2D SVG je prisoten na telefonu');
+if (mob2d.svg) {
+  check(Math.abs(mob2d.svgW - mob2d.notranja) <= 2, `2D SVG zapolni celotno širino kartice (${mob2d.svgW} od ${mob2d.notranja} px)`);
+  check(mob2d.svgW > mob2d.kartica * 0.9, `2D SVG ni več ozek (${mob2d.svgW} px v kartici ${mob2d.kartica} px)`);
+  check(Math.abs(mob2d.leviRob) <= 2 && Math.abs(mob2d.desniRob) <= 2, `ni praznega roba levo/desno (${mob2d.leviRob}/${mob2d.desniRob} px)`);
+  check(!mob2d.overflow, 'stran brez vodoravnega preliva pri polni širini');
+}
+
 console.log('\n8) L-oblika terase: 2D, 3D in številke se ujemajo (6,0×3,6 m, krak 2,4 m = 40 kos)');
 await page.setViewport({ width: 1440, height: 1050 });
 await page.goto(BASE + '/izris/terasa', { waitUntil: 'domcontentloaded', timeout: 90000 });
