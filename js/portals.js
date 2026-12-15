@@ -5608,7 +5608,9 @@ async function renderCp3D() {
             hitCanvas.addEventListener(eventName, () => {
               const ctx=hitCanvas._cpPickCtx;
               if (!ctx) return;
-              ctx.pointer=null; ctx.hover=null; ctx.updateTooltip?.(null); ctx.draw?.();
+              ctx.pointer=null; ctx.hover=null;
+              const sel = ctx.elements.find((e) => e.id === ctx.selected) || null;
+              ctx.updateTooltip?.(sel); ctx.draw?.();
             });
           }
           hitCanvas.addEventListener('keydown', ev => {
