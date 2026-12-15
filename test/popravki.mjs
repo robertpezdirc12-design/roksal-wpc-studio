@@ -136,6 +136,47 @@ check(stairs.fields.length >= 4, `najdena polja stopnic (${stairs.fields.length}
 check(stairs.fields.every((f) => f.dir === 'column'), `vsa polja so v stolpcu (${stairs.fields.map((f) => f.dir).join(',')})`);
 check(!!stairs.note && stairs.note.stacked, `Opomba je pod napisom (stacked=${stairs.note?.stacked})`);
 
+// Barva oznak stopnic mora biti tematska (var(--v2-ink-2)), da je berljiva v temnem načinu.
+const stairsLabelColor = await page.evaluate(() => getComputedStyle(document.querySelector('#cp-stairs-form label.cp-stairs-field')).color);
+check(/^rgb\(/.test(stairsLabelColor) && stairsLabelColor !== 'rgb(51, 65, 85)', `stopnice: barva oznak ni več trda #334155 (${stairsLabelColor})`);
+
+// Živ preračun in stranski prerez: ob vpisu se takoj izračuna višina stopnice, globina in izriše SVG.
+const stairsCalc0 = await page.evaluate(() => {
+  const set = (id, v) => { const e = document.getElementById(id); if (!e) return; e.value = v; e.dispatchEvent(new Event('input',{bubbles:true})); };
+  set('cp-stairs-width', '1200');
+  set('cp-stairs-count', '5');
+  set('cp-stairs-height', '900');
+  return true;
+});
+check(stairsCalc0, 'stopnice: vnos mer izveden');
+await new Promise((r) => setTimeout(r, 400));
+const stairsCalc = await page.evaluate(() => ({
+  riser: document.getElementById('cp-stairs-riser')?.textContent.trim() || '',
+  riserCls: document.getElementById('cp-stairs-riser')?.className || '',
+  riserNote: document.getElementById('cp-stairs-riser-note')?.textContent.trim() || '',
+  depth: document.getElementById('cp-stairs-depth')?.textContent.trim() || '',
+  svg: !!document.querySelector('#cp-stairs-section svg'),
+  label: document.querySelector('#cp-stairs-section svg')?.getAttribute('aria-label') || '',
+  texts: [...document.querySelectorAll('#cp-stairs-section svg text')].map((t) => t.textContent.trim()).join(' | '),
+}));
+check(/180,0 mm/.test(stairsCalc.riser), `stopnice: višina stopnice 900/5 = 180,0 mm (${stairsCalc.riser})`);
+check(/is-ok/.test(stairsCalc.riserCls) && /razponu 150–200/.test(stairsCalc.riserNote), `stopnice: 180 mm je zelena oznaka v razponu (${stairsCalc.riserNote})`);
+check(/261 mm/.test(stairsCalc.depth), `stopnice: priporočena globina 261 mm za polno desko 128 (${stairsCalc.depth})`);
+check(stairsCalc.svg && /Stranski prerez/.test(stairsCalc.label), `stopnice: SVG stranski prerez je izrisan (${stairsCalc.label.slice(0, 50)})`);
+check(/g = 261 mm/.test(stairsCalc.texts) && /h = 180,0 mm/.test(stairsCalc.texts), `stopnice: prerez izpiše h in g (${stairsCalc.texts.slice(0, 70)})`);
+
+// Izven razpona: 1200/5 = 240 mm -> opozorilo (nad 200 mm).
+await page.evaluate(() => { const e = document.getElementById('cp-stairs-height'); e.value = '1200'; e.dispatchEvent(new Event('input',{bubbles:true})); });
+await new Promise((r) => setTimeout(r, 350));
+const stairsHigh = await page.evaluate(() => ({
+  cls: document.getElementById('cp-stairs-riser')?.className || '',
+  txt: document.getElementById('cp-stairs-riser')?.textContent.trim() || '',
+}));
+check(/is-high/.test(stairsHigh.cls) && /240,0/.test(stairsHigh.txt), `stopnice: 240 mm opozori kot nad 200 mm (${stairsHigh.txt})`);
+// Nazaj na 900 mm za preostale kontrole.
+await page.evaluate(() => { const e = document.getElementById('cp-stairs-height'); e.value = '900'; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); });
+await new Promise((r) => setTimeout(r, 300));
+
 // Vnos se mora ohraniti ob validacijski napaki (ne sme se izprazniti).
 await page.evaluate(() => {
   const set = (id, v) => { const e = document.getElementById(id); if (!e) return; e.value = v; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); };

@@ -2561,9 +2561,144 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
 
     // 3D: druga konstrukcija mora uporabiti aktivni preview state
     ok(/activeC === 'second' \? cpSecondState\(\) : _cpState/.test(portalsSrc), '3D: renderCp3D uporablja aktivno konstrukcijo');
-    // Safety cap na dimenzijah (brez neskončne zanke)
-    ok(/const MAX_DIM = 50000/.test(portalsSrc), 'ocena: MAX_DIM varnostna meja obstaja');
+    // Safety cap na dimenzijah (brez neskončne zanke) – usklajeno z mejo obrazca 100000 mm
+    ok(/const MAX_DIM = 100000/.test(portalsSrc), 'ocena: MAX_DIM varnostna meja obstaja (100000 mm, kot obrazec)');
     ok(/Math\.min\(MAX_DIM, Math\.max\(500,\s*\+st\.lengthMm/.test(portalsSrc), 'ocena: dolžina omejena z MAX_DIM');
+    ok(!/const MAX_DIM = 50000/.test(portalsSrc), 'ocena: stara meja 50000 odstranjena');
+
+    // CodeRabbit PR #47: pomanjkljivosti, odpravljene v tem PR-ju
+    ok(/#cp-stairs-form label\.cp-stairs-field\s*\{[^}]*color:\s*var\(--v2-ink-2\)/.test(appCss),
+      'stopnice CSS: oznake polj uporabljajo var(--v2-ink-2) (berljivo v temnem načinu)');
+    ok(!/#cp-stairs-form label\.cp-stairs-field\s*\{[^}]*color:\s*#334155/.test(appCss),
+      'stopnice CSS: trda barva #334155 odstranjena');
+    ok(/function cpFlushMeasureFieldsToState\(\)/.test(portalsSrc) && /cpFlushMeasureFieldsToState\(\);\s*_cpState\.previewMode = b\.dataset\.cpViewmode/.test(portalsSrc),
+      'pogled: pred preklopom pogleda se vrednosti drsnikov/merilnih polj zapišejo v stanje in osnutek');
+    ok(/cpFlushMeasureFieldsToState\(\);\s*_cpState\.previewMode = '2d'/.test(portalsSrc),
+      'pogled: tudi gumb Nazaj na 2D shrani vrednosti polj v stanje');
+    // C3 query parser: neskončne/neveljavne vrednosti ne smejo priti v stanje
+    ok(/if \(Number\.isFinite\(l\) && l >= 300 && l <= 100000\)/.test(portalsSrc)
+      && /if \(Number\.isFinite\(w\) && w >= 300 && w <= 100000\)/.test(portalsSrc),
+      'C3 povezava: ?l= / ?w= sprejmeta samo končni števili v meji 300–100000 mm (Infinity zavrnjen)');
+    ok(/if \(vrata && Number\.isFinite\(vrataNum\) && vrataNum >= 600\)/.test(portalsSrc),
+      'C3 povezava: ?vrata= sprejme samo končno število');
+
+    // Živ preračun stopnic + stranski prerez
+    ok(/function cpStairsCalc\(/.test(portalsSrc) && /cpStairsCalc\(\{ heightMm, stepCount, profileId \}\)/.test(portalsSrc),
+      'stopnice: funkcija cpStairsCalc obstaja in se uporablja pri oddaji');
+    ok(/2 × polna deska/.test(portalsSrc) && /5 mm fuga/.test(portalsSrc),
+      'stopnice: priporočena globina je opisana kot 2 × polna deska + 5 mm fuga');
+    ok(/Višina stopnice: \$\{stairsCalc\.riserTxt\} mm/.test(portalsSrc)
+      && /Priporočena globina nastopne ploskve: \$\{stairsCalc\.depthMm\} mm/.test(portalsSrc),
+      'stopnice: izračunani podatki so vključeni v opombo POV povpraševanja');
+    ok(/function cpStairsSideSVG\(/.test(portalsSrc) && /aria-label="\$\{esc\(label\)\}"/.test(portalsSrc) && /Stranski prerez/.test(portalsSrc),
+      'stopnice: čist SVG stranski prerez obstaja');
+    // barvna oznaka razpona 150–200 mm
+    ok(/CP_STAIRS_RISER_MIN = 150/.test(portalsSrc) && /CP_STAIRS_RISER_MAX = 200/.test(portalsSrc)
+      && /cp-stairs-calc-val is-/.test(portalsSrc),
+      'stopnice: barvna oznaka ergonomskega razpona 150–200 mm');
+    // Mobilni 2D izris: ≤480 px polna širina
+    ok(/@media \(max-width: 480px\) \{\s*\.cp-preview-card \.cp-preview-svg \{ max-height: none; \}\s*\.cp-preview-card \.cp-preview-svg svg \{ width: 100%; height: auto/.test(appCss),
+      'mobilni ≤480 px: 2D SVG zapolni celotno širino kartice (width: 100%; height: auto)');
+  }
+
+  // --- (17) Stopnice: živ preračun + SVG prerez + ohranitev vnosa + drsnik ob preklopu pogleda ---
+  console.log('\n17) Stopnice: živi preračun, prerez, vnos ob napaki in preklop pogleda');
+  {
+    const portalMod = await import('../js/portals.js');
+    portalMod.resetCustomerDraftForTest?.();
+    portalMod.enterCustomerPortal('', { tab: 'stairs' });
+    await sleep(150);
+    const hostS = d.getElementById('customer-portal');
+    const setVal = (id, v) => { const e = hostS.querySelector('#' + id); if (!e) return; e.value = String(v); e.dispatchEvent(new dom.window.Event('input', { bubbles: true })); };
+    setVal('cp-stairs-width', 1200);
+    setVal('cp-stairs-count', 5);
+    setVal('cp-stairs-height', 900);
+    await sleep(80);
+    const riserTxt = hostS.querySelector('#cp-stairs-riser')?.textContent.trim() || '';
+    ok(/180/.test(riserTxt), 'stopnice: 900 mm / 5 stopnic = 180,0 mm (' + riserTxt + ')');
+    ok(hostS.querySelector('#cp-stairs-riser')?.className.includes('is-ok'),
+      'stopnice: 180 mm je v razponu 150–200 mm (zelena oznaka)');
+    const secSvg = hostS.querySelector('#cp-stairs-section svg');
+    ok(!!secSvg && /Stranski prerez/.test(secSvg.getAttribute('aria-label') || ''),
+      'stopnice: stranski prerez SVG je izrisan takoj ob vnosu');
+    const poly = secSvg?.querySelector('polygon')?.getAttribute('points') || '';
+    ok(poly.includes('300,') || poly.split(' ').length >= 12,
+      'stopnice: prerez ima stopničast obris za 5 stopnic (' + poly.split(' ').length + ' točk)');
+    ok(/261/.test(hostS.querySelector('#cp-stairs-depth')?.textContent || ''),
+      'stopnice: priporočena globina za Polna deska 128 je 261 mm (2×128+5)');
+    // izven razpona -> opozorilna barva
+    setVal('cp-stairs-height', 1500);
+    await sleep(80);
+    ok(hostS.querySelector('#cp-stairs-riser')?.className.includes('is-high')
+      && /Nad 200 mm/.test(hostS.querySelector('#cp-stairs-riser-note')?.textContent || ''),
+      'stopnice: 1500 mm / 5 = 300 mm opozori kot nad 200 mm');
+    // menjava profila -> druga globina
+    const profSel = hostS.querySelector('#cp-stairs-profile');
+    profSel.value = 'wc-klasik-4000';
+    profSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    await sleep(80);
+    ok(/305/.test(hostS.querySelector('#cp-stairs-depth')?.textContent || ''),
+      'stopnice: Klasik 150 mm -> priporočena globina 305 mm (2×150+5)');
+    // vnos preživi prekreslitev (npr. napaka pri oddaji)
+    await portalMod.enterCustomerPortal('', { tab: 'stairs' });
+    await sleep(120);
+    ok(hostS.querySelector('#cp-stairs-height')?.value === '1500' && hostS.querySelector('#cp-stairs-width')?.value === '1200',
+      'stopnice: vnos se ohrani skozi prekreslitev portala (stairsDraft)');
+    ok(!!hostS.querySelector('#cp-stairs-section svg'), 'stopnice: prerez se izriše tudi po prekreslitvi');
+
+    // Drsnik Stranica C ob preklopu pogleda: vrednost iz polja (brez change) ne sme skočiti nazaj
+    portalMod.resetCustomerDraftForTest?.();
+    portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
+    await sleep(150);
+    hostS.querySelector('[data-cp-step="3"]')?.click();
+    await sleep(100);
+    hostS.querySelector('[data-cp-shape="U"]')?.click();
+    await sleep(120);
+    const sc = hostS.querySelector('#cp-side-c');
+    ok(!!sc, 'pogled: polje Stranica C obstaja pri U-obliki');
+    if (sc) {
+      sc.value = '2400';
+      sc.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      await sleep(60);
+      hostS.querySelector('[data-cp-viewmode="tloris"]')?.click();
+      await sleep(120);
+      ok(hostS.querySelector('#cp-side-c')?.value === '2400',
+        'pogled: Stranica C ostane 2400 po preklopu na Tloris (prej skočila nazaj)');
+      const rangeC = hostS.querySelector('#cp-side-c-range');
+      ok(!!rangeC && rangeC.value === '2400', 'pogled: drsnik Stranica C je sinhroniziran (2400)');
+    }
+
+    // Oddaja stopnic: opomba POV povpraševanja vsebuje izračunano višino in globino
+    portalMod.resetCustomerDraftForTest?.();
+    portalMod.enterCustomerPortal('', { tab: 'stairs' });
+    await sleep(120);
+    const setValS = (id, v) => { const e = hostS.querySelector('#' + id); if (!e) return; e.value = String(v); e.dispatchEvent(new dom.window.Event('input', { bubbles: true })); e.dispatchEvent(new dom.window.Event('change', { bubbles: true })); };
+    setValS('cp-stairs-width', 1200);
+    setValS('cp-stairs-count', 6);
+    setValS('cp-stairs-height', 1080);
+    setValS('cp-stairs-name', 'Janez Test');
+    setValS('cp-stairs-phone', '040111222');
+    setValS('cp-stairs-note', 'Moj opis');
+    const cons = hostS.querySelector('#cp-stairs-consent');
+    if (cons) { cons.checked = true; cons.dispatchEvent(new dom.window.Event('change', { bubbles: true })); }
+    const oldFetchS = global.fetch;
+    let sentBody = null;
+    global.fetch = async (_url, opts) => {
+      try { sentBody = JSON.parse(opts?.body || '{}'); } catch { sentBody = null; }
+      return { ok: true, json: async () => ({ ok: true, inquiry: { id: 'POV-TEST-STAIRS' } }) };
+    };
+    try {
+      hostS.querySelector('#cp-stairs-form')?.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+      await sleep(120);
+    } finally {
+      global.fetch = oldFetchS;
+    }
+    const sentInq = sentBody?.inquiry || {};
+    const noteSent = String(sentInq.note || '');
+    ok(sentInq.category === 'stairs', 'stopnice: oddaja gre v POV sistem kot kategorija stairs');
+    ok(/Višina stopnice: 180,0 mm/.test(noteSent), 'stopnice: opomba POV vsebuje višino stopnice (180,0 mm)');
+    ok(/Priporočena globina nastopne ploskve: 261 mm/.test(noteSent), 'stopnice: opomba POV vsebuje priporočeno globino (261 mm)');
+    ok(/Moj opis/.test(noteSent) && /Število stopnic: 6/.test(noteSent), 'stopnice: opomba ohrani vnos stranke in število stopnic');
   }
 
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
