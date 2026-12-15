@@ -870,8 +870,10 @@ function paintOfficePortalDom(inquiries, workorders) {
         ${selectedInquiry.note ? `<p class="office-inquiry-detail-note"><b>Opomba stranke</b><br>${esc(selectedInquiry.note)}</p>` : ''}
         <div class="office-inquiry-detail-actions">
           ${selectedHasPhoto ? `<button type="button" class="btn small" data-photoview-inq="${esc(selectedInquiry.id)}">Odpri fotomontažo</button>` : ''}
-          <a class="btn small" href="/izris?cat=${encodeURIComponent(selectedInquiry.category || 'fence')}&l=${Math.round(+selectedInquiry.lengthMm||0)}&w=${Math.round(+selectedInquiry.widthOrHeightMm||0)}&barva=${encodeURIComponent(selectedInquiry.wpcColor || 'amazon-wood')}&oblika=${encodeURIComponent(selectedInquiry.shape || 'I')}${selectedInquiry.hasGate ? `&vrata=${Math.round(+selectedInquiry.gateWidthMm||1000)}` : ''}" target="_blank" rel="noopener" title="Odpri strankarski konfigurator s parametri tega povpraševanja">Odpri v konfiguratorju</a>
-          <button type="button" class="btn primary small" data-load-inq="${esc(selectedInquiry.id)}">Prenesi v projekt</button>
+          <a class="btn small" href="${selectedInquiry.category === 'stairs' ? '/izris/stopnice' : `/izris?cat=${encodeURIComponent(selectedInquiry.category || 'fence')}&l=${Math.round(+selectedInquiry.lengthMm||0)}&w=${Math.round(+selectedInquiry.widthOrHeightMm||0)}&barva=${encodeURIComponent(selectedInquiry.wpcColor || 'amazon-wood')}&oblika=${encodeURIComponent(selectedInquiry.shape || 'I')}${selectedInquiry.hasGate ? `&vrata=${Math.round(+selectedInquiry.gateWidthMm||1000)}` : ''}`}" target="_blank" rel="noopener" title="Odpri strankarski konfigurator s parametri tega povpraševanja">Odpri v konfiguratorju</a>
+          ${selectedInquiry.category === 'stairs'
+            ? `<span class="muted" style="font-size:12px;align-self:center">Stopnice: uvoz v 3D studio še ni podprt (pripravi ponudbo ročno).</span>`
+            : `<button type="button" class="btn primary small" data-load-inq="${esc(selectedInquiry.id)}">Prenesi v projekt</button>`}
           <button type="button" class="btn small" data-assign-inq="${esc(selectedInquiry.id)}" title="Stranko in lokacijo iz tega povpraševanja prenesi v delovni nalog">🔧 Dodeli monterja</button>
           <label>Status
             <select data-inq-status="${esc(selectedInquiry.id)}" aria-label="Status povpraševanja">
@@ -908,7 +910,9 @@ function paintOfficePortalDom(inquiries, workorders) {
       inqHost.querySelectorAll('[data-photoview-inq]').forEach((b) => {
         b.addEventListener('click', () => {
           const hit = inquiries.find((x) => x.id === b.dataset.photoviewInq);
-          if (hit) loadInquiryIntoStudio(hit, { openPhotoview: true });
+          if (!hit) return;
+          if (hit.category === 'stairs') { toast('Stopnice: uvoz v 3D studio še ni podprt (pripravi ponudbo ročno).'); return; }
+          loadInquiryIntoStudio(hit, { openPhotoview: true });
         });
       });
       inqHost.querySelectorAll('[data-inq-status]').forEach((sel) => {
@@ -932,7 +936,9 @@ function paintOfficePortalDom(inquiries, workorders) {
       inqHost.querySelectorAll('[data-load-inq]').forEach((b) => {
         b.addEventListener('click', () => {
           const hit = inquiries.find((x) => x.id === b.dataset.loadInq);
-          if (hit) loadInquiryIntoStudio(hit);
+          if (!hit) return;
+          if (hit.category === 'stairs') { toast('Stopnice: uvoz v 3D studio še ni podprt (pripravi ponudbo ročno).'); return; }
+          loadInquiryIntoStudio(hit);
         });
       });
       inqHost.querySelectorAll('[data-assign-inq]').forEach((b) => {

@@ -1762,6 +1762,8 @@ console.log('REGRESIJA: izris portala za stranke');
   await sleep(200);
   host.querySelector('[data-cp-step="3"]')?.click();
   await sleep(200);
+  host.querySelector('[data-cp-viewmode="tloris"]')?.click();
+  await sleep(200);
   {
     const lenI = host.querySelector('#cp-len');
     const dimI = host.querySelector('#cp-dim2');
@@ -1949,14 +1951,22 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     'mere: gumb za pomoč je postavljen absolutno in ne porine polja navzdol');
 
   // --- (3) Berljive mere na risbi + enake sličice profilov ---
-  uploadLiveSvgFonts: {
+  // Privzeto je 3D na namizju; za preverjanje 2D risbe preklopimo na 2D.
+  {
+    const to2d = host.querySelector('#cp-3d-to-2d');
+    if (to2d) to2d.click();
+    else host.querySelector('[data-cp-viewmode="tloris"]')?.click();
+  }
+  await sleep(200);
+  {
     const svg = host.querySelector('.cp-preview-svg svg');
     ok(!!svg, 'risba: predogled je izrisan');
-    const sizes = [...svg.querySelectorAll('text')].map((t) => parseFloat(t.getAttribute('font-size') || '0'));
-    const smallest = Math.min(...sizes.filter((n) => n > 0));
+    const sizes = svg ? [...svg.querySelectorAll('text')].map((t) => parseFloat(t.getAttribute('font-size') || '0')) : [];
+    const positive = sizes.filter((n) => n > 0);
+    const smallest = positive.length ? Math.min(...positive) : 0;
     ok(smallest >= 8, 'risba: najmanjša pisava mer je berljiva (' + smallest + ' px, prej 6.2–8)');
-    const foot = [...svg.querySelectorAll('text')].filter((t) => parseFloat(t.getAttribute('font-size') || '0') >= 11);
-    ok(foot.length >= 2, 'risba: glavni meri in opis so povečani (' + foot.length + ' elementov >= 11)');
+    const foot = sizes.filter((n) => n >= 11);
+    ok(foot.length >= 2, 'risba: glavni meri in opis sta povečani (' + foot.length + ' elementov >= 11)');
   }
   ok(/\.cp-prof-thumb\.has-svg \{[^}]*width: 96px; height: 68px/s.test(appCss),
     'profil: SVG sličica je enake velikosti kot fotografija (96×68)');
@@ -2109,7 +2119,7 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   // Prepovedano: trdo zapisan 020 v glavi in na strani stopnic (stopnice resuje Irena).
   ok(!/cp-top-phone[^`]{0,120}38664123020/.test(portalsSrc),
     'telefon: v glavi ni vec trdo zapisanega 064 123 020');
-  ok(/renderStairsInquiryHTML[\s\S]{0,1400}?tel:\+38664123030/.test(portalsSrc),
+  ok(/renderStairsInquiryHTML[\s\S]{0,4000}?tel:\+38664123030/.test(portalsSrc),
     'telefon: stran stopnic napoti na 030 (ograje/fasade)');
   // Vse tri stevilke morajo biti vidne tam, kjer izdelek se ni izbran.
   // Vir: roksal.com/o-nas navaja TRI locene stevilke - terase 020, ograje 030,
@@ -2187,16 +2197,16 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     ok(/\.cp-contact-strip a, \.cp-lp-outlink \{ display: inline-flex/.test(appCss),
       'kontakti: povezava ohrani min-height 24 px (WCAG 2.2 cilj velikosti)');
 
-    // Preload hero slike mora biti pogojen na '/', sicer se na vsaki podstrani
-    // prednaloži ~200 kB slike, ki se ne uporabi.
+    // Hero slika se prioritizira brez inline JS (CSP script-src 'self' v produkciji
+    // blokira inline skripte). Rešitev: fetchpriority="high" neposredno na <img>
+    // (brez pogojnega preload skripta v <head>).
     const htmlSrc = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
     ok(!/<link rel="preload" as="image" href="\/docs\/photos\/hero-sunrose7\.webp"/.test(htmlSrc),
       'preload: hero slika NI več brezpogojno prednaložena v <head>');
-    ok(/location\.pathname/.test(htmlSrc) && /hero-sunrose7/.test(htmlSrc),
-      'preload: hero slika se prednaloži samo prek pogoja na pot');
-    // Ker vsi naslovi strežejo isti index.html, mora pogoj obstajati.
-    ok(/p === '\/' \|\| p === '\/index\.html'/.test(htmlSrc),
-      'preload: pogoj pokriva natanko "/" in "/index.html"');
+    ok(!/<script>[\s\S]*?hero-sunrose7[\s\S]*?<\/script>/.test(htmlSrc),
+      'preload: ni inline JS preload skripta za hero (CSP varno)');
+    ok(/<img[^>]+src="\/docs\/photos\/hero-sunrose7\.webp"[^>]+fetchpriority="high"|<img[^>]+fetchpriority="high"[^>]+src="\/docs\/photos\/hero-sunrose7\.webp"/.test(portalsSrc),
+      'preload: hero <img> ima fetchpriority="high"');
 
     // Prazno stanje na /ponudba: prej je pod poljem za kodo ostal prazen zaslon.
     ok(/cp-quote-empty/.test(portalsSrc), 'ponudba: prazno stanje ima razlago postopka');
@@ -2245,9 +2255,10 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     const zIkono = (portalsSrc.match(/icon: '<svg viewBox="0 0 24 24"/g) || []).length;
     ok(zIkono === 7, `trak: vseh 7 kategorij ima ikono (${zIkono}/7)`);
     // Aktivno stanje mora biti oznaceno tudi za bralnike zaslona.
-    ok(/cp-rail-item \$\{c\.id === cat\.id \? 'active' : ''\}/.test(portalsSrc)
-      || /cp-rail-item \$\{c\.id === cat\.id \? 'active' : ''\}/.test(portalsSrc.replace(/\\/g,'')),
-      'trak: aktivna postavka ima razred active');
+    ok(/cp-rail-item \$\{activeCat && c\.id === cat\.id \? 'active' : ''\}/.test(portalsSrc),
+      'trak: aktivna postavka ima razred active (samo na zavihku konfiguratorja)');
+    ok(/const activeCat = _cpState\.tab === 'config'/.test(portalsSrc),
+      'trak: kategorija aktivna samo na zavihku config (ne na /izris/stopnice)');
     ok(/aria-current="page"/.test(portalsSrc), 'trak: aktivna postavka ima aria-current="page"');
 
     // Trak dobijo le delovni zavihki, ne promocijska domaca stran.
@@ -2442,6 +2453,117 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     ok(/href="\/metodologija" class="cp-legal-link">Kako izračunamo/.test(portalsSrc), 'metodologija: povezava v nogi (ni sirota)');
     ok(/\.cp-meth\b/.test(appCss) && /\.cp-meth-formula/.test(appCss), 'metodologija: oblika');
     ok(/@media \(max-width: 640px\)[\s\S]{0,400}\.cp-meth/.test(appCss), 'metodologija: mobilna oblika');
+  }
+
+
+  // --- (15) Terasa L/U: 2D privzeto, števec kosov, CSP, stopnice, privzeti 3D ---
+  console.log('\n15) Terasa L/U + CSP + stopnice + privzeti 3D');
+  {
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    const indexSrc = readFileSync('index.html', 'utf8');
+    const model3dSrc = readFileSync('js/model3d.js', 'utf8');
+    const storeSrc = readFileSync('api/store.js', 'utf8');
+    function ok(c, m) { checks++; if (c) console.log('  ✓ ' + m); else { failed++; console.log('  ✗ ' + m); } }
+
+    // CSP: brez inline JS skripta v index.html (JSON-LD ni JS).
+    const indexNoJsonLd = indexSrc.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/i, '');
+    ok(!/<script\b(?![^>]*\bsrc\b)[^>]*>/.test(indexNoJsonLd), 'index.html: brez inline JS skripta (CSP script-src self)');
+
+    // 2D privzeti pogled za L/U terase
+    ok(/function cpRenderView[\s\S]*?shape === 'L'[\s\S]*?shape === 'U'[\s\S]*?cpViewTlorisTerasaOblika/.test(portalsSrc), 'cpRenderView: privzeti 2D za L/U terase uporablja resnično geometrijo');
+
+    // Cache invalidation / key check
+    ok(/_cpDeckGenZadnji\s*=\s*\{\s*kljuc:\s*''\s*,\s*gen:\s*null\s*\}/.test(portalsSrc), 'deck cache: razveljavitev predpomnilnika ob spremembi oblike/krakov');
+    ok(/_cpDeckGenZadnji\.kljuc\s*===\s*kljuc/.test(portalsSrc), 'ocena desk: šteje le predpomnilnik, ki ustreza trenutnim meram');
+
+    // Deterministic layer sort
+    ok(/ROLE_LAYER/.test(model3dSrc) && /byLayerThenDepth/.test(model3dSrc), 'model3d: deterministično ločevanje slojev (substrate/pedestal/joist/board)');
+    ok(/xrayActive[\s\S]*?byDepth[\s\S]*?byLayerThenDepth/.test(model3dSrc), 'model3d: rentgen ohrani globinsko sortiranje, normalni 3D pa sloje');
+
+    // Desktop default 3D
+    ok(/cpDefaultPreviewMode/.test(portalsSrc) && /window\.innerWidth\s*>=\s*1024/.test(portalsSrc), 'privzeti pogled: na namizju 3D za konstrukcije s podporo 3D');
+
+    // Stairs form
+    ok(/function renderStairsInquiryHTML[\s\S]*?cp-stairs-form[\s\S]*?Pošlji povpraševanje/.test(portalsSrc), 'stopnice: interaktivni obrazec (ne samo mailto)');
+    ok(/cp-stairs-width/.test(portalsSrc) && /cp-stairs-count/.test(portalsSrc) && /cp-stairs-height/.test(portalsSrc), 'stopnice: polja širina, število stopnic, višina');
+    ok(/category:\s*'stairs'/.test(portalsSrc) && /action:\s*'inquiry\.submit'/.test(portalsSrc), 'stopnice: oddaja v isti POV sistem');
+    ok(/stairs:\s*'Zunanje stopnice WoodCore/.test(storeSrc), 'API: kategorija stairs sprejeta v POV sistemu');
+
+    // Grammar fix
+    ok(!/tipične mere za \$\{esc\(cat\.label\.toLowerCase\(\)\)\}/.test(portalsSrc), 'besedilo: brez napačne sklanjatve "za terasa ..." (nevtralni zapis)');
+  }
+
+  // --- (16) Stopnice meni/oblika + U površina vir resnice ---
+  console.log('\n16) Stopnice meni/oblika + U površina');
+  {
+    const portalMod = await import('../js/portals.js');
+    const host = d.getElementById('customer-portal');
+    const portalsSrc = readFileSync('js/portals.js', 'utf8');
+    const appCss = readFileSync('css/app.css', 'utf8');
+    portalMod.enterCustomerPortal('', { tab: 'stairs' });
+    await sleep(200);
+    const railActive = [...host.querySelectorAll('.cp-rail-item.active')].map((a) => a.textContent.replace(/\s+/g, ' ').trim());
+    ok(railActive.length === 1, 'stopnice: v levem meniju je aktivna samo ena postavka (' + railActive.join(' | ') + ')');
+    ok(railActive[0] && /Stopnice/i.test(railActive[0]), 'stopnice: aktivna postavka je Stopnice (' + (railActive[0] || '') + ')');
+    const phone = host.querySelector('.cp-top-phone')?.textContent.replace(/\s+/g, ' ').trim() || '';
+    ok(/064 123 030/.test(phone), 'stopnice: glava kaže 064 123 030 (' + phone + ')');
+    const fieldLabels = [...host.querySelectorAll('#cp-stairs-form label.cp-stairs-field')];
+    ok(fieldLabels.length >= 4, 'stopnice: polja obrazca imajo razred cp-stairs-field (' + fieldLabels.length + ')');
+    const noteLabel = fieldLabels.find((l) => /Opomba/i.test(l.textContent));
+    ok(!!noteLabel && !!noteLabel.querySelector('textarea'), 'stopnice: Opomba je labela nad textarea');
+    const selectLabels = fieldLabels.filter((l) => l.querySelector('select'));
+    ok(selectLabels.length >= 2, 'stopnice: Profil in Odtenek sta labeli nad selectoma (' + selectLabels.length + ')');
+    ok(/#cp-stairs-form label\.cp-stairs-field\s*\{[^}]*flex-direction:\s*column/s.test(appCss), 'stopnice CSS: polja so stolpec (flex-direction: column)');
+    ok(/#cp-stairs-form label\.cp-stairs-field\s*>\s*(input|select|textarea)/.test(appCss), 'stopnice CSS: input/select/textarea polna širina');
+
+    // U-oblika: en vir resnice za površino
+    ok(/function cpDeckAreaMm2/.test(portalsSrc), 'površina: skupna funkcija cpDeckAreaMm2 obstaja');
+    ok(/const natancno = cpDeckAreaMm2\(st\) \/ 1e6/.test(portalsSrc), 'površina: estimateCustomerPreview uporablja cpDeckAreaMm2');
+    ok(/return cpDeckAreaMm2\(st\) \/ 1e6/.test(portalsSrc), 'površina: cpPovrsinaM2 uporablja cpDeckAreaMm2');
+    ok(!/if \(shape === 'U'\) a -= Math\.max\(0, L - C\) \* Math\.max\(0, W - C\)/.test(portalsSrc), 'površina: stara dvojna U-formula odstranjena');
+    ok(/Math\.max\(0, L - B - C\) \* Math\.max\(0, W - B\)/.test(portalsSrc), 'površina: U formula uporablja (L-B-C)*(W-B)');
+
+    // Runtime DOM check: U 6,0×3,6 m B=2,4 C=2,4 => 20,2 m² (ne 13,0 m²)
+    portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
+    await sleep(200);
+    host.querySelector('[data-cp-step="3"]')?.click();
+    await sleep(150);
+    host.querySelector('[data-cp-shape="U"]')?.click();
+    await sleep(150);
+    const setNum = (id, v) => { const e = host.querySelector('#' + id); if (!e) return; e.value = String(v); e.dispatchEvent(new dom.window.Event('input', { bubbles: true })); e.dispatchEvent(new dom.window.Event('change', { bubbles: true })); };
+    setNum('cp-len', 6000);
+    setNum('cp-dim2', 3600);
+    setNum('cp-side-b', 2400);
+    setNum('cp-side-c', 2400);
+    await sleep(250);
+    const kpiText = host.querySelector('#cp-kpis')?.textContent.replace(/\s+/g, ' ') || '';
+    const barText = host.querySelector('.cp-deskbar-meta')?.textContent.replace(/\s+/g, ' ') || '';
+    ok(/20,2\s*m²/.test(kpiText), 'U 6×3,6 B=2,4 C=2,4: KPI kaže 20,2 m² (' + (kpiText.match(/[\d,]+\s*m²/) || ['?'])[0] + ')');
+    ok(!/13,0\s*m²/.test(kpiText), 'U 6×3,6 B=2,4 C=2,4: KPI ne kaže napačnih 13,0 m²');
+    ok(/20,2\s*m²/.test(barText) || /20,2/.test(kpiText), 'U 6×3,6 B=2,4 C=2,4: površina v povzetku/KPI je 20,2 m²');
+    ok(/48\s*kos/.test(kpiText), 'U 6×3,6 B=2,4 C=2,4: števec desk je 48 kos');
+
+    // Stranica C ima drsnik
+    const sideCRange = host.querySelector('#cp-side-c-range') || host.querySelector('[data-cp-range-for="cp-side-c"] input[type="range"]');
+    ok(!!sideCRange, 'U-oblika: Stranica C ima drsnik (range)');
+
+    // Stairs: uvoz v studio blokiran (ne sme tiho ustvariti ograje)
+    const pisarnaSrc = readFileSync('js/pisarna.js', 'utf8');
+    ok(/if \(inq\.category === 'stairs'\) \{[\s\S]{0,140}toast\([\s\S]{0,160}return;/.test(portalsSrc), 'stairs: loadInquiryIntoStudio blokira stairs (guard pred uvozom)');
+    ok(/hit\.category === 'stairs'/.test(pisarnaSrc), 'pisarna: stairs uvoz blokiran v handlerju');
+    ok(/Stopnice: uvoz v 3D studio še ni podprt/.test(pisarnaSrc), 'pisarna: jasno obvestilo za stairs');
+    // behavioral: guard returns early without mutating project
+    const { state } = await import('../js/state.js');
+    const before = JSON.stringify({ n: state.project?.name, g: state.project?.generator, id: state.order?.sourceInquiryId });
+    await portalMod.loadInquiryIntoStudio({ id: 'POV-STAIRS-TEST', category: 'stairs', categoryLabel: 'Stopnice', customerName: 'X', lengthMm: 1200, widthOrHeightMm: 900 });
+    const after = JSON.stringify({ n: state.project?.name, g: state.project?.generator, id: state.order?.sourceInquiryId });
+    ok(before === after, 'stairs: loadInquiryIntoStudio ne spremeni projekta (brez tihega uvoza v ograjo)');
+
+    // 3D: druga konstrukcija mora uporabiti aktivni preview state
+    ok(/activeC === 'second' \? cpSecondState\(\) : _cpState/.test(portalsSrc), '3D: renderCp3D uporablja aktivno konstrukcijo');
+    // Safety cap na dimenzijah (brez neskončne zanke)
+    ok(/const MAX_DIM = 50000/.test(portalsSrc), 'ocena: MAX_DIM varnostna meja obstaja');
+    ok(/Math\.min\(MAX_DIM, Math\.max\(500,\s*\+st\.lengthMm/.test(portalsSrc), 'ocena: dolžina omejena z MAX_DIM');
   }
 
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);

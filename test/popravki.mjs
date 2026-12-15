@@ -11,13 +11,20 @@ let checks = 0, failed = 0;
 const check = (ok, msg) => { checks++; if (ok) console.log('  ✓ ' + msg); else { failed++; console.log('  ✗ ' + msg); } };
 
 const b = await puppeteer.launch({
-  executablePath: await chromium.executablePath(),
+  executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || await chromium.executablePath(),
   headless: true, protocolTimeout: 300000,
   args: [...chromium.args, '--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
 });
 const page = await b.newPage();
 const errs = [];
+const consoleErrs = [];
 page.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
+page.on('console', (msg) => {
+  if (msg.type() !== 'error') return;
+  const text = String(msg.text() || '').slice(0, 220);
+  if (/favicon\.ico/i.test(text) && /404|Failed to load resource/i.test(text)) return;
+  consoleErrs.push(text);
+});
 
 console.log('\n1) Takoj ziv model: privzete mere ob odprtju');
 await page.setViewport({ width: 1440, height: 1000 });
@@ -104,8 +111,95 @@ check(mob.stepper.length === 4 && mob.stepper.every((s) => s.r <= 391), `vsi 4 z
 check(mob.rail === 'none', 'levi trak skrit na telefonu (ni podvajanja)');
 check(mob.cats === 'block', 'izbira kategorije vidna na telefonu');
 
-console.log('\n6) Brez napak');
+console.log('\n6) /izris/stopnice: ena aktivna postavka, polja pod napisi');
+await page.setViewport({ width: 1400, height: 900 });
+await page.goto(BASE + '/izris/stopnice', { waitUntil: 'domcontentloaded', timeout: 90000 });
+await page.waitForSelector('#cp-stairs-form', { timeout: 90000 });
+await new Promise((r) => setTimeout(r, 1200));
+const stairs = await page.evaluate(() => {
+  const active = [...document.querySelectorAll('.cp-rail-item.active')].map((a) => a.textContent.replace(/\s+/g, ' ').trim());
+  const phone = document.querySelector('.cp-top-phone')?.textContent.replace(/\s+/g, ' ').trim() || '';
+  const fields = [...document.querySelectorAll('#cp-stairs-form label.cp-stairs-field')].map((l) => {
+    const cs = getComputedStyle(l);
+    const input = l.querySelector('input,select,textarea');
+    const lr = l.getBoundingClientRect();
+    const ir = input ? input.getBoundingClientRect() : null;
+    return { text: l.textContent.replace(/\s+/g, ' ').trim().slice(0, 30), dir: cs.flexDirection, stacked: ir ? ir.top >= lr.top - 2 && ir.width > 100 : false };
+  });
+  const note = fields.find((f) => /Opomba/i.test(f.text));
+  return { active, phone, fields, note };
+});
+check(stairs.active.length === 1, `le ena aktivna postavka v meniju (${stairs.active.join(' | ')})`);
+check(stairs.active[0] && /Stopnice/i.test(stairs.active[0]), `aktivna je Stopnice (${stairs.active[0] || ''})`);
+check(/064 123 030/.test(stairs.phone), `glava kaže 064 123 030 (${stairs.phone})`);
+check(stairs.fields.length >= 4, `najdena polja stopnic (${stairs.fields.length})`);
+check(stairs.fields.every((f) => f.dir === 'column'), `vsa polja so v stolpcu (${stairs.fields.map((f) => f.dir).join(',')})`);
+check(!!stairs.note && stairs.note.stacked, `Opomba je pod napisom (stacked=${stairs.note?.stacked})`);
+
+// Vnos se mora ohraniti ob validacijski napaki (ne sme se izprazniti).
+await page.evaluate(() => {
+  const set = (id, v) => { const e = document.getElementById(id); if (!e) return; e.value = v; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); };
+  set('cp-stairs-width', '1200');
+  set('cp-stairs-count', '5');
+  set('cp-stairs-height', '900');
+  set('cp-stairs-name', 'Janez Test');
+  set('cp-stairs-phone', '040111222');
+  set('cp-stairs-note', 'Moj testni opis');
+});
+await page.click('#cp-stairs-submit');
+await new Promise((r) => setTimeout(r, 600));
+const afterErr = await page.evaluate(() => ({
+  err: document.getElementById('cp-stairs-err')?.textContent.trim() || '',
+  width: document.getElementById('cp-stairs-width')?.value || '',
+  count: document.getElementById('cp-stairs-count')?.value || '',
+  height: document.getElementById('cp-stairs-height')?.value || '',
+  name: document.getElementById('cp-stairs-name')?.value || '',
+  phone: document.getElementById('cp-stairs-phone')?.value || '',
+  note: document.getElementById('cp-stairs-note')?.value || '',
+}));
+check(/soglasje/i.test(afterErr.err), `stopnice: napaka soglasja prikazana (${afterErr.err.slice(0,50)})`);
+check(afterErr.width === '1200' && afterErr.count === '5' && afterErr.height === '900', `stopnice: mere ostanejo po napaki (${afterErr.width}/${afterErr.count}/${afterErr.height})`);
+check(afterErr.name === 'Janez Test' && afterErr.phone === '040111222', `stopnice: kontakt ostane po napaki (${afterErr.name}/${afterErr.phone})`);
+check(afterErr.note === 'Moj testni opis', `stopnice: opomba ostane po napaki (${afterErr.note})`);
+
+console.log('\n7) Druga konstrukcija v 3D: prikaže izbrano (ne prve)');
+await page.setViewport({ width: 1400, height: 900 });
+await page.goto(BASE + '/izris/terasa', { waitUntil: 'domcontentloaded', timeout: 90000 });
+await page.waitForSelector('.cp-stepper-btn', { timeout: 90000 });
+await new Promise((r) => setTimeout(r, 2400));
+const deckCount = await page.evaluate(() => document.getElementById('cp-3d-count')?.textContent || '');
+check(/kos desk/i.test(deckCount), `prva (terasa) 3D števec: deske (${deckCount.slice(0, 60)})`);
+await page.evaluate(() => { for (const b of document.querySelectorAll('.cp-stepper-btn')) if (/Mere|Postavitev/i.test(b.textContent)) { b.click(); break; } });
+await new Promise((r) => setTimeout(r, 900));
+await page.evaluate(() => { const cb = document.getElementById('cp-second-enabled'); if (cb && !cb.checked) { cb.click(); } });
+await new Promise((r) => setTimeout(r, 1000));
+await page.evaluate(() => { const b = document.querySelector('[data-cp-construction="second"]'); if (b) b.click(); });
+await new Promise((r) => setTimeout(r, 1200));
+await page.evaluate(() => { document.querySelector('[data-cp-viewmode="3d"]')?.click(); });
+await new Promise((r) => setTimeout(r, 3500));
+const second = await page.evaluate(() => {
+  const c = document.getElementById('cp-3d-canvas');
+  let pixels = 0;
+  if (c) { try { const d = c.getContext('2d').getImageData(0,0,c.width,c.height).data; for (let i=0;i<d.length;i+=40){ if(d[i+3]>10) pixels++; } } catch(e) {} }
+  return {
+    count: document.getElementById('cp-3d-count')?.textContent || '',
+    label: (document.querySelector('.cp-preview-card h2')?.textContent || '').replace(/\s+/g,' ').trim(),
+    activeSecond: document.querySelector('[data-cp-construction="second"]')?.getAttribute('aria-expanded') || '',
+    pixels,
+    fallback: document.getElementById('cp-3d-fallback')?.style.display || '',
+  };
+});
+check(!/kos desk/i.test(second.count), `druga konstrukcija v 3D ne kaže desk terase (${second.count.slice(0, 70)})`);
+check(/Prečna ograja|ograja/i.test(second.label), `predogled kaže drugo konstrukcijo (${second.label})`);
+check(second.activeSecond === 'true', `druga konstrukcija je aktivna (${second.activeSecond})`);
+check(second.pixels > 1000, `3D platno druge konstrukcije je izrisano (${second.pixels} px)`);
+check(second.fallback === 'none', '3D fallback ni prikazan');
+
+console.log('\n8) Brez napak');
 check(errs.length === 0, `brez JS napak (${errs.length})${errs.length ? ': ' + errs[0] : ''}`);
+const csp = consoleErrs.filter((x) => /Content Security Policy|Refused to|CSP/i.test(x));
+check(csp.length === 0, `brez CSP napak (${csp.length})${csp.length ? ': ' + csp[0] : ''}`);
+check(consoleErrs.length === 0, `brez konzolnih napak (${consoleErrs.length})${consoleErrs.length ? ': ' + consoleErrs[0] : ''}`);
 
 await b.close();
 ustavi();

@@ -296,6 +296,7 @@ export function renderModel(ctx, w, h, scene) {
         fill: `rgb(${Math.round(col[0] * k * (dimmed ? 0.55 : 1))},${Math.round(col[1] * k * (dimmed ? 0.55 : 1))},${Math.round(col[2] * k * (dimmed ? 0.55 : 1))})`,
         stroke: isSel || isHi ? '#24406e' : isHov ? '#0e7490' : 'rgba(40,50,65,0.35)',
         alpha: xr ? 0.22 : 1,
+        role: e.role || '',
       };
       (isBg ? bgFaces : faces).push(face);
     }
@@ -315,8 +316,28 @@ export function renderModel(ctx, w, h, scene) {
     }
     ctx.globalAlpha = 1;
   };
-  bgFaces.sort((a, b) => b.depth - a.depth);
-  faces.sort((a, b) => b.depth - a.depth);
+  // Deterministično ločevanje slojev: v normalnem 3D pogledu morajo deske/obrobe
+  // vedno prekriti podkonstrukcijo (tudi kadar painterjev "povprečni depth" zavaja).
+  // V rentgenskem načinu (xrayRoles vsebuje 'board') obdržimo globinsko sortiranje,
+  // da prosojne deske razkrijejo letve/podnožja.
+  const ROLE_LAYER = {
+    substrate: 0, anchor: 0,
+    pedestal: 1, footing: 1,
+    post: 2, beam: 2, stringer: 2, brace: 2, wall: 2,
+    joist: 3, counter: 3, batten: 3, nogging: 3, ledger: 3, sleeper: 3,
+    rail: 4, frame: 4, infill: 4,
+    tread: 5, riser: 5,
+    board: 6, decking: 6, panel: 6, slat: 6, plank: 6,
+    fascia: 7, cladding: 7, gate: 7, skirt: 7, trim: 7,
+    handrail: 8, cap: 8, nosing: 8,
+  };
+  const xrayActive = xray.includes('board');
+  const roleLayer = (r) => (ROLE_LAYER[r] ?? 4);
+  const byDepth = (a, b) => b.depth - a.depth;
+  const byLayerThenDepth = (a, b) => (roleLayer(a.role) - roleLayer(b.role)) || (b.depth - a.depth);
+  const sortFaces = xrayActive ? byDepth : byLayerThenDepth;
+  bgFaces.sort(sortFaces);
+  faces.sort(sortFaces);
   if (glParts) {
     // WebGL: globinska slika ploskev + ozadje v enem prehodu (sence/mreža/nebo zgoraj)
     glParts.faces.push(...bgFaces, ...faces);
