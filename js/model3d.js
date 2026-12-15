@@ -404,12 +404,15 @@ function pointInConvexHull(x, y, hull, tolerance = 4) {
 }
 
 // izbira elementa: samo projicirana geometrija (z minimalnim 4px hit area), ne središčni krog.
-export function pickElement(elements, cam, w, h, mx, my, hidden = new Set()) {
+export function pickElement(elements, cam, w, h, mx, my, hidden = new Set(), explode = 0, center = null) {
   const project = projector(cam, w, h);
   let best = null;
+  const explodeCenter = center || { x: 0, y: 0, z: 0 };
   for (const e of elements) {
     if (hidden.has(e.id)) continue;
-    const projected = boxCorners(e).map(project);
+    const ex = explode ? explodeVector(e, explodeCenter) : { x: 0, y: 0, z: 0 };
+    const pos = { x: e.pos.x + ex.x * explode, y: e.pos.y + ex.y * explode, z: e.pos.z + ex.z * explode };
+    const projected = boxCorners({ ...e, pos }).map(project);
     const hull = convexHull2D(projected);
     if (!pointInConvexHull(mx, my, hull, 4)) continue;
     const depth = projected.reduce((s, p) => s + p.depth, 0) / projected.length;
@@ -622,7 +625,9 @@ export function initModel3D() {
   canvas.addEventListener('pointerup', (ev) => {
     const r = canvas.getBoundingClientRect();
     if (ui.drag && ui.drag.click) {
-      const el = pickElement(visibleElements(), ui.cam, canvas.clientWidth, canvas.clientHeight, ui.drag.click.x, ui.drag.click.y, ui.hidden);
+      const els = visibleElements();
+      const el = pickElement(els, ui.cam, canvas.clientWidth, canvas.clientHeight, ui.drag.click.x, ui.drag.click.y, ui.hidden,
+        ui.explode / 100 * Math.max(1500, ui.cam.dist * 0.13), els.length ? modelCenter(els) : { x: 0, y: 0, z: 0 });
       if (ui.measureMode) {
         handleMeasureClick(el);
       } else {
@@ -962,7 +967,9 @@ export function getSelectedElement() { return allModelElements().find(x => x.id 
 export function pickAt3D(mx, my) {
   const canvas = typeof document !== 'undefined' ? document.getElementById('m3-canvas') : null;
   if (!canvas) return null;
-  return pickElement(visibleElements(), ui.cam, canvas.clientWidth, canvas.clientHeight, mx, my, ui.hidden);
+  const els = visibleElements();
+  return pickElement(els, ui.cam, canvas.clientWidth, canvas.clientHeight, mx, my, ui.hidden,
+    ui.explode / 100 * Math.max(1500, ui.cam.dist * 0.13), els.length ? modelCenter(els) : { x: 0, y: 0, z: 0 });
 }
 
 function selectElement(id) {

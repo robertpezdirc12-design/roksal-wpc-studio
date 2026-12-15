@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { deckGeometry } from '../js/deck.js';
-import { pickElement, makeCamera, elBox, canvasPointToPixels } from '../js/model3d.js';
+import { pickElement, makeCamera, elBox, canvasPointToPixels, explodeVector, projector } from '../js/model3d.js';
 
 const portal = fs.readFileSync('js/portals.js', 'utf8');
 const model = fs.readFileSync('js/model3d.js', 'utf8');
@@ -47,6 +47,15 @@ assert.equal(pickElement([pickTarget], pickCam, 800, 400, 400, 200), pickTarget,
 const longFascia = elBox({ name:'Long obroba', role:'fascia', L:4000, W:25, H:60, pos:{x:0,y:0,z:-10} });
 assert.equal(pickElement([longFascia], pickCam, 800, 400, 20, 20), null, 'long fascia does not pick a distant empty-space click');
 assert.equal(pickElement([longFascia], pickCam, 800, 400, 400, 300), null, 'long fascia does not pick an empty point in the deck interior');
+const explodeTarget = elBox({ name:'Exploded board', role:'board', L:80, W:80, H:80, pos:{x:1000,y:0,z:0} });
+const explodeCenter = {x:0,y:0,z:0}, explodeAmount=600;
+const ev = explodeVector(explodeTarget, explodeCenter);
+const movedPos = {x:explodeTarget.pos.x+ev.x*explodeAmount,y:explodeTarget.pos.y+ev.y*explodeAmount,z:explodeTarget.pos.z+ev.z*explodeAmount};
+const explodeCam=makeCamera({az:0,el:0,dist:5000,target:{x:0,y:0,z:0},f:2200});
+const explodeProject=projector(explodeCam,1200,1200);
+const movedScreen=explodeProject(movedPos), originalScreen=explodeProject(explodeTarget.pos);
+assert.equal(pickElement([explodeTarget],explodeCam,1200,1200,movedScreen.x,movedScreen.y,new Set(),explodeAmount,explodeCenter),explodeTarget,'pick follows the rendered exploded position');
+assert.equal(pickElement([explodeTarget],explodeCam,1200,1200,originalScreen.x,originalScreen.y,new Set(),explodeAmount,explodeCenter),null,'unexploded position no longer hits the displaced element');
 assert.match(css, /\.cp-3d-tooltip/);
 assert.match(css, /\.cp-stairs-calc-val\.is-high/);
 assert.match(css, /\.cp-stairs-calc-val\.is-low/);
