@@ -359,6 +359,15 @@ function faceNormal(pts) {
   return { x: n.x / l, y: n.y / l, z: n.z / l };
 }
 
+// Mapiranje koordinat CSS-piksla v dejanske ločljivosti platna (tudi DPR/Retina).
+export function canvasPointToPixels(clientX, clientY, rect, width, height) {
+  const r = rect || { left: 0, top: 0, width, height };
+  return {
+    x: (clientX - r.left) * width / (r.width || width || 1),
+    y: (clientY - r.top) * height / (r.height || height || 1),
+  };
+}
+
 // izbira elementa s klikom (projekcija ovojnice)
 export function pickElement(elements, cam, w, h, mx, my, hidden = new Set()) {
   const project = projector(cam, w, h);

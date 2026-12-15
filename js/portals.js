@@ -1812,10 +1812,19 @@ function cpSwitchCategory(next, { keepColor = '', wantSample = null } = {}) {
 // racunala povrsino na pamet z L x W. Za L/U obliko terase to ni pravilno
 // (izrez se ne steje). Zato je zdaj tu ena funkcija, ki jo vsi klicejo.
 function cpDeckPolygon(st) {
-  const L=Math.max(0,+st.lengthMm||0), W=Math.max(0,+st.widthOrHeightMm||0), shape=String(st.shape||'I').toUpperCase(), B=Math.max(0,+st.sideBMm||0), C=Math.max(0,+st.sideCMm||0);
-  if(shape==='U'&&B>=300&&C>=300)return [{x:0,y:0},{x:L,y:0},{x:L,y:W},{x:L-B,y:W},{x:L-B,y:B},{x:C,y:B},{x:C,y:W},{x:0,y:W}];
-  if(shape==='L'&&B>=300)return [{x:0,y:0},{x:L,y:0},{x:L,y:B},{x:B,y:B},{x:B,y:W},{x:0,y:W}];
-  return [{x:0,y:0},{x:L,y:0},{x:L,y:W},{x:0,y:W}];
+  const L = Math.max(0, +st.lengthMm || 0), W = Math.max(0, +st.widthOrHeightMm || 0);
+  const shape = String(st.shape || 'I').toUpperCase();
+  const B = Math.max(0, +st.sideBMm || 0), C = Math.max(0, +st.sideCMm || 0);
+  const rect = [{ x: 0, y: 0 }, { x: L, y: 0 }, { x: L, y: W }, { x: 0, y: W }];
+  if (shape === 'U' && B >= 300 && C >= 300 && B + C < L && B < W) {
+    return [{ x: 0, y: 0 }, { x: L, y: 0 }, { x: L, y: W }, { x: L - B, y: W }, { x: L - B, y: B }, { x: C, y: B }, { x: C, y: W }, { x: 0, y: W }];
+  }
+  if (shape === 'L' && B >= 300 && B < L && B < W) {
+    return [{ x: 0, y: 0 }, { x: L, y: 0 }, { x: L, y: B }, { x: B, y: B }, { x: B, y: W }, { x: 0, y: W }];
+  }
+  // Degenerate arm dimensions use the same safe rectangular fallback for
+  // area, customer preview and the deck generator.
+  return rect;
 }
 
 function cpDeckAreaMm2(st) {
@@ -4622,30 +4631,14 @@ function _cpDeckGen(st) {
       if (!_cpDeckGenMod) _cpDeckGenMod = await import('./deck.js');
       const gL = Math.max(1000, +st.lengthMm || 6000);
       const gW = Math.max(800, +st.widthOrHeightMm || 3600);
-      const gSh = String(st.shape || 'I').toUpperCase();
-      const gB = Math.max(0, +st.sideBMm || 0);
-      const gC = Math.max(0, +st.sideCMm || 0);
-      let gPoly = null;
-      if (gSh === 'L' && gB >= 300) {
-        gPoly = [{ x: 0, y: 0 }, { x: gL, y: 0 }, { x: gL, y: gB }, { x: gB, y: gB }, { x: gB, y: gW }, { x: 0, y: gW }];
-      } else if (gSh === 'U' && gB >= 300 && gC >= 300) {
-        // Pravi U: spodnja osnova polne širine + levi krak (C) + desni krak (B).
-        const uB = Math.min(gB, gW);
-        const uC = Math.min(gC, gL);
-        const uR = Math.min(gB, gL - uC);
-        if (uC + uR < gL) {
-          gPoly = [
-            { x: 0, y: 0 }, { x: gL, y: 0 }, { x: gL, y: gW },
-            { x: gL - uR, y: gW }, { x: gL - uR, y: uB }, { x: uC, y: uB }, { x: uC, y: gW }, { x: 0, y: gW },
-          ];
-        } else {
-          // Kraka se prekrivata — obravnavaj kot poln pravokotnik.
-          gPoly = null;
-        }
-      }
+      const gPoly = cpDeckPolygon({
+        lengthMm: gL, widthOrHeightMm: gW, shape: st.shape,
+        sideBMm: st.sideBMm, sideCMm: st.sideCMm,
+      });
+      const hasNotchedShape = gPoly.length > 4;
       const g = _cpDeckGenMod.deckGeometry({
-        name: 'Kontrole', mode: gPoly ? 'poly' : 'rect',
-        poly: gPoly || undefined,
+        name: 'Kontrole', mode: hasNotchedShape ? 'poly' : 'rect',
+        poly: hasNotchedShape ? gPoly : undefined,
         length: gL,
         width: gW,
         boardProfile: st.profileId || 'wc-klasik-4000',
@@ -5290,7 +5283,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
               <div style="font-size:11px;color:#94a3b8">${_cpState.hasGate ? 'Povleci za vrtenje · kolesce za približanje · vrata: animacija odpiranja' : 'Povleci za vrtenje · kolesce za približanje'}</div>
             </div>
             <div id="cp-3d-wrap" style="position:relative;width:100%;min-height:260px;border-radius:10px;overflow:hidden;background:linear-gradient(180deg,#dbe7f3 0%,#f4f6fa 100%)">
-              <canvas id="cp-3d-canvas" style="display:block;width:100%;touch-action:none;cursor:grab"></canvas><div id="cp-3d-tooltip" class="cp-3d-tooltip" role="status" aria-live="polite"></div>
+              <canvas id="cp-3d-canvas" tabindex="0" aria-label="3D model: uporabite puščici levo/desno za pregled kosov ali Enter za izbiro" style="display:block;width:100%;touch-action:none;cursor:grab"></canvas><div id="cp-3d-tooltip" class="cp-3d-tooltip" role="status" aria-live="polite"></div>
               <div id="cp-3d-fallback" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;padding:16px;text-align:center;color:#334155;font-size:13px"></div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -5491,7 +5484,7 @@ async function renderCp3D() {
     // v 3D enake kosovnici: 48 desk, 17 letev, 136 podnozij pri 6,0 x 3,6 m.
     if (st.category === 'deck') {
       const { deckGeometry } = await import('./deck.js');
-      const { renderModel: rM, makeCamera: mCam, modelBBox: mBox, pickElement } = await import('./model3d.js');
+      const { renderModel: rM, makeCamera: mCam, modelBBox: mBox, pickElement, canvasPointToPixels } = await import('./model3d.js');
       if (token !== _cp3dRenderToken) return;
       const dL = Math.max(1000, +st.lengthMm || 6000);
       const dW = Math.max(800, +st.widthOrHeightMm || 3600);
@@ -5509,8 +5502,8 @@ async function renderCp3D() {
       }
       const gen = deckGeometry({
         name: 'Terasa konfigurator',
-        mode: dPoly ? 'poly' : 'rect',
-        poly: dPoly || undefined,
+        mode: dPoly && dPoly.length > 4 ? 'poly' : 'rect',
+        poly: dPoly && dPoly.length > 4 ? dPoly : undefined,
         length: dL, width: dW,
         boardProfile: st.profileId || 'wc-klasik-4000',
         wpcColor: st.wpcColor || 'amazon-wood',
@@ -5548,7 +5541,9 @@ async function renderCp3D() {
       const dAspect = Math.max(0.5, Math.min(4, (dRect.width || 600) / (dRect.height || 280)));
       // Pri nizkem platnu (aspect > 2) je treba kader odpreti se dodatno.
       const dBaseDist = Math.max(6000, dDiag * (2.2 + Math.max(0, dAspect - 1.4) * 1.5));
-      let dHover = null, dSelected = null, dPointer = null, dCam = null;
+      const hitCanvas = document.getElementById('cp-3d-canvas');
+      const dPickCtx = hitCanvas ? (hitCanvas._cpPickCtx || (hitCanvas._cpPickCtx = {})) : {};
+      Object.assign(dPickCtx, { elements: dElems, hover: dElems.some(e => e.id === dPickCtx.hover) ? dPickCtx.hover : null, selected: dElems.some(e => e.id === dPickCtx.selected) ? dPickCtx.selected : null, pointer: null, cameraState: _cp3dCam });
       const dDraw = (az, elv, distMul) => {
         const c = document.getElementById('cp-3d-canvas');
         if (!c) return;
@@ -5559,10 +5554,12 @@ async function renderCp3D() {
         if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
         const ctx2 = c.getContext('2d');
         if (!ctx2) return;
-        const cam2 = dCam = mCam({ az, el: elv, dist: dBaseDist * distMul, target: dCenter, f: 2200 });
+        const cam2 = dPickCtx.cam = mCam({ az, el: elv, dist: dBaseDist * distMul, target: dCenter, f: 2200 });
+        dPickCtx.cameraState = { az, el: elv, distMul };
+        dPickCtx.draw = () => dDraw(...Object.values(dPickCtx.cameraState));
         ctx2.clearRect(0, 0, cw, ch);
         rM(ctx2, cw, ch, {
-          elements: dElems, cam: cam2, hidden: new Set(), selected: dSelected, hover: dHover, highlight: [], explode: 0,
+          elements: dPickCtx.elements, cam: cam2, hidden: new Set(), selected: dPickCtx.selected, hover: dPickCtx.hover, highlight: [], explode: 0,
           grid: true, sky: ['#dbe7f3', '#f4f6fa'], shadows: false,
           gridCenter: { x: dCenter.x, y: dCenter.y }, center: dCenter,
           colorOverride: { wpc: wpcRgb },
@@ -5570,27 +5567,63 @@ async function renderCp3D() {
         });
       };
       _cp3dBindControls(dDraw, { az: Number.isFinite(_cp3dCam.az) ? _cp3dCam.az : 38, el: Number.isFinite(_cp3dCam.el) ? _cp3dCam.el : 26, distMul: Number.isFinite(_cp3dCam.distMul) ? _cp3dCam.distMul : 1 });
-      const hitCanvas = document.getElementById('cp-3d-canvas');
-      if (hitCanvas && !hitCanvas.dataset.cpPickBound) {
-        hitCanvas.dataset.cpPickBound = '1';
+      if (hitCanvas) {
         const tooltip = document.getElementById('cp-3d-tooltip');
-        const identify = (ev) => {
-          const r = hitCanvas.getBoundingClientRect();
-          return pickElement(dElems, dCam, hitCanvas.clientWidth, hitCanvas.clientHeight, ev.clientX-r.left, ev.clientY-r.top);
+        const updateTooltip = (element) => {
+          if (!tooltip) return;
+          const roleName = ({ board:'deska', joist:'letev', pedestal:'podnožje', fascia:'obroba', post:'stebriček ograje' })[element?.role] || element?.role || '';
+          tooltip.textContent = element ? `${element.name} · ${roleName} · ${Math.round(element.L)} × ${Math.round(element.W)} × ${Math.round(element.H)} mm` : '';
+          tooltip.hidden = !element;
         };
-        hitCanvas.addEventListener('pointermove', (ev) => {
-          if (dPointer && (Math.abs(ev.clientX-dPointer.x)+Math.abs(ev.clientY-dPointer.y)>5)) return;
-          const el = identify(ev); dHover = el?.id || null;
-          hitCanvas.style.cursor = el ? 'pointer' : 'grab';
-          if (tooltip) { const roleName = ({ board:'deska', joist:'letev', pedestal:'podnožje', fascia:'obroba', post:'stebriček ograje' })[el?.role] || el?.role || '';
-          tooltip.textContent = el ? `${el.name} · ${roleName} · ${Math.round(el.L)} × ${Math.round(el.W)} × ${Math.round(el.H)} mm` : ''; tooltip.hidden = !el; }
-          dDraw(_cp3dCam.az, _cp3dCam.el, _cp3dCam.distMul);
-        });
-        hitCanvas.addEventListener('pointerdown', ev => { dPointer={x:ev.clientX,y:ev.clientY}; });
-        hitCanvas.addEventListener('pointerup', ev => {
-          if (dPointer && Math.abs(ev.clientX-dPointer.x)+Math.abs(ev.clientY-dPointer.y)<6) { const el=identify(ev); dSelected=el?.id||null; dHover=dSelected; dDraw(_cp3dCam.az,_cp3dCam.el,_cp3dCam.distMul); }
-          dPointer=null;
-        });
+        dPickCtx.updateTooltip = updateTooltip;
+        if (!hitCanvas.dataset.cpPickBound) {
+          hitCanvas.dataset.cpPickBound = '1';
+          const identify = (ev) => {
+            const r = hitCanvas.getBoundingClientRect();
+            if (!r.width || !r.height || !hitCanvas._cpPickCtx?.cam) return null;
+            const { x: mx, y: my } = canvasPointToPixels(ev.clientX, ev.clientY, r, hitCanvas.width, hitCanvas.height);
+            return pickElement(hitCanvas._cpPickCtx.elements, hitCanvas._cpPickCtx.cam, hitCanvas.width, hitCanvas.height, mx, my);
+          };
+          hitCanvas.addEventListener('pointermove', (ev) => {
+            const ctx = hitCanvas._cpPickCtx;
+            if (!ctx) return;
+            if (ctx.pointer && (ev.buttons & 1) === 0) ctx.pointer = null;
+            if (ctx.pointer && Math.abs(ev.clientX-ctx.pointer.x)+Math.abs(ev.clientY-ctx.pointer.y)>5) return;
+            const el = identify(ev);
+            ctx.hover = el?.id || null;
+            hitCanvas.style.cursor = el ? 'pointer' : 'grab';
+            ctx.updateTooltip?.(el);
+            ctx.draw?.();
+          });
+          hitCanvas.addEventListener('pointerdown', ev => { hitCanvas._cpPickCtx.pointer={x:ev.clientX,y:ev.clientY}; });
+          hitCanvas.addEventListener('pointerup', ev => {
+            const ctx = hitCanvas._cpPickCtx;
+            if (ctx?.pointer && Math.abs(ev.clientX-ctx.pointer.x)+Math.abs(ev.clientY-ctx.pointer.y)<6) {
+              const el=identify(ev); ctx.selected=el?.id||null; ctx.hover=ctx.selected;
+              ctx.updateTooltip?.(el); ctx.draw?.();
+            }
+            if (ctx) ctx.pointer=null;
+          });
+          for (const eventName of ['pointerleave','pointercancel']) {
+            hitCanvas.addEventListener(eventName, () => {
+              const ctx=hitCanvas._cpPickCtx;
+              if (!ctx) return;
+              ctx.pointer=null; ctx.hover=null; ctx.updateTooltip?.(null); ctx.draw?.();
+            });
+          }
+          hitCanvas.addEventListener('keydown', ev => {
+            const ctx=hitCanvas._cpPickCtx, els=ctx?.elements || [];
+            if (!els.length || !['ArrowLeft','ArrowRight','Enter'].includes(ev.key)) return;
+            ev.preventDefault();
+            let index=els.findIndex(e=>e.id===ctx.selected);
+            if (ev.key==='ArrowRight') index=(index+1)%els.length;
+            else if (ev.key==='ArrowLeft') index=(index<=0?els.length-1:index-1);
+            else index=index<0?0:index;
+            const el=els[index]; ctx.selected=ctx.hover=el.id;
+            ctx.updateTooltip?.(el); ctx.draw?.();
+          });
+        }
+        dPickCtx.updateTooltip(dPickCtx.elements.find(e=>e.id===dPickCtx.selected) || null);
       }
       const dSum = gen.summary || {};
       const dNote = document.getElementById('cp-3d-count');

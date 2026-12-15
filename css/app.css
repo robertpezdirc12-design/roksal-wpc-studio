@@ -3841,4 +3841,4 @@ details.cp-more-actions:not([open]) > :not(summary){display:none !important;}
 }
 .cp-3d-tooltip { min-height: 1.25em; padding: 6px 10px; color: #334155; font-size: 12px; }
 .cp-3d-tooltip[hidden] { display: none; }
-body.theme-dark .cp-3d-tooltip { color: #cbd5e1; }
+body.theme-dark .cp-3d-tooltip { color: #1e293b; }
