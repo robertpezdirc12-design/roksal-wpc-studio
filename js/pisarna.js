@@ -495,6 +495,11 @@ function renderPisarna() {
     <div id="office-qc">${kontrolaHTML()}</div>
   </div>`;
 
+  host.querySelectorAll('.office-more-actions').forEach((details) => {
+    details.addEventListener('click', (ev) => {
+      if (ev.target.closest('.office-more-actions-body .btn')) details.open = false;
+    });
+  });
   const workspaceData = officeWorkspaceData();
   mountOfficeWorkspace(host, {
     activeView: activeOfficeView,
@@ -774,6 +779,8 @@ let _cachedCloudProjects = [];
 let _lastPortalFetchAt = 0;
 let _inqFilter = 'all'; // 'all' | 'new' | 'sample' | 'photo'
 let _selectedInquiryId = '';
+let _inqShowAll = false;
+let _woShowAll = false;
 
 export function sortWorkOrdersForOffice(workorders = []) {
   return [...workorders].sort((a, b) => {
@@ -819,7 +826,8 @@ function paintOfficePortalDom(inquiries, workorders) {
         <button type="button" class="btn small ${_inqFilter === 'sample' ? 'active' : ''}" data-inq-filter="sample">📦 Vzorci (${cntSample})</button>
         <button type="button" class="btn small ${_inqFilter === 'photo' ? 'active' : ''}" data-inq-filter="photo">📷 S sliko (${cntPhoto})</button>
       </div>`;
-      const visibleInquiries = filtered.slice(0, 10);
+      const visibleInquiries = filtered.slice(0, _inqShowAll ? filtered.length : 10);
+      const inqMore = filtered.length > 10 ? `<button type="button" class="btn small office-load-more" data-inq-more>${_inqShowAll ? 'Prikaži manj' : `Prikaži vse (${filtered.length})`}</button>` : '';
       if (!visibleInquiries.some((q) => q.id === _selectedInquiryId)) _selectedInquiryId = visibleInquiries[0]?.id || '';
       const selectedInquiry = visibleInquiries.find((q) => q.id === _selectedInquiryId);
       const rowsHtml = visibleInquiries.length ? visibleInquiries.map((q) => {
@@ -882,7 +890,8 @@ function paintOfficePortalDom(inquiries, workorders) {
           </label>
         </div>
       ` : '<p class="muted">Izberi povpraševanje za podrobnosti.</p>';
-      inqHost.innerHTML = filterBar + `<div class="office-inquiries-layout"><div class="office-inquiries-list">${rowsHtml}</div><aside class="office-inquiry-detail" aria-label="Podrobnosti izbranega povpraševanja">${detailHtml}</aside></div>`;
+      inqHost.innerHTML = filterBar + `<div class="office-inquiries-layout"><div class="office-inquiries-list">${rowsHtml}${inqMore}</div><aside class="office-inquiry-detail" aria-label="Podrobnosti izbranega povpraševanja">${detailHtml}</aside></div>`;
+      inqHost.querySelector('[data-inq-more]')?.addEventListener('click', () => { _inqShowAll = !_inqShowAll; paintOfficePortalDom(inquiries, workorders); });
       inqHost.querySelectorAll('[data-inq-select]').forEach((row) => {
         const selectRow = () => { _selectedInquiryId = row.dataset.inqSelect; paintOfficePortalDom(inquiries, workorders); };
         row.addEventListener('click', (ev) => { if (!ev.target.closest('button,a,input,select')) selectRow(); });
@@ -969,7 +978,10 @@ function paintOfficePortalDom(inquiries, workorders) {
     if (!workorders.length) {
       woHost.innerHTML = '<div class="muted" style="font-size:12.5px">Ni aktivnih delovnih nalogov. Izberite monterja in kliknite <b>Izdaj nalog monterju</b>.</div>';
     } else {
-      woHost.innerHTML = sortWorkOrdersForOffice(workorders).slice(0, 10).map((w) => `
+      const sortedWo = sortWorkOrdersForOffice(workorders);
+      const shownWo = sortedWo.slice(0, _woShowAll ? sortedWo.length : 10);
+      const woMore = sortedWo.length > 10 ? `<button type="button" class="btn small office-load-more" data-wo-more>${_woShowAll ? 'Prikaži manj' : `Prikaži vse (${sortedWo.length})`}</button>` : '';
+      woHost.innerHTML = shownWo.map((w) => `
         <div class="office-inq-row">
           <div>
             <b><code class="wo-code-id">${esc(w.id)}</code> · ${esc(w.installer)}</b> · <span class="wc-status-pill ${w.status === 'zaključeno' ? 'ok' : 'warn'}">${esc(w.status || 'dodeljen')}</span>
@@ -978,7 +990,8 @@ function paintOfficePortalDom(inquiries, workorders) {
           </div>
           <button type="button" class="btn small" data-copy-wo="${esc(w.id)}" title="Kopiraj povezavo za monterja (#nalog=...)">🔗 Povezava</button>
         </div>
-      `).join('');
+      `).join('') + woMore;
+      woHost.querySelector('[data-wo-more]')?.addEventListener('click', () => { _woShowAll = !_woShowAll; paintOfficePortalDom(inquiries, workorders); });
       woHost.querySelectorAll('[data-copy-wo]').forEach((b) => {
         b.addEventListener('click', async () => {
           const base = typeof location !== 'undefined' ? location.href.split('#')[0].split('?')[0] : '';

@@ -27,7 +27,7 @@ const BLOCK_VIEW = {
 
 function filterWorkspacePage(page, query, statusNode) {
   const needle = String(query || '').trim().toLocaleLowerCase('sl');
-  const candidates = [...page.querySelectorAll('.office-inq-row, .office-phase, .office-customer-card, .office-record-summary, table.data tbody tr')];
+  const candidates = [...page.querySelectorAll('.office-inq-row, .office-phase, .office-customer-card, .office-record-summary, table.data tbody tr, .office-inquiry-detail')];
   let visible = 0;
   for (const candidate of candidates) {
     const match = !needle || candidate.textContent.toLocaleLowerCase('sl').includes(needle);
@@ -260,6 +260,11 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
       const title = table.closest('.office-workspace-page')?.querySelector('.office-workspace-title')?.textContent?.trim();
       table.setAttribute('aria-label', title ? `Tabela – ${title}` : 'Podatkovna tabela');
     }
+    if (table.parentElement?.classList.contains('office-table-scroll')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'office-table-scroll';
+    table.parentNode?.insertBefore(wrap, table);
+    wrap.appendChild(table);
   });
   enhanceOfficeTables(shell);
   host.replaceChildren(shell);

@@ -457,14 +457,18 @@ h4 { margin: 10px 0 4px; }
 .office-flow { display: flex; flex-direction: column; gap: 8px; }
 .office-phase {
   display: flex; gap: 12px; align-items: center; border: 1px solid var(--line);
-  border-radius: 10px; padding: 10px 12px; background: #fff;
+  border-radius: 10px; padding: 10px 12px; background: var(--panel, #fff); color: var(--ink);
 }
-.office-phase.done { border-color: #86efac; background: #f0fdf4; }
+.office-phase.done { border-color: #86efac; background: #f0fdf4; color: #14532d; }
 .office-n {
   width: 34px; height: 34px; border-radius: 50%; background: #e2e8f0; color: #334155;
   display: grid; place-items: center; font-weight: 800; flex: none;
 }
 .office-phase.done .office-n { background: #16a34a; color: #fff; }
+body.theme-dark .office-phase { background: #1f2633; border-color: #313b4d; color: #e8edf5; }
+body.theme-dark .office-phase.done { background: #122b22; border-color: #2f6b45; color: #a7f3d0; }
+body.theme-dark .office-phase .office-n { background: #2b3648; color: #e8edf5; }
+body.theme-dark .office-phase.done .office-n { background: #16a34a; color: #fff; }
 .office-body { flex: 1; }
 .office-state { font-size:12px; color: var(--muted); margin-top: 2px; }
 .office-actions { display: flex; gap: 6px; }
@@ -2040,7 +2044,7 @@ body.theme-dark .ho-checks { background: #182132; border-color: #2d3a52; }
 
 .office-portal-card { border: 1px solid var(--v2-line, #dbe3ef); border-radius: 12px; padding: 12px; background: var(--v2-surface-2, #f8fafc); }
 body.theme-dark .office-portal-card { background: #182132; border-color: #2d3a52; }
-.office-inq-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--v2-line, #e2e8f0); font-size: 12.5px; }
+.office-inq-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--v2-line, #e2e8f0); font-size: 12.5px; }
 .office-inq-row:last-child { border-bottom: none; }
 
 .wc-warranty-box { border: 1.5px solid #0284c7; border-radius: 12px; padding: 12px 14px; margin: 10px 0 12px; background: rgba(2,132,199,.06); }
@@ -2493,7 +2497,7 @@ body.theme-dark .cp-track-steps li { background: #0f172a; border-color: #334155;
 .cp-track-sample { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--v2-line, #dbe3ef); font-size: 12.5px; }
 
 .office-inq-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-.office-inq-filters .btn.active { border-color: var(--accent, #2563eb); font-weight: 700; }
+.office-inq-filters .btn.active { border-color: var(--accent, #2563eb); font-weight: 700; background: var(--accent, #2563eb); color: #fff; }
 .office-inq-thumb { width: 54px; height: 42px; min-width: 54px; object-fit: cover; border-radius: 6px; border: 1px solid #94a3b8; }
 
 @media (max-width: 720px) {
@@ -3075,11 +3079,13 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 
 /* Focused workspace navigation for Roksal Pisarna */
 .office-workspace { display:grid; grid-template-columns:220px minmax(0,1fr); min-height:640px; gap:20px; }
-.office-workspace-sidebar { border:1px solid var(--v2-line,#dbe3ef); border-radius:14px; background:var(--v2-surface-2,#f8fafc); padding:14px 10px; align-self:start; position:sticky; top:12px; }
+.office-workspace-sidebar { border:1px solid var(--v2-line,#dbe3ef); border-radius:14px; background:var(--v2-surface-2,#f8fafc); padding:14px 10px; align-self:start; position:sticky; top:calc(var(--topbar-h, 58px) + 58px); }
 .office-workspace-brand { font-size:11px; font-weight:800; letter-spacing:.1em; color:var(--muted); padding:4px 10px 14px; }
 .office-workspace-nav { display:grid; gap:4px; }
 .office-workspace-navitem { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; padding:10px; border:0; border-radius:9px; background:transparent; color:inherit; text-align:left; font:inherit; cursor:pointer; }
-.office-workspace-navitem:hover,.office-workspace-navitem[aria-current="page"] { background:var(--accent,#2563eb); color:#fff; }
+.office-workspace-navitem:hover { background:color-mix(in srgb,var(--accent,#2563eb) 12%,transparent); }
+.office-workspace-navitem[aria-current="page"] { background:var(--accent,#2563eb); color:#fff; }
+.office-workspace-navitem:focus-visible { outline:3px solid color-mix(in srgb,var(--accent,#2563eb) 45%,transparent); outline-offset:2px; }
 .office-workspace-count { flex:none; border-radius:999px; padding:2px 7px; background:rgba(37,99,235,.12); color:var(--accent,#2563eb); font-size:11px; font-weight:700; }
 .office-workspace-navitem[aria-current="page"] .office-workspace-count { background:rgba(255,255,255,.2); color:#fff; }
 .office-workspace-main { min-width:0; }
@@ -3093,7 +3099,7 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 .office-overview-shortcut { display:grid; gap:8px; min-height:110px; align-content:start; padding:16px; border:1px solid var(--v2-line,#dbe3ef); border-radius:12px; background:var(--v2-surface-2,#fff); color:inherit; text-align:left; font:inherit; cursor:pointer; }
 .office-overview-shortcut:hover { border-color:var(--accent,#2563eb); box-shadow:0 3px 14px rgba(15,23,42,.08); }
 .office-overview-shortcut span:not(.office-workspace-count) { color:var(--muted); font-size:13px; }
-@media(max-width:760px) { .office-workspace{grid-template-columns:1fr;gap:12px}.office-workspace-sidebar{position:static;padding:8px}.office-workspace-brand{padding:3px 8px 8px}.office-workspace-nav{display:flex;overflow:auto;gap:5px;padding-bottom:2px}.office-workspace-navitem{flex:none;width:auto;white-space:nowrap}.office-overview-shortcuts{grid-template-columns:1fr} }
+@media(max-width:760px) { .office-workspace{grid-template-columns:1fr;gap:12px;min-height:0}.office-workspace-sidebar{position:static;padding:8px}.office-workspace-brand{padding:3px 8px 8px}.office-workspace-nav{display:flex;overflow:auto;gap:5px;padding-bottom:2px}.office-workspace-navitem{flex:none;width:auto;white-space:nowrap}.office-overview-shortcuts{grid-template-columns:1fr} }
 
 /* Office overview: actionable priorities, lightweight customer directory, truthful report cards */
 .office-overview-priorities { margin-top:18px; padding:16px; border:1px solid var(--v2-line,#dbe3ef); border-radius:12px; background:var(--v2-surface-2,#fff); }
@@ -3130,7 +3136,7 @@ body.theme-dark .cp-lp-reviews blockquote { background: #1a2233; border-color: #
 .office-inquiries-list .office-inq-row { cursor:pointer; border:1px solid transparent; border-radius:9px; padding:10px; }
 .office-inquiries-list .office-inq-row:hover,.office-inquiries-list .office-inq-row:focus-visible { border-color:var(--v2-line,#cbd5e1); outline:none; }
 .office-inquiries-list .office-inq-row.selected { border-color:var(--accent,#2563eb); background:color-mix(in srgb,var(--accent,#2563eb) 6%,var(--v2-surface-2,#fff)); }
-.office-inquiry-detail { position:sticky; top:12px; min-width:0; padding:16px; border:1px solid var(--v2-line,#dbe3ef); border-radius:12px; background:var(--v2-surface-2,#fff); }
+.office-inquiry-detail { position:sticky; top:calc(var(--topbar-h, 58px) + 58px); min-width:0; padding:16px; border:1px solid var(--v2-line,#dbe3ef); border-radius:12px; background:var(--v2-surface-2,#fff); }
 .office-inquiry-detail-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px; }
 .office-inquiry-detail-head h3 { margin:4px 0 0; font-size:18px; }
 .office-detail-eyebrow { color:var(--muted); font-size:10px; font-weight:750; letter-spacing:.09em; }
@@ -3260,7 +3266,10 @@ body.theme-dark .portal-chip.stranka{color:#93c5fd}
 /* Keep office workspace grid items shrinkable on narrow screens; data tables scroll inside their own view. */
 .office-workspace,.office-workspace-main,.office-workspace-page{min-width:0;max-width:100%;}
 .office-workspace-main,.office-workspace-page{width:100%;}
-.office-workspace-page table.data{display:block;width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;}
+.office-workspace-page table.data{display:table;width:100%;max-width:100%;}
+.office-table-scroll{width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;}
+.office-load-more{margin-top:8px;}
+.office-inquiries-layout:has(.office-inquiry-detail[hidden]){grid-template-columns:1fr;}
 /* Force office grid's main track to respect the available container width. */
 .office-workspace{grid-template-columns:220px minmax(0,1fr)}
 @media(min-width:761px){.office-workspace-sidebar{min-width:0}.office-workspace-main{width:100%;max-width:100%;}}
