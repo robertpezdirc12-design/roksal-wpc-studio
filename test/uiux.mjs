@@ -2815,5 +2815,21 @@ console.log('37) Paket 7: mikrointerakcije (shimmer, ripple, uspeh, reduced-moti
   ok(/body\.theme-dark \.cp-skeleton/.test(cssSrc7), 'paket 7: dark mode za skeleton');
 }
 
+// ================= 38. PAKET 8: ANIMACIJE STRANI =================
+console.log('38) Paket 8: animacije strani (fade, slide, scale, stagger, reduced-motion)');
+{
+  const cssSrc8 = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const s8 = cssSrc8.replace(/\s+/g, '');
+  ok(/@keyframes cp-fade-in/.test(cssSrc8), 'paket 8: keyframes cp-fade-in');
+  ok(/@keyframes cp-slide-in/.test(cssSrc8), 'paket 8: keyframes cp-slide-in');
+  ok(/@keyframes cp-scale-in/.test(cssSrc8), 'paket 8: keyframes cp-scale-in');
+  ok(/\.cp-fade-in\{/.test(s8), 'paket 8: razred .cp-fade-in');
+  ok(/\.cp-slide-in\{/.test(s8), 'paket 8: razred .cp-slide-in');
+  ok(/\.cp-scale-in\{/.test(s8), 'paket 8: razred .cp-scale-in');
+  ok(/\.cp-stagger>\*/.test(s8), 'paket 8: razred .cp-stagger');
+  ok(/prefers-reduced-motion/.test(cssSrc8) && /\.cp-stagger>\*\{animation:none;opacity:1;\}/.test(s8), 'paket 8: stagger upošteva prefers-reduced-motion');
+  ok(/body\.theme-dark/.test(cssSrc8), 'paket 8: dark mode pokritje');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
