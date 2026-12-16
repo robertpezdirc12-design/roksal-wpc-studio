@@ -2774,5 +2774,16 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   ok(/cpValidateContactField\(input\)/.test(portalsSrc4), 'paket 4: kontakti so vezani na sprotno validacijo');
   ok(/cpValidateStairsField\(input\)/.test(portalsSrc4), 'paket 4: stopnice so vezane na sprotno validacijo');
 
+  // 9) Paket 5: stanja nalaganja
+  const portalsSrc5 = readFileSync('js/portals.js', 'utf8');
+  const appCss5 = readFileSync('css/app.css', 'utf8');
+  ok(/\.cp-spinner/.test(appCss5), 'paket 5: CSS razred spinner (.cp-spinner)');
+  ok(/\.cp-skeleton/.test(appCss5), 'paket 5: CSS razred skeleton (.cp-skeleton)');
+  ok(/\.cp-progress/.test(appCss5), 'paket 5: CSS razred napredna vrstica (.cp-progress)');
+  ok(/aria-busy="\$\{_cpState\.submitting/.test(portalsSrc5) || /aria-busy="\$\{_cpState\.stairsSubmitting/.test(portalsSrc5), 'paket 5: submit gumbi imajo aria-busy med nalaganjem');
+  ok(/cp-spinner/.test(portalsSrc5), 'paket 5: spinner v submit gumbih med nalaganjem');
+  ok(/@keyframes cp-spin/.test(appCss5), 'paket 5: animacija spinnerja (cp-spin)');
+  ok(/prefers-reduced-motion/.test(appCss5) && /\.cp-spinner\{animation:none/.test(appCss5.replace(/\s+/g,'')), 'paket 5: spinner upošteva prefers-reduced-motion');
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
