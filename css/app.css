@@ -4084,3 +4084,39 @@ html, body { overflow-x: hidden; }
   h1 { font-size: 1.6rem; }
   h2 { font-size: 1.3rem; }
 }
+
+/* ===== PAKET 12: TEMATIKA / BARVE ===== */
+:root {
+  --accent: #2563eb;
+  --accent-contrast: #ffffff;
+  --bg: #ffffff;
+  --fg: #0f172a;
+  --muted: #64748b;
+  --line: #cbd5e1;
+}
+body.theme-dark {
+  --bg: #0f172a;
+  --fg: #e2e8f0;
+  --muted: #94a3b8;
+  --line: #334155;
+}
+body.high-contrast {
+  --accent: #0000ff;
+  --bg: #ffffff;
+  --fg: #000000;
+  --muted: #000000;
+  --line: #000000;
+}
+body.high-contrast.theme-dark {
+  --accent: #ffff00;
+  --bg: #000000;
+  --fg: #ffffff;
+  --muted: #ffffff;
+  --line: #ffffff;
+}
+/* Kontrastne meje */
+button, .btn { border: 1px solid var(--line); }
+/* Barvna shema za statuse */
+.status-ok { color: #16a34a; }
+.status-warn { color: #d97706; }
+.status-err { color: #dc2626; }
