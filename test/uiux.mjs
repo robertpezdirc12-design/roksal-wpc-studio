@@ -2857,5 +2857,18 @@ console.log('40) Paket 10: dostopnost (sr-only, aria-live, fokus, reduced-motion
   ok(/button,\[role="button"\]\{min-height:24px;min-width:24px;\}/.test(s10), 'paket 10: ciljna površina 24px');
 }
 
+// ================= 41. PAKET 11: RESPONSIVE / MOBILNI UX =================
+console.log('41) Paket 11: responsive (tap-min 44px, clamp, safe-area, breakpointi)');
+{
+  const cssSrc11 = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const s11 = cssSrc11.replace(/\s+/g, '');
+  ok(/--tap-min:44px/.test(s11), 'paket 11: --tap-min 44px');
+  ok(/--fs-body:clamp\(14px,2\.5vw,16px\)/.test(s11), 'paket 11: clamp font-size');
+  ok(/touch-action:manipulation/.test(s11), 'paket 11: touch-action manipulation');
+  ok(/env\(safe-area-inset-left\)/.test(s11), 'paket 11: safe-area insets');
+  ok(/@media\(max-width:640px\)/.test(s11), 'paket 11: breakpoint 640px');
+  ok(/overflow-x:hidden/.test(s11), 'paket 11: prepreči horizontalni scroll');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
