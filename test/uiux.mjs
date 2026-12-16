@@ -2844,5 +2844,18 @@ console.log('39) Paket 9: zvok in haptika (playHaptic, playSound tipi, vibracija
   ok(/vibrate\(\[12, 30, 12\]\)/.test(settingsSrc9), 'paket 9: vibracijski vzorec za uspeh');
 }
 
+// ================= 40. PAKET 10: DOSTOPNOST (A11Y) =================
+console.log('40) Paket 10: dostopnost (sr-only, aria-live, fokus, reduced-motion)');
+{
+  const cssSrc10 = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const s10 = cssSrc10.replace(/\s+/g, '');
+  ok(/\.sr-only\{/.test(s10), 'paket 10: razred .sr-only');
+  ok(/\[aria-live\]\{min-height:1em;\}/.test(s10), 'paket 10: aria-live min-height');
+  ok(/\[role="alert"\]\{/.test(s10), 'paket 10: role alert slog');
+  ok(/body\.theme-dark:focus-visible/.test(s10) || /body\.theme-dark :focus-visible/.test(cssSrc10), 'paket 10: fokus v temnem načinu');
+  ok(/prefers-reduced-motion/.test(cssSrc10) && /animation-duration:0\.01ms!important/.test(s10), 'paket 10: reduced-motion duration');
+  ok(/button,\[role="button"\]\{min-height:24px;min-width:24px;\}/.test(s10), 'paket 10: ciljna površina 24px');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
