@@ -4740,6 +4740,29 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       </button>`).join('')}
     </nav>`;
 
+  const curStep = steps.find((s) => s.n === step) || steps[0];
+  const nextStep = steps.find((s) => s.n === step + 1);
+  const stepGuideHints = isFence
+    ? {
+        1: 'Izberite profil in barvo WoodCore®.',
+        2: 'Izberite stebre, pritrditev in teren.',
+        3: 'Izberite obliko, vnesite mere in po potrebi dodajte vrata.',
+        4: 'Preverite povzetek, vpišite kontakt in pošljite povpraševanje.',
+      }
+    : {
+        1: 'Izberite profil in barvo WoodCore®.',
+        2: 'Izberite pritrditev in teren.',
+        3: 'Izberite obliko in vnesite mere.',
+        4: 'Preverite povzetek, vpišite kontakt in pošljite povpraševanje.',
+      };
+  const stepGuideHTML = `
+    <div class="cp-step-guide" aria-label="Vodič po korakih">
+      <span class="cp-guide-pos">Korak ${step} od 4</span>
+      <b class="cp-guide-title">${esc(curStep.label)}</b>
+      <span class="cp-guide-help">${esc(stepGuideHints[step] || '')}</span>
+      ${nextStep ? `<span class="cp-guide-next">Sledi: <b>${nextStep.n}. ${esc(nextStep.label)}</b></span>` : '<span class="cp-guide-next">Zadnji korak</span>'}
+    </div>`;
+
   const resumeHTML = resume ? `
     <div class="cp-resume-banner" role="status">
       <div><b>Nadaljuj zadnji izris?</b> <span class="muted">Na tej napravi je shranjen osnutek (${resume.category ? esc((CP_CATEGORIES.find(c=>c.id===resume.category)||{}).label||'izris') : 'izris'}${resume.draftSavedAt ? ', ' + new Date(resume.draftSavedAt).toLocaleDateString('sl-SI') : ''}).</span></div>
@@ -5268,6 +5291,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <p class="muted" style="margin-top:0">Štirje zavihki: profil, konstrukcija, mere in povpraševanje. Preklapljate lahko kadarkoli — predogled in povzetek se posodabljata sproti. ${isFence ? 'Za ograje lahko nastavite tudi obliko, teren in vrata.' : ''}</p>
         ${resumeHTML}
         ${stepperHTML}
+        ${stepGuideHTML}
         ${body}
         ${nav}
         ${actions}
@@ -5275,7 +5299,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
       </div>
 
       <div class="cp-preview-card">
-        <div class="cp-preview-context">Korak ${step} od 4 · ${esc(previewCat.label)}</div>
+        <div class="cp-preview-context">Korak ${step} od 4 · ${esc(curStep.label)} · ${esc(previewCat.label)}</div>
         <div class="cp-preview-toolbar">
           <h2 style="margin:0">${esc(previewLabel)}</h2>
           <div class="right" style="gap:8px;flex-wrap:wrap">
@@ -5407,7 +5431,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <span>${esc(col.name)}</span>
       </div>
       <div class="cp-deskbar-actions">
-        <span class="cp-deskbar-step">Korak ${step} / 4</span>
+        <span class="cp-deskbar-step">Korak ${step} / 4 · ${esc(curStep.short || curStep.label)}</span>
         ${/* NAMENOMA brez .primary: E2E zahteva najvec 1 primary CTA na strani,
              da stranka ne vidi vec enakovrednih glavnih gumbov. Ta vrstica je
              bliznjica, glavni gumb je v obrazcu - zato sekundarni slog. */''}
@@ -5424,7 +5448,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
              Prej je vedno brala prvo (izmerjeno: ob urejanju ograje je kazala
              "15,0 m² · 40 kos" od terase, medtem ko je izris kazal ograjo). */''}
         <b>${previewDimsOk ? esc(previewAreaLabel) : 'Vnesite mere'}</b>
-        <span>${previewDimsOk ? `${previewEst.boards} kos · ${(previewTotalL/1000).toFixed(2).replace('.',',')} m` : 'Korak ' + step + ' / 4'}</span>
+        <span>Korak ${step} od 4 · ${esc(curStep.label)}${previewDimsOk ? ` · ${previewEst.boards} kos · ${(previewTotalL/1000).toFixed(2).replace('.',',')} m` : ''}</span>
       </div>
       ${step < 4
         ? `<button type="button" class="btn primary" id="cp-step-next-mobile">Naprej →</button>`

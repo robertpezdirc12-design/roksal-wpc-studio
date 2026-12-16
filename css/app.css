@@ -2281,8 +2281,30 @@ body.theme-dark .cp-second-summary { background: #052e22; border-color: #166534;
 .cp-form-title { margin: 0 0 6px; font-size: 21px; }
 /* Kontekst ("kje sem") v samem predogledu – na namizju je stepper viden, zato skrit. */
 .cp-preview-context { display: none; }
+/* Paket 2: vodič po korakih (kje sem, kaj sledi) – viden na telefonu in namizju. */
+.cp-step-guide {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
+  margin: 0 0 12px; padding: 8px 12px;
+  border-left: 3px solid #8b5a34; border-radius: 0 10px 10px 0;
+  background: #f8fafc; font-size: 12.5px; line-height: 1.45; color: #334155;
+}
+.cp-step-guide .cp-guide-pos { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #7c4a24; white-space: nowrap; }
+.cp-step-guide .cp-guide-title { font-size: 13px; color: #0f172a; }
+.cp-step-guide .cp-guide-help { flex: 1 1 100%; color: #475569; }
+.cp-step-guide .cp-guide-next { font-size: 12px; color: #475569; white-space: nowrap; }
+.cp-step-guide .cp-guide-next b { color: #0f172a; }
+body.theme-dark .cp-step-guide { background: #172033; border-left-color: #d97706; color: #cbd5e1; }
+body.theme-dark .cp-step-guide .cp-guide-pos { color: #fcd34d; }
+body.theme-dark .cp-step-guide .cp-guide-title,
+body.theme-dark .cp-step-guide .cp-guide-next b { color: #f1f5f9; }
+body.theme-dark .cp-step-guide .cp-guide-help,
+body.theme-dark .cp-step-guide .cp-guide-next { color: #cbd5e1; }
+@media (max-width: 720px) {
+  .cp-step-guide { padding: 8px 10px; font-size: 12px; gap: 2px 8px; }
+  .cp-step-guide .cp-guide-next { flex: 1 1 100%; white-space: normal; }
+}
 
-.cp-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.cp-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 12px; }
 .cp-kpis > div { background: var(--v2-surface-2, #f8fafc); border: 1px solid var(--v2-line, #dbe3ef); border-radius: 10px; padding: 9px 10px; text-align: center; }
 body.theme-dark .cp-kpis > div { background: #1e293b; border-color: #334155; }
 .cp-kpis span { display: block; font-size: 11px; opacity: .75; }
