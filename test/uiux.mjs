@@ -3036,5 +3036,31 @@ console.log('50) Paket 20: podatki in navigacija (table, empty-state, kbd, divid
   ok(/\.status-dot\.is-error\{background:#dc2626;/.test(s20), 'paket 20: .status-dot.is-error');
 }
 
+// ================= 51. PAKET 21: AKCIJE IN POVRATNE INFORMACIJE =================
+console.log('51) Paket 21: akcije in povratne informacije (btn-*, segmented, chip, callout, popover, drawer, avatar-group, stepper, link, truncate, line-clamp)');
+{
+  const cssSrc21 = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const s21 = cssSrc21.replace(/\s+/g, '');
+  ok(/\.btn-sm\{padding:4px10px;/.test(s21), 'paket 21: .btn-sm');
+  ok(/\.btn-lg\{padding:12px20px;/.test(s21), 'paket 21: .btn-lg');
+  ok(/\.btn-block\{display:flex;/.test(s21), 'paket 21: .btn-block');
+  ok(/\.btn-loading\{position:relative;color:transparent;/.test(s21), 'paket 21: .btn-loading');
+  ok(/\.btn-loading::after\{content:"";/.test(s21), 'paket 21: .btn-loading::after');
+  ok(/\.btn-group\{display:inline-flex;/.test(s21), 'paket 21: .btn-group');
+  ok(/\.segmented\{display:inline-flex;/.test(s21), 'paket 21: .segmented');
+  ok(/\.chip\{display:inline-flex;/.test(s21), 'paket 21: .chip');
+  ok(/\.callout\{display:flex;/.test(s21), 'paket 21: .callout');
+  ok(/\.callout-info\{border-left-color:#3b82f6;/.test(s21), 'paket 21: .callout-info');
+  ok(/\.callout-success\{border-left-color:#16a34a;/.test(s21), 'paket 21: .callout-success');
+  ok(/\.popover\{position:absolute;/.test(s21), 'paket 21: .popover');
+  ok(/\.drawer\{position:fixed;/.test(s21), 'paket 21: .drawer');
+  ok(/\.avatar-group\{display:inline-flex;/.test(s21), 'paket 21: .avatar-group');
+  ok(/\.stepper\{display:flex;/.test(s21), 'paket 21: .stepper');
+  ok(/\.stepper-step\.is-active\{border-bottom-color:var\(--accent\);/.test(s21), 'paket 21: .stepper-step.is-active');
+  ok(/\.link\{color:var\(--accent\);/.test(s21), 'paket 21: .link');
+  ok(/\.truncate\{overflow:hidden;/.test(s21), 'paket 21: .truncate');
+  ok(/\.line-clamp\{display:-webkit-box;/.test(s21), 'paket 21: .line-clamp');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
