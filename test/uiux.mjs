@@ -2831,5 +2831,18 @@ console.log('38) Paket 8: animacije strani (fade, slide, scale, stagger, reduced
   ok(/body\.theme-dark/.test(cssSrc8), 'paket 8: dark mode pokritje');
 }
 
+// ================= 39. PAKET 9: ZVOK IN HAPTIKA =================
+console.log('39) Paket 9: zvok in haptika (playHaptic, playSound tipi, vibracija)');
+{
+  const settingsSrc9 = readFileSync(new URL('../js/settings.js', import.meta.url), 'utf8');
+  const mainSrc9 = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  ok(/export function playHaptic/.test(settingsSrc9), 'paket 9: funkcija playHaptic izvožena');
+  ok(/navigator\.vibrate/.test(settingsSrc9), 'paket 9: uporaba navigator.vibrate');
+  ok(/kind === 'error'/.test(settingsSrc9), 'paket 9: zvočni tip error');
+  ok(/kind === 'click'/.test(settingsSrc9), 'paket 9: zvočni tip click');
+  ok(/playHaptic/.test(mainSrc9), 'paket 9: haptika povezana v main.js');
+  ok(/vibrate\(\[12, 30, 12\]\)/.test(settingsSrc9), 'paket 9: vibracijski vzorec za uspeh');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);

@@ -84,6 +84,16 @@ function applyAll() { applyTheme(); applyMotion(); }
 
 // drobni zvočni znaki (sintetizirani – brez datotek); delujejo le vklopljeni
 let audioCtx = null;
+export function playHaptic(kind = 'tap') {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return false;
+  try {
+    if (kind === 'ok') navigator.vibrate([12, 30, 12]);
+    else if (kind === 'error') navigator.vibrate([40, 40, 40]);
+    else navigator.vibrate(10);
+    return true;
+  } catch (e) { return false; }
+}
+
 export function playSound(kind = 'tap') {
   if (!settings.sound || typeof window === 'undefined') return;
   try {
@@ -96,14 +106,16 @@ export function playSound(kind = 'tap') {
     osc.connect(gain);
     gain.connect(audioCtx.destination);
     osc.type = 'sine';
-    const f = kind === 'ok' ? 660 : 440;
+    const f = kind === 'ok' ? 660 : kind === 'error' ? 220 : kind === 'click' ? 520 : 440;
     osc.frequency.setValueAtTime(f, now);
     if (kind === 'ok') osc.frequency.setValueAtTime(f * 1.33, now + 0.07);
+    if (kind === 'error') osc.frequency.setValueAtTime(f * 0.8, now + 0.06);
     gain.gain.setValueAtTime(0.0, now);
     gain.gain.linearRampToValueAtTime(0.05, now + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + (kind === 'ok' ? 0.18 : 0.08));
+    const dur = kind === 'ok' ? 0.18 : kind === 'error' ? 0.22 : kind === 'click' ? 0.06 : 0.08;
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.start(now);
-    osc.stop(now + (kind === 'ok' ? 0.2 : 0.1));
+    osc.stop(now + (kind === 'ok' ? 0.2 : kind === 'error' ? 0.24 : kind === 'click' ? 0.07 : 0.1));
   } catch (e) { /* okolje brez zvoka */ }
 }
 
