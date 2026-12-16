@@ -2897,5 +2897,20 @@ console.log('43) Paket 13: navigacija (breadcrumbs, tabs, menu, mobile toggle)')
   ok(/\.menu\.open\{display:block;\}/.test(s13), 'paket 13: .menu.open');
 }
 
+// ================= 44. PAKET 14: TIPOGRAFIJA =================
+console.log('44) Paket 14: tipografija (font-sans, h1-h4, small, code, text-*)');
+{
+  const cssSrc14 = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const s14 = cssSrc14.replace(/\s+/g, '');
+  ok(/--font-sans:/.test(s14), 'paket 14: --font-sans');
+  ok(/--font-mono:/.test(s14), 'paket 14: --font-mono');
+  ok(/h1\{font-size:2rem;font-weight:700;/.test(s14), 'paket 14: h1 stil');
+  ok(/h2\{font-size:1\.5rem;font-weight:600;/.test(s14), 'paket 14: h2 stil');
+  ok(/small,\.small\{font-size:0\.85rem;/.test(s14), 'paket 14: small stil');
+  ok(/code,pre\{font-family:var\(--font-mono\);/.test(s14), 'paket 14: code stil');
+  ok(/\.text-muted\{color:var\(--muted\);\}/.test(s14), 'paket 14: .text-muted');
+  ok(/\.text-center\{text-align:center;\}/.test(s14), 'paket 14: .text-center');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
