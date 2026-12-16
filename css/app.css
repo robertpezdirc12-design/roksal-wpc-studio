@@ -3886,3 +3886,22 @@ body.theme-dark .cp-deskbar-flag { color: #fcd34d; background: #3b2609; border-c
 .cp-3d-tooltip { min-height: 1.25em; padding: 6px 10px; color: #334155; font-size: 12px; }
 .cp-3d-tooltip[hidden] { display: none; }
 body.theme-dark .cp-3d-tooltip { color: #1e293b; }
+
+/* Paket 5: stanja nalaganja (spinner, skeleton, napredna vrstica). */
+.cp-spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: cp-spin .7s linear infinite; vertical-align: middle; margin-right: 6px; }
+.cp-spinner.dark { border-color: rgba(15,23,42,.2); border-top-color: #2563eb; }
+@keyframes cp-spin { to { transform: rotate(360deg); } }
+.cp-skeleton { background: linear-gradient(90deg, #eef2f7 25%, #f6f8fb 50%, #eef2f7 75%); background-size: 200% 100%; animation: cp-shimmer 1.2s ease-in-out infinite; border-radius: 6px; min-height: 14px; }
+@keyframes cp-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+.cp-progress { width: 100%; height: 6px; background: #e5e7eb; border-radius: 999px; overflow: hidden; }
+.cp-progress > span { display: block; height: 100%; width: 0%; background: #2563eb; transition: width .2s ease; }
+.cp-btn-loading { position: relative; }
+.cp-btn-loading .cp-spinner { margin-right: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .cp-spinner { animation: none; border-top-color: inherit; }
+  .cp-skeleton { animation: none; background: #eef2f7; }
+  .cp-progress > span { transition: none; }
+}
+body.theme-dark .cp-skeleton { background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%); background-size: 200% 100%; }
+body.theme-dark .cp-progress { background: #334155; }
+body.theme-dark .cp-progress > span { background: #60a5fa; }

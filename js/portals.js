@@ -4227,7 +4227,7 @@ function renderStairsInquiryHTML() {
           <span>Soglašam, da Roksal d.o.o. uporabi moje podatke za pripravo ponudbe in kontakt (GDPR/ZVOP-2). *</span>
         </label>
         <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:4px">
-          <button type="submit" class="btn primary" id="cp-stairs-submit" ${_cpState.stairsSubmitting ? 'disabled' : ''}>${_cpState.stairsSubmitting ? 'Pošiljanje …' : 'Pošlji povpraševanje →'}</button>
+          <button type="submit" class="btn primary" id="cp-stairs-submit" ${_cpState.stairsSubmitting ? 'disabled' : ''} aria-busy="${_cpState.stairsSubmitting ? 'true' : 'false'}">${_cpState.stairsSubmitting ? '<span class="cp-spinner" aria-hidden="true"></span>Pošiljanje …' : 'Pošlji povpraševanje →'}</button>
           <a class="btn" href="tel:+38664123030">Pokliči 064 123 030</a>
           <a class="btn" href="/">Nazaj na domov</a>
         </div>
@@ -5327,7 +5327,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <div class="cp-inline-actions" style="margin-top:8px">${moreActions}</div>
       </details>` : `
       <div class="cp-inline-actions">${moreActions}</div>`}
-      ${step === 4 ? `<button type="button" class="btn primary big" id="cp-submit-inq" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''} style="${submitStep===1 ? 'display:none' : ''}">${_cpState.submitting ? 'Pošiljanje v Pisarno Kranj …' : (_cpState.submittedInquiry ? 'Povpraševanje je že oddano ✓' : (_cpState.submitFailed ? 'Poskusi znova →' : 'Pošlji povpraševanje za brezplačno ponudbo →'))}</button>` : ''}
+      ${step === 4 ? `<button type="button" class="btn primary big" id="cp-submit-inq" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''} aria-busy="${_cpState.submitting ? 'true' : 'false'}" style="${submitStep===1 ? 'display:none' : ''}">${_cpState.submitting ? '<span class="cp-spinner" aria-hidden="true"></span>Pošiljanje v Pisarno Kranj …' : (_cpState.submittedInquiry ? 'Povpraševanje je že oddano ✓' : (_cpState.submitFailed ? 'Poskusi znova →' : 'Pošlji povpraševanje za brezplačno ponudbo →'))}</button>` : ''}
     </div>`;
 
   const segKeys = (_cpState.shape === 'U') ? ['A','B','C'] : (_cpState.shape === 'L' ? ['A','B'] : ['A']);
@@ -5520,7 +5520,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
           ? `<button type="button" class="btn" id="cp-deskbar-next">Naprej →</button>`
           : (submitStep === 1
             ? `<button type="button" class="btn" id="cp-deskbar-next">Preglej →</button>`
-            : `<button type="button" class="btn" id="cp-deskbar-submit" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''}>${_cpState.submitting ? 'Pošiljanje…' : 'Pošlji povpraševanje →'}</button>`)}
+            : `<button type="button" class="btn" id="cp-deskbar-submit" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''} aria-busy="${_cpState.submitting ? 'true' : 'false'}">${_cpState.submitting ? '<span class="cp-spinner dark" aria-hidden="true"></span>Pošiljanje…' : 'Pošlji povpraševanje →'}</button>`)}
       </div>
     </div>
     <div class="cp-mobile-sticky cp-mobile-sticky-config" role="region" aria-label="Hitri povzetek">
@@ -5535,7 +5535,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         ? `<button type="button" class="btn primary" id="cp-step-next-mobile">Naprej →</button>`
         : (submitStep === 1
           ? `<button type="button" class="btn primary" id="cp-step-next-mobile">Preglej →</button>`
-          : `<button type="button" class="btn primary" id="cp-submit-inq-mobile" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''}>${_cpState.submitting ? 'Pošiljanje…' : 'Pošlji →'}</button>`)}
+          : `<button type="button" class="btn primary" id="cp-submit-inq-mobile" ${_cpState.submitting || _cpState.submittedInquiry ? 'disabled' : ''} aria-busy="${_cpState.submitting ? 'true' : 'false'}">${_cpState.submitting ? '<span class="cp-spinner" aria-hidden="true"></span>Pošiljanje…' : 'Pošlji →'}</button>`)}
     </div>`}`;
 }
 // Krmiljenje 3D pogleda (vrtenje s vleko, priblizevanje s kolescem in s
@@ -7749,7 +7749,7 @@ function renderCustomerPortal() {
         showErr('Za prijavo je potrebno obvezno soglasje. Potrdite polje »Obvezno soglasje«.', consentInput);
         return;
       }
-      if (btn) { btn.disabled = true; btn.textContent = 'Pošiljanje…'; }
+      if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.innerHTML = '<span class="cp-spinner dark" aria-hidden="true"></span>Pošiljanje…'; }
       try {
         const r = await fetch('/api/store', {
           method: 'POST',
@@ -7766,7 +7766,7 @@ function renderCustomerPortal() {
       } catch (e) {
         if (status) status.textContent = 'Povezava s strežnikom ni uspela.';
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = 'Prijavi se'; }
+        if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = 'Prijavi se'; }
       }
     });
   }
