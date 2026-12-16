@@ -69,3 +69,6 @@ if (needsImmediateStudio()) {
     });
   }
 }
+
+// Predogled UX komponent v sekciji #ux-komponente (neodvisno od prijave).
+import('./ux-demo.js').then(m => m.initUxDemo()).catch(() => { /* tiho */ });
