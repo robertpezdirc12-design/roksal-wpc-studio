@@ -2912,5 +2912,20 @@ console.log('44) Paket 14: tipografija (font-sans, h1-h4, small, code, text-*)')
   ok(/\.text-center\{text-align:center;\}/.test(s14), 'paket 14: .text-center');
 }
 
+// ================= 45. PAKET 15: IKONE / GRAFIKA =================
+console.log('45) Paket 15: ikone (icon, icon-sm/lg, icon-btn, icon-spin, barve)');
+{
+  const cssSrc15 = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const s15 = cssSrc15.replace(/\s+/g, '');
+  ok(/\.icon\{width:1\.25em;height:1\.25em;/.test(s15), 'paket 15: .icon');
+  ok(/\.icon-sm\{width:1em;height:1em;\}/.test(s15), 'paket 15: .icon-sm');
+  ok(/\.icon-lg\{width:1\.75em;height:1\.75em;\}/.test(s15), 'paket 15: .icon-lg');
+  ok(/\.icon-btn\{/.test(s15), 'paket 15: .icon-btn');
+  ok(/\.icon-spin\{animation:cp-spin/.test(s15), 'paket 15: .icon-spin');
+  ok(/@keyframes cp-spin/.test(cssSrc15), 'paket 15: keyframes cp-spin');
+  ok(/\.icon-ok\{color:#16a34a;\}/.test(s15), 'paket 15: .icon-ok');
+  ok(/\.icon-err\{color:#dc2626;\}/.test(s15), 'paket 15: .icon-err');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
