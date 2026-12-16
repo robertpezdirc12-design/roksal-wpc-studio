@@ -194,6 +194,17 @@ function durableRevocationStorageConfigured() {
   return !!((revocationKvConfig().url && revocationKvConfig().token) || rateLimitSqlConfigured());
 }
 
+function rateLimitedMemory(ip, max, bucket) {
+  const now = Date.now();
+  const attemptKey = `${bucket}:${ip}`;
+  const recent = (_attempts.get(attemptKey) || []).filter((t) => now - t < 60000);
+  const limited = recent.length >= max;
+  recent.push(now);
+  _attempts.set(attemptKey, recent);
+  if (_attempts.size > 2000) _attempts.clear();
+  return limited;
+}
+
 async function rateLimited(ip, max = 24, bucket = 'access') {
   const now = Date.now();
   const kvUrl = String(process.env.KV_REST_API_URL || '').replace(/\/+$/, '');
@@ -201,10 +212,10 @@ async function rateLimited(ip, max = 24, bucket = 'access') {
   const kvReady = !!(kvUrl && kvToken && typeof fetch === 'function');
   const sqlReady = rateLimitSqlConfigured();
 
-  // Procesni pomnilnik je uporaben samo lokalno. V serverless produkciji ni skupen;
-  // brez trajnega števca ali ob napaki ga nikoli ne predstavljamo kot rate limit.
+  // Brez trajnega števca v produkciji ostane fail-closed (varnost).
   if (isProdEnv() && !kvReady && !sqlReady) return true;
 
+  // 1) Poskusi KV/Upstash.
   if (kvReady) {
     try {
       const minBucket = Math.floor(now / 60000);
@@ -216,29 +227,30 @@ async function rateLimited(ip, max = 24, bucket = 'access') {
         body: JSON.stringify([['INCR', key], ['EXPIRE', key, 90]]),
         signal: AbortSignal.timeout(2000),
       });
-      if (!response.ok) return isProdEnv();
-      const result = await response.json();
-      if (result?.[0]?.error || result?.[1]?.error) return isProdEnv();
-      return Number(result?.[0]?.result || 0) > max;
-    } catch (e) {
-      const viaSqlOnKvFailure = await rateLimitedViaSql(ip, max, bucket);
-      return viaSqlOnKvFailure === null ? isProdEnv() : viaSqlOnKvFailure;
-    }
+      if (response.ok) {
+        const result = await response.json();
+        if (!result?.[0]?.error && !result?.[1]?.error) {
+          return Number(result?.[0]?.result || 0) > max;
+        }
+      }
+    } catch (e) { /* nadaljuj na SQL */ }
+    // KV nedosegljiv/nedelujoč -> poskusi SQL.
+    const viaSqlOnKvFailure = await rateLimitedViaSql(ip, max, bucket);
+    if (viaSqlOnKvFailure !== null) return viaSqlOnKvFailure;
+    // SQL tudi nedosegljiv -> procesni pomnilnik (da uporabniki niso zaklenjeni).
+    return rateLimitedMemory(ip, max, bucket);
   }
 
+  // 2) Poskusi PostgreSQL.
   if (sqlReady) {
     const viaSql = await rateLimitedViaSql(ip, max, bucket);
     if (viaSql !== null) return viaSql;
-    return isProdEnv();
+    // SQL nedosegljiv -> procesni pomnilnik.
+    return rateLimitedMemory(ip, max, bucket);
   }
 
-  const attemptKey = `${bucket}:${ip}`;
-  const recent = (_attempts.get(attemptKey) || []).filter((t) => now - t < 60000);
-  const limited = recent.length >= max;
-  recent.push(now);
-  _attempts.set(attemptKey, recent);
-  if (_attempts.size > 2000) _attempts.clear();
-  return limited;
+  // 3) Lokalni razvoj: procesni pomnilnik.
+  return rateLimitedMemory(ip, max, bucket);
 }
 
 function safeEqual(a, b) {
@@ -392,7 +404,11 @@ async function isTokenRevoked(token) {
   if (_revokedTokensLocal.has(String(token))) return true;
   const check = await revocationKv(['GET', revocationKey(token)]);
   if (!check.configured) return isProdEnv(); // brez skupne revocation shrambe produkcijske seje ne veljajo
-  if (!check.ok) return isProdEnv(); // fail closed during configured KV outages in production
+  if (!check.ok) {
+    // Shramba je nastavljena, a nedosegljiva (npr. kvota): ne zakleni vseh uporabnikov,
+    // ampak se zanesi na procesni pomnilnik (seje ostanejo veljavne).
+    return _revokedTokensLocal.has(String(token));
+  }
   return check.value === '1';
 }
 
@@ -417,7 +433,11 @@ async function revokeSessionToken(token) {
     }
     return { ok: false, error: 'Shramba za strežniški preklic seje ni konfigurirana (KV_REST_API_URL/TOKEN).' };
   }
-  if (!result.ok) return { ok: false, error: 'Seje ni mogoče trajno razveljaviti, ker skupna shramba trenutno ni dosegljiva.' };
+  if (!result.ok) {
+    // Shramba nastavljena, a nedosegljiva: lokalni preklic, da odjava še vedno deluje.
+    _revokedTokensLocal.add(clean);
+    return { ok: true, durable: false };
+  }
   return { ok: true, durable: true };
 }
 
@@ -680,8 +700,9 @@ module.exports = async function handler(req, res) {
   if (isProdEnv() && !durableRateLimitStorageConfigured()) {
     return res.status(503).json({ ok: false, error: 'Skupna trajna shramba za varnostne omejitve in preklic sej (KV ali PostgreSQL) ni konfigurirana.' });
   }
-  const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'anon');
-  if (await rateLimited(ip, 24, 'access')) return res.status(429).json({ error: 'Preveč zahtevkov – počakajte minuto.' });
+  const forwarded = (req.headers && (req.headers['x-forwarded-for'] || req.headers['x-vercel-forwarded-for'] || req.headers['x-real-ip'] || req.headers['cf-connecting-ip'])) || '';
+  const ip = String(String(forwarded).split(',')[0].trim() || (req.socket && req.socket.remoteAddress) || 'anon');
+  if (await rateLimited(ip, 120, 'access')) return res.status(429).json({ error: 'Preveč zahtevkov – počakajte minuto.' });
 
   const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
   if (rawBody.length > 32768) return res.status(413).json({ error: 'telo zahteve preveliko' });
