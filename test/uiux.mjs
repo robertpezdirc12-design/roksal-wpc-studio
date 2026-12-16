@@ -2750,5 +2750,18 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     ok(/Moj opis/.test(noteSent) && /Število stopnic: 6/.test(noteSent), 'stopnice: opomba ohrani vnos stranke in število stopnic');
   }
 
+  // 7) Paket 3: fokus/tipkovnica + preostali kontrasti
+  const mainSrc = readFileSync('js/main.js', 'utf8');
+  const cssSrc = readFileSync('css/app.css', 'utf8');
+  ok(/const _modalObserver = new MutationObserver/.test(mainSrc), 'paket 3: focus restore po zaprtju modala (MutationObserver)');
+  ok(/Roving tabindex za zavihke/.test(mainSrc), 'paket 3: roving tabindex za zavihke (levi/desni puščici)');
+  ok(/Fokusna past v modalih/.test(mainSrc), 'paket 3: fokusna past v modalih (Tab ostane znotraj)');
+  ok(/color: #5a554d/.test(cssSrc), 'paket 3: .cp-deskbar-step kontrast popravljen (#5a554d)');
+  ok(/color: #9a938a/.test(cssSrc), 'paket 3: .cp-deskbar-sep kontrast popravljen (#9a938a)');
+  ok(/body\.theme-dark \.cp-deskbar \{/.test(cssSrc), 'paket 3: dark mode za .cp-deskbar');
+  ok(/body\.theme-dark \.cp-mobile-sticky-config/.test(cssSrc), 'paket 3: dark mode za mobilni sticky config');
+  ok(/\.w-photo-card:hover,.w-cta:hover,.w-portal-btn:hover,.voice-btn:hover\{transform:none\}/.test(cssSrc.replace(/\s+/g,'')) || /\.w-photo-card:hover,.w-cta:hover,.w-portal-btn:hover,.voice-btn:hover\{transform:none\}/.test(cssSrc.replace(/\s/g,'')),
+    'paket 3: prefers-reduced-motion pokriva hover transforme');
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);

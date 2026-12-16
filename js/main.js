@@ -252,6 +252,57 @@ function boot() {
       ev.preventDefault();
     }
   }, true);
+
+  // Fokusna past v modalih (WAI-ARIA): Tab ostane znotraj odprtega modala.
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Tab') return;
+    const modal = document.querySelector('.modal.open, [role="dialog"][aria-modal="true"]:not([hidden])');
+    if (!modal) return;
+    const focusable = [...modal.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter(n => !n.disabled && n.offsetParent !== null);
+    if (focusable.length === 0) return;
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (ev.shiftKey && document.activeElement === first) { last.focus(); ev.preventDefault(); }
+    else if (!ev.shiftKey && document.activeElement === last) { first.focus(); ev.preventDefault(); }
+  }, true);
+
+  // Obnovi fokus po zaprtju modala (WAI-ARIA).
+  const MutationObserver = (typeof globalThis !== 'undefined' && typeof globalThis.MutationObserver !== 'undefined') ? globalThis.MutationObserver : (typeof window !== 'undefined' && window.MutationObserver) ? window.MutationObserver : null;
+  if (!MutationObserver) return;
+  const _modalObserver = new MutationObserver((mutations) => {
+    for (const m of mutations) {
+      if (m.attributeName !== 'class') continue;
+      const modal = m.target;
+      const wasOpen = (m.oldValue || '').split(/\s+/).includes('open');
+      const isOpen = modal.classList.contains('open');
+      if (!wasOpen && isOpen) {
+        modal.dataset.prevFocus = (document.activeElement && document.activeElement.id) ? document.activeElement.id : '';
+        const first = modal.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+        if (first) setTimeout(() => { try { first.focus(); } catch (e) {} }, 0);
+      } else if (wasOpen && !isOpen) {
+        const prevId = modal.dataset.prevFocus;
+        if (prevId) {
+          const prev = document.getElementById(prevId);
+          if (prev) { try { prev.focus(); } catch (e) {} }
+        }
+      }
+    }
+  });
+  document.querySelectorAll('.modal').forEach(m => _modalObserver.observe(m, { attributes: true, attributeOldValue: true, attributeFilter: ['class'] }));
+
+  // Roving tabindex za zavihke (WAI-ARIA tablist): levi/desni puščici premikajo fokus in aktivirajo zavihek.
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    const btn = document.activeElement;
+    if (!btn || !btn.classList || !btn.classList.contains('tab-btn')) return;
+    const tabs = [...document.querySelectorAll('.tab-btn')].filter(t => t.offsetParent !== null);
+    const idx = tabs.indexOf(btn);
+    if (idx < 0) return;
+    const next = ev.key === 'ArrowRight' ? (idx + 1) % tabs.length : (idx <= 0 ? tabs.length - 1 : idx - 1);
+    tabs[next].focus();
+    tabs[next].click();
+    ev.preventDefault();
+  }, true);
   // sprostitev težkih vsebin ob zapustitvi zavihka (DOM ne raste v neskončnost)
   const releaseHeavy = () => {
     const active = document.querySelector('.osub-page.active');

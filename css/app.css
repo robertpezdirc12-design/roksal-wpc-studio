@@ -905,8 +905,9 @@ body.field-mode [data-tip]::after{display:none}
 
 /* zmanjšano gibanje */
 @media (prefers-reduced-motion: reduce){
-  .btn:hover,.tool:hover,.msub:hover,.bsub:hover,.osub:hover{transform:none}
+  .btn:hover,.tool:hover,.msub:hover,.bsub:hover,.osub:hover,.w-photo-card:hover,.w-cta:hover,.w-portal-btn:hover,.voice-btn:hover{transform:none}
   .next-chip{animation:none}
+  *{transition:none !important;animation:none !important}
 }
 /* lepljiva navigacija (ostane vidna ob drsenju) */
 .topbar{position:sticky;top:0;z-index:110}
@@ -3634,18 +3635,24 @@ details.cp-more-actions:not([open]) > :not(summary){display:none !important;}
   .cp-deskbar-meta { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #4a453d; flex-wrap: wrap; min-width: 0; }
   .cp-deskbar-meta b { color: var(--cedra); font-size: 13.5px; }
   .cp-deskbar-dot { width: 7px; height: 7px; border-radius: 50%; background: #2f9e44; box-shadow: 0 0 0 3px rgba(47,158,68,.16); flex: 0 0 auto; }
-  .cp-deskbar-sep { color: #c9c2b8; }
+  .cp-deskbar-sep { color: #9a938a; }
   /* Mere, ki jih je vpisal portal, ne stranka - mora biti vidno na prvi pogled,
      sicer stranka misli, da je njen objekt ze izmerjen. */
   .cp-deskbar-flag { font-size: 10.5px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: #8a5a22; background: #fdf1de; border: 1px solid #f0d6ae; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
   .cp-deskbar-actions { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
-  .cp-deskbar-step { font-size: 11.5px; color: #8a837a; white-space: nowrap; }
+  .cp-deskbar-step { font-size: 11.5px; color: #5a554d; white-space: nowrap; }
   .cp-deskbar .btn { white-space: nowrap; }
 }
 @media (min-width: 721px) and (max-width: 1100px) {
   .cp-deskbar-meta { font-size: 11.5px; gap: 6px; }
   .cp-deskbar-meta b { font-size: 12.5px; }
 }
+body.theme-dark .cp-deskbar { background: rgba(15,23,42,.96); border-top-color: #334155; box-shadow: 0 -4px 18px rgba(0,0,0,.3); }
+body.theme-dark .cp-deskbar-meta { color: #cbd5e1; }
+body.theme-dark .cp-deskbar-meta b { color: #fcd34d; }
+body.theme-dark .cp-deskbar-step { color: #94a3b8; }
+body.theme-dark .cp-deskbar-sep { color: #475569; }
+body.theme-dark .cp-deskbar-flag { color: #fcd34d; background: #3b2609; border-color: #a16207; }
 @media print { .cp-deskbar { display: none !important; } }
 
 @media (max-width: 700px){
@@ -3665,6 +3672,9 @@ details.cp-more-actions:not([open]) > :not(summary){display:none !important;}
   .cp-mobile-sticky-config .cp-mobile-sticky-meta span { display: none; }
   .cp-mobile-sticky-config .cp-mobile-sticky-meta b { font-size: 11px; }
   .cp-mobile-sticky-config .btn { min-width: 0; padding: 8px 12px; font-size: 12px; }
+  body.theme-dark .cp-mobile-sticky-config { background: rgba(15,23,42,.96); border-top-color: #334155; box-shadow: 0 -4px 16px rgba(0,0,0,.3); }
+  body.theme-dark .cp-mobile-sticky-config .cp-mobile-sticky-meta b { color: #e2e8f0; }
+  body.theme-dark .cp-mobile-sticky-config .cp-mobile-sticky-meta span { color: #94a3b8; }
 }
 
 /* Point 6: Mobilni predogled
