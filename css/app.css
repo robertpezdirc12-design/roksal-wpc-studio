@@ -4218,7 +4218,8 @@ code, pre { font-family: var(--font-mono); font-size: 0.9em; }
 .toast-warning { background: #92400e; }
 .dropdown { position: relative; display: inline-block; }
 .dropdown-toggle { cursor: pointer; }
-.dropdown-menu { position: absolute; top: 100%; left: 0; min-width: 160px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.12); padding: 4px; z-index: 100; }
+.dropdown-menu { position: absolute; top: 100%; left: 0; min-width: 160px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.12); padding: 4px; z-index: 100; display: none; }
+.dropdown:focus-within .dropdown-menu, .dropdown.open .dropdown-menu { display: block; }
 .dropdown-item { display: block; width: 100%; padding: 8px 12px; border: none; background: transparent; text-align: left; cursor: pointer; border-radius: 6px; }
 .dropdown-item:hover { background: var(--line); }
 .tab { padding: 8px 12px; border: none; background: transparent; cursor: pointer; border-bottom: 2px solid transparent; }

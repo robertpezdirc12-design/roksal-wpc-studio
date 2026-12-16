@@ -2974,6 +2974,8 @@ console.log('48) Paket 18: komponente (toast, dropdown, tabs, accordion)');
   ok(/\.dropdown\{position:relative;/.test(s18), 'paket 18: .dropdown');
   ok(/\.dropdown-menu\{position:absolute;/.test(s18), 'paket 18: .dropdown-menu');
   ok(/\.dropdown-item\{display:block;/.test(s18), 'paket 18: .dropdown-item');
+  ok(/\.dropdown-menu\{[^}]*display:none;/.test(s18), 'paket 18: .dropdown-menu je skrit do odprtja');
+  ok(/\.dropdown:focus-within\.dropdown-menu/.test(s18), 'paket 18: .dropdown-menu se odpre ob fokusu');
   ok(/\.tab\{padding:8px/.test(s18), 'paket 18: .tab');
   ok(/\.tab-active\{background:var\(--accent\);/.test(s18), 'paket 18: .tab-active');
   ok(/\.accordion\{border:1px/.test(s18), 'paket 18: .accordion');
