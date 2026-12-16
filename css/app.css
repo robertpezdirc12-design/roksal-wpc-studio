@@ -4140,3 +4140,20 @@ button, .btn { border: 1px solid var(--line); }
   .menu { display: none; }
   .menu.open { display: block; }
 }
+
+/* ===== PAKET 14: TIPOGRAFIJA ===== */
+:root {
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+body { font-family: var(--font-sans); line-height: 1.5; }
+h1 { font-size: 2rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
+h2 { font-size: 1.5rem; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }
+h3 { font-size: 1.25rem; font-weight: 600; line-height: 1.35; }
+h4 { font-size: 1.1rem; font-weight: 600; line-height: 1.4; }
+p { margin: 0 0 12px; }
+small, .small { font-size: 0.85rem; color: var(--muted); }
+code, pre { font-family: var(--font-mono); font-size: 0.9em; }
+.text-muted { color: var(--muted); }
+.text-bold { font-weight: 700; }
+.text-center { text-align: center; }
