@@ -927,7 +927,7 @@ function renderTree() {
     }
     html += '</details>';
   }
-  host.innerHTML = html || '<div class="muted">Ni elementov – generirajte konstrukcijo.</div>';
+       host.innerHTML = html || '<div class="empty-box" role="status" aria-live="polite">Ni elementov – generirajte konstrukcijo.</div>';
   m3Rendered = els.length > 0;
   render3DLegend();
   host.querySelectorAll('[data-hide]').forEach(b => b.addEventListener('click', () => {
@@ -1003,7 +1003,7 @@ function renderData() {
   const e = allModelElements().find(x => x.id === ui.selected);
   if (!e) {
     const first = visibleElements()[0];
-    host.innerHTML = `<div class="empty-box">Kliknite element v modelu ali v drevesu za prikaz podatkov.${first ? `<div style="margin-top:8px"><button type="button" class="btn small primary" id="m3-empty-pick">🎯 Izberi prvi kos (${first.tag})</button></div>` : ''}</div>`;
+         host.innerHTML = `<div class="empty-box" role="status" aria-live="polite">Kliknite element v modelu ali v drevesu za prikaz podatkov.${first ? `<div style="margin-top:8px"><button type="button" class="btn small primary" id="m3-empty-pick">🎯 Izberi prvi kos (${first.tag})</button></div>` : ''}</div>`;
     document.getElementById('m3-empty-pick')?.addEventListener('click', () => selectElement(first.id));
     return;
   }

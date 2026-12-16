@@ -286,7 +286,7 @@ export function renderLibrary() {
         </div>
       </div>
     </div>`).join('')}</div>`
-    : '<div class="empty-box" style="margin:14px 0">Knjižnica je prazna.<br><span class="muted">Shranite trenutni projekt zgoraj in odprli ga boste lahko kadar koli.</span></div>';
+         : '<div class="empty-box" role="status" aria-live="polite" style="margin:14px 0">Knjižnica je prazna.<br><span class="muted">Shranite trenutni projekt zgoraj in odprli ga boste lahko kadar koli.</span></div>';
 
   host.querySelectorAll('[data-prj-open]').forEach(b => b.addEventListener('click', (ev) => {
     ev.stopPropagation();
