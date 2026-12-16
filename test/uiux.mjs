@@ -2983,5 +2983,33 @@ console.log('48) Paket 18: komponente (toast, dropdown, tabs, accordion)');
   ok(/\.accordion-open\.accordion-body\{display:block;/.test(s18), 'paket 18: .accordion-open .accordion-body');
 }
 
+// ================= 49. PAKET 19: OBRAZCI IN STANJA =================
+console.log('49) Paket 19: obrazci in stanja (input, select, textarea, checkbox, radio, switch, alert, progress, skeleton, spinner, avatar, breadcrumb, pagination)');
+{
+  const cssSrc19 = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const s19 = cssSrc19.replace(/\s+/g, '');
+  ok(/\.input,\.select,\.textarea\{width:100%;/.test(s19), 'paket 19: .input/.select/.textarea');
+  ok(/\.input-error\{border-color:#dc2626;/.test(s19), 'paket 19: .input-error');
+  ok(/\.form-label\{display:block;/.test(s19), 'paket 19: .form-label');
+  ok(/\.form-help\{font-size:12px;/.test(s19), 'paket 19: .form-help');
+  ok(/\.form-error\{font-size:12px;/.test(s19), 'paket 19: .form-error');
+  ok(/\.checkbox,\.radio\{display:inline-flex;/.test(s19), 'paket 19: .checkbox/.radio');
+  ok(/\.switch\{position:relative;/.test(s19), 'paket 19: .switch');
+  ok(/\.switch-slider\{position:absolute;/.test(s19), 'paket 19: .switch-slider');
+  ok(/\.alert\{padding:12px/.test(s19), 'paket 19: .alert');
+  ok(/\.alert-info\{background:#eff6ff;/.test(s19), 'paket 19: .alert-info');
+  ok(/\.alert-success\{background:#dcfce7;/.test(s19), 'paket 19: .alert-success');
+  ok(/\.alert-warning\{background:#fef3c7;/.test(s19), 'paket 19: .alert-warning');
+  ok(/\.alert-error\{background:#fee2e2;/.test(s19), 'paket 19: .alert-error');
+  ok(/\.progress\{height:8px;/.test(s19), 'paket 19: .progress');
+  ok(/\.progress-bar\{height:100%;/.test(s19), 'paket 19: .progress-bar');
+  ok(/\.skeleton\{background:linear-gradient\(/.test(s19), 'paket 19: .skeleton');
+  ok(/@keyframesskeleton-shimmer\{/.test(s19), 'paket 19: keyframes skeleton-shimmer');
+  ok(/\.spinner\{width:20px;/.test(s19), 'paket 19: .spinner');
+  ok(/\.avatar\{display:inline-flex;/.test(s19), 'paket 19: .avatar');
+  ok(/\.breadcrumb\{display:flex;/.test(s19), 'paket 19: .breadcrumb');
+  ok(/\.pagination\{display:flex;/.test(s19), 'paket 19: .pagination');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
