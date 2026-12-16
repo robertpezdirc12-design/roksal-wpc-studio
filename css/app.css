@@ -4031,3 +4031,28 @@ body.motion-reduced .tab-page.active {
 body.theme-dark .cp-fade-in,
 body.theme-dark .cp-slide-in,
 body.theme-dark .cp-scale-in { }
+
+/* ===== PAKET 10: DOSTOPNOST (A11Y) ===== */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+[aria-live] { min-height: 1em; }
+[role="alert"] { color: #b91c1c; font-weight: 600; }
+[role="status"] { color: var(--muted); }
+:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+/* Visoki kontrast za fokus v temnem načinu */
+body.theme-dark :focus-visible { outline-color: #93c5fd; }
+/* Povečana ciljna površina za tipkovnico */
+button, [role="button"] { min-height: 24px; min-width: 24px; }
+/* Zmanjšano gibanje: brez animacij */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::after {
+  animation-duration: 0.01ms !important; transition-duration: 0.01ms !important;
+}
