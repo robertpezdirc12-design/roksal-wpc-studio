@@ -680,8 +680,9 @@ module.exports = async function handler(req, res) {
   if (isProdEnv() && !durableRateLimitStorageConfigured()) {
     return res.status(503).json({ ok: false, error: 'Skupna trajna shramba za varnostne omejitve in preklic sej (KV ali PostgreSQL) ni konfigurirana.' });
   }
-  const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'anon');
-  if (await rateLimited(ip, 24, 'access')) return res.status(429).json({ error: 'Preveč zahtevkov – počakajte minuto.' });
+  const forwarded = (req.headers && (req.headers['x-forwarded-for'] || req.headers['x-vercel-forwarded-for'] || req.headers['x-real-ip'] || req.headers['cf-connecting-ip'])) || '';
+  const ip = String(String(forwarded).split(',')[0].trim() || (req.socket && req.socket.remoteAddress) || 'anon');
+  if (await rateLimited(ip, 120, 'access')) return res.status(429).json({ error: 'Preveč zahtevkov – počakajte minuto.' });
 
   const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
   if (rawBody.length > 32768) return res.status(413).json({ error: 'telo zahteve preveliko' });
