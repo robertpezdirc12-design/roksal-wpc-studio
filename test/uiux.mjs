@@ -2944,5 +2944,23 @@ console.log('46) Paket 16: layout (container, grid, flex, gap, margin/padding)')
   ok(/@media\(max-width:640px\)\{\.grid-2,\.grid-3,\.grid-4\{grid-template-columns:1fr;\}\}/.test(s16), 'paket 16: mobile collapse');
 }
 
+// ================= 47. PAKET 17: KOMPONENTE =================
+console.log('47) Paket 17: komponente (card, btn-*, tooltip, badge, modal-box)');
+{
+  const cssSrc17 = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const s17 = cssSrc17.replace(/\s+/g, '');
+  ok(/\.card\{background:var\(--bg\);/.test(s17), 'paket 17: .card');
+  ok(/\.card-title\{font-weight:600;/.test(s17), 'paket 17: .card-title');
+  ok(/\.btn-primary\{background:var\(--accent\);/.test(s17), 'paket 17: .btn-primary');
+  ok(/\.btn-secondary\{background:transparent;/.test(s17), 'paket 17: .btn-secondary');
+  ok(/\.btn-danger\{background:#dc2626;/.test(s17), 'paket 17: .btn-danger');
+  ok(/\.btn-ghost\{background:transparent;border:none;/.test(s17), 'paket 17: .btn-ghost');
+  ok(/\.tooltip\{position:relative;\}/.test(s17), 'paket 17: .tooltip');
+  ok(/\.badge\{display:inline-block;/.test(s17), 'paket 17: .badge');
+  ok(/\.badge-ok\{background:#dcfce7;/.test(s17), 'paket 17: .badge-ok');
+  ok(/\.badge-err\{background:#fee2e2;/.test(s17), 'paket 17: .badge-err');
+  ok(/\.modal-box\{background:var\(--bg\);/.test(s17), 'paket 17: .modal-box');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
