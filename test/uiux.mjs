@@ -2798,5 +2798,22 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   ok(/role="status"/.test(model3dSrc6) && /aria-live="polite"/.test(model3dSrc6), 'paket 6: 3D prazno stanje ima role="status" + aria-live');
   ok(/body\.theme-dark \.empty-box/.test(appCss6), 'paket 6: dark mode za prazna stanja');
 
+// ================= 37. PAKET 7: MIKROINTERAKCIJE =================
+console.log('37) Paket 7: mikrointerakcije (shimmer, ripple, uspeh, reduced-motion)');
+{
+  const cssSrc7 = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const mainSrc7 = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  ok(/@keyframes cp-shimmer/.test(cssSrc7), 'paket 7: animacija shimmer (cp-shimmer)');
+  ok(/\.cp-skeleton\{/.test(cssSrc7.replace(/\s+/g, '')) || /\.cp-skeleton\s*\{/.test(cssSrc7), 'paket 7: CSS razred skeleton (.cp-skeleton)');
+  ok(/@keyframes cp-ripple/.test(cssSrc7), 'paket 7: animacija ripple (cp-ripple)');
+  ok(/\.btn \.cp-ripple/.test(cssSrc7) || /\.btn\.cp-ripple/.test(cssSrc7), 'paket 7: ripple element v gumbu');
+  ok(/@keyframes cp-success-flash/.test(cssSrc7), 'paket 7: animacija uspeha (cp-success-flash)');
+  ok(/\.btn\.is-success/.test(cssSrc7.replace(/\s+/g, '')), 'paket 7: razred uspeha na gumbu (.btn.is-success)');
+  ok(/prefers-reduced-motion/.test(cssSrc7) && /\.cp-skeleton\{animation:none;\}/.test(cssSrc7.replace(/\s+/g,'')), 'paket 7: shimmer upošteva prefers-reduced-motion');
+  ok(/function flashSuccess/.test(mainSrc7) || /export function flashSuccess/.test(mainSrc7), 'paket 7: funkcija flashSuccess v main.js');
+  ok(/cp-ripple/.test(mainSrc7), 'paket 7: ripple handler v main.js');
+  ok(/body\.theme-dark \.cp-skeleton/.test(cssSrc7), 'paket 7: dark mode za skeleton');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
