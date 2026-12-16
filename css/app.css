@@ -3975,3 +3975,59 @@ body.motion-reduced .btn .cp-ripple,
 body.motion-reduced .btn.is-success {
   animation: none;
 }
+
+/* ===== PAKET 8: ANIMACIJE STRANI ===== */
+@keyframes cp-fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cp-slide-in {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cp-scale-in {
+  from { opacity: 0; transform: scale(.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+.cp-fade-in { animation: cp-fade-in .22s var(--ease, ease-out) both; }
+.cp-slide-in { animation: cp-slide-in .22s var(--ease, ease-out) both; }
+.cp-scale-in { animation: cp-scale-in .2s var(--ease, ease-out) both; }
+
+/* Stagger za sezname (otroci se prikažejo zaporedno) */
+.cp-stagger > * {
+  opacity: 0;
+  animation: cp-fade-in .22s var(--ease, ease-out) forwards;
+}
+.cp-stagger > *:nth-child(1) { animation-delay: .03s; }
+.cp-stagger > *:nth-child(2) { animation-delay: .06s; }
+.cp-stagger > *:nth-child(3) { animation-delay: .09s; }
+.cp-stagger > *:nth-child(4) { animation-delay: .12s; }
+.cp-stagger > *:nth-child(5) { animation-delay: .15s; }
+.cp-stagger > *:nth-child(n+6) { animation-delay: .18s; }
+
+/* Modal backdrop fade */
+.modal { transition: background .2s ease; }
+.modal-box { animation: cp-scale-in .18s var(--ease, ease-out); }
+
+/* Zavihek: vsebina se zdrsne */
+.tab-page.active { animation: cp-fade-in .18s var(--ease, ease-out); }
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .cp-fade-in, .cp-slide-in, .cp-scale-in { animation: none; }
+  .cp-stagger > * { animation: none; opacity: 1; }
+  .modal-box { animation: none; }
+  .tab-page.active { animation: none; }
+}
+body.motion-reduced .cp-fade-in,
+body.motion-reduced .cp-slide-in,
+body.motion-reduced .cp-scale-in,
+body.motion-reduced .cp-stagger > *,
+body.motion-reduced .modal-box,
+body.motion-reduced .tab-page.active {
+  animation: none;
+  opacity: 1;
+}
+body.theme-dark .cp-fade-in,
+body.theme-dark .cp-slide-in,
+body.theme-dark .cp-scale-in { }
