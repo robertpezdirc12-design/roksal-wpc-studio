@@ -4320,7 +4320,9 @@ code, pre { font-family: var(--font-mono); font-size: 0.9em; }
 .callout-warning { border-left-color: #d97706; }
 .callout-error { border-left-color: #dc2626; }
 .popover { position: absolute; z-index: 200; min-width: 200px; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
-.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 320px; max-width: 90vw; background: var(--bg); box-shadow: -4px 0 20px rgba(0,0,0,.15); padding: 20px; z-index: 300; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 320px; max-width: 90vw; background: var(--bg); box-shadow: -4px 0 20px rgba(0,0,0,.15); padding: 20px; z-index: 300; overflow-y: auto; }
+.drawer[hidden], .drawer-backdrop[hidden] { display: none; }
+.drawer-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 290; }
 .avatar-group { display: inline-flex; }
 .avatar-group .avatar { margin-left: -8px; border: 2px solid var(--bg); }
 .avatar-group .avatar:first-child { margin-left: 0; }

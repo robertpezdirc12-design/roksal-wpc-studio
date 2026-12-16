@@ -61,6 +61,24 @@ export function initUxDemo() {
     });
   });
 
+  // Drawer: gumb odpre stranski predal, križec, klik zunaj ali Esc ga zapre.
+  const drawer = root.querySelector('[data-ux-drawer]');
+  const drawerBackdrop = root.querySelector('[data-ux-drawer-backdrop]');
+  const setDrawer = (open) => {
+    if (!drawer) return;
+    drawer.hidden = !open;
+    drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if (drawerBackdrop) drawerBackdrop.hidden = !open;
+    if (open) drawer.querySelector('button, [href], input')?.focus();
+    else root.querySelector('[data-ux-drawer-open]')?.focus();
+  };
+  root.querySelectorAll('[data-ux-drawer-open]').forEach((b) => b.addEventListener('click', () => setDrawer(true)));
+  root.querySelectorAll('[data-ux-drawer-close]').forEach((b) => b.addEventListener('click', () => setDrawer(false)));
+  drawerBackdrop?.addEventListener('click', () => setDrawer(false));
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && drawer && !drawer.hidden) setDrawer(false);
+  });
+
   // Gumb "Nalagam": ob kliku prikaže stanje nalaganja in ga po 1,5 s konča.
   root.querySelectorAll('[data-ux-loading]').forEach((btn) => {
     btn.addEventListener('click', () => {

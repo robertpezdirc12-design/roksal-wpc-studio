@@ -1921,7 +1921,19 @@
     <li class="stepper-step is-active">2. Mere</li>
     <li class="stepper-step">3. Ponudba</li>
   </ol>
-  <div class="drawer" style="position:relative;width:240px;height:90px;padding:12px;box-shadow:none;border:1px solid var(--line);max-width:none">Drawer – predal s strani (prikaz).</div>
+  <div class="flex flex-wrap gap-3 items-center" style="margin-bottom:12px">
+    <button type="button" class="btn btn-primary" data-ux-drawer-open>Odpri predal s podrobnostmi</button>
+    <span style="font-size:12px;color:var(--muted,#64748b)">Predal zdrsne z desne strani. Zapreš ga z gumbom ✕, s klikom zunaj ali s tipko Esc.</span>
+  </div>
+  <div class="drawer-backdrop" data-ux-drawer-backdrop hidden></div>
+  <aside class="drawer" id="ux-drawer" data-ux-drawer aria-label="Podrobnosti projekta" aria-hidden="true" hidden>
+    <div class="flex items-center justify-between gap-3" style="margin-bottom:12px">
+      <h3 style="margin:0;font-size:16px">Podrobnosti projekta</h3>
+      <button type="button" class="btn btn-sm" data-ux-drawer-close aria-label="Zapri predal">✕</button>
+    </div>
+    <p style="margin:0 0 12px;font-size:13px;color:var(--muted,#64748b)">Primer stranskega predala: tu bi bile mere, material in opombe projekta.</p>
+    <button type="button" class="btn btn-primary btn-block" data-ux-drawer-close>Zapri</button>
+  </aside>
 </section>
 
 <script type="module" src="/js/app.bundle.js"></script>
