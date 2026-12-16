@@ -2870,5 +2870,19 @@ console.log('41) Paket 11: responsive (tap-min 44px, clamp, safe-area, breakpoin
   ok(/overflow-x:hidden/.test(s11), 'paket 11: prepreči horizontalni scroll');
 }
 
+// ================= 42. PAKET 12: TEMATIKA / BARVE =================
+console.log('42) Paket 12: tematika/barve (CSS vars, high-contrast, status barve)');
+{
+  const cssSrc12 = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const s12 = cssSrc12.replace(/\s+/g, '');
+  ok(/--accent:#2563eb/.test(s12), 'paket 12: --accent');
+  ok(/--bg:#ffffff/.test(s12), 'paket 12: --bg');
+  ok(/body\.high-contrast\{/.test(s12), 'paket 12: high-contrast');
+  ok(/body\.high-contrast\.theme-dark\{/.test(s12), 'paket 12: high-contrast dark');
+  ok(/\.status-ok\{color:#16a34a;\}/.test(s12), 'paket 12: status-ok');
+  ok(/\.status-warn\{color:#d97706;\}/.test(s12), 'paket 12: status-warn');
+  ok(/\.status-err\{color:#dc2626;\}/.test(s12), 'paket 12: status-err');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
