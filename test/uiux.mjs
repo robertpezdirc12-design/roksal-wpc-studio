@@ -2763,5 +2763,16 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   ok(/\.w-photo-card:hover,.w-cta:hover,.w-portal-btn:hover,.voice-btn:hover\{transform:none\}/.test(cssSrc.replace(/\s+/g,'')) || /\.w-photo-card:hover,.w-cta:hover,.w-portal-btn:hover,.voice-btn:hover\{transform:none\}/.test(cssSrc.replace(/\s/g,'')),
     'paket 3: prefers-reduced-motion pokriva hover transforme');
 
+  // 8) Paket 4: obrazci in sprotna validacija
+  const portalsSrc4 = readFileSync('js/portals.js', 'utf8');
+  ok(/function cpValidateContactField/.test(portalsSrc4), 'paket 4: funkcija sprotne validacije kontaktov (cpValidateContactField)');
+  ok(/function cpValidateStairsField/.test(portalsSrc4), 'paket 4: funkcija sprotne validacije stopnic (cpValidateStairsField)');
+  ok(/aria-required="true"/.test(portalsSrc4) && /id="cp-name"/.test(portalsSrc4), 'paket 4: obvezna polja kontaktov imajo aria-required');
+  ok(/id="cp-err-stairs-width"/.test(portalsSrc4), 'paket 4: stopnice imajo sporočilo napake pod poljem (cp-err-stairs-width)');
+  ok(/id="cp-err-stairs-name"/.test(portalsSrc4), 'paket 4: stopnice imajo sporočilo napake za ime (cp-err-stairs-name)');
+  ok(/cp-nl-email.*addEventListener|addEventListener.*cp-nl-email/.test(portalsSrc4) || /nlEmailInput\.addEventListener/.test(portalsSrc4), 'paket 4: e-novice imajo sprotno validacijo e-pošte');
+  ok(/cpValidateContactField\(input\)/.test(portalsSrc4), 'paket 4: kontakti so vezani na sprotno validacijo');
+  ok(/cpValidateStairsField\(input\)/.test(portalsSrc4), 'paket 4: stopnice so vezane na sprotno validacijo');
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);

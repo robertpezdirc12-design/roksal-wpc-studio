@@ -2004,6 +2004,81 @@ function cpMeasureErrorEl(input) {
   return id ? document.getElementById(id) : null;
 }
 
+// Sprotna validacija kontaktov (ime, telefon, e-pošta) in stopnic (Paket 4).
+function cpSetFieldErr(input, msg) {
+  if (!input) return;
+  const errEl = input.getAttribute('aria-describedby') ? document.getElementById(input.getAttribute('aria-describedby')) : null;
+  if (errEl) { errEl.textContent = msg || ''; if ('hidden' in errEl) errEl.hidden = !msg; }
+  if (msg) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+}
+
+function cpValidateStairsField(input) {
+  if (!input) return true;
+  const raw = (input.value || '').trim();
+  const id = input.id;
+  if (id === 'cp-stairs-width' || id === 'cp-stairs-height') {
+    if (raw === '') { cpSetFieldErr(input, 'Vpišite mero v mm (najmanj 300 mm).'); return false; }
+    const n = Number(raw);
+    if (!Number.isFinite(n)) { cpSetFieldErr(input, 'Vnesite samo število.'); return false; }
+    if (n < 300) { cpSetFieldErr(input, 'Najmanj 300 mm za varno izvedbo.'); return false; }
+    if (n > 10000) { cpSetFieldErr(input, 'Največ 10000 mm.'); return false; }
+    cpSetFieldErr(input, ''); return true;
+  }
+  if (id === 'cp-stairs-count') {
+    if (raw === '') { cpSetFieldErr(input, 'Vpišite število stopnic (1–60).'); return false; }
+    const n = Number(raw);
+    if (!Number.isFinite(n)) { cpSetFieldErr(input, 'Vnesite samo število.'); return false; }
+    if (n < 1 || n > 60) { cpSetFieldErr(input, 'Število stopnic: 1–60.'); return false; }
+    cpSetFieldErr(input, ''); return true;
+  }
+  if (id === 'cp-stairs-name') {
+    if (raw === '') { cpSetFieldErr(input, 'Vpišite ime in priimek.'); return false; }
+    cpSetFieldErr(input, ''); return true;
+  }
+  if (id === 'cp-stairs-phone') {
+    if (raw === '') { cpSetFieldErr(input, 'Vpišite telefonsko številko.'); return false; }
+    if (!/^[+\d\s\-()]{6,}$/.test(raw)) { cpSetFieldErr(input, 'Neveljavna telefonska številka.'); return false; }
+    cpSetFieldErr(input, ''); return true;
+  }
+  if (id === 'cp-stairs-email') {
+    if (raw !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw)) { cpSetFieldErr(input, 'Neveljaven e-poštni naslov.'); return false; }
+    cpSetFieldErr(input, ''); return true;
+  }
+  cpSetFieldErr(input, ''); return true;
+}
+
+function cpValidateContactField(input) {
+  if (!input) return true;
+  const raw = (input.value || '').trim();
+  const id = input.id;
+  if (id === 'cp-name') {
+    if (raw === '') { cpSetFieldErr(input, 'Vpišite ime in priimek.'); return false; }
+    cpSetFieldErr(input, ''); return true;
+  }
+  if (id === 'cp-phone') {
+    if (raw === '') { cpSetFieldErr(input, 'Vpišite telefonsko številko.'); return false; }
+    if (!/^[+\d\s\-()]{6,}$/.test(raw)) { cpSetFieldErr(input, 'Neveljavna telefonska številka.'); return false; }
+    cpSetFieldErr(input, ''); return true;
+  }
+  if (id === 'cp-email') {
+    if (raw !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw)) { cpSetFieldErr(input, 'Neveljaven e-poštni naslov.'); return false; }
+    cpSetFieldErr(input, ''); return true;
+  }
+  if (id === 'cp-sample-addr') {
+    if (input.hasAttribute('required') && raw === '') { cpSetFieldErr(input, 'Vpišite naslov za pošiljanje vzorca.'); return false; }
+    cpSetFieldErr(input, ''); return true;
+  }
+  cpSetFieldErr(input, ''); return true;
+}
+
+function cpUpdateStairsSubmitState() {
+  const btn = document.getElementById('cp-stairs-submit');
+  if (!btn) return;
+  const ids = ['cp-stairs-width', 'cp-stairs-count', 'cp-stairs-height', 'cp-stairs-name', 'cp-stairs-phone'];
+  const valid = ids.every((id) => { const el = document.getElementById(id); return el ? cpValidateStairsField(el) : true; });
+  btn.disabled = !valid || !!_cpState.stairsSubmitting;
+}
+
 function cpReadLiveNum(id, fallback) {
   const v = el(id)?.value;
   const n = v != null && v !== '' ? Number(cpSanitizeNumeric(v)) : NaN;
@@ -4106,13 +4181,16 @@ function renderStairsInquiryHTML() {
       <form id="cp-stairs-form" class="cp-form cp-stairs-form" novalidate style="display:grid;gap:12px;margin-top:14px;max-width:760px">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
           <label class="cp-stairs-field">Širina stopnic (mm) *
-            <input id="cp-stairs-width" type="number" min="300" max="10000" step="10" placeholder="npr. 1200" required value="${esc(d.widthMm ?? '')}">
+            <input id="cp-stairs-width" type="number" min="300" max="10000" step="10" placeholder="npr. 1200" required aria-required="true" aria-describedby="cp-err-stairs-width" value="${esc(d.widthMm ?? '')}">
+            <span class="cp-field-err" id="cp-err-stairs-width" role="alert" aria-live="polite"></span>
           </label>
           <label class="cp-stairs-field">Število stopnic *
-            <input id="cp-stairs-count" type="number" min="1" max="60" step="1" placeholder="npr. 5" required value="${esc(d.stepCount ?? '')}">
+            <input id="cp-stairs-count" type="number" min="1" max="60" step="1" placeholder="npr. 5" required aria-required="true" aria-describedby="cp-err-stairs-count" value="${esc(d.stepCount ?? '')}">
+            <span class="cp-field-err" id="cp-err-stairs-count" role="alert" aria-live="polite"></span>
           </label>
           <label class="cp-stairs-field">Skupna višina (mm) *
-            <input id="cp-stairs-height" type="number" min="300" max="10000" step="10" placeholder="npr. 900" required value="${esc(d.heightMm ?? '')}">
+            <input id="cp-stairs-height" type="number" min="300" max="10000" step="10" placeholder="npr. 900" required aria-required="true" aria-describedby="cp-err-stairs-height" value="${esc(d.heightMm ?? '')}">
+            <span class="cp-field-err" id="cp-err-stairs-height" role="alert" aria-live="polite"></span>
           </label>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
@@ -4129,13 +4207,16 @@ function renderStairsInquiryHTML() {
         </label>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
           <label class="cp-stairs-field">Ime in priimek *
-            <input id="cp-stairs-name" type="text" autocomplete="name" required placeholder="Ime in priimek" value="${esc(d.name || '')}">
+            <input id="cp-stairs-name" type="text" autocomplete="name" required aria-required="true" aria-describedby="cp-err-stairs-name" placeholder="Ime in priimek" value="${esc(d.name || '')}">
+            <span class="cp-field-err" id="cp-err-stairs-name" role="alert" aria-live="polite"></span>
           </label>
           <label class="cp-stairs-field">Telefon *
-            <input id="cp-stairs-phone" type="tel" autocomplete="tel" required placeholder="npr. 040 123 456" value="${esc(d.phone || '')}">
+            <input id="cp-stairs-phone" type="tel" autocomplete="tel" required aria-required="true" aria-describedby="cp-err-stairs-phone" placeholder="npr. 040 123 456" value="${esc(d.phone || '')}">
+            <span class="cp-field-err" id="cp-err-stairs-phone" role="alert" aria-live="polite"></span>
           </label>
           <label class="cp-stairs-field">E-pošta
-            <input id="cp-stairs-email" type="email" autocomplete="email" placeholder="za potrditev in ponudbo" value="${esc(d.email || '')}">
+            <input id="cp-stairs-email" type="email" autocomplete="email" aria-describedby="cp-err-stairs-email" placeholder="za potrditev in ponudbo" value="${esc(d.email || '')}">
+            <span class="cp-field-err" id="cp-err-stairs-email" role="alert" aria-live="polite"></span>
           </label>
           <label class="cp-stairs-field">Kraj izvedbe
             <input id="cp-stairs-loc" type="text" autocomplete="address-level2" placeholder="npr. Kranj" value="${esc(d.loc || '')}">
@@ -5173,8 +5254,8 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         ${gIdent?.email ? `<span class="google-verified-pill" id="cp-google-pill">✓ Preverjen Google račun: <b>${esc(gIdent.email)}</b></span>` : (_googleConfigured ? `<button type="button" class="btn small google-sso-btn" id="cp-google-fill">${GOOGLE_G_SVG} <span>Izpolni z Googlom (1 klik)</span></button>` : '')}
       </div>
       <div class="row" style="gap:10px;flex-wrap:wrap">
-        <label class="grow" for="cp-name">Ime in priimek * <input id="cp-name" required autocomplete="name" value="${esc(prefillName)}" placeholder="npr. Maja Novak" aria-describedby="cp-err-name"><span class="cp-field-err" id="cp-err-name" role="alert" aria-live="polite"></span></label>
-        <label class="grow" for="cp-phone">Telefon * <input id="cp-phone" type="tel" required autocomplete="tel" value="${esc(_cpState.draftPhone)}" placeholder="npr. 041 123 456" aria-describedby="cp-err-phone"><span class="cp-field-err" id="cp-err-phone" role="alert" aria-live="polite"></span></label>
+        <label class="grow" for="cp-name">Ime in priimek * <input id="cp-name" required aria-required="true" autocomplete="name" value="${esc(prefillName)}" placeholder="npr. Maja Novak" aria-describedby="cp-err-name"><span class="cp-field-err" id="cp-err-name" role="alert" aria-live="polite"></span></label>
+        <label class="grow" for="cp-phone">Telefon * <input id="cp-phone" type="tel" required aria-required="true" autocomplete="tel" value="${esc(_cpState.draftPhone)}" placeholder="npr. 041 123 456" aria-describedby="cp-err-phone"><span class="cp-field-err" id="cp-err-phone" role="alert" aria-live="polite"></span></label>
       </div>
       <div class="row" style="gap:10px;margin-top:8px;flex-wrap:wrap">
         <label class="grow" for="cp-email">E-pošta <input id="cp-email" type="email" autocomplete="email" value="${esc(prefillEmail)}" ${gIdent?.email ? 'readonly' : ''} placeholder="ime@primer.si" aria-describedby="cp-err-email"><span class="cp-field-err" id="cp-err-email" role="alert" aria-live="polite"></span></label>
@@ -7199,6 +7280,19 @@ function renderCustomerPortal() {
     };
     ['cp-stairs-width', 'cp-stairs-count', 'cp-stairs-height'].forEach((id) => {
       el(id)?.addEventListener('input', sync);
+      const input = el(id);
+      if (input) {
+        const handler = () => { cpValidateStairsField(input); cpUpdateStairsSubmitState(); };
+        input.addEventListener('input', handler);
+        input.addEventListener('blur', handler);
+      }
+    });
+    ['cp-stairs-name', 'cp-stairs-phone', 'cp-stairs-email'].forEach((id) => {
+      const input = el(id);
+      if (!input) return;
+      const handler = () => { cpValidateStairsField(input); cpUpdateStairsSubmitState(); };
+      input.addEventListener('input', handler);
+      input.addEventListener('blur', handler);
     });
     el('cp-stairs-profile')?.addEventListener('change', sync);
     el('cp-stairs-color')?.addEventListener('change', sync);
@@ -7208,6 +7302,31 @@ function renderCustomerPortal() {
     el('cp-stairs-consent')?.addEventListener('change', () => { _cpState.stairsDraft = cpReadStairsDraftFromDom(); });
   };
   cpBindStairsLive();
+
+  // Paket 4: sprotna validacija kontaktov (ime, telefon, e-pošta, vzorec).
+  ['cp-name', 'cp-phone', 'cp-email', 'cp-sample-addr'].forEach((id) => {
+    const input = el(id);
+    if (!input) return;
+    const handler = () => cpValidateContactField(input);
+    input.addEventListener('input', handler);
+    input.addEventListener('blur', handler);
+  });
+  // Paket 4: sprotna validacija e-novic.
+  const nlEmailInput = el('cp-nl-email');
+  if (nlEmailInput) {
+    const nlHandler = () => {
+      const raw = (nlEmailInput.value || '').trim();
+      const errBox = el('cp-nl-error');
+      if (raw !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw)) {
+        nlEmailInput.setAttribute('aria-invalid', 'true');
+        if (errBox) errBox.textContent = 'Vpišite veljaven e-poštni naslov (npr. ime@example.si).';
+      } else {
+        nlEmailInput.removeAttribute('aria-invalid');
+      }
+    };
+    nlEmailInput.addEventListener('input', nlHandler);
+    nlEmailInput.addEventListener('blur', nlHandler);
+  }
 
   // Stopnice: preprost obrazec -> isti POV-... sistem kot ostale konstrukcije.
   el('cp-stairs-form')?.addEventListener('submit', async (ev) => {
