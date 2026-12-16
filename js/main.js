@@ -419,14 +419,19 @@ function wireTabs() {
       const tab = btn.dataset.tab;
       const swap = () => {
         document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
-        el('tab-' + tab).classList.add('active');
+        const target = el('tab-' + tab);
+        if (target) target.classList.add('active');
       };
-      if (document.startViewTransition && !document.body.classList.contains('motion-reduced')) {
-        const vt = document.startViewTransition(swap);
-        vt?.ready?.catch?.(() => {});
-        vt?.finished?.catch?.(() => {});
-      } else {
-        swap();
+      try {
+        if (document.startViewTransition && !document.body.classList.contains('motion-reduced')) {
+          const vt = document.startViewTransition(swap);
+          vt?.ready?.catch?.(() => { try { swap(); } catch (e) {} });
+          vt?.finished?.catch?.(() => {});
+        } else {
+          swap();
+        }
+      } catch (e) {
+        try { swap(); } catch (e2) { /* ignore */ }
       }
       if (btn.dataset.sub) {
         // glavne postavke SOMA odprejo ustrezno vrsto konstrukcije

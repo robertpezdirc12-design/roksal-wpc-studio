@@ -2962,5 +2962,26 @@ console.log('47) Paket 17: komponente (card, btn-*, tooltip, badge, modal-box)')
   ok(/\.modal-box\{background:var\(--bg\);/.test(s17), 'paket 17: .modal-box');
 }
 
+// ================= 48. PAKET 18: KOMPONENTE (toast, dropdown, tabs, accordion) =================
+console.log('48) Paket 18: komponente (toast, dropdown, tabs, accordion)');
+{
+  const cssSrc18 = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const s18 = cssSrc18.replace(/\s+/g, '');
+  ok(/\.toast\{position:fixed;/.test(s18), 'paket 18: .toast');
+  ok(/\.toast\.show\{opacity:1;/.test(s18), 'paket 18: .toast.show');
+  ok(/\.toast-success\{background:#166534;/.test(s18), 'paket 18: .toast-success');
+  ok(/\.toast-error\{background:#991b1b;/.test(s18), 'paket 18: .toast-error');
+  ok(/\.dropdown\{position:relative;/.test(s18), 'paket 18: .dropdown');
+  ok(/\.dropdown-menu\{position:absolute;/.test(s18), 'paket 18: .dropdown-menu');
+  ok(/\.dropdown-item\{display:block;/.test(s18), 'paket 18: .dropdown-item');
+  ok(/\.tab\{padding:8px/.test(s18), 'paket 18: .tab');
+  ok(/\.tab-active\{background:var\(--accent\);/.test(s18), 'paket 18: .tab-active');
+  ok(/\.accordion\{border:1px/.test(s18), 'paket 18: .accordion');
+  ok(/\.accordion-item\{border-bottom:1px/.test(s18), 'paket 18: .accordion-item');
+  ok(/\.accordion-header\{padding:12px/.test(s18), 'paket 18: .accordion-header');
+  ok(/\.accordion-body\{padding:12px/.test(s18), 'paket 18: .accordion-body');
+  ok(/\.accordion-open\.accordion-body\{display:block;/.test(s18), 'paket 18: .accordion-open .accordion-body');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);

@@ -967,9 +967,15 @@ console.log('\n13. Nadgradnje 1–6 (agentni Ctrl+K, IndexedDB op-log, WCAG 2.2,
 
     // 2) 3D višina ob razširjenem drevesu elementov (brez raztega na 3777 px)
     document.querySelector('.tab-btn[data-tab="model"]')?.click();
+    // Zagotovi, da se zavihek 3D dejansko aktivira (View Transitions lahko zakasni menjavo).
+    for (let _i = 0; _i < 20 && !document.getElementById('tab-model')?.classList.contains('active'); _i++) {
+      await new Promise(r => setTimeout(r, 50));
+      if (!document.getElementById('tab-model')?.classList.contains('active')) document.querySelector('.tab-btn[data-tab="model"]')?.click();
+    }
     // 3D modul se naloži lenobno (dinamični uvoz) – počakaj, da se ploskev zgradi.
     for (let _i = 0; _i < 40 && !(document.querySelector('.m3-main')?.getBoundingClientRect().height > 0); _i++) {
       await new Promise(r => setTimeout(r, 100));
+      if (!document.getElementById('tab-model')?.classList.contains('active')) document.querySelector('.tab-btn[data-tab="model"]')?.click();
     }
     document.querySelectorAll('#m3-tree details').forEach(d => { d.open = true; });
     await new Promise(r => setTimeout(r, 120));
