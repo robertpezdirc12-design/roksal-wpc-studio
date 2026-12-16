@@ -4120,3 +4120,23 @@ button, .btn { border: 1px solid var(--line); }
 .status-ok { color: #16a34a; }
 .status-warn { color: #d97706; }
 .status-err { color: #dc2626; }
+
+/* ===== PAKET 13: NAVIGACIJA / MENIJI ===== */
+.breadcrumbs { display: flex; gap: 6px; font-size: 13px; color: var(--muted); }
+.breadcrumbs a { color: var(--accent); text-decoration: none; }
+.breadcrumbs a:hover { text-decoration: underline; }
+.breadcrumbs .sep { color: var(--muted); }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.tab { padding: 8px 14px; cursor: pointer; border-bottom: 2px solid transparent; }
+.tab.active { border-bottom-color: var(--accent); font-weight: 600; }
+.tab:focus-visible { outline: 2px solid var(--accent); }
+.menu { list-style: none; padding: 0; margin: 0; }
+.menu li { padding: 6px 10px; cursor: pointer; }
+.menu li:hover { background: var(--line); }
+.menu li.active { background: var(--accent); color: var(--accent-contrast); }
+.menu-toggle { display: none; }
+@media (max-width: 640px) {
+  .menu-toggle { display: inline-flex; }
+  .menu { display: none; }
+  .menu.open { display: block; }
+}

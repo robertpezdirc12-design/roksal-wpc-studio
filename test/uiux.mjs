@@ -2884,5 +2884,18 @@ console.log('42) Paket 12: tematika/barve (CSS vars, high-contrast, status barve
   ok(/\.status-err\{color:#dc2626;\}/.test(s12), 'paket 12: status-err');
 }
 
+// ================= 43. PAKET 13: NAVIGACIJA / MENIJI =================
+console.log('43) Paket 13: navigacija (breadcrumbs, tabs, menu, mobile toggle)');
+{
+  const cssSrc13 = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const s13 = cssSrc13.replace(/\s+/g, '');
+  ok(/\.breadcrumbs\{/.test(s13), 'paket 13: .breadcrumbs');
+  ok(/\.tabs\{/.test(s13), 'paket 13: .tabs');
+  ok(/\.tab\.active\{/.test(s13), 'paket 13: .tab.active');
+  ok(/\.menu\{/.test(s13), 'paket 13: .menu');
+  ok(/\.menu-toggle\{display:none;\}/.test(s13), 'paket 13: .menu-toggle');
+  ok(/\.menu\.open\{display:block;\}/.test(s13), 'paket 13: .menu.open');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
