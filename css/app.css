@@ -1435,7 +1435,7 @@ body.theme-dark .chip-badge.val{background:#22304d;color:#b8c9f2;border-color:#3
 .toast-item{max-width:100%}
 @media (min-width:701px) and (max-width:1450px){
   /* Zloži orodni trak v vrstice na srednjih zaslonih namesto da odreže desni konec. */
-  .topbar{height:auto;min-height:56px;flex-wrap:wrap;row-gap:4px;padding-top:7px;padding-bottom:7px}
+  .topbar{height:56px;min-height:56px;flex-wrap:nowrap}
   .tb-spacer{flex:1 1 12px}
   .tb-cluster{max-width:100%;flex-wrap:wrap}
 }
@@ -3186,7 +3186,7 @@ body.theme-dark .gen-step.done { color:#86efac; }
 
 /* UX follow-up: constrain wide toolbars and make customer choices legible/tappable. */
 @media (min-width:701px) {
-  .topbar { height:auto; min-height:56px; flex-wrap:wrap; overflow:visible; row-gap:5px; padding-block:7px; }
+  .topbar { height:56px; min-height:56px; flex-wrap:nowrap; overflow:visible; }
   .topbar .tb-spacer { flex:1 1 12px; }
   .topbar .tb-cluster { max-width:100%; flex-wrap:wrap; }
 }
@@ -4062,7 +4062,7 @@ body.motion-reduced *, body.motion-reduced *::before, body.motion-reduced *::aft
   --tap-min: 44px;
   --fs-body: clamp(14px, 2.5vw, 16px);
 }
-body { font-size: var(--fs-body); }
+@media (max-width: 480px) { body { font-size: var(--fs-body); } }
 button, .btn, [role="button"] {
   min-height: var(--tap-min);
   min-width: var(--tap-min);
@@ -4091,7 +4091,7 @@ html, body { overflow-x: hidden; }
   --accent-contrast: #ffffff;
   --bg: #ffffff;
   --fg: #0f172a;
-  --muted: #64748b;
+  --muted: #5a6473;
   --line: #cbd5e1;
 }
 body.theme-dark {
