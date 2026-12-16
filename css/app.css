@@ -4157,3 +4157,16 @@ code, pre { font-family: var(--font-mono); font-size: 0.9em; }
 .text-muted { color: var(--muted); }
 .text-bold { font-weight: 700; }
 .text-center { text-align: center; }
+
+/* ===== PAKET 15: IKONE / GRAFIKA ===== */
+.icon { width: 1.25em; height: 1.25em; vertical-align: -0.2em; fill: currentColor; }
+.icon-sm { width: 1em; height: 1em; }
+.icon-lg { width: 1.75em; height: 1.75em; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 6px; border-radius: 6px; }
+.icon-btn:hover { background: var(--line); }
+.icon-spin { animation: cp-spin 1s linear infinite; }
+@keyframes cp-spin { to { transform: rotate(360deg); } }
+.icon-muted { color: var(--muted); }
+.icon-ok { color: #16a34a; }
+.icon-warn { color: #d97706; }
+.icon-err { color: #dc2626; }
