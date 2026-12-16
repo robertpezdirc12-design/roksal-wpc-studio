@@ -2615,3 +2615,14 @@ document.addEventListener('click', (e) => {
   setTimeout(() => { try { ripple.remove(); } catch {} }, 550);
 }, true);
 
+// Paket 9: haptika ob kliku gumbov
+import('./settings.js').then((m) => {
+  if (typeof m.playHaptic === 'function') {
+    document.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('.btn') : null;
+      if (!btn) return;
+      try { m.playHaptic('tap'); } catch {}
+    }, true);
+  }
+}).catch(() => {});
+
