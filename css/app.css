@@ -3915,3 +3915,63 @@ body.theme-dark .cp-progress > span { background: #60a5fa; }
 body.theme-dark .empty-box, body.theme-dark .empty-state { color: #cbd5e1; }
 body.theme-dark .empty-box .empty-title, body.theme-dark .empty-state .empty-title { color: #e2e8f0; }
 body.theme-dark .empty-box .empty-desc, body.theme-dark .empty-state .empty-desc { color: #94a3b8; }
+
+/* ===== PAKET 7: MIKROINTERAKCIJE ===== */
+@keyframes cp-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.cp-skeleton {
+  background: linear-gradient(90deg, #eef2f8 25%, #f6f9fd 50%, #eef2f8 75%);
+  background-size: 200% 100%;
+  animation: cp-shimmer 1.4s ease-in-out infinite;
+  border-radius: 8px;
+  min-height: 16px;
+}
+body.theme-dark .cp-skeleton {
+  background: linear-gradient(90deg, #232b3a 25%, #2c3547 50%, #232b3a 75%);
+  background-size: 200% 100%;
+}
+
+.btn {
+  position: relative;
+  overflow: hidden;
+}
+.btn .cp-ripple {
+  position: absolute;
+  border-radius: 50%;
+  transform: scale(0);
+  animation: cp-ripple .5s ease-out;
+  background: rgba(255,255,255,.45);
+  pointer-events: none;
+}
+@keyframes cp-ripple {
+  to { transform: scale(4); opacity: 0; }
+}
+body.theme-dark .btn .cp-ripple {
+  background: rgba(255,255,255,.25);
+}
+
+@keyframes cp-success-flash {
+  0% { box-shadow: 0 0 0 0 rgba(22,163,74,.45); }
+  50% { box-shadow: 0 0 0 8px rgba(22,163,74,0); }
+  100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); }
+}
+.btn.is-success {
+  animation: cp-success-flash .6s ease-out;
+}
+
+:focus-visible {
+  transition: outline-color .15s ease, box-shadow .15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-skeleton { animation: none; }
+  .btn .cp-ripple { animation: none; }
+  .btn.is-success { animation: none; }
+}
+body.motion-reduced .cp-skeleton,
+body.motion-reduced .btn .cp-ripple,
+body.motion-reduced .btn.is-success {
+  animation: none;
+}
