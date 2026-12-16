@@ -2927,5 +2927,22 @@ console.log('45) Paket 15: ikone (icon, icon-sm/lg, icon-btn, icon-spin, barve)'
   ok(/\.icon-err\{color:#dc2626;\}/.test(s15), 'paket 15: .icon-err');
 }
 
+// ================= 46. PAKET 16: PROSTOR / LAYOUT =================
+console.log('46) Paket 16: layout (container, grid, flex, gap, margin/padding)');
+{
+  const cssSrc16 = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const s16 = cssSrc16.replace(/\s+/g, '');
+  ok(/\.container\{max-width:1200px;/.test(s16), 'paket 16: .container');
+  ok(/\.grid\{display:grid;gap:16px;\}/.test(s16), 'paket 16: .grid');
+  ok(/\.grid-2\{grid-template-columns:repeat\(2,1fr\);\}/.test(s16), 'paket 16: .grid-2');
+  ok(/\.grid-3\{grid-template-columns:repeat\(3,1fr\);\}/.test(s16), 'paket 16: .grid-3');
+  ok(/\.grid-4\{grid-template-columns:repeat\(4,1fr\);\}/.test(s16), 'paket 16: .grid-4');
+  ok(/\.flex\{display:flex;\}/.test(s16), 'paket 16: .flex');
+  ok(/\.flex-col\{flex-direction:column;\}/.test(s16), 'paket 16: .flex-col');
+  ok(/\.gap-4\{gap:16px;\}/.test(s16), 'paket 16: .gap-4');
+  ok(/\.p-4\{padding:16px;\}/.test(s16), 'paket 16: .p-4');
+  ok(/@media\(max-width:640px\)\{\.grid-2,\.grid-3,\.grid-4\{grid-template-columns:1fr;\}\}/.test(s16), 'paket 16: mobile collapse');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
