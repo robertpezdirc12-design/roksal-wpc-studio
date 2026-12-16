@@ -1780,6 +1780,107 @@
 <!-- Samostojen portal za stranko (WoodCore hitri konfigurator povpraševanja + osebni portal ponudbe) -->
 <main class="customer-portal" id="customer-portal" aria-label="Roksal WoodCore portal za stranke" hidden></main>
 
+<!-- UX komponente: paketi 18–20 (za pregled v vmesniku) -->
+<section id="ux-komponente" style="max-width:1100px;margin:0 auto;padding:28px 20px 48px;border-top:1px solid var(--line,#e4e8f0)">
+  <h2 style="margin:0 0 4px">UX komponente – paketi 18–20</h2>
+  <p class="text-muted" style="margin:0 0 20px">Pregled novih komponent v živi aplikaciji.</p>
+
+  <h3 style="margin:18px 0 10px">Paket 18 – komponente</h3>
+  <div class="flex flex-wrap gap-3 items-center" style="margin-bottom:12px">
+    <div class="dropdown">
+      <button type="button" class="btn btn-primary dropdown-toggle">Meni ▾</button>
+      <div class="dropdown-menu">
+        <button type="button" class="dropdown-item">Uredi</button>
+        <button type="button" class="dropdown-item">Podvoji</button>
+        <button type="button" class="dropdown-item">Izbriši</button>
+      </div>
+    </div>
+    <div class="flex gap-1">
+      <button type="button" class="tab tab-active">Pregled</button>
+      <button type="button" class="tab">Podrobnosti</button>
+      <button type="button" class="tab">Zgodovina</button>
+    </div>
+  </div>
+  <div class="accordion" style="max-width:520px;margin-bottom:18px">
+    <div class="accordion-item accordion-open">
+      <div class="accordion-header">Kaj je to? <span>▾</span></div>
+      <div class="accordion-body">Primer odprtega akordiona.</div>
+    </div>
+    <div class="accordion-item">
+      <div class="accordion-header">Zaprt element <span>▸</span></div>
+      <div class="accordion-body">Skrit.</div>
+    </div>
+  </div>
+
+  <h3 style="margin:18px 0 10px">Paket 19 – obrazci in stanja</h3>
+  <div class="flex flex-wrap gap-4" style="margin-bottom:12px;align-items:flex-start">
+    <div style="display:flex;flex-direction:column;gap:6px;max-width:300px">
+      <label class="form-label">Ime</label>
+      <input class="input" placeholder="Vnesi ime">
+      <div class="form-help">Pomoč pod poljem.</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px;max-width:300px">
+      <label class="form-label">Napaka</label>
+      <input class="input input-error" value="napačno">
+      <div class="form-error">To polje je obvezno.</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px;max-width:300px">
+      <label class="form-label">Izberi</label>
+      <select class="select"><option>Možnost 1</option><option>Možnost 2</option></select>
+      <label class="checkbox"><input type="checkbox" checked> Potrdi</label>
+      <label class="radio"><input type="radio" name="ux-r" checked> Prva</label>
+      <label class="switch"><input type="checkbox" checked><span class="switch-slider"></span></label>
+    </div>
+  </div>
+  <div class="flex flex-wrap gap-2" style="margin-bottom:12px">
+    <div class="alert alert-info">Info sporočilo</div>
+    <div class="alert alert-success">Uspeh</div>
+    <div class="alert alert-warning">Opozorilo</div>
+    <div class="alert alert-error">Napaka</div>
+  </div>
+  <div class="flex flex-wrap gap-3 items-center" style="margin-bottom:12px">
+    <div class="progress" style="width:220px"><div class="progress-bar" style="width:65%"></div></div>
+    <div class="skeleton" style="width:150px;height:16px"></div>
+    <div class="spinner"></div>
+    <div class="avatar">RP</div>
+  </div>
+  <div class="flex flex-wrap gap-4 items-center" style="margin-bottom:18px">
+    <nav><ol class="breadcrumb"><li><a href="#">Domov</a></li><li><a href="#">Projekti</a></li><li>Ograja</li></ol></nav>
+    <div class="pagination"><button type="button">1</button><button type="button" aria-current="page">2</button><button type="button">3</button></div>
+  </div>
+
+  <h3 style="margin:18px 0 10px">Paket 20 – podatki in navigacija</h3>
+  <div class="table-wrapper" style="max-width:620px;margin-bottom:14px">
+    <table class="table">
+      <thead><tr><th>Naziv</th><th>Mere</th><th>Cena</th></tr></thead>
+      <tbody>
+        <tr><td>Ograja 1</td><td>2400 × 1200</td><td>850 €</td></tr>
+        <tr><td>Ograja 2</td><td>1800 × 1000</td><td>640 €</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="flex flex-wrap gap-4" style="margin-bottom:12px;align-items:flex-start">
+    <div class="empty-state" style="border:1px dashed var(--line,#e4e8f0);border-radius:8px;max-width:320px">
+      <div class="empty-state-title">Ni podatkov</div>
+      <div class="empty-state-desc">Dodaj prvi projekt.</div>
+      <button type="button" class="btn btn-primary">Nov projekt</button>
+    </div>
+    <div class="stat"><span class="stat-label">Projekti</span><span class="stat-value">12</span></div>
+    <div class="flex gap-2 items-center">
+      <span class="kbd">Ctrl</span><span class="kbd">S</span>
+      <span class="status-dot is-success"></span><span class="status-dot is-warning"></span><span class="status-dot is-error"></span>
+    </div>
+  </div>
+  <div class="flex gap-3 items-center" style="margin-bottom:12px">
+    <a class="nav-link" href="#">Domov</a><a class="nav-link" href="#" aria-current="page">Projekti</a>
+    <hr class="divider" style="width:120px;margin:0">
+  </div>
+  <ul class="timeline" style="max-width:360px">
+    <li class="timeline-item"><b>Naročilo oddano</b><br><small>12. 6. 2026</small></li>
+    <li class="timeline-item"><b>Izdelava</b><br><small>14. 6. 2026</small></li>
+  </ul>
+</section>
+
 <script type="module" src="/js/app.bundle.js"></script>
 </body>
 </html>
