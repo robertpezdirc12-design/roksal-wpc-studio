@@ -3011,5 +3011,30 @@ console.log('49) Paket 19: obrazci in stanja (input, select, textarea, checkbox,
   ok(/\.pagination\{display:flex;/.test(s19), 'paket 19: .pagination');
 }
 
+// ================= 50. PAKET 20: PODATKI IN NAVIGACIJA =================
+console.log('50) Paket 20: podatki in navigacija (table, empty-state, kbd, divider, stat, timeline, nav-link, status-dot)');
+{
+  const cssSrc20 = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const s20 = cssSrc20.replace(/\s+/g, '');
+  ok(/\.table-wrapper\{overflow-x:auto;/.test(s20), 'paket 20: .table-wrapper');
+  ok(/\.table\{width:100%;/.test(s20), 'paket 20: .table');
+  ok(/\.table-compactth,\.table-compacttd\{padding:6px10px;/.test(s20), 'paket 20: .table-compact');
+  ok(/\.empty-state\{display:flex;/.test(s20), 'paket 20: .empty-state');
+  ok(/\.empty-state-title\{font-size:15px;/.test(s20), 'paket 20: .empty-state-title');
+  ok(/\.empty-state-desc\{font-size:13px;/.test(s20), 'paket 20: .empty-state-desc');
+  ok(/\.kbd\{display:inline-block;/.test(s20), 'paket 20: .kbd');
+  ok(/\.divider\{height:1px;/.test(s20), 'paket 20: .divider');
+  ok(/\.stat\{display:flex;/.test(s20), 'paket 20: .stat');
+  ok(/\.stat-label\{font-size:12px;/.test(s20), 'paket 20: .stat-label');
+  ok(/\.stat-value\{font-size:22px;/.test(s20), 'paket 20: .stat-value');
+  ok(/\.timeline\{list-style:none;/.test(s20), 'paket 20: .timeline');
+  ok(/\.timeline-item\{position:relative;/.test(s20), 'paket 20: .timeline-item');
+  ok(/\.nav-link\{display:inline-flex;/.test(s20), 'paket 20: .nav-link');
+  ok(/\.status-dot\{display:inline-block;/.test(s20), 'paket 20: .status-dot');
+  ok(/\.status-dot\.is-success\{background:#16a34a;/.test(s20), 'paket 20: .status-dot.is-success');
+  ok(/\.status-dot\.is-warning\{background:#d97706;/.test(s20), 'paket 20: .status-dot.is-warning');
+  ok(/\.status-dot\.is-error\{background:#dc2626;/.test(s20), 'paket 20: .status-dot.is-error');
+}
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
