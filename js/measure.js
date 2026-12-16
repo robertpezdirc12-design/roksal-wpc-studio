@@ -411,7 +411,7 @@ export function renderMeasTable() {
   if (!rows.length) {
     const hasFilter = !!q || fconf !== 'all';
     tb.innerHTML = `<tr class="empty-row"><td colspan="9">
-      <div class="empty-box" style="margin:6px 0;text-align:center">
+      <div class="empty-box" role="status" aria-live="polite" style="margin:6px 0;text-align:center">
         <b>${hasFilter ? 'Nobena meritev ne ustreza filtru.' : 'Ni vnesenih meritev.'}</b>
         <div class="muted" style="margin:4px 0 8px">${hasFilter ? 'Počistite iskalni niz ali filter zanesljivosti.' : 'Začnite z vnosom prve izmerjene dolžine, kota ali višine.'}</div>
         ${hasFilter

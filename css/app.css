@@ -3905,3 +3905,13 @@ body.theme-dark .cp-3d-tooltip { color: #1e293b; }
 body.theme-dark .cp-skeleton { background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%); background-size: 200% 100%; }
 body.theme-dark .cp-progress { background: #334155; }
 body.theme-dark .cp-progress > span { background: #60a5fa; }
+
+/* Paket 6: prazna stanja (enoten izgled + dostopnost). */
+.empty-box, .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px 14px; text-align: center; color: #475569; }
+.empty-box .empty-icon, .empty-state .empty-icon { font-size: 26px; line-height: 1; }
+.empty-box .empty-title, .empty-state .empty-title { font-weight: 700; font-size: 13.5px; color: #1e293b; }
+.empty-box .empty-desc, .empty-state .empty-desc { font-size: 12.5px; color: #64748b; max-width: 320px; }
+.empty-box .empty-cta, .empty-state .empty-cta { margin-top: 6px; }
+body.theme-dark .empty-box, body.theme-dark .empty-state { color: #cbd5e1; }
+body.theme-dark .empty-box .empty-title, body.theme-dark .empty-state .empty-title { color: #e2e8f0; }
+body.theme-dark .empty-box .empty-desc, body.theme-dark .empty-state .empty-desc { color: #94a3b8; }

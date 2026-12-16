@@ -2785,5 +2785,18 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
   ok(/@keyframes cp-spin/.test(appCss5), 'paket 5: animacija spinnerja (cp-spin)');
   ok(/prefers-reduced-motion/.test(appCss5) && /\.cp-spinner\{animation:none/.test(appCss5.replace(/\s+/g,'')), 'paket 5: spinner upošteva prefers-reduced-motion');
 
+  // 10) Paket 6: prazna stanja
+  const appCss6 = readFileSync('css/app.css', 'utf8');
+  const measureSrc6 = readFileSync('js/measure.js', 'utf8');
+  const outputSrc6 = readFileSync('js/output.js', 'utf8');
+  const projectsSrc6 = readFileSync('js/projects.js', 'utf8');
+  const model3dSrc6 = readFileSync('js/model3d.js', 'utf8');
+  ok(/\.empty-box, \.empty-state/.test(appCss6), 'paket 6: CSS razred za prazna stanja (.empty-box/.empty-state)');
+  ok(/role="status"/.test(measureSrc6) && /aria-live="polite"/.test(measureSrc6), 'paket 6: meritve prazno stanje ima role="status" + aria-live');
+  ok(/role="status"/.test(outputSrc6) && /aria-live="polite"/.test(outputSrc6), 'paket 6: BOM prazno stanje ima role="status" + aria-live');
+  ok(/role="status"/.test(projectsSrc6) && /aria-live="polite"/.test(projectsSrc6), 'paket 6: knjižnica prazno stanje ima role="status" + aria-live');
+  ok(/role="status"/.test(model3dSrc6) && /aria-live="polite"/.test(model3dSrc6), 'paket 6: 3D prazno stanje ima role="status" + aria-live');
+  ok(/body\.theme-dark \.empty-box/.test(appCss6), 'paket 6: dark mode za prazna stanja');
+
 console.log(failed ? `\nNAPAKE: ${failed} / ${checks} kontrol` : `\nTEST UI/UX: vseh ${checks} kontrol uspesnih.`);
 process.exit(failed ? 1 : 0);
