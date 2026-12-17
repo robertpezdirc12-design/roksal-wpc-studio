@@ -7,6 +7,13 @@ export function initUxDemo() {
   if (!root || root.dataset.uxDemoInit === '1') return;
   root.dataset.uxDemoInit = '1';
 
+  // Sekcija je skrita iz javne strani. Prikaže se samo z neposredno povezavo #ux-komponente.
+  const syncVisibility = () => {
+    root.hidden = typeof location === 'undefined' || location.hash !== '#ux-komponente';
+  };
+  syncVisibility();
+  if (typeof window !== 'undefined') window.addEventListener('hashchange', syncVisibility);
+
   // Dropdown: klik na gumb odpre/zapre meni; klik drugam ga zapre.
   root.querySelectorAll('.dropdown').forEach((dd) => {
     const btn = dd.querySelector('.dropdown-toggle');
