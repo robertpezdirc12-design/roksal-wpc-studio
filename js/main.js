@@ -1013,6 +1013,18 @@ function renderCustomerView(sharedSnap = null) {
       <div id="cv-sign-receipt" style="margin-top:10px">${qf?.signature ? `<div class="gs-gen-ok">✓ Ponudba podpisana: <b>${escC(qf.signature.signerName)}</b> (${escC(new Date(qf.signature.signedAt || Date.now()).toLocaleString('sl-SI'))}) · araba ${fmtMoneySl(qf.signature.arabaEur ?? arabaEur)} €</div>` : ''}</div>
       <div id="cv-feedback-log" style="margin-top:12px">${renderFbRows(fbList)}</div>
     </div>
+    <div class="cv-card" id="cv-zvpot-card" style="background:#f8fafc;border:1px solid #e2e8f0">
+      <b style="font-size:13px">⚖️ Vaše zakonske pravice kot potrošnik (ZVPot-1)</b>
+      <div style="font-size:12px;line-height:1.55;color:#334155;margin-top:6px">
+        <ul style="margin:0;padding-left:18px">
+          <li>Za neskladnost blaga ali storitve prodajalec odgovarja <b>2 leti</b> od prevzema (čl. 68–78 ZVPot-1). V prvih <b>12 mesecih</b> je dokazno breme <b>obrnjeno</b> — prodajalec mora dokazati, da neskladnosti ni bilo že ob prevzemu.</li>
+          <li>Blago ali storitev, ki ni skladna, prodajalec odpravi ali zamenja <b>brezplačno in v 30 dneh</b> od vašega sporočila o neskladnosti; po neuspešni odpravi lahko zahtevate <b>zamenjavo, zmanjšanje cene ali odstop od pogodbe</b>.</li>
+          <li>Pri pogodbah, sklenjenih na daljavo (spletna kupnja), imate <b>14-dnevno razmislek</b> za odstop brez navedbe razloga; pri pogodbi z odprto ponudbo je odstopni rok <b>15 dni</b>.</li>
+          <li>Pravice iz navedenega ne omejuje in ne izloča morebitna komercialna garancija, ki jo izdajamo za izbrane profile in izvedbe — ta se le <b>sešteje</b> z zakonskimi pravicami.</li>
+          <li>Ob neskladnosti ali sporu pritožbo vložite pisno ali na <a href="mailto:info@roksal.com">info@roksal.com</a> / <a href="tel:064123020">064 123 020</a>. Odgovor na pritožbo posredujemo brez nepotrebne zamude, običajno v 30 dneh (naša notranja praksa, ki zakonskih pravic ne omejuje); ob nesoglasju je rešitev pred pristojnim sodiščem ali arbitržno.</li>
+        </ul>
+      </div>
+    </div>
     <div class="cv-card" id="cv-roksal-contact" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
       <div>
         <b style="font-size:13.5px">Roksal d.o.o. · Salon WoodCore® Savska Loka 21, 4000 Kranj</b>
