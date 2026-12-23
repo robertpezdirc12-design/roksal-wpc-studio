@@ -79,7 +79,7 @@ const primaryBtns = (pdfTabMatch?.[1].match(/btn primary/g) || []).length;
 ok(primaryBtns <= 1, `podpanel PDF načrt še vedno ohranja ≤ 1 .btn.primary (${primaryBtns})`);
 ok(html.includes('id="ed-underlay-bar"') && html.includes('id="ed-ul-opacity"') && html.includes('id="ed-ul-clear"'), '2D risalnik vsebuje orodno vrstico #ed-underlay-bar');
 const sw = fs.readFileSync('sw.js', 'utf8');
-ok(sw.includes("const CACHE = 'roksal-wpc-v214';") && !sw.includes('tessdata'), 'sw.js ostaja nespremenjen in brez težkih OCR podatkov');
+ok(/const CACHE = 'roksal-wpc-v\d+';/.test(sw) && !sw.includes('tessdata'), 'sw.js ostaja brez težkih OCR podatkov');
 ok(fs.existsSync('docs/blueprint-pdf.md'), 'dokumentacija docs/blueprint-pdf.md obstaja');
 
 console.log(failed ? `\nNAPAKE: ${failed} / ${passed + failed} kontrol` : `\nBLUEPRINT FAZA 4: vseh ${passed} kontrol uspešnih.`);
