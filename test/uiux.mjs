@@ -645,7 +645,7 @@ st3.value = 'naredi teraso 6 krat 4';
 st3.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 await sleep(120);
 const cards3 = d.querySelectorAll('#soma-cards .soma-card');
-ok(cards3.length > 0 && /CrowLLM|Kado/.test(cards3[cards3.length - 1].textContent), 'AI: predlog iz oblaka prikazan z virom');
+ok(cards3.length > 0 && /Vir:\s*AI|CrowLLM|Kado/i.test(cards3[cards3.length - 1].textContent), 'AI: predlog iz oblaka prikazan z virom');
 ok(cards3[cards3.length - 1].textContent.includes('Terasa'), 'Kado: naslov predloga');
 // odpoved oblaka → samodejen padec na lokalni razlagalnik
 global.fetch = async () => { throw new Error('omrežje'); };
@@ -849,7 +849,7 @@ const deltas = [];
 const streamed = await C.aiStream('intent', 'pozdrav', (full, done, source) => deltas.push({ full, done, source }));
 ok(streamed.text === 'Pozdravljen, kako vam pomagam?', 'pretakanje: sestavljeno besedilo (' + streamed.text + ')');
 ok(deltas.length >= 3 && deltas[deltas.length - 1].done === true, 'pretakanje: vmesni deli in zaključek');
-ok(/Bytez|Kado|CrowLLM/.test(deltas[deltas.length - 1].source || ''), 'pretakanje: vir naveden');
+ok(/^AI\b|Bytez|Kado|CrowLLM/.test(deltas[deltas.length - 1].source || ''), 'pretakanje: vir naveden');
 // sledi pogovora v kartici
 ci = 0;
 const sseJson = 'data: {"delta":{"content":"{\"module\":null,\"title\":\"Odgovor\",\"params\":{},\"explain\":\"V redu.\"}"}}\n\ndata: [DONE]\n\n';

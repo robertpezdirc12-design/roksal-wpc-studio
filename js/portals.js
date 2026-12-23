@@ -6,6 +6,7 @@
 //      popolnoma ločeno od pisarniškega CAD vmesnika in cenika surovih palic.
 
 import { state, newState, hasProjectWork, commit, flushLocalSave, clearPersistedMonterRole, bus, WOODCORE_COLORS, woodcoreColorById, woodcoreColorsForProfile, woodcoreColorAvailable, profileById, importJSON, exportJSON } from './state.js';
+import { mountCustomerChat, openMonterAiDrawer } from './airoles.js';
 import { dismissWelcomeOverlay } from './welcome.js';
 import { compareStockLengths } from './cutplan.js';
 import { kontroleZaKategorijo, tezaTerase, tezaOgraje, DECK_PRIVZETO } from './portalkontrole.js';
@@ -971,6 +972,7 @@ function renderMonterBar() {
         <button type="button" class="btn small" data-mpb-nav="bom">📦 Količine</button>
         <button type="button" class="btn small" data-mpb-nav="ws">🪚 Razrez & QR</button>
         <button type="button" class="btn small" data-mpb-nav="qc">🛡 WoodCore kontrola</button>
+        <button type="button" class="btn small" id="mpb-ai-explain" title="Preprosta AI razlaga risbe, korakov montaže in opozoril na mere (strogo brez cen)">✦ AI razlaga risbe</button>
         <button type="button" class="btn small mpb-handover-btn" id="mpb-open-handover" ${hasAssignedWorkOrder ? '' : 'disabled title="Najprej mora Pisarna dodeliti delovni nalog."'}>✅ Zaključi & podpiši prevzem</button>
         <button type="button" class="help-q" data-help-id="install-handover" aria-label="Pomoč: prevzem" title="Pomoč o prevzemu">?</button>
         ${sess?.portal === 'monter' ? `<button type="button" class="btn small" id="mpb-switch-office" title="Zahteva geslo Pisarne">🔒 Preklop v Pisarno</button>` : ''}
@@ -1009,6 +1011,7 @@ function renderMonterBar() {
       syncMonterUrlAndTitle(slugMap[k] || 'nalogi');
     });
   });
+  el('mpb-ai-explain')?.addEventListener('click', () => openMonterAiDrawer(state));
   el('mpb-open-handover')?.addEventListener('click', openHandoverModal);
   el('mpb-switch-office')?.addEventListener('click', () => openPortalAuthModal('pisarna'));
 }
@@ -3160,6 +3163,8 @@ export function closeCustomerPortalUI() {
     host.hidden = true;
     host.innerHTML = '';
   }
+  document.getElementById('cp-ai-fab')?.remove();
+  document.getElementById('cp-ai-panel')?.remove();
   const mainEl = document.getElementById('main-content');
   if (mainEl && !document.getElementById('studio-sr-h1')) {
     const h1 = document.createElement('h1');
@@ -6774,6 +6779,18 @@ function renderCustomerPortal() {
     if (typeof window !== 'undefined' && window.__ROKSAL_OPEN_HELP_CENTER__) window.__ROKSAL_OPEN_HELP_CENTER__();
     else window.__ROKSAL_OPEN_HELP__?.('start-first-project');
   });
+  if (_cpState.tab === 'home' || _cpState.tab === 'config' || _cpState.tab === 'stairs' || CP_CATEGORIES.some((c) => c.id === _cpState.tab)) {
+    mountCustomerChat(() => ({
+      category: _cpState.category,
+      lengthMm: _cpState.lengthMm,
+      widthOrHeightMm: _cpState.widthOrHeightMm,
+      wpcColor: _cpState.wpcColor,
+      profileId: _cpState.profileId,
+    }));
+  } else {
+    document.getElementById('cp-ai-fab')?.remove();
+    document.getElementById('cp-ai-panel')?.remove();
+  }
   el('cp-open-staff')?.addEventListener('click', async () => {
     const s = getPortalSession();
     const staff = (s && (s.portal === 'pisarna' || s.portal === 'monter' || s.role === 'pisarna' || s.role === 'monter')) ? s : _serverStaffSession;

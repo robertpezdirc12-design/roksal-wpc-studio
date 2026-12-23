@@ -146,7 +146,8 @@ export async function aiReview(opts = {}) {
     renderReviewBox(box, j, r.source, false);
     toast('AI pregled projekta pripravljen');
   } catch (e) {
-    if (box) box.innerHTML = '<div class="empty-box">Pregled ni uspel (AI ni dosegljiv). Poskusite znova ali preklopite model v SOMA pomočniku.</div>';
+    const why = e && e.message ? ` (${esc(e.message)})` : '';
+    if (box) box.innerHTML = `<div class="empty-box">Pregled ni uspel${why}. Poskusite znova ali preklopite model v SOMA pomočniku.</div>`;
   }
 }
 
@@ -176,7 +177,8 @@ export async function aiExplain(checkId) {
         </div>`;
     }
   } catch (e) {
-    if (target) target.innerHTML = '<div class="empty-box">Pojasnilo ni uspelo (AI ni dosegljiv).</div>';
+    const why = e && e.message ? ` (${esc(e.message)})` : '';
+    if (target) target.innerHTML = `<div class="empty-box">Pojasnilo ni uspelo${why}.</div>`;
   }
 }
 
@@ -209,7 +211,8 @@ export async function aiCustomerText() {
       });
     }
   } catch (e) {
-    if (box) box.innerHTML = '<div class="empty-box">Besedilo ni uspelo (AI ni dosegljiv).</div>';
+    const why = e && e.message ? ` (${esc(e.message)})` : '';
+    if (box) box.innerHTML = `<div class="empty-box">Besedilo ni uspelo${why}.</div>`;
   }
 }
 

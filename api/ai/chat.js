@@ -122,7 +122,13 @@ async function checkPersistentQuotas(ip) {
   if (process.env.DATABASE_URL) {
     try {
       const { Pool } = require('pg');
-      global.__roksalAiPool = global.__roksalAiPool || new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+      global.__roksalAiPool = global.__roksalAiPool || new Pool({
+        connectionString: process.env.DATABASE_URL,
+        max: 2,
+        connectionTimeoutMillis: 1500,
+        idleTimeoutMillis: 5000,
+        query_timeout: 1500,
+      });
       await global.__roksalAiPool.query(
         'CREATE TABLE IF NOT EXISTS roksal_ai_quotas (day TEXT NOT NULL, ip TEXT NOT NULL, used INT NOT NULL DEFAULT 0, PRIMARY KEY (day, ip))'
       );
@@ -223,6 +229,11 @@ const REVIEW_PROMPT = `Ti si izkušen projektant WPC konstrukcij s 20 leti praks
 const EXPLAIN_PROMPT = `Ti si učitelj gradbeništva. Uporabniku jasno in jedrnato pojasni problem, ki ga je zaznala samodejna kontrola kakovosti pri WPC konstrukciji, zakaj je pomemben in kako ga odpraviti (2-3 konkretni ukrepi). Odgovarjaj v slovenščini, največ 120 besed, brez seznama. Omeni, da geometrijo preverja program, nosilnost pa potrdi statik.`;
 const CUSTOMER_PROMPT = `Ti si svetovalec pri podjetju Roksal, ki pripravi WPC konstrukcije. Na podlagi priloženih podatkov projekta napiši kratko profesionalno sporočilo stranki v slovenščini (4-6 stavkov): kaj bomo izdelali, zakaj je rešitev dobra, okvirno vrednost materiala in naslednji korak (potrditev meritev/ogled). Prijazen, jasen jezik, brez tehničnih kratic. Ne obljubljaj rokov ali cene, ki jih ni v podatkih. Na koncu dodaj, da končno ponudbo in statično potrditev pripravimo po potrditvi meritev.`;
 
+const CUSTOMER_CHAT_PROMPT = `Ti si prijazen svetovalec podjetja Roksal (WoodCore® WPC konstrukcije: terase, ograje, fasade, stopnice) na slovenski spletni strani in v konfiguratorju. Odgovarjaj jedrnato in jasno v slovenščini (3–6 stavkov). Pomagaj glede mer, števila desk/stebrov (vedno uporabi številke iz priloženega konteksta konfiguratorja, če obstajajo), lastnosti materiala WoodCore® (brez barvanja/oljenja, ALU jedro, 15 let pisne garancije ob pravilni montaži) in vzdrževanja (čiščenje z vodo in blagim detergentom, brez agresivnih topil). STROGO PRAVILO: NIKOLI si ne izmišljaj cen ali zneskov v €; če cene ni v priloženih podatkih, jasno povej, da je cena odvisna od profila, podkonstrukcije, montaže in terena ter stranko usmeri na brezplačno povpraševanje v konfiguratorju ali na telefon (terase 064 123 020, ograje 064 123 030, fasade 064 120 969, info@roksal.com). Omeni, da dokončne količine in nosilnost potrdi Roksal oz. statik po ogledu.`;
+const OFFICE_INQUIRY_PROMPT = `Ti si strokovni asistent v Pisarni podjetja Roksal. Iz besedila povpraševanja stranke pripravi kratek povzetek, izlušči samo jasno zapisane mere (NE ugibaj manjkajočih!) in sestavi vljuden osnutek odgovora v slovenščini (nič se ne pošlje samodejno). Vrni SAMO veljaven JSON: {"summary": "1–2 stavka povzetka", "extracted": {"category": "deck|fence|facade|stairs|null", "lengthMm": null, "widthOrHeightMm": null, "gateWidthMm": null, "notes": []}, "draftReply": "vljuden osnutek odgovora stranki brez izmišljenih cen in rokov", "missingInfo": ["kaj še manjka, npr. kraj, podlaga, barva"]}.`;
+const OFFICE_OFFER_PROMPT = `Ti si strokovni svetovalec v Pisarni podjetja Roksal. Na podlagi priloženih dejanskih podatkov ponudbe (material, DDV, zneski, ara, konstrukcije) pripravi spremni dopis stranki in razumljivo razlago cene v slovenščini. STROGO: uporabi izključno priložene številke; NIKOLI si ne izmišljaj novih cen, popustov ali rokov. Vrni SAMO veljaven JSON: {"coverText": "4–6 stavkov spremnega dopisa za stranko", "priceExplanation": "kratka jasna razlaga strukture cene (material, delo če je navedeno, DDV, ara)", "warnings": ["opomba, če kakšen podatek manjka"]}.`;
+const INSTALLER_HELP_PROMPT = `Ti si tehnični mojster za montažo WPC konstrukcij (WoodCore®) v portalu za monterja. V preprosti, razumljivi slovenščini razloži tehnično risbo in zaporedje korakov montaže ter jasno opozori na morebitne nesmiselne ali tvegane mere iz priloženih podatkov (npr. prevelik razmik stebrov/letev, premajhna dilatacija ob steni, premajhno prezračevanje, ekstremna višina/dolžina, višina stopnic zunaj 150–200 mm). STROGO VARNOSTNO PRAVILO: NIKOLI ne omenjaj cen, zneskov, evrov, znaka €, EUR, DDV, are, popustov ali vrednosti ponudbe — niti če monter izrecno vpraša po ceni! Če vpraša po ceni, napiši samo, da cene ureja Pisarna. Vedno dodaj, da mere preveriš na terenu in nosilnost potrdi statik.`;
+
 const PROMPTS = {
   intent: SYSTEM_PROMPT,
   vision: VISION_PROMPT,
@@ -230,18 +241,50 @@ const PROMPTS = {
   review: REVIEW_PROMPT,
   explain: EXPLAIN_PROMPT,
   customer: CUSTOMER_PROMPT,
+  customer_chat: CUSTOMER_CHAT_PROMPT,
+  office_inquiry: OFFICE_INQUIRY_PROMPT,
+  office_offer: OFFICE_OFFER_PROMPT,
+  installer_help: INSTALLER_HELP_PROMPT,
 };
+
+// Stroga odstranitev cen in valutnih zneskov za portal monterja (tudi pri AI odgovorih).
+function stripInstallerPrices(text) {
+  if (typeof text !== 'string') return text;
+  let s = text
+    .replace(/\b\d[\d.\s]*(?:,\d{1,2})?\s*(?:€|EUR\b|eur\b|evr\w*)(?:\/m[²2]|\/tm|\/kos)?/gi, '[skrito]')
+    .replace(/€/g, '')
+    .replace(/\bEUR\b/gi, '')
+    .replace(/\b(okvirna\s+)?(cena|vrednost|znesek|ara|ddv|popust|marža|rabat)\s*[:=]\s*[^\n.;]*/gi, '$1$2: [ureja Pisarna]')
+    .replace(/\[skrito\](\s*\[skrito\])+/g, '[skrito]')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+  return s;
+}
+
+function sanitizeInstallerPayload(obj) {
+  if (typeof obj === 'string') return stripInstallerPrices(obj);
+  if (Array.isArray(obj)) return obj.map(sanitizeInstallerPayload);
+  if (obj && typeof obj === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) out[k] = sanitizeInstallerPayload(v);
+    return out;
+  }
+  return obj;
+}
 
 const HTTP_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) RoksalWPCStudio/1.0',
   'Content-Type': 'application/json',
 };
 
-// pretakanje odgovorov (SSE) – le prečiščene vsebinske delte
-async function streamUpstream(upstream, res) {
+// pretakanje odgovorov (SSE) – le prečiščene vsebinske delte (+ meta z dejanskim ponudnikom/modelom)
+async function streamUpstream(upstream, res, meta = null, strictNoPrice = false) {
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.flushHeaders && res.flushHeaders();
+  if (meta) {
+    res.write('data: ' + JSON.stringify({ meta }) + '\n\n');
+  }
   const reader = upstream.body.getReader();
   const dec = new TextDecoder();
   let buf = '';
@@ -262,7 +305,8 @@ async function streamUpstream(upstream, res) {
           const delta = ((j.choices && j.choices[0] && j.choices[0].delta) || {});
           const content = delta.content || '';
           if (content) {
-            const safe = sanitizeText(content);
+            let safe = sanitizeText(content);
+            if (strictNoPrice) safe = stripInstallerPrices(safe);
             if (safe) res.write('data: ' + JSON.stringify({ delta: { content: safe } }) + '\n\n');
           }
         } catch (e) { /* delni okvir */ }
@@ -272,6 +316,80 @@ async function streamUpstream(upstream, res) {
     res.write('data: [DONE]\n\n');
     res.end();
   }
+}
+
+// Hladen premor (5 min) za ponudnike, ki vrnejo 401/402/403/404, da auto-veriga ne izgublja časa z nedelujočim ključem.
+const _providerCooldown = new Map();
+const COOLDOWN_MS = 5 * 60 * 1000;
+const AUTO_ORDER_TEXT = [
+  ['bytez', 'Qwen/Qwen3-4B'],
+  ['crow', 'nemotron-3.5-bolt-e4b:free'],
+  ['kado', 'kado'],
+  ['munito', 'deepseek-ai/deepseek-v4.1-flash-1214'],
+];
+const AUTO_ORDER_VISION = [
+  ['bytez', 'Qwen/Qwen2.5-VL-7B-Instruct'],
+  ['crow', 'nemotron-3.5-super-vl:free'],
+  ['munito', 'deepseek-ai/deepseek-v4.1-flash-1214'],
+];
+
+function scrubSecret(msg, secret) {
+  let s = String(msg || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+  if (secret && secret.length >= 6) s = s.split(secret).join('***');
+  return s;
+}
+
+function resolveModelFor(provider, requestedModel, promptId, p) {
+  const allowed = MODEL_ALLOWLIST[provider];
+  let model = (allowed && allowed.has(requestedModel)) ? requestedModel : p.defaultModel;
+  if (isVisionPrompt(promptId)) {
+    if (provider === 'bytez' && (!MODELS.vision.includes(model) || providerFor(model) !== 'bytez')) {
+      model = MODELS.vision.find((m) => providerFor(m) === 'bytez') || 'Qwen/Qwen2.5-VL-7B-Instruct';
+    } else if (provider === 'crow') {
+      model = 'nemotron-3.5-super-vl:free';
+    }
+  } else if (MODEL_ALLOWLIST.crow.has(model) && model !== 'nemotron-3.5-bolt-e4b:free') {
+    model = 'nemotron-3.5-bolt-e4b:free'; // edini besedilni CrowLLM model – vizualni se nikoli ne uporablja za besedilo
+  }
+  return model;
+}
+
+async function callUpstreamOnce(provider, p, payload, timeoutMs) {
+  const upstreamUrl = provider === 'bytez'
+    ? p.base + '/openai/v1/chat/completions'
+    : p.base + '/chat/completions';
+  const sendReq = (authVal, bodyObj, ms) => fetch(upstreamUrl, {
+    method: 'POST',
+    headers: { ...HTTP_HEADERS, Authorization: authVal },
+    body: JSON.stringify(bodyObj),
+    signal: AbortSignal.timeout(Math.max(800, ms)),
+  });
+  const t0 = Date.now();
+  const rem = () => Math.max(800, timeoutMs - (Date.now() - t0));
+  let authUsed = 'Bearer ' + p.key;
+  let upstream = await sendReq(authUsed, payload, timeoutMs);
+  // Bytez uradna dokumentacija navaja Authorization: BYTEZ_KEY (brez 'Bearer ') za del v2 končnih točk.
+  if (provider === 'bytez' && upstream.status === 401 && rem() > 900) {
+    authUsed = p.key;
+    upstream = await sendReq(authUsed, payload, rem());
+  }
+  // Nekateri brezplačni modeli ne podpirajo response_format: json_object → ponovi enkrat brez njega.
+  if (!upstream.ok && (upstream.status === 400 || upstream.status === 422) && payload.response_format && rem() > 900) {
+    const retryPayload = { ...payload };
+    delete retryPayload.response_format;
+    upstream = await sendReq(authUsed, retryPayload, rem());
+  }
+  return upstream;
+}
+
+function getProviderRuntime(name) {
+  const baseMap = {
+    munito: { base: resolveMunitoBase(), key: process.env.MUNITO_API_KEY || '', needsSid: false, defaultModel: 'deepseek-ai/deepseek-v4.1-flash-1214' },
+    bytez: { base: PROVIDERS.bytez.base, key: process.env.BYTEZ_API_KEY || '', needsSid: false, defaultModel: PROVIDERS.bytez.defaultModel },
+    kado: { base: PROVIDERS.kado.base, key: process.env.KADO_API_KEY || '', needsSid: true, defaultModel: PROVIDERS.kado.defaultModel },
+    crow: { base: PROVIDERS.crow.base, key: process.env.CROW_API_KEY || '', needsSid: false, defaultModel: PROVIDERS.crow.defaultModel },
+  };
+  return baseMap[name] || null;
 }
 
 module.exports = async function handler(req, res) {
@@ -298,6 +416,7 @@ module.exports = async function handler(req, res) {
   }
 
   const promptId = String(body.prompt_id || 'intent');
+  const strictNoPrice = promptId === 'installer_help' || String(body.role || '').toLowerCase() === 'monter';
   const maxBody = isVisionPrompt(promptId) ? MAX_VISION_BODY_CHARS : MAX_BODY_CHARS;
   if (rawBody.length > maxBody) return res.status(413).json({ error: 'telo zahteve preveliko' });
 
@@ -306,28 +425,19 @@ module.exports = async function handler(req, res) {
   if (typeof quota.remaining === 'number') res.setHeader('X-AI-Remaining-Day', String(quota.remaining));
   if (quota.status !== 200) return res.status(quota.status).json({ error: { message: quota.message } });
 
-  const provider = String(body.provider || 'kado');
-  const p = PROVIDERS[provider];
-  if (!p) return res.status(400).json({ error: 'neznan ponudnik: ' + provider.slice(0, 30) });
-  if (!p.key) return res.status(503).json({ error: { message: 'Ponudnik ' + provider + ' nima nastavljenega ključa' } });
+  const reqProvider = String(body.provider || 'kado');
+  const isAuto = reqProvider === 'auto';
+  if (!isAuto && !getProviderRuntime(reqProvider)) {
+    return res.status(400).json({ error: 'neznan ponudnik: ' + reqProvider.slice(0, 30) });
+  }
+  if (!isAuto) {
+    const pCheck = getProviderRuntime(reqProvider);
+    if (!pCheck.key) return res.status(503).json({ error: { message: 'Ponudnik ' + reqProvider + ' nima nastavljenega ključa', provider: reqProvider, upstream: 503 } });
+  }
 
   const sid = String(body.safety_id || '').trim();
   if (!/^[A-Za-z0-9_.-]{8,128}$/.test(sid)) {
     return res.status(400).json({ error: 'manjka veljaven safety_id (ne-PII oznaka uporabnika)' });
-  }
-
-  // model: LE dovoljeni (allowlist iz api/ai/models.js) + zaščita naloge (vizualni model nikoli za besedilo!)
-  const requestedModel = String(body.model || '');
-  const allowed = MODEL_ALLOWLIST[provider];
-  let model = (allowed && allowed.has(requestedModel)) ? requestedModel : p.defaultModel;
-  if (isVisionPrompt(promptId)) {
-    if (provider === 'bytez' && (!MODELS.vision.includes(model) || providerFor(model) !== 'bytez')) {
-      model = MODELS.vision.find((m) => providerFor(m) === 'bytez') || 'Qwen/Qwen2.5-VL-7B-Instruct';
-    } else if (provider === 'crow') {
-      model = 'nemotron-3.5-super-vl:free';
-    }
-  } else if (MODEL_ALLOWLIST.crow.has(model) && model !== 'nemotron-3.5-bolt-e4b:free') {
-    model = 'nemotron-3.5-bolt-e4b:free'; // edini besedilni CrowLLM model – vizualni se nikoli ne uporablja za besedilo
   }
 
   const tokenCap = promptId === 'review' ? MAX_REVIEW_TOKENS_CAP : MAX_TOKENS_CAP;
@@ -340,52 +450,106 @@ module.exports = async function handler(req, res) {
       const role = m.role === 'assistant' ? 'assistant' : 'user';
       const norm = normalizeMessageContent(m.content, promptId);
       if (norm.error) return res.status(400).json({ error: norm.error });
-      cleanMessages.push({ role, content: norm.content });
+      cleanMessages.push({
+        role,
+        content: strictNoPrice && typeof norm.content === 'string' ? stripInstallerPrices(norm.content) : norm.content,
+      });
     }
   }
-
-  const payload = {
-    model,
-    messages: cleanMessages,
-    max_tokens: maxTokens,
-  };
-  if (body.response_format) payload.response_format = body.response_format;
-  if (provider === 'munito' && ['low', 'high', 'max'].includes(body.reasoning_effort)) {
-    payload.reasoning_effort = body.reasoning_effort;
-  }
-  if (p.needsSid) payload.safety_identifier = deriveSafetyId(ip, sid);
 
   const wantStream = !!body.stream;
-  if (wantStream) payload.stream = true;
-  // Bytez ima OpenAI-združljivo pot za modele v obliki 'organizacija/model' in ključ v glavi Authorization.
-  const upstreamUrl = provider === 'bytez'
-    ? p.base + '/openai/v1/chat/completions'
-    : p.base + '/chat/completions';
-  try {
-    const upstream = await fetch(upstreamUrl, {
-      method: 'POST',
-      headers: { ...HTTP_HEADERS, Authorization: 'Bearer ' + p.key },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(45000),
+  const defaultBudget = isVisionPrompt(promptId) || promptId === 'review' ? 14000 : 4200;
+  const budgetMs = Math.min(45000, Math.max(1500, parseInt(body.budget_ms, 10) || defaultBudget));
+  const deadline = Date.now() + budgetMs;
+
+  let candidates;
+  if (isAuto) {
+    const baseList = isVisionPrompt(promptId) ? AUTO_ORDER_VISION : AUTO_ORDER_TEXT;
+    const now = Date.now();
+    const configured = baseList.filter(([prov]) => {
+      const rt = getProviderRuntime(prov);
+      return rt && !!rt.key;
     });
-    if (wantStream && upstream.ok && upstream.body) {
-      await streamUpstream(upstream, res);
-      return;
+    if (!configured.length) {
+      return res.status(503).json({
+        error: { message: 'Noben AI ključ ni nastavljen na strežniku (BYTEZ_API_KEY / CROW_API_KEY / KADO_API_KEY / MUNITO_API_KEY).', upstream: 503, provider: 'auto', tried: [] },
+      });
     }
-    const data = await upstream.json().catch(() => ({}));
-    if (!upstream.ok) {
-      // Bytez vrne napako kot niz (data.error) ali kot objekt ({ message }).
-      const upstreamMsg = (data && data.error && (data.error.message || data.error)) || 'napaka pri ponudniku';
-      return res.status(upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502)
-        .json({ error: { message: String(upstreamMsg).slice(0, 300), upstream: upstream.status, provider } });
-    }
-    const out = sanitizePayload(data);
-    out._provider = provider;
-    out._model = model;
-    return res.status(200).json(out);
-  } catch (e) {
-    return res.status(502).json({ error: { message: 'Povezava s ponudnikom ni uspela: ' + String(e).slice(0, 200), provider } });
+    const ready = configured.filter(([prov]) => (_providerCooldown.get(prov) || 0) <= now);
+    const cooled = configured.filter(([prov]) => (_providerCooldown.get(prov) || 0) > now);
+    candidates = [...ready, ...cooled];
+  } else {
+    candidates = [[reqProvider, String(body.model || '')]];
   }
+
+  const tried = [];
+  let lastStatus = 502;
+  let lastProvider = reqProvider;
+  let lastMsg = 'Povezava s ponudnikom ni uspela';
+
+  for (let i = 0; i < candidates.length; i++) {
+    const [provider, requestedModel] = candidates[i];
+    const p = getProviderRuntime(provider);
+    if (!p || !p.key) continue;
+    const remaining = deadline - Date.now();
+    if (remaining < 700 && tried.length > 0) {
+      tried.push({ provider, status: 504, message: 'časovni rok 4,5 s presežen' });
+      break;
+    }
+    const perStep = candidates.length > 1
+      ? Math.max(900, Math.min(2600, Math.floor(remaining / Math.max(1, candidates.length - i > 1 ? 2 : 1))))
+      : Math.max(900, remaining);
+    const model = resolveModelFor(provider, requestedModel, promptId, p);
+    const payload = { model, messages: cleanMessages, max_tokens: maxTokens };
+    if (body.response_format) payload.response_format = body.response_format;
+    if (provider === 'munito' && ['low', 'high', 'max'].includes(body.reasoning_effort)) {
+      payload.reasoning_effort = body.reasoning_effort;
+    }
+    if (p.needsSid) payload.safety_identifier = deriveSafetyId(ip, sid);
+    if (wantStream) payload.stream = true;
+
+    try {
+      const upstream = await callUpstreamOnce(provider, p, payload, perStep);
+      if (wantStream && upstream.ok && upstream.body) {
+        _providerCooldown.delete(provider);
+        await streamUpstream(upstream, res, { provider, model }, strictNoPrice);
+        return;
+      }
+      const data = await upstream.json().catch(() => ({}));
+      if (!upstream.ok) {
+        const rawErr = (data && data.error && (data.error.message || data.error)) || 'napaka pri ponudniku';
+        const cleanMsg = scrubSecret(rawErr, p.key);
+        const st = upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502;
+        if (st === 401 || st === 402 || st === 403 || st === 404) {
+          _providerCooldown.set(provider, Date.now() + COOLDOWN_MS);
+        }
+        tried.push({ provider, model, status: st, message: cleanMsg });
+        lastStatus = st; lastProvider = provider; lastMsg = cleanMsg;
+        if (!isAuto) {
+          return res.status(st).json({ error: { message: cleanMsg, upstream: st, provider, tried } });
+        }
+        continue;
+      }
+      _providerCooldown.delete(provider);
+      let out = sanitizePayload(data);
+      if (strictNoPrice) out = sanitizeInstallerPayload(out);
+      out._provider = provider;
+      out._model = model;
+      return res.status(200).json(out);
+    } catch (e) {
+      const isTimeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+      const cleanMsg = isTimeout ? `timeout (>${Math.round(perStep / 1000 * 10) / 10} s)` : scrubSecret(e && e.message ? e.message : e, p.key);
+      const st = isTimeout ? 504 : 502;
+      tried.push({ provider, model, status: st, message: cleanMsg });
+      lastStatus = st; lastProvider = provider; lastMsg = cleanMsg;
+      if (!isAuto) {
+        return res.status(st).json({ error: { message: 'Povezava s ponudnikom ni uspela: ' + cleanMsg, upstream: st, provider, tried } });
+      }
+    }
+  }
+
+  const summary = tried.map((t) => `${t.provider}: ${t.status} ${t.message}`).join(' | ').slice(0, 320);
+  return res.status(lastStatus).json({ error: { message: summary || lastMsg, upstream: lastStatus, provider: lastProvider, tried } });
 };
 
 module.exports.config = { supportsResponseStreaming: true };
