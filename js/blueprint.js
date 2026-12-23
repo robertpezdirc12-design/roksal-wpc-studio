@@ -5,10 +5,23 @@ import { round, dist, uid } from './geometry.js';
 import { state, addMeasurement, commit } from './state.js';
 import { toast, renderMeasTable } from './measure.js';
 import { loadImageIntoPhoto } from './photo.js';
+import { canUseAiCall, recordAiCall } from './settings.js';
 
 export const MAX_PDF_BYTES = 50 * 1024 * 1024;
 export const MAX_SCAN_PAGES = 50;
 export const PT_TO_MM = 25.4 / 72;
+
+// Faza 2: AI Vision ROI izrez (meja pod strežniško omejitvijo 420.000 znakov v api/ai/chat.js)
+export const MAX_ROI_DATA_URL_CHARS = 390000;
+export const MAX_ROI_DIM = 1280;
+export const ALLOWED_ROI_UNITS = ['mm', 'cm', 'm', '°', '%'];
+export const ALLOWED_ROI_TYPES = ['dolzina', 'visina', 'sirina', 'globina', 'razdalja', 'diagonala', 'kot', 'naklon', 'visinska-razlika', 'drugo'];
+export const ROI_VISION_MODELS = [
+  { provider: 'munito', model: 'deepseek-ai/deepseek-v4.1-flash-1214', label: 'DeepSeek-V4.1-Flash-1214 (EU)' },
+  { provider: 'bytez', model: 'Qwen/Qwen2.5-VL-7B-Instruct', label: 'Qwen2.5-VL-7B' },
+  { provider: 'crow', model: 'nemotron-3.5-super-vl:free', label: 'Nemotron-3.5-VL' },
+];
+const ROI_INSTALL_KEY = 'roksal-install-id';
 
 const PDFJS_MODULE_URL = '/js/pdfjs/pdf.min.mjs';
 const PDFJS_WORKER_URL = '/js/pdfjs/pdf.worker.min.mjs';
@@ -514,6 +527,294 @@ export function measureDistanceMm(p1, p2, mmPerPt) {
   return round(dist(p1, p2) * mmPerPt, 1);
 }
 
+// ================= FAZA 2: AI VISION ROI SHEMA, NORMALIZACIJA IN NAVZKRIŽNO PREVERJANJE =================
+
+export function extractBlueprintJson(text) {
+  if (!text) return null;
+  if (typeof text === 'object') return text;
+  const cleaned = String(text).replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim();
+  try { return JSON.parse(cleaned); } catch (e) { /* nadaljuj z iskanjem uravnoteženega objekta */ }
+  const start = cleaned.indexOf('{');
+  if (start < 0) return null;
+  let depth = 0, inStr = false, escape = false;
+  for (let i = start; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (escape) { escape = false; continue; }
+    if (ch === '\\' && inStr) { escape = true; continue; }
+    if (ch === '"') { inStr = !inStr; continue; }
+    if (inStr) continue;
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) {
+        try { return JSON.parse(cleaned.slice(start, i + 1)); } catch (e) { return null; }
+      }
+    }
+  }
+  return null;
+}
+
+export function normalizeRoiBox(p1, p2, pageWidthPt, pageHeightPt, minSizePt = 12) {
+  if (!p1 || !p2) return null;
+  const maxW = Math.max(1, Number(pageWidthPt) || 1);
+  const maxH = Math.max(1, Number(pageHeightPt) || 1);
+  const x1 = Math.max(0, Math.min(maxW, Number(p1.x)));
+  const y1 = Math.max(0, Math.min(maxH, Number(p1.y)));
+  const x2 = Math.max(0, Math.min(maxW, Number(p2.x)));
+  const y2 = Math.max(0, Math.min(maxH, Number(p2.y)));
+  const x = Math.min(x1, x2);
+  const y = Math.min(y1, y2);
+  const w = Math.abs(x2 - x1);
+  const h = Math.abs(y2 - y1);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w < minSizePt || h < minSizePt) return null;
+  return { x: round(x, 2), y: round(y, 2), w: round(w, 2), h: round(h, 2) };
+}
+
+function boxesOverlap(a, b) {
+  if (!a || !b) return false;
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function normalizeRoiUnit(rawUnit, type) {
+  const u = String(rawUnit || '').trim().toLowerCase();
+  if (u === 'mm' || u === 'milimetri' || u === 'milimeter') return 'mm';
+  if (u === 'cm' || u === 'centimetri' || u === 'centimeter') return 'cm';
+  if (u === 'm' || u === 'metri' || u === 'meter') return 'm';
+  if (u === '°' || u === 'deg' || u === 'stopinj' || u === 'stopinje' || type === 'kot') return '°';
+  if (u === '%' || u === 'pct' || type === 'naklon') return '%';
+  return null;
+}
+
+function crossCheckAgainstPlan(cand, existingCandidates, page, roiBbox) {
+  const planPool = (existingCandidates || []).filter((p) => (
+    p && p.page === page && p.origin !== 'ai_roi' && !p.ignored && (!roiBbox || boxesOverlap(p.bbox, roiBbox))
+  ));
+  if (!planPool.length) return { status: 'new', matchedPlanId: null, planValueMm: null };
+  // Najprej preveri ujemanje znotraj ±2 % ali ±5 mm
+  for (const p of planPool) {
+    if (cand.valueMm != null && p.valueMm != null) {
+      const tol = Math.max(5, Math.abs(p.valueMm) * 0.02);
+      if (Math.abs(cand.valueMm - p.valueMm) <= tol) {
+        return { status: 'match', matchedPlanId: p.id, planValueMm: p.valueMm };
+      }
+    } else if (cand.unit === p.unit && Math.abs(cand.value - p.value) <= 0.5) {
+      return { status: 'match', matchedPlanId: p.id, planValueMm: p.valueMm };
+    }
+  }
+  // Če obstaja vektorski napis istega tipa z drugačno vrednostjo, označi kot možno neskladje
+  const sameType = planPool.find((p) => p.type === cand.type && p.valueMm != null && cand.valueMm != null);
+  if (sameType) {
+    return { status: 'conflict', matchedPlanId: sameType.id, planValueMm: sameType.valueMm };
+  }
+  return { status: 'new', matchedPlanId: null, planValueMm: null };
+}
+
+export function parseBlueprintRoiResponse(rawTextOrObj, opts = {}) {
+  const {
+    page = 1,
+    roiBbox = { x: 0, y: 0, w: 100, h: 100 },
+    model = '',
+    existingCandidates = [],
+  } = opts;
+
+  const parsed = extractBlueprintJson(rawTextOrObj);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, scale: null, candidates: [], unreadable: [], notes: '', rejected: [], error: 'Odgovor AI ni veljaven JSON objekt.' };
+  }
+  const dims = Array.isArray(parsed.dimensions) ? parsed.dimensions : [];
+  const candidates = [];
+  const rejected = [];
+  let seq = 1;
+
+  for (const d of dims.slice(0, 60)) {
+    if (!d || typeof d !== 'object') { rejected.push({ reason: 'ni objekt', item: d }); continue; }
+    const rawType = String(d.type || 'dolzina').trim().toLowerCase();
+    const type = ALLOWED_ROI_TYPES.includes(rawType) ? rawType : 'drugo';
+    const unit = normalizeRoiUnit(d.unit, type);
+    if (!unit || !ALLOWED_ROI_UNITS.includes(unit)) {
+      rejected.push({ reason: 'nedovoljena enota', item: d });
+      continue;
+    }
+    const rawVal = typeof d.value === 'number' ? d.value : parseEuNumber(String(d.value ?? ''), unit);
+    if (!Number.isFinite(rawVal)) { rejected.push({ reason: 'ni število', item: d }); continue; }
+
+    let valueMm = null;
+    if (unit === '°') {
+      if (rawVal <= 0 || rawVal > 360) { rejected.push({ reason: 'kot izven 0–360°', item: d }); continue; }
+    } else if (unit === '%') {
+      if (rawVal < 0 || rawVal > 100) { rejected.push({ reason: 'naklon izven 0–100%', item: d }); continue; }
+    } else {
+      valueMm = unitToMm(rawVal, unit);
+      if (type !== 'visinska-razlika' && valueMm <= 0) { rejected.push({ reason: 'vrednost ≤ 0', item: d }); continue; }
+      if (Math.abs(valueMm) > 100000 || (type !== 'visinska-razlika' && valueMm < 1)) {
+        rejected.push({ reason: 'mera izven 1–100.000 mm', item: d });
+        continue;
+      }
+    }
+
+    const clarity = ['high', 'medium', 'low'].includes(String(d.clarity || '').toLowerCase())
+      ? String(d.clarity).toLowerCase()
+      : 'medium';
+    const rawText = String(d.rawText ?? `${rawVal} ${unit}`).trim().slice(0, 80);
+    const label = String(d.label || `AI ocena str. ${page} (${rawText})`).trim().slice(0, 100);
+    const note = String(d.note || '').trim().slice(0, 160);
+
+    const cand = {
+      id: `bproi-${page}-${Date.now().toString(36)}-${seq++}`,
+      page,
+      origin: 'ai_roi',
+      rawText,
+      contextText: note || 'AI Vision ROI',
+      rawValue: rawVal,
+      value: round(rawVal, unit === 'm' ? 3 : 2),
+      unit,
+      valueMm: valueMm != null ? round(valueMm, 1) : null,
+      type,
+      subtype: 'ai_roi',
+      // STROGO: AI Vision izhod NIKOLI ne sme dobiti 'measured', 'plan_read' ali 'plan_calibrated'!
+      confidence: 'estimated',
+      explicitUnit: true,
+      clarity,
+      aiModel: String(model || '').slice(0, 80),
+      bbox: roiBbox ? { ...roiBbox } : { x: 0, y: 0, w: 0, h: 0 },
+      angleDeg: 0,
+      suggestedLabel: label,
+      selected: false,
+      ignored: false,
+      imported: false,
+    };
+    const cc = crossCheckAgainstPlan(cand, existingCandidates, page, roiBbox);
+    cand.crossCheck = cc.status;
+    cand.matchedPlanId = cc.matchedPlanId;
+    cand.planValueMm = cc.planValueMm;
+    candidates.push(cand);
+  }
+
+  const unreadable = Array.isArray(parsed.unreadable)
+    ? parsed.unreadable.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 12)
+    : [];
+  const rawScale = parsed.scale != null ? String(parsed.scale).trim() : '';
+  const scaleObj = rawScale ? detectScaleFromText(rawScale) : null;
+  const notes = String(parsed.notes || '').trim().slice(0, 400);
+
+  return {
+    ok: true,
+    scale: scaleObj ? scaleObj.raw : (rawScale && rawScale.toLowerCase() !== 'null' ? rawScale.slice(0, 32) : null),
+    candidates,
+    unreadable,
+    notes,
+    rejected,
+    error: null,
+  };
+}
+
+export function encodeCanvasRoiToJpeg(srcCanvas, { maxChars = MAX_ROI_DATA_URL_CHARS } = {}) {
+  const qualities = [0.86, 0.74, 0.62, 0.50, 0.40];
+  for (const q of qualities) {
+    const url = srcCanvas.toDataURL('image/jpeg', q);
+    if (url.length <= maxChars) return { dataUrl: url, width: srcCanvas.width, height: srcCanvas.height, quality: q, approxKb: Math.round((url.length * 0.75) / 1024) };
+  }
+  // Če je slika še vedno prevelika, jo zmanjšamo na 72 % in ponovimo
+  if (typeof document !== 'undefined' && srcCanvas.width > 320 && srcCanvas.height > 200) {
+    const scaled = document.createElement('canvas');
+    scaled.width = Math.max(160, Math.round(srcCanvas.width * 0.72));
+    scaled.height = Math.max(120, Math.round(srcCanvas.height * 0.72));
+    const ctx = scaled.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, scaled.width, scaled.height);
+    ctx.drawImage(srcCanvas, 0, 0, scaled.width, scaled.height);
+    return encodeCanvasRoiToJpeg(scaled, { maxChars });
+  }
+  const fallback = srcCanvas.toDataURL('image/jpeg', 0.35);
+  return { dataUrl: fallback, width: srcCanvas.width, height: srcCanvas.height, quality: 0.35, approxKb: Math.round((fallback.length * 0.75) / 1024) };
+}
+
+function getRoiInstallId() {
+  try {
+    if (typeof localStorage === 'undefined') return 'bp-' + Math.random().toString(36).slice(2, 14);
+    let id = localStorage.getItem(ROI_INSTALL_KEY);
+    if (!id) {
+      id = Array.from({ length: 24 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+      localStorage.setItem(ROI_INSTALL_KEY, id);
+    }
+    return id;
+  } catch (e) { return 'bp-' + Math.random().toString(36).slice(2, 14); }
+}
+
+export async function requestBlueprintRoiAnalysis(dataUrl, opts = {}) {
+  const {
+    hint = '',
+    fetchFn = (typeof fetch === 'function' ? fetch : null),
+    models = ROI_VISION_MODELS,
+    checkQuota = true,
+    installId = null,
+    timeoutMs = 45000,
+  } = opts;
+  if (!fetchFn) throw new Error('Omrežni klic fetch ni na voljo.');
+  if (!dataUrl || typeof dataUrl !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/i.test(dataUrl)) {
+    throw new Error('Neveljaven slikovni izrez.');
+  }
+  if (dataUrl.length > MAX_ROI_DATA_URL_CHARS) {
+    throw new Error(`Izrez je prevelik (${Math.round(dataUrl.length / 1024)} KB) – zmanjšajte označeno območje.`);
+  }
+  if (checkQuota && !canUseAiCall()) {
+    throw new Error('Dosežena je dnevna omejitev AI klicev.');
+  }
+  const sid = installId || getRoiInstallId();
+  const promptText = [
+    'Preberi vse jasno vidne mere v tem izrezu gradbenega PDF-načrta in vrni SAMO zahtevani JSON.',
+    hint ? `Kontekst uporabnika: ${String(hint).trim().slice(0, 240)}` : '',
+  ].filter(Boolean).join('\n');
+
+  let lastErr = null;
+  for (const step of models) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const resp = await fetchFn('/api/ai/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: step.provider,
+          model: step.model,
+          safety_id: sid,
+          max_tokens: 1200,
+          prompt_id: 'blueprint_roi',
+          response_format: { type: 'json_object' },
+          ...(step.provider === 'munito' ? { reasoning_effort: 'low' } : {}),
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'text', text: promptText },
+              { type: 'image_url', image_url: { url: dataUrl } },
+            ],
+          }],
+        }),
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+      });
+      const json = await resp.json().catch(() => null);
+      if (!resp.ok || json?.error) {
+        const msg = json?.error?.message || json?.error || `HTTP ${resp.status}`;
+        lastErr = new Error(String(msg));
+        continue;
+      }
+      if (checkQuota) recordAiCall('blueprint_roi');
+      const rawContent = json?.choices?.[0]?.message?.content || '';
+      return {
+        rawContent,
+        provider: json?._provider || step.provider,
+        model: json?._model || json?.model || step.model,
+        label: step.label || step.model,
+      };
+    } catch (e) {
+      lastErr = e;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  throw lastErr || new Error('Noben vizualni AI model ni dosegljiv.');
+}
+
 // ================= INDEXEDDB SHRAMBA BINARNEGA PDF-JA =================
 
 function openBpDB() {
@@ -639,13 +940,20 @@ const bp = {
   showOverlay: true,
   allPages: false,
   search: '',
-  mode: 'inspect', // 'inspect' | 'calib' | 'measure'
+  mode: 'inspect', // 'inspect' | 'calib' | 'measure' | 'roi'
   candidates: [],
   scaleHints: [],
   hasTextLayer: false,
   pageStats: [],
   activeCandId: null,
   hoveredCandId: null,
+  // AI Vision ROI izrez (faza 2)
+  roiStart: null,
+  roiDraft: null,   // { x, y, w, h } med vlečenjem
+  roiBox: null,     // zaključeni { x, y, w, h } v PDF točkah
+  roiDataUrl: null, // JPEG data URL izreza (nikoli ne gre v state/localStorage!)
+  roiInfo: null,    // { width, height, approxKb, quality }
+  roiBusy: false,
   // Kalibracija in merjenje na trenutni strani
   calibPts: [],      // v PDF viewport točkah (scale=1)
   scaleMmPerPt: null,
@@ -702,6 +1010,35 @@ function syncToolbar() {
   if (bp.overlay) {
     bp.overlay.classList.toggle('mode-calib', bp.mode === 'calib');
     bp.overlay.classList.toggle('mode-measure', bp.mode === 'measure');
+    bp.overlay.classList.toggle('mode-roi', bp.mode === 'roi');
+  }
+  syncRoiUI();
+}
+
+function canMutateMeas() {
+  const r = state.user?.role || state.role || 'upravitelj';
+  return r !== 'ogled';
+}
+
+function syncRoiUI() {
+  const wrap = el('bp-roi-preview-wrap');
+  const img = el('bp-roi-preview');
+  const meta = el('bp-roi-meta');
+  const badge = el('bp-roi-badge');
+  const btn = el('bp-roi-analyze');
+  const consent = !!el('bp-roi-consent')?.checked;
+  const hasCrop = !!(bp.roiBox && bp.roiDataUrl);
+  if (wrap) wrap.hidden = !hasCrop;
+  if (img && hasCrop) img.src = bp.roiDataUrl;
+  if (meta && hasCrop && bp.roiInfo) {
+    meta.textContent = `Izrez: ${bp.roiInfo.width} × ${bp.roiInfo.height} px · ~${bp.roiInfo.approxKb} KB JPEG (str. ${bp.currentPage})`;
+  }
+  if (badge) {
+    badge.textContent = bp.roiBusy ? '(analiziram …)' : hasCrop ? `(str. ${bp.currentPage} pripravljena)` : '(opcijsko)';
+  }
+  if (btn) {
+    btn.disabled = !hasCrop || !consent || bp.roiBusy || !canMutateMeas();
+    btn.textContent = bp.roiBusy ? 'Berem z AI …' : 'Preberi izrez z AI';
   }
 }
 
@@ -811,22 +1148,36 @@ function renderList() {
   }
 
   list.innerHTML = vis.map((c) => {
+    const isAi = c.origin === 'ai_roi';
     const cls = [
       'bp-item',
+      isAi ? 'ai-roi' : '',
       c.id === bp.activeCandId ? 'active' : '',
       c.imported ? 'imported' : '',
       c.ignored ? 'ignored' : '',
     ].filter(Boolean).join(' ');
     const mmTxt = c.valueMm != null ? ` (${round(c.valueMm, 0)} mm)` : '';
     const unitBadge = c.explicitUnit ? '' : ' <span class="muted" title="Številka brez enote – uporabi privzeto enoto">*</span>';
+    const originBadge = isAi
+      ? `<span class="badge warn" title="AI Vision ocena iz izreza (${esc(c.aiModel || 'VL')}) – ni terensko potrjeno">≈ AI · str. ${c.page}</span>`
+      : `<span class="badge plan" title="Prebrano iz PDF besedila">str. ${c.page}</span>`;
+    const checkHtml = isAi && c.crossCheck === 'match'
+      ? `<div class="bp-item-check match">✓ ujema se z vektorskim besedilom (${round(c.planValueMm, 0)} mm)</div>`
+      : isAi && c.crossCheck === 'conflict'
+        ? `<div class="bp-item-check conflict">⚠ razlikuje se od vektorskega besedila (${round(c.planValueMm, 0)} mm)</div>`
+        : '';
+    const rawLine = isAi
+      ? `AI Vision (${esc(c.clarity || 'medium')}): »${esc(c.rawText)}«${c.imported ? ' · <b>preneseno</b>' : ''}`
+      : `Izpis v PDF: »${esc(c.rawText)}«${c.imported ? ' · <b>preneseno</b>' : ''}`;
     return `<div class="${cls}" role="listitem" data-bp-id="${esc(c.id)}">
       <div class="bp-item-top">
         <input type="checkbox" data-bp-chk="${esc(c.id)}" ${c.selected ? 'checked' : ''} ${c.ignored ? 'disabled' : ''} aria-label="Izberi mero ${esc(c.rawText)}">
         <span class="bp-item-val grow">${esc(c.value)} ${esc(c.unit)}${mmTxt}${unitBadge}</span>
-        <span class="badge plan" title="Prebrano iz PDF besedila">str. ${c.page}</span>
+        ${originBadge}
         <button type="button" class="mini" data-bp-ign="${esc(c.id)}" title="${c.ignored ? 'Prikaži mero' : 'Prezri mero'}" aria-label="${c.ignored ? 'Prikaži mero' : 'Prezri mero'}">${c.ignored ? '↺' : '×'}</button>
       </div>
-      <div class="bp-item-raw">Izpis v PDF: »${esc(c.rawText)}«${c.imported ? ' · <b>preneseno</b>' : ''}</div>
+      <div class="bp-item-raw">${rawLine}</div>
+      ${checkHtml}
       <div class="bp-item-edit">
         <input type="text" data-bp-lbl="${esc(c.id)}" value="${esc(c.suggestedLabel)}" aria-label="Oznaka mere">
         <input type="text" data-bp-val="${esc(c.id)}" value="${esc(c.value)}" aria-label="Vrednost mere (${esc(c.unit)})">
@@ -1042,6 +1393,7 @@ function drawOverlay() {
       const isHov = c.id === bp.hoveredCandId;
       let fill = 'rgba(37, 99, 235, 0.14)';
       let stroke = 'rgba(37, 99, 235, 0.65)';
+      if (c.origin === 'ai_roi') { fill = 'rgba(245, 158, 11, 0.14)'; stroke = 'rgba(217, 119, 6, 0.85)'; }
       if (c.imported) { fill = 'rgba(22, 163, 74, 0.18)'; stroke = '#16a34a'; }
       else if (c.selected) { fill = 'rgba(245, 158, 11, 0.24)'; stroke = '#d97706'; }
       if (isAct || isHov) { fill = 'rgba(37, 99, 235, 0.28)'; stroke = '#1d4ed8'; }
@@ -1049,9 +1401,29 @@ function drawOverlay() {
       g.fillStyle = fill;
       g.strokeStyle = stroke;
       g.lineWidth = isAct ? 2.5 : isHov ? 2 : 1.25;
+      if (c.origin === 'ai_roi') g.setLineDash([4, 3]);
       g.fillRect(p.x - 2, p.y - 2, bw + 4, bh + 4);
       g.strokeRect(p.x - 2, p.y - 2, bw + 4, bh + 4);
+      if (c.origin === 'ai_roi') g.setLineDash([]);
     }
+  }
+
+  // 1b) Aktivni AI Vision ROI okvir
+  const activeRoi = bp.roiDraft || bp.roiBox;
+  if (activeRoi) {
+    const p = pageToScreen(activeRoi.x, activeRoi.y);
+    const rw = activeRoi.w * bp.zoom;
+    const rh = activeRoi.h * bp.zoom;
+    g.fillStyle = 'rgba(124, 58, 237, 0.12)';
+    g.strokeStyle = '#7c3aed';
+    g.lineWidth = 2;
+    g.setLineDash([7, 5]);
+    g.fillRect(p.x, p.y, rw, rh);
+    g.strokeRect(p.x, p.y, rw, rh);
+    g.setLineDash([]);
+    g.fillStyle = '#5b21b6';
+    g.font = 'bold 11px sans-serif';
+    g.fillText('AI ROI izrez', p.x + 4, Math.max(12, p.y - 5));
   }
 
   // 2) Kalibracijski točki K1–K2
@@ -1112,6 +1484,11 @@ async function goToPage(num) {
   bp.currentPage = clamped;
   bp.calibPts = [];
   bp.measurePts = [];
+  bp.roiStart = null;
+  bp.roiDraft = null;
+  bp.roiBox = null;
+  bp.roiDataUrl = null;
+  bp.roiInfo = null;
   const page = await bp.pdf.getPage(clamped);
   const vp = page.getViewport({ scale: 1 });
   bp.pageWidthPt = vp.width;
@@ -1317,15 +1694,22 @@ async function sendPageToPhotoCalibration() {
 function importSelectedCandidates() {
   const chosen = bp.candidates.filter((c) => c.selected && !c.ignored);
   if (!chosen.length) { toast('Izberite vsaj eno mero z načrta.'); return; }
+  let planCount = 0;
+  let aiCount = 0;
   for (const c of chosen) {
+    const isAi = c.origin === 'ai_roi';
+    const conf = isAi ? 'estimated' : 'plan_read';
+    if (isAi) aiCount++; else planCount++;
     addMeasurement({
       name: (c.suggestedLabel || `PDF str. ${c.page}`).trim(),
       type: c.type || 'dolzina',
       value: round(c.value, c.unit === 'm' ? 3 : 2),
       unit: c.unit,
       source: 'pdf',
-      confidence: 'plan_read',
-      note: `PDF ${bp.filename}, str. ${c.page} (izpis: »${c.rawText}«) – ni terensko potrjeno`,
+      confidence: conf,
+      note: isAi
+        ? `AI Vision ROI iz PDF ${bp.filename}, str. ${c.page} (${c.aiModel || 'VL'}, »${c.rawText}«) – OCENJENO, ni terensko potrjeno`
+        : `PDF ${bp.filename}, str. ${c.page} (izpis: »${c.rawText}«) – ni terensko potrjeno`,
       meta: {
         docId: bp.docId,
         filename: bp.filename,
@@ -1334,6 +1718,7 @@ function importSelectedCandidates() {
         rawText: c.rawText,
         scaleMmPerPt: bp.scaleMmPerPt,
         verified: false,
+        ...(isAi ? { aiModel: c.aiModel, clarity: c.clarity, crossCheck: c.crossCheck } : {}),
       },
     });
     c.imported = true;
@@ -1342,7 +1727,99 @@ function importSelectedCandidates() {
   renderMeasTable();
   renderList();
   drawOverlay();
-  toast(`Prenesenih ${chosen.length} mer kot »prebrano iz načrta« (izključene iz razreza do terenske potrditve).`);
+  if (aiCount > 0 && planCount > 0) {
+    toast(`Prenesenih ${chosen.length} mer (${planCount} iz načrta, ${aiCount} ocenjenih z AI) – izključene iz razreza do potrditve.`);
+  } else if (aiCount > 0) {
+    toast(`Prenesenih ${aiCount} AI-ocenjenih mer (vir: PDF načrt) – izključene iz razreza do potrditve.`);
+  } else {
+    toast(`Prenesenih ${planCount} mer kot »prebrano iz načrta« (izključene iz razreza do terenske potrditve).`);
+  }
+}
+
+async function captureRoiCrop(roiBox) {
+  if (!bp.pdf || !roiBox) return;
+  try {
+    const page = await bp.pdf.getPage(bp.currentPage);
+    const vp1 = page.getViewport({ scale: 1 });
+    // Visoka ločljivost za izrez (do 1280 px na daljši stranici izreza, omejena na max 4× skalo)
+    const rawScale = Math.min(4, Math.max(1.5, MAX_ROI_DIM / Math.max(roiBox.w, roiBox.h)));
+    const scale = Math.min(rawScale, 3600 / Math.max(vp1.width, vp1.height));
+    const vp = page.getViewport({ scale });
+
+    const full = document.createElement('canvas');
+    full.width = Math.max(1, Math.floor(vp.width));
+    full.height = Math.max(1, Math.floor(vp.height));
+    const fctx = full.getContext('2d');
+    fctx.fillStyle = '#ffffff';
+    fctx.fillRect(0, 0, full.width, full.height);
+    await page.render({ canvasContext: fctx, canvas: full, viewport: vp }).promise;
+
+    const sx = Math.max(0, Math.floor(roiBox.x * scale));
+    const sy = Math.max(0, Math.floor(roiBox.y * scale));
+    const sw = Math.max(16, Math.min(full.width - sx, Math.ceil(roiBox.w * scale)));
+    const sh = Math.max(16, Math.min(full.height - sy, Math.ceil(roiBox.h * scale)));
+
+    const crop = document.createElement('canvas');
+    crop.width = sw;
+    crop.height = sh;
+    const cctx = crop.getContext('2d');
+    cctx.fillStyle = '#ffffff';
+    cctx.fillRect(0, 0, sw, sh);
+    cctx.drawImage(full, sx, sy, sw, sh, 0, 0, sw, sh);
+
+    const enc = encodeCanvasRoiToJpeg(crop);
+    bp.roiBox = roiBox;
+    bp.roiDataUrl = enc.dataUrl;
+    bp.roiInfo = { width: enc.width, height: enc.height, approxKb: enc.approxKb, quality: enc.quality };
+    el('bp-roi-box')?.setAttribute('open', '');
+    const status = el('bp-roi-status');
+    if (status) status.textContent = `Izrez pripravljen (~${enc.approxKb} KB JPEG). Označite soglasje in kliknite »Preberi izrez z AI«.`;
+    syncRoiUI();
+    drawOverlay();
+  } catch (err) {
+    setBpError(`Priprava izreza ni uspela: ${err?.message || err}`);
+  }
+}
+
+async function runRoiAnalysis() {
+  if (!canMutateMeas()) { toast('Vaša vloga nima pravice urejanja meritev.'); return; }
+  if (!bp.roiBox || !bp.roiDataUrl) { toast('Najprej povlecite izrez na načrtu.'); return; }
+  if (!el('bp-roi-consent')?.checked) { toast('Za pošiljanje izreza označite potrditveno polje soglasja.'); return; }
+  bp.roiBusy = true;
+  const status = el('bp-roi-status');
+  if (status) status.textContent = 'Pošiljam samo označeni izrez na AI Vision model …';
+  syncRoiUI();
+  try {
+    const hint = (el('bp-roi-hint')?.value || '').trim();
+    const res = await requestBlueprintRoiAnalysis(bp.roiDataUrl, { hint });
+    const parsed = parseBlueprintRoiResponse(res.rawContent, {
+      page: bp.currentPage,
+      roiBbox: bp.roiBox,
+      model: res.label || res.model,
+      existingCandidates: bp.candidates,
+    });
+    if (!parsed.ok) {
+      if (status) status.textContent = `AI ni vrnil veljavnega JSON: ${parsed.error}`;
+      toast('AI odgovor ni bil veljaven JSON – poskusite z ožjim izrezom.');
+      return;
+    }
+    bp.candidates.push(...parsed.candidates);
+    const parts = [`Najdenih ${parsed.candidates.length} ocenjenih mer (${res.label}).`];
+    if (parsed.scale) parts.push(`Merilo v izrezu: ${parsed.scale}.`);
+    if (parsed.unreadable.length) parts.push(`Nečitljivo: ${parsed.unreadable.join('; ')}.`);
+    if (parsed.rejected.length) parts.push(`Zavrnjenih neveljavnih vnosov: ${parsed.rejected.length}.`);
+    if (status) status.textContent = parts.join(' ');
+    toast(`AI Vision ROI: ${parsed.candidates.length} ocenjenih mer dodanih na seznam (ne gredo v razrez do potrditve).`);
+    renderList();
+    drawOverlay();
+  } catch (err) {
+    const msg = err?.message || String(err);
+    if (status) status.textContent = `Analiza izreza ni uspela: ${msg}`;
+    toast(`AI Vision napaka: ${msg}`);
+  } finally {
+    bp.roiBusy = false;
+    syncRoiUI();
+  }
 }
 
 function saveCalibratedMeasurements() {
@@ -1450,6 +1927,19 @@ export function initBlueprint() {
   el('bp-calib-known')?.addEventListener('change', () => {
     if (bp.calibPts.length === 2 && !bp.scaleMmPerPt) finishCalibIfReady();
   });
+  el('bp-roi-consent')?.addEventListener('change', syncRoiUI);
+  el('bp-roi-analyze')?.addEventListener('click', runRoiAnalysis);
+  el('bp-roi-clear')?.addEventListener('click', () => {
+    bp.roiStart = null;
+    bp.roiDraft = null;
+    bp.roiBox = null;
+    bp.roiDataUrl = null;
+    bp.roiInfo = null;
+    const st = el('bp-roi-status');
+    if (st) st.textContent = '';
+    syncRoiUI();
+    drawOverlay();
+  });
 
   document.querySelectorAll('.bp-mode').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1465,6 +1955,10 @@ export function initBlueprint() {
         el('bp-calib-box')?.setAttribute('open', '');
         bp.calibPts = [];
       }
+      if (bp.mode === 'roi') {
+        el('bp-roi-box')?.setAttribute('open', '');
+        toast('Povlecite pravokotnik okoli območja mer (brez glave načrta).');
+      }
       bp.measurePts = [];
       syncToolbar();
       syncCalibUI();
@@ -1477,6 +1971,13 @@ export function initBlueprint() {
     if (!bp.pdf) return;
     bp.dragStart = { x: ev.clientX, y: ev.clientY, ox: bp.ox, oy: bp.oy };
     bp.dragMoved = 0;
+    if (bp.mode === 'roi' && ev.button === 0) {
+      const r = bp.overlay.getBoundingClientRect();
+      bp.roiStart = screenToPage(ev.clientX - r.left, ev.clientY - r.top);
+      bp.roiDraft = null;
+      bp.overlay.setPointerCapture?.(ev.pointerId);
+      return;
+    }
     if (bp.mode === 'inspect' || ev.button === 1 || ev.button === 2) {
       bp.panning = true;
       bp.overlay.classList.add('panning');
@@ -1486,6 +1987,12 @@ export function initBlueprint() {
   bp.overlay.addEventListener('pointermove', (ev) => {
     if (!bp.pdf) return;
     const r = bp.overlay.getBoundingClientRect();
+    if (bp.mode === 'roi' && bp.roiStart) {
+      const cur = screenToPage(ev.clientX - r.left, ev.clientY - r.top);
+      bp.roiDraft = normalizeRoiBox(bp.roiStart, cur, bp.pageWidthPt, bp.pageHeightPt, 2);
+      drawOverlay();
+      return;
+    }
     if (bp.panning && bp.dragStart) {
       const dx = ev.clientX - bp.dragStart.x;
       const dy = ev.clientY - bp.dragStart.y;
@@ -1506,6 +2013,21 @@ export function initBlueprint() {
   });
   bp.overlay.addEventListener('pointerup', (ev) => {
     if (!bp.pdf) return;
+    if (bp.mode === 'roi' && bp.roiStart) {
+      const r = bp.overlay.getBoundingClientRect();
+      const endPt = screenToPage(ev.clientX - r.left, ev.clientY - r.top);
+      const box = normalizeRoiBox(bp.roiStart, endPt, bp.pageWidthPt, bp.pageHeightPt, 12);
+      bp.roiStart = null;
+      bp.roiDraft = null;
+      bp.overlay.releasePointerCapture?.(ev.pointerId);
+      if (!box) {
+        toast('Označeni izrez je premajhen – povlecite večji pravokotnik okoli mer.');
+        drawOverlay();
+        return;
+      }
+      captureRoiCrop(box);
+      return;
+    }
     const moved = bp.dragMoved;
     if (bp.panning) {
       bp.panning = false;

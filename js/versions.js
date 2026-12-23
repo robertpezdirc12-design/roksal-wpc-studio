@@ -138,7 +138,7 @@ export function canEdit(kind) {
 }
 const DESIGN_BTS = '#wf-generate, #d-generate, #s-generate, #fa-generate, #m3-apply-params, .tool';
 const BIZ_BTS = '#ord-make-offer, #ord-make-proc, #stk-add, #ws-oc-add, #cut-save-offcuts';
-const MEAS_BTS = '#meas-add, #chain-add, #chain-send, #coord-add, #laser-record, #laser-parse, #photo-finish, #photo-send, #bp-import-selected, #bp-save-calib, #bp-send-photo';
+const MEAS_BTS = '#meas-add, #chain-add, #chain-send, #coord-add, #laser-record, #laser-parse, #photo-finish, #photo-send, #bp-import-selected, #bp-save-calib, #bp-send-photo, #bp-roi-analyze';
 let _lastAppliedRole = null;
 export function applyPermissions() {
   const curRole = state.user?.role || state.role || 'upravitelj';

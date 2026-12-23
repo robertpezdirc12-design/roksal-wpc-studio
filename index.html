@@ -397,6 +397,7 @@
             <button type="button" class="btn small bp-mode active" data-bp-mode="inspect">Izbor / premik</button>
             <button type="button" class="btn small bp-mode" data-bp-mode="calib">Kalibriraj 2 točki</button>
             <button type="button" class="btn small bp-mode" data-bp-mode="measure">Meri razdaljo</button>
+            <button type="button" class="btn small bp-mode" data-bp-mode="roi" title="Označite majhen izrez z merami za opcijsko AI Vision oceno">AI izrez (ROI)</button>
           </div>
           <button type="button" id="bp-send-photo" class="btn small" title="Pošlji trenutno stran v 4-točkovno perspektivno kalibracijo" disabled>↗ Foto-kalibracija</button>
         </div>
@@ -439,6 +440,29 @@
               <button type="button" id="bp-save-calib" class="btn small" disabled>Shrani izmerjene razdalje</button>
             </div>
             <div id="bp-calib-list" class="bp-calib-list"></div>
+          </div>
+        </details>
+
+        <details class="bp-section" id="bp-roi-box">
+          <summary><b>AI Vision – izrez območja (ROI)</b> <span id="bp-roi-badge" class="muted">(opcijsko)</span></summary>
+          <div class="form" style="margin-top:8px">
+            <div class="hint">Za skenirane ali neberljive detajle povlecite okvir okoli <b>enega območja mer</b> (brez glave načrta ali osebnih podatkov). Rezultati so vedno označeni kot <span class="badge warn">≈ ocenjeno</span>.</div>
+            <div id="bp-roi-preview-wrap" class="bp-roi-preview-wrap" hidden>
+              <img id="bp-roi-preview" alt="Predogled izreza PDF-načrta za AI Vision">
+              <div id="bp-roi-meta" class="muted" style="font-size:11px"></div>
+            </div>
+            <label>Kratko pojasnilo konteksta (neobvezno)
+              <input type="text" id="bp-roi-hint" placeholder="npr. čelni pogled ograje, kote v mm">
+            </label>
+            <label class="bp-toggle bp-roi-consent">
+              <input type="checkbox" id="bp-roi-consent">
+              <span>Potrjujem, da samo prikazani izrez pošljem na zunanji AI model (ne vsebuje osebnih podatkov).</span>
+            </label>
+            <div class="row">
+              <button type="button" id="bp-roi-analyze" class="btn small" disabled>Preberi izrez z AI</button>
+              <button type="button" id="bp-roi-clear" class="btn small">Počisti izrez</button>
+            </div>
+            <div id="bp-roi-status" class="hint" role="status" aria-live="polite"></div>
           </div>
         </details>
 

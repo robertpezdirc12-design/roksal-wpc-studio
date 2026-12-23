@@ -37,6 +37,7 @@ module.exports = async function handler(req, res) {
   const out = { ok: true, sanitize: true, commit: process.env.VERCEL_GIT_COMMIT_SHA || null };
   if (trusted) {
     out.providers = {
+      munito: !!process.env.MUNITO_API_KEY,
       kado: !!process.env.KADO_API_KEY,
       bytez: !!process.env.BYTEZ_API_KEY,
       crow: !!process.env.CROW_API_KEY,

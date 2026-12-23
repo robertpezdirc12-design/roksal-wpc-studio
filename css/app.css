@@ -1720,7 +1720,18 @@ table.data tr.plan td { background: rgba(59, 130, 246, .06); }
   position: absolute; inset: 0; width: 100%; height: 100%; display: block;
 }
 #bp-overlay { cursor: grab; }
-#bp-overlay.mode-calib, #bp-overlay.mode-measure { cursor: crosshair; }
+#bp-overlay.mode-calib, #bp-overlay.mode-measure, #bp-overlay.mode-roi { cursor: crosshair; }
+.bp-roi-preview-wrap {
+  display: flex; flex-direction: column; gap: 4px; padding: 6px;
+  border: 1px dashed #7c3aed; border-radius: 7px; background: rgba(124, 58, 237, .05);
+}
+.bp-roi-preview-wrap[hidden] { display: none; }
+.bp-roi-preview-wrap img { width: 100%; max-height: 160px; object-fit: contain; border-radius: 4px; background: #fff; }
+.bp-roi-consent { align-items: flex-start; line-height: 1.35; }
+.bp-item.ai-roi { border-color: #d97706; background: rgba(245, 158, 11, .06); }
+.bp-item-check { font-size: 11px; margin-top: 3px; font-weight: 600; }
+.bp-item-check.match { color: #15803d; }
+.bp-item-check.conflict { color: #b45309; }
 #bp-overlay.panning { cursor: grabbing; }
 .bp-empty {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;

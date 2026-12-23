@@ -48,7 +48,7 @@ const accessHandler = require('./api/access.js');
 const storeHandler = require('./api/store.js');
 const pdfaHandler = require('./api/pdfa.js');
 const aiChatHandler = require('./api/ai/chat.js');
-const aiModelsHandler = require('./api/ai/models.js');
+const aiModelsHandler = require('./api/ai/models.js').handler;
 const aiHealthHandler = require('./api/ai/health.js');
 
 const MIME = {

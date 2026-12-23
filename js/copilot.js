@@ -336,32 +336,33 @@ export function cloudToProposal(out, text) {
 }
 
 const AI_PROVIDER_KEY = 'roksal-copilot-provider';
-const PROVIDER_LABELS = { bytez: 'Bytez', kado: 'Kado oblak', crow: 'CrowLLM' };
-const PROVIDERS_DEFAULT = { bytez: 'Qwen/Qwen3-4B', kado: 'kado', crow: 'nemotron-3.5-bolt-e4b:free' };
+const PROVIDER_LABELS = { munito: 'Munito AI (EU)', bytez: 'Bytez', kado: 'Kado oblak', crow: 'CrowLLM' };
+const PROVIDERS_DEFAULT = { munito: 'deepseek-ai/deepseek-v4.1-flash-1214', bytez: 'Qwen/Qwen3-4B', kado: 'kado', crow: 'nemotron-3.5-bolt-e4b:free' };
 // Modele izbiramo po KRATKI, potrjeni oznaki (benchmark) – za uporabnika berljivo ime za prikaz pa drži mapa.
 const MODEL_LABELS = {
+  'deepseek-ai/deepseek-v4.1-flash-1214': 'DeepSeek-V4.1-Flash-1214 (EU)',
+  'deepseek-ai/deepseek-v4.1-flash-1017': 'DeepSeek-V4.1-Flash-1017 (zastarel)',
   'Qwen/Qwen3-4B': 'Qwen3-4B',
   'Qwen/Qwen2.5-VL-7B': 'Qwen2.5-VL-7B',
   'nemotron-3.5-super-vl': 'nemotron-3.5-super-vl:free',
   'nemotron-3.5-bolt-e4b:free': 'nemotron-3.5-bolt-e4b:free',
 };
 const modelLabel = (id) => MODEL_LABELS[id] || id;
-// Usmerjanje nalog na najkakovostnejši BREZPLAČNI model iz kataloga Bytez (100.000+ modelov):
-//   Qwen3-4B (odprt, brezplačen, zanesljiv JSON + slovenščina) za vse besedilne naloge,
-//   Qwen2.5-VL-7B (odprt, brezplačen, večmodalen) za skice in fotografije.
-// Zaledje ostajata potrjena Kado/CrowLLM, če Bytez ni dosegljiv ali nima ključa.
+// Usmerjanje nalog: najprej brezplačni modeli (Bytez → CrowLLM → Kado), nato plačljivo EU zaledje Munito
+// (DeepSeek-V4.1-Flash-1214). Uporabnik lahko Munito AI (EU) kadarkoli izbere neposredno v #soma-model.
 // Vizualni model se NIKOLI ne uporablja za besedilne naloge!
 export const TASK_ROUTES = {
-  intent: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow'],
-  explain: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow'],
-  customer: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow'],
-  review: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow'],
-  vision: ['bytez:Qwen/Qwen2.5-VL-7B', 'crow:nemotron-3.5-super-vl'],
+  intent: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
+  explain: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
+  customer: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
+  review: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
+  vision: ['bytez:Qwen/Qwen2.5-VL-7B', 'crow:nemotron-3.5-super-vl', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
 };
 const CHAIN_AUTO = [
   { provider: 'bytez', model: 'Qwen/Qwen3-4B' },
   { provider: 'crow', model: 'nemotron-3.5-bolt-e4b:free' },
   { provider: 'kado', model: 'kado-overflow' },
+  { provider: 'munito', model: 'deepseek-ai/deepseek-v4.1-flash-1214' },
 ];
 
 function selectedProvider() {
@@ -1223,10 +1224,13 @@ async function send(text) {
 function initModelSelect() {
   const sel = el('soma-model');
   if (!sel) return;
-  const fill = (crowModels) => {
+  const fill = (crowModels, munitoModels = ['deepseek-ai/deepseek-v4.1-flash-1214']) => {
     const cur = selectedProvider();
     sel.innerHTML = `
       <option value="auto">Samodejno (veriga)</option>
+      <optgroup label="Munito AI (EU)">
+        ${(munitoModels || []).filter(m => !m.endsWith('1017')).slice(0, 10).map(m => `<option value="munito:${esc(m)}">${esc(modelLabel(m))} (besedilo + slika)</option>`).join('')}
+      </optgroup>
       <optgroup label="Bytez (brezplačni modeli)">
         <option value="bytez:Qwen/Qwen3-4B">Qwen3 4B</option>
         <option value="bytez:Qwen/Qwen2.5-VL-7B-Instruct">Qwen2.5-VL 7B (slika)</option>
@@ -1244,7 +1248,10 @@ function initModelSelect() {
   // osveži sezname dovoljenih modelov prek posrednika (če je na voljo)
   if (typeof fetch === 'function') {
     fetch('/api/ai/models').then(r => r.ok ? r.json() : null).then(d => {
-      if (d && Array.isArray(d.crow) && d.crow.length) fill([...new Set([...d.crow])]);
+      if (d && (Array.isArray(d.crow) && d.crow.length || Array.isArray(d.munito) && d.munito.length)) {
+        fill(Array.isArray(d.crow) && d.crow.length ? [...new Set([...d.crow])] : ['nemotron-3.5-bolt-e4b:free', 'nemotron-3.5-super-vl:free'],
+             Array.isArray(d.munito) && d.munito.length ? [...new Set([...d.munito])] : ['deepseek-ai/deepseek-v4.1-flash-1214']);
+      }
     }).catch(() => { /* ostanejo privzeti */ });
   }
   sel.addEventListener('change', () => {

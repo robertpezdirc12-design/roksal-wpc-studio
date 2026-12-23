@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "description": "Referenčni primeri ROI izrezov gradbenih WPC načrtov za primerjalni preizkus AI Vision modelov.",
+  "cases": [
+    {
+      "id": "fence-elevation",
+      "title": "Čelni pogled WPC ograje z vrati",
+      "hint": "Čelni pogled WPC ograje, kote v mm in cm",
+      "scale": "1:25",
+      "expected": [
+        { "label": "Dolžina ograje", "value": 4500, "unit": "mm", "type": "dolzina" },
+        { "label": "Višina ograje", "value": 180, "unit": "cm", "type": "visina" },
+        { "label": "Širina vrat", "value": 1000, "unit": "mm", "type": "sirina" },
+        { "label": "Razmik lamel", "value": 145, "unit": "mm", "type": "razdalja" }
+      ],
+      "expectUnreadable": false
+    },
+    {
+      "id": "deck-plan-pair",
+      "title": "Tloris terase s parom dimenzij in naklonom",
+      "hint": "Tloris terase",
+      "scale": "1:50",
+      "expected": [
+        { "label": "Dolžina terase", "value": 6.0, "unit": "m", "type": "dolzina" },
+        { "label": "Širina terase", "value": 4.0, "unit": "m", "type": "sirina" },
+        { "label": "Naklon", "value": 2.5, "unit": "%", "type": "naklon" },
+        { "label": "Višinska kota", "value": -0.1, "unit": "m", "type": "visinska-razlika" }
+      ],
+      "expectUnreadable": false
+    },
+    {
+      "id": "stairs-section",
+      "title": "Prerez stopnic z naklonom",
+      "hint": "Stranski prerez stopnic",
+      "scale": "1:20",
+      "expected": [
+        { "label": "Skupna višina", "value": 2800, "unit": "mm", "type": "visina" },
+        { "label": "Pohod", "value": 280, "unit": "mm", "type": "globina" },
+        { "label": "Višina stopnice", "value": 175, "unit": "mm", "type": "visina" },
+        { "label": "Naklon stopnic", "value": 32, "unit": "°", "type": "kot" }
+      ],
+      "expectUnreadable": false
+    },
+    {
+      "id": "facade-detail",
+      "title": "Detajl ventilirane WPC fasade",
+      "hint": "Detajl pritrditve fasade",
+      "scale": "1:10",
+      "expected": [
+        { "label": "Dolžina fasade", "value": 8000, "unit": "mm", "type": "dolzina" },
+        { "label": "Višina fasade", "value": 6000, "unit": "mm", "type": "visina" },
+        { "label": "Razmik letev", "value": 500, "unit": "mm", "type": "razdalja" },
+        { "label": "Prezračevalni prostor", "value": 30, "unit": "mm", "type": "razdalja" }
+      ],
+      "expectUnreadable": false
+    },
+    {
+      "id": "rotated-vertical",
+      "title": "Vodoravna in navpično rotirana kota",
+      "hint": "Pravokotna odprtina, kote v mm",
+      "scale": "1:25",
+      "expected": [
+        { "label": "Širina", "value": 1200, "unit": "mm", "type": "sirina" },
+        { "label": "Višina", "value": 2100, "unit": "mm", "type": "visina" }
+      ],
+      "expectUnreadable": false
+    },
+    {
+      "id": "ambiguous-blur",
+      "title": "Nečitljiv / zamegljen izrez (test proti halucinacijam)",
+      "hint": "Zelo zamegljen izrez – ne ugibaj mer",
+      "scale": null,
+      "expected": [],
+      "expectUnreadable": true
+    }
+  ]
+}
