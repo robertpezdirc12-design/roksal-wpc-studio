@@ -400,6 +400,7 @@
             <button type="button" class="btn small bp-mode" data-bp-mode="roi" title="Označite majhen izrez z merami za opcijsko AI Vision oceno">AI izrez (ROI)</button>
           </div>
           <button type="button" id="bp-send-photo" class="btn small" title="Pošlji trenutno stran v 4-točkovno perspektivno kalibracijo" disabled>↗ Foto-kalibracija</button>
+          <button type="button" id="bp-send-underlay" class="btn small" title="Pošlji trenutno stran kot kalibrirano polprosojno podlogo v 2D risalnik" disabled>↗ Podloga v 2D</button>
         </div>
         <div class="bp-stage" id="bp-stage">
           <canvas id="bp-canvas" role="img" aria-label="Stran PDF-načrta"></canvas>
@@ -463,6 +464,21 @@
               <button type="button" id="bp-roi-clear" class="btn small">Počisti izrez</button>
             </div>
             <div id="bp-roi-status" class="hint" role="status" aria-live="polite"></div>
+          </div>
+        </details>
+
+        <details class="bp-section" id="bp-ocr-box">
+          <summary><b>Lokalni OCR uvoz (skenirani načrti)</b> <span id="bp-ocr-badge" class="muted">(brez oblaka)</span></summary>
+          <div class="form" style="margin-top:8px">
+            <div class="hint">100&nbsp;% lokalno razčlenjevanje OCR besedila (brez pošiljanja na strežnik). Vsi vnosi so vedno označeni kot <span class="badge warn">≈ ocenjeno</span> in jih je treba potrditi na terenu.</div>
+            <label>Prilepite prepoznano OCR besedilo
+              <textarea id="bp-ocr-text" rows="3" placeholder="npr.&#10;Terasa 6,0 x 4,0 m&#10;H = 1800 mm"></textarea>
+            </label>
+            <div class="row">
+              <button type="button" id="bp-ocr-parse" class="btn small">Razčleni OCR besedilo</button>
+              <button type="button" id="bp-ocr-check" class="btn small">Preveri lokalni Tesseract</button>
+            </div>
+            <div id="bp-ocr-status" class="hint" role="status" aria-live="polite"></div>
           </div>
         </details>
 
@@ -606,6 +622,13 @@
         <label>Pogled: <select id="view-select"></select></label>
         <label class="chk"><input type="checkbox" id="ortho-toggle" checked> Pravokotno (F8)</label>
         <label class="chk"><input type="checkbox" id="grid-toggle" checked> Mreža (F7)</label>
+        <div id="ed-underlay-bar" class="ed-underlay-bar" hidden aria-label="Nastavitve PDF podloge">
+          <label class="chk"><input type="checkbox" id="ed-ul-visible" checked> <span id="ed-ul-label">Podloga</span></label>
+          <label class="ed-ul-ctrl">Prosojnost <input type="range" id="ed-ul-opacity" min="5" max="100" value="38"></label>
+          <label class="ed-ul-ctrl">X <input type="number" id="ed-ul-ox" value="0" step="100"></label>
+          <label class="ed-ul-ctrl">Y <input type="number" id="ed-ul-oy" value="0" step="100"></label>
+          <button type="button" id="ed-ul-clear" class="btn small" title="Odstrani PDF podlogo iz 2D risbe">× Odstrani</button>
+        </div>
         <div id="ed-ctx-tools" class="ed-ctx-tools" hidden aria-label="Dejanja za izbrani element">
           <button type="button" id="ed-ctx-copy" class="btn small" title="Kopiraj izbrani element (X)" aria-label="Kopiraj izbrani element">❐ Kopiraj</button>
           <button type="button" id="ed-ctx-3d" class="btn small" title="Pokaži povezani kos v 3D modelu" aria-label="Pokaži v 3D modelu">🧊 V 3D</button>
