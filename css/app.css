@@ -1732,6 +1732,13 @@ table.data tr.plan td { background: rgba(59, 130, 246, .06); }
 .bp-item-check { font-size: 11px; margin-top: 3px; font-weight: 600; }
 .bp-item-check.match { color: #15803d; }
 .bp-item-check.conflict { color: #b45309; }
+.bp-ready-summary { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel-2, var(--panel)); font-size: 12px; line-height: 1.4; }
+.bp-ready-summary.ready { border-color: #16a34a; background: rgba(22, 163, 74, 0.08); }
+.bp-ready-summary.pending { border-color: #d97706; background: rgba(217, 119, 6, 0.08); }
+.bp-bridge-out { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.bp-bridge-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.bp-bridge-warn { padding: 5px 8px; border-radius: 6px; border: 1px solid #d97706; background: rgba(217, 119, 6, 0.09); font-size: 11px; }
+.bp-bridge-miss { font-size: 11px; color: var(--muted); }
 #bp-overlay.panning { cursor: grabbing; }
 .bp-empty {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
