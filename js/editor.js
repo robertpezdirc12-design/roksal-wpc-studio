@@ -12,6 +12,8 @@ import { dimPrimitives } from './dims.js';
 
 export const cam = { cx: 0, cy: 0, scale: 0.1 }; // px na mm
 let canvas = null, g = null, dpr = 1;
+let _resizeEditor = null;
+export function resizeEditor() { _resizeEditor?.(); }
 let handlers = { down: null, move: null, up: null, dbl: null, cancel: null, preview: null, key: null };
 let selection = new Set();
 let snapState = null;
@@ -466,12 +468,18 @@ export function initEditor(canvasEl) {
   const resize = () => {
     dpr = window.devicePixelRatio || 1;
     const r = canvas.parentElement.getBoundingClientRect();
-    canvas.width = Math.max(100, r.width * dpr);
-    canvas.height = Math.max(100, r.height * dpr);
-    canvas.style.width = r.width + 'px';
-    canvas.style.height = r.height + 'px';
+    if (r.width >= 20 && r.height >= 20) {
+      canvas.width = Math.max(100, Math.round(r.width * dpr));
+      canvas.height = Math.max(100, Math.round(r.height * dpr));
+      canvas.style.width = r.width + 'px';
+      canvas.style.height = r.height + 'px';
+    } else if (!canvas.width || !canvas.height) {
+      canvas.width = 600;
+      canvas.height = 420;
+    }
     requestRender();
   };
+  _resizeEditor = resize;
   new ResizeObserver(resize).observe(canvas.parentElement);
   resize();
 

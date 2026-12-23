@@ -5,7 +5,7 @@ import {
   commit, pushUndo, activeView, layerById, findEntity, findDim, entityLength,
   fmtM, PROFILES, profileById, annotateLatestChangePrice, WOODCORE_COLORS, woodcoreColorsForProfile,
 } from './state.js';
-import { initEditor, requestRender, fitView, getSelection, setSelection, clearSelection, getSnapSettings, setToolHandlers } from './editor.js';
+import { initEditor, resizeEditor, requestRender, fitView, getSelection, setSelection, clearSelection, getSnapSettings, setToolHandlers } from './editor.js';
 import { initTools, setTool, getTool, handleCommand, getDrawState } from './tools.js';
 import { initMeasure, toast, downloadCSV, renderMeasTable } from './measure.js';
 import { initPhoto } from './photo.js';
@@ -451,7 +451,15 @@ function wireTabs() {
         const sub = document.querySelector(`.bsub[data-b="${btn.dataset.sub}"]`);
         if (sub && !sub.classList.contains('active')) sub.click();
       }
-      if (tab === 'draw') setTimeout(() => { requestRender(); }, 30);
+      if (tab === 'draw') {
+        const syncDraw = () => {
+          try { resizeEditor(); } catch (e) { /* tiho */ }
+          try { fitView(); } catch (e) { /* tiho */ }
+          try { requestRender(); } catch (e) { /* tiho */ }
+        };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(syncDraw);
+        setTimeout(syncDraw, 30);
+      }
       if (tab === 'model') refreshModel3D();
       if (tab === 'office') refreshPisarna();
       if (tab === 'out') {
@@ -642,16 +650,23 @@ function wireContextBar() {
     });
   };
 
+  const isMonterMode = () => {
+    const inPisarna = document.body.classList.contains('portal-pisarna');
+    return !inPisarna && (document.body.classList.contains('role-monter') || document.body.classList.contains('portal-monter'));
+  };
+
   const buildNav = () => {
     const next = document.querySelector('#flow-strip .next-chip');
     const outActiveKey = document.querySelector('#tab-out.active .osub.active')?.dataset?.o || '';
+    const monter = isMonterMode();
     navList.innerHTML =
       (next ? `<button type="button" class="tb-item tb-go" id="nav-menu-next" role="menuitem">${IC.go} ${cleanNextLabel(next)}</button><div class="tb-sep"></div>` : '') +
-      tabBtns.map((b, i) => {
+      tabBtns.map((b, i) => ({ b, i })).filter(({ b }) => !(monter && b.dataset.tab === 'office')).map(({ b, i }) => {
         const isOut = b.dataset.tab === 'out';
         const isOn = b.classList.contains('active');
         const label = isOut ? 'Izpisi & risbe' : clean(b);
-        const mainBtn = `<button type="button" class="tb-item ${isOn ? 'on' : ''}" data-nav-idx="${i}" role="menuitem">${label}</button>`;
+        const hintTitle = b.dataset.tab === 'draw' ? ' title="Bližnjica: tipka 6"' : b.dataset.tab === 'model' ? ' title="Bližnjica: tipka 7"' : '';
+        const mainBtn = `<button type="button" class="tb-item ${isOn ? 'on' : ''}" data-nav-idx="${i}" role="menuitem"${hintTitle}>${label}</button>`;
         if (!isOut) return mainBtn;
         return mainBtn + OUT_QUICK.map(([key, txt]) =>
           `<button type="button" class="tb-item tb-subitem ${isOn && outActiveKey === key ? 'on' : ''}" data-nav-out="${key}" role="menuitem">${txt}</button>`
@@ -688,9 +703,11 @@ function wireContextBar() {
   const buildSub = () => {
     const page = document.querySelector('.tab-page.active');
     const btns = page ? [...page.querySelectorAll('.msub, .bsub, .osub')] : [];
-    if (!btns.length) { if (subMenu) subMenu.style.display = 'none'; return; }
+    const monter = isMonterMode();
+    const visibleBtns = btns.map((b, i) => ({ b, i })).filter(({ b }) => !(monter && b.dataset.o === 'variants'));
+    if (!visibleBtns.length) { if (subMenu) subMenu.style.display = 'none'; return; }
     if (subMenu) subMenu.style.display = '';
-    subList.innerHTML = btns.map((b, i) => {
+    subList.innerHTML = visibleBtns.map(({ b, i }) => {
       const attr = b.classList.contains('osub') ? 'o' : b.classList.contains('bsub') ? 'b' : 'm';
       const val = b.dataset[attr] || '';
       return `<button type="button" class="tb-item ${b.classList.contains('active') ? 'on' : ''}" data-sub-idx="${i}" data-sub-attr="${attr}" data-sub-val="${val}" role="menuitem">${clean(b)}</button>`;
@@ -764,11 +781,13 @@ function wireContextBar() {
   buildNav();
   buildSub();
   buildFlow();
+  bus.on('role-change', () => { buildNav(); buildSub(); });
   // strukturni pasovi so za vedno skriti (inline slog premaga tudi star predpomnjen CSS)
   document.querySelectorAll('.nav-host, .flow-host, .subtabs').forEach(n => {
     n.style.display = 'none';
     n.setAttribute('aria-hidden', 'true');
     n.setAttribute('hidden', '');
+    if (n.classList.contains('nav-host') || n.classList.contains('flow-host')) n.setAttribute('inert', '');
   });
 }
 
@@ -1359,6 +1378,24 @@ function flashSuccess(btn, label = '✓ Generirano') {
 function wireShortcuts() {
   document.addEventListener('keydown', (ev) => {
     if (el('customer-portal') && !el('customer-portal').hidden) return;
+    if (el('customer-view') && !el('customer-view').hidden) return;
+    if (document.querySelector('.modal.open')) return;
+    const tag = ev.target && ev.target.tagName;
+    const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || ev.target?.isContentEditable;
+    if (!typing && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      if (ev.key === '6') {
+        ev.preventDefault();
+        document.querySelector('.tab-btn[data-tab="draw"]')?.click();
+        syncMonterRouteFromActiveControls();
+        return;
+      }
+      if (ev.key === '7') {
+        ev.preventDefault();
+        document.querySelector('.tab-btn[data-tab="model"]')?.click();
+        syncMonterRouteFromActiveControls();
+        return;
+      }
+    }
     if (!(ev.ctrlKey || ev.metaKey)) return;
     const k = ev.key.toLowerCase();
     if (k === 's') {
@@ -1853,8 +1890,18 @@ function wireFocusTrap() {
     });
     document.querySelectorAll('.tb-menu[open]').forEach(menu => menu.removeAttribute('open'));
     const active = open.at(-1) || null;
+    const cpVisible = !!(el('customer-portal') && !el('customer-portal').hidden);
+    const cvVisible = !!(el('customer-view') && !el('customer-view').hidden);
     document.querySelectorAll('body > *').forEach(node => {
       if (node === active || node.contains(active) || node.tagName === 'SCRIPT' || node.tagName === 'STYLE') return;
+      if (node.classList?.contains('nav-host') || node.classList?.contains('flow-host')) {
+        node.setAttribute('inert', '');
+        return;
+      }
+      if (!active && (cpVisible || cvVisible) && (node.classList?.contains('topbar') || node.id === 'main-content')) {
+        node.setAttribute('inert', '');
+        return;
+      }
       if (active) node.setAttribute('inert', ''); else node.removeAttribute('inert');
     });
     if (active && !active.contains(document.activeElement)) {

@@ -221,14 +221,18 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
   projectCard.append(projectStats);
   projectPage.append(projectCard);
   const projectActions = el('div', { class: 'office-overview-shortcuts' });
-  for (const [tab, title, description] of [
-    ['draw', 'Odpri projektiranje', 'Uredi konstrukcijo in CAD model.'],
-    ['measure', 'Odpri meritve', 'Dodaj terenske mere in fotografije.'],
-    ['out', 'Odpri risbe in dokumentacijo', 'Preglej risbe, kosovnico in izvoze.'],
+  for (const [tab, sub, title, description] of [
+    ['draw', '', '2D risalnik (6)', 'Odpri 2D risbo aktivnega projekta z dejanskimi merami in kotami.'],
+    ['model', '', '3D – shematski (7)', 'Odpri shematski 3D model trenutnega projekta.'],
+    ['measure', '', 'Odpri meritve', 'Dodaj terenske mere in fotografije.'],
+    ['out', 'sheets', 'Odpri risbe in dokumentacijo', 'Preglej tehnične risbe, kosovnico in izvoze.'],
   ]) {
-    const action = el('button', { type: 'button', class: 'office-overview-shortcut' });
+    const action = el('button', { type: 'button', class: 'office-overview-shortcut', dataset: { officeCadTab: tab } });
     action.append(el('strong', {}, title), el('span', {}, description));
-    action.addEventListener('click', () => document.querySelector(`.tab-btn[data-tab="${tab}"]`)?.click());
+    action.addEventListener('click', () => {
+      document.querySelector(`.tab-btn[data-tab="${tab}"]`)?.click();
+      if (sub) document.querySelector(`#tab-out .osub[data-o="${sub}"]`)?.click();
+    });
     projectActions.append(action);
   }
   projectPage.append(projectActions);
