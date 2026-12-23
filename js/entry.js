@@ -39,7 +39,7 @@ function needsImmediateStudio() {
   if (/[?&]oauth_ok=(pisarna|monter)\b/i.test(s)) return true;
   if (!hasStaffPortalSession()) return false;
   // Lokalna seja osebja: studio bootaj samo ob eksplicitnem namenu (ne na javnem '/').
-  if (path === '/monter' || path === '/pisarna' || path === '/portal' || path === '/osebje') return true;
+  if (/^\/(monter|pisarna)(\/|$)/i.test(path) || path === '/portal' || path === '/osebje') return true;
   if (/[?&](portal|vloga|pogled)=(monter|pisarna)\b/i.test(s)) return true;
   if (/[?&]open=(monter|pisarna)\b/i.test(s)) return true;
   return false;

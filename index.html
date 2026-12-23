@@ -193,8 +193,9 @@
   <div class="msub-page active" data-m="list">
     <div class="grid-2">
       <div class="panel">
-        <h3>Ročni vnos mere <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: ročni vnos mere" title="Pomoč">?</button></h3>
-        <div class="form">
+        <details class="monter-fold">
+          <summary><h3>Ročni vnos mere <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: ročni vnos mere" title="Pomoč">?</button></h3></summary>
+          <div class="form">
           <label>Tip mere <button type="button" class="help-q" data-help-id="measure-units" aria-label="Pomoč: enote in tip mere" title="Pomoč">?</button>
             <select id="meas-type"></select>
           </label>
@@ -222,12 +223,14 @@
           <label>Opomba <input type="text" id="meas-note" placeholder="npr. laserski merilnik Leica, 2. meritev"></label>
           <button type="button" id="meas-add" class="btn primary">Dodaj meritev</button>
           <p class="hint">Vrednost lahko vnesete v mm, cm ali m – program sam pretvarja. Mere iz fotografije so samodejno označene kot <b>ocenjene</b>.</p>
-        </div>
+          </div>
+        </details>
       </div>
 
       <div class="panel">
-        <h3>Orodja za izračun <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: izračuni" title="Pomoč">?</button></h3>
-        <div class="calc-block">
+        <details class="monter-fold">
+          <summary><h3>Orodja za izračun <button type="button" class="help-q" data-help-id="measure-height-slope" aria-label="Pomoč: izračuni" title="Pomoč">?</button></h3></summary>
+          <div class="calc-block">
           <h4>Notranji / zunanji kot (3 točke)</h4>
           <div class="row">
             <input type="text" id="ang-a" class="grow" placeholder="točka A: x,y (mm)">
@@ -251,7 +254,8 @@
           <h4>Površina in obseg (točke lika)</h4>
           <textarea id="area-pts" rows="3" placeholder="0,0&#10;6000,0&#10;6000,4000&#10;0,4000"></textarea>
           <button type="button" id="calc-area" class="btn">Izračunaj površino/obseg</button>
-        </div>
+          </div>
+        </details>
       </div>
     </div>
 
@@ -1342,27 +1346,41 @@
     <div class="panel" id="cut-panel" role="tabpanel">
       <div class="row bar">
         <h3 class="grow">Razrez (optimizacija) <button type="button" class="help-q" data-help-id="output-bom-cut" aria-label="Pomoč: razrez" title="Pomoč">?</button></h3>
-        <label>Izguba žage (mm) <input type="text" id="cut-kerf" value="3" size="4"></label>
-        <label>Strategija
-          <select id="cut-strategy"><option value="ffd">FFD – največji kosi prvi</option><option value="bfd">BFD – najtesnejši prostor</option></select>
-        </label>
-        <label class="chk"><input type="checkbox" id="cut-use-offcuts" checked> Uporabi ostanke iz skladišča</label>
-        <label>Mejni ostanek (mm) <input type="text" id="cut-min-offcut" value="300" size="5"></label>
-        <label>Dodatne standardne dolžine (mm, z vejico) <input type="text" id="cut-stocks" size="14" placeholder="npr. 2900,4000" data-tip="Več dolžin palic omogoči mešani razrez z manj odpada. Privzeta dolžina profila se uporabi vedno."></label>
-        <label class="chk"><input type="checkbox" id="cut-include-est"> Upoštevaj ocenjene mere (ni priporočeno)</label>
         <button type="button" id="cut-run" class="btn">Preračunaj</button>
-        <button type="button" id="cut-export" class="btn">Izvozi CSV</button>
-        <button type="button" id="cut-export-machine" class="btn">Strojni seznam (CSV)</button>
-        <button type="button" id="cut-export-import" class="btn">Za optimizator (CSV)</button>
         <button type="button" id="cut-print" class="btn primary">Natisni</button>
       </div>
+      <details class="monter-fold">
+        <summary>Nastavitve optimizacije in izvoz CSV</summary>
+        <div class="row bar" style="margin-top:8px">
+          <label>Izguba žage (mm) <input type="text" id="cut-kerf" value="3" size="4"></label>
+          <label>Strategija
+            <select id="cut-strategy"><option value="ffd">FFD – največji kosi prvi</option><option value="bfd">BFD – najtesnejši prostor</option></select>
+          </label>
+          <label class="chk"><input type="checkbox" id="cut-use-offcuts" checked> Uporabi ostanke iz skladišča</label>
+          <label>Mejni ostanek (mm) <input type="text" id="cut-min-offcut" value="300" size="5"></label>
+          <label>Dodatne standardne dolžine (mm, z vejico) <input type="text" id="cut-stocks" size="14" placeholder="npr. 2900,4000" data-tip="Več dolžin palic omogoči mešani razrez z manj odpada. Privzeta dolžina profila se uporabi vedno."></label>
+          <label class="chk"><input type="checkbox" id="cut-include-est"> Upoštevaj ocenjene mere (ni priporočeno)</label>
+          <button type="button" id="cut-export" class="btn">Izvozi CSV</button>
+          <button type="button" id="cut-export-machine" class="btn">Strojni seznam (CSV)</button>
+          <button type="button" id="cut-export-import" class="btn">Za optimizator (CSV)</button>
+        </div>
+      </details>
       <div id="cut-result"></div>
-      <table class="data">
-        <thead><tr><th>Palica</th><th>Rezi (mm)</th><th>Porabljeno</th><th>Ostanek</th><th></th><th></th></tr></thead>
-        <tbody id="cut-tbody"></tbody>
-      </table>
-      <div id="cut-bars"></div>
-      <div id="cut-offcuts"></div>
+      <details class="monter-fold">
+        <summary>Seznam palic in rezov</summary>
+        <table class="data">
+          <thead><tr><th>Palica</th><th>Rezi (mm)</th><th>Porabljeno</th><th>Ostanek</th><th></th><th></th></tr></thead>
+          <tbody id="cut-tbody"></tbody>
+        </table>
+      </details>
+      <details class="monter-fold">
+        <summary>Vizualni prikaz palic</summary>
+        <div id="cut-bars"></div>
+      </details>
+      <details class="monter-fold">
+        <summary>Ostanki materiala</summary>
+        <div id="cut-offcuts"></div>
+      </details>
       <p class="hint">Algoritem razreza: kosi se razporedijo na standardne dolžine (first-fit decreasing), najprej se uporabijo ostanki. Odmik žage (izguba) se upošteva pri vsakem rezu. Ocenjeni kosi (iz fotografij) so privzeto izločeni.</p>
     </div>
   </div>
@@ -1387,24 +1405,30 @@
         <button type="button" id="ws-export-pieces" class="btn">Izvozi kose (CSV)</button>
         <button type="button" id="ws-print-labels" class="btn primary">Natisni nalepke s QR</button>
       </div>
-      <div class="grid-2">
-        <div>
-          <h4>Skladišče ostankov</h4>
-          <div class="row">
+      <div class="monter-fold-list">
+        <details class="monter-fold">
+          <summary>Skladišče ostankov</summary>
+          <div class="row" style="margin-top:8px">
             <label class="grow">Dolžina ostanka (mm) <input type="text" id="ws-oc-len" placeholder="npr. 1250"></label>
             <label class="grow">Količina <input type="text" id="ws-oc-qty" value="1"></label>
             <label class="grow">Opomba <input type="text" id="ws-oc-note" placeholder="iz prejšnjega naročila"></label>
             <button type="button" id="ws-oc-add" class="btn">Dodaj</button>
           </div>
           <div id="ws-offcuts"></div>
-        </div>
-        <div>
-          <h4>Primerjava razreznih rešitev</h4>
+        </details>
+        <details class="monter-fold">
+          <summary>Primerjava razreznih rešitev</summary>
           <div id="ws-comparison"><div class="muted">Kliknite »Primerjaj različne rešitev« za izračun strategij (FFD/BFD ± ostanki).</div></div>
-        </div>
+        </details>
+        <details class="monter-fold">
+          <summary>Razrezni načrt (seznam kosov)</summary>
+          <div id="ws-plan"></div>
+        </details>
+        <details class="monter-fold">
+          <summary>Nalepke s QR kodo</summary>
+          <div id="ws-labels"></div>
+        </details>
       </div>
-      <div id="ws-plan"></div>
-      <div id="ws-labels"></div>
       <p class="hint">Nalepka vsebuje QR kodo s podatki kosa (oznaka, profil, dolžina, projekt, palica) za skeniranje v delavnici.
       Razrez upošteva širino žaginega lista, standardne dolžine palic in (če je izbrano) ostanke iz skladišča.</p>
     </div>

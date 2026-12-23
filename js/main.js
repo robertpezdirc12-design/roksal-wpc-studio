@@ -414,7 +414,7 @@ function wireTabs() {
   syncAriaCurrent('.bsub');
   syncAriaCurrent('.osub');
   document.querySelectorAll('.tab-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (ev) => {
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       syncAriaCurrent('.tab-btn');
@@ -425,7 +425,7 @@ function wireTabs() {
         if (target) target.classList.add('active');
       };
       try {
-        if (document.startViewTransition && !document.body.classList.contains('motion-reduced')) {
+        if (ev?.isTrusted && tab !== 'office' && document.startViewTransition && !document.body.classList.contains('motion-reduced')) {
           const vt = document.startViewTransition(swap);
           vt?.ready?.catch?.(() => { try { swap(); } catch (e) {} });
           vt?.finished?.catch?.(() => {});
@@ -2305,10 +2305,20 @@ function initA11yPolish() {
         const lbl = curBtn?.textContent?.trim() || 'Pregled';
         document.title = `${lbl} – Pisarna | Roksal`;
       } else if (inMonter) {
+        const pathMatch = (typeof location !== 'undefined' ? (location.pathname || '') : '').match(/^\/monter\/([a-z0-9-]+)\/?$/i);
+        const slugTitles = {
+          nalogi: 'Delovni nalogi', delavnica: 'Razrez in QR', razrez: 'Razrez', kosovnica: 'Kosovnica',
+          risbe: 'Tehnične risbe', montaza: 'Montaža', kontrola: 'WoodCore kontrola', specifikacija: 'Specifikacija',
+          dokumentacija: 'Dokumentacija', izvoz: 'Izvoz CAD', meritve: 'Meritve', risba: '2D risba',
+          '3d': '3D model', stopnice: 'Stopnice', terase: 'Terase', fasade: 'Fasade', ograje: 'Ograje',
+        };
+        const slugTitle = pathMatch ? slugTitles[pathMatch[1].toLowerCase()] : '';
         const activeTab = document.querySelector('.tab-btn.active')?.dataset?.tab || 'out';
         const activeSub = activeTab === 'out' ? (document.querySelector('.osub.active')?.dataset?.o || 'ws') : '';
-        const mTitles = { ws: 'Delovni nalogi', cut: 'Razrez', bom: 'Kosovnica', sheets: 'Tehnične risbe', sheet: 'Tehnične risbe', assembly: 'Montaža', qc: 'Kontrola', measure: 'Meritve', build: 'Konstrukcija', draw: '2D risba' };
-        const lbl = mTitles[activeSub] || mTitles[activeTab] || 'Delovni nalogi';
+        const activeBuild = activeTab === 'build' ? (document.querySelector('.tab-btn.active')?.dataset?.sub || document.querySelector('.bsub.active')?.dataset?.b || '') : '';
+        const mTitles = { ws: 'Razrez in QR', cut: 'Razrez', bom: 'Kosovnica', sheets: 'Tehnične risbe', sheet: 'Tehnične risbe', assembly: 'Montaža', qc: 'WoodCore kontrola', spec: 'Specifikacija', doc: 'Dokumentacija', ex: 'Izvoz CAD', measure: 'Meritve', build: 'Konstrukcija', draw: '2D risba', model: '3D model' };
+        const bTitles = { stairs: 'Stopnice', deck: 'Terase', facade: 'Fasade', fence: 'Ograje' };
+        const lbl = slugTitle || bTitles[activeBuild] || mTitles[activeSub] || mTitles[activeTab] || 'Delovni nalogi';
         document.title = `${lbl} – Monter | Roksal`;
       } else {
         const mod = el('nav-menu-label')?.textContent?.trim() || '';

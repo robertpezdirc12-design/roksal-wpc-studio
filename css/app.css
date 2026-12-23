@@ -2076,11 +2076,16 @@ body.role-monter #o-variants {
   .mpb-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 6px; }
   .mpb-actions .mpb-handover-btn { grid-column: 1 / -1; }
 }
-.office-extras { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
-.office-extra-details { border: 1px solid var(--border, #dbe3ef); border-radius: 8px; background: var(--panel, #fff); overflow: hidden; }
-.office-extra-details > summary { cursor: pointer; padding: 9px 12px; font-weight: 600; font-size: 13px; list-style: disclosure-closed inside; }
-.office-extra-details[open] > summary { border-bottom: 1px solid var(--border, #dbe3ef); list-style: disclosure-open inside; }
-.office-extra-details > div { padding: 10px 12px; }
+.office-extras, .monter-fold-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.office-extra-details, .monter-fold { border: 1px solid var(--border, #dbe3ef); border-radius: 8px; background: var(--panel, #fff); overflow: hidden; margin-top: 6px; }
+.office-extra-details > summary, .monter-fold > summary { cursor: pointer; padding: 10px 12px; font-weight: 600; font-size: 13px; list-style: disclosure-closed inside; min-height: 44px; display: flex; align-items: center; gap: 6px; }
+.monter-fold > summary h3 { margin: 0; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; }
+.office-extra-details[open] > summary, .monter-fold[open] > summary { border-bottom: 1px solid var(--border, #dbe3ef); list-style: disclosure-open inside; }
+.office-extra-details > div, .monter-fold > div, .monter-fold > table { padding: 10px 12px; }
+@media (max-width: 480px) {
+  body.portal-monter .subtabs { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+  body.portal-monter .subtabs > button { flex: 0 0 auto; white-space: nowrap; min-height: 40px; }
+}
 .mpb-actions .btn { background: #1e293b; color: #f1f5f9; border-color: #475569; }
 .mpb-actions .btn:hover { border-color: #f59e0b; }
 .mpb-actions .mpb-handover-btn { background: #047857; border-color: #059669; color: #fff; font-weight: 700; }

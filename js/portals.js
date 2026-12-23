@@ -126,6 +126,13 @@ export async function logoutPortalSession() {
   if (mbar) { mbar.innerHTML = ''; mbar.hidden = true; }
   state.user = { role: 'upravitelj', name: 'Projektant' };
   document.body.classList.remove('field-mode', 'role-monter', 'portal-monter', 'portal-pisarna');
+  document.querySelectorAll('.tab-page').forEach((p) => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach((b) => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
+  if (typeof location !== 'undefined' && typeof history !== 'undefined' && history.replaceState) {
+    if (/^\/(monter|pisarna|portal|osebje|stranka)(\/|$)/i.test(location.pathname || '') || (location.hash || '').startsWith('#nalog=')) {
+      try { history.replaceState(null, '', '/'); } catch { /* tiho */ }
+    }
+  }
   syncRoleBodyClasses();
   applyPermissions();
   renderPortalAuthBody();
@@ -144,6 +151,7 @@ export async function logoutPortalSession() {
   } catch (e) { revokeError = 'Strežnik ni dosegljiv.'; }
   closePortalAuthModal();
   enterCustomerPortal('', { tab: 'home' });
+  syncPublicSeo('/');
   applyPermissions();
   toast(serverRevoked
     ? 'Odjavljeni – strežniška seja je razveljavljena.'
@@ -595,32 +603,90 @@ async function handlePortalSubmit() {
 }
 
 // ==================== 2. VSTOP V PISARNO ====================
+function activateStudioTabSync(tabName, subSelector = '', buildSub = '') {
+  if (typeof document === 'undefined') return;
+  const tabTarget = buildSub
+    ? (document.querySelector(`.tab-btn[data-tab="${tabName}"][data-sub="${buildSub}"]`) || document.querySelector(`.tab-btn[data-tab="${tabName}"]`))
+    : document.querySelector(`.tab-btn[data-tab="${tabName}"]`);
+  document.querySelectorAll('.tab-btn').forEach((b) => {
+    const active = tabTarget ? b === tabTarget : b.dataset.tab === tabName;
+    b.classList.toggle('active', active);
+    if (active) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('.tab-page').forEach((p) => {
+    p.classList.toggle('active', p.id === `tab-${tabName}`);
+  });
+  if (buildSub) {
+    const bBtn = document.querySelector(`.bsub[data-b="${buildSub}"]`);
+    if (bBtn) {
+      document.querySelectorAll('.bsub').forEach((b) => {
+        const on = b === bBtn;
+        b.classList.toggle('active', on);
+        if (on) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
+      });
+      document.querySelectorAll('.bsub-page').forEach((p) => {
+        p.classList.toggle('active', p.dataset.b === buildSub);
+      });
+    }
+  }
+  tabTarget?.click();
+  if (subSelector) {
+    const subBtn = document.querySelector(subSelector);
+    if (subBtn) {
+      const grp = subBtn.classList.contains('osub') ? '.osub' : '';
+      if (grp) {
+        const attr = 'o';
+        document.querySelectorAll(grp).forEach((b) => {
+          const on = b === subBtn;
+          b.classList.toggle('active', on);
+          if (on) b.setAttribute('aria-current', 'page');
+          else b.removeAttribute('aria-current');
+        });
+        document.querySelectorAll('.osub-page').forEach((p) => {
+          p.classList.toggle('active', p.dataset[attr] === subBtn.dataset[attr]);
+        });
+      }
+      subBtn.click();
+    }
+  }
+}
+
 export async function enterOfficePortal({ name = 'Pisarna Kranj', email = '', sub = '', provider = 'password', token = '' } = {}) {
   // Ena aktivna vloga naenkrat: počisti morebitno prejšnjo sejo monterja/stranke
   _serverStaffSession = null;
   _monterOrders = [];
   _activeWorkOrder = null;
+  state.user = { role: 'upravitelj', name, ...(email ? { email, provider } : {}) };
   const mbar = el('monter-portal-bar');
   if (mbar) { mbar.innerHTML = ''; mbar.hidden = true; }
-  document.body.classList.remove('role-monter', 'portal-monter', 'portal-stranka');
+  document.body.classList.remove('field-mode', 'role-monter', 'portal-monter', 'portal-stranka');
   savePortalSession({ portal: 'pisarna', role: 'pisarna', name, email, sub, provider, token, exp: Date.now() + 30 * 24 * 3600 * 1000 });
   if (_ensureStudioCb) {
     try { await _ensureStudioCb(); } catch (e) { /* tiho */ }
   }
   closeCustomerPortalUI();
+  closePortalAuthModal();
   state.user = { role: 'upravitelj', name, ...(email ? { email, provider } : {}) };
-  document.body.classList.remove('field-mode');
+  document.body.classList.remove('field-mode', 'role-monter', 'portal-monter', 'portal-stranka');
   syncRoleBodyClasses();
   applyPermissions();
   if (_onOfficeUnlockCb) {
     try { _onOfficeUnlockCb(); } catch (e) { /* tiho */ }
   }
   commit();
-  document.querySelector('.tab-btn[data-tab="office"]')?.click();
+  const targetPath = (typeof location !== 'undefined' && /^\/pisarna\/[a-z0-9-]+\/?$/i.test(location.pathname || ''))
+    ? location.pathname.replace(/\/+$/, '')
+    : '/pisarna/pregled';
   if (typeof location !== 'undefined' && typeof history !== 'undefined' && history.replaceState) {
-    if (!location.pathname.startsWith('/pisarna/')) {
-      try { history.replaceState(null, '', '/pisarna/pregled' + (location.search || '') + (location.hash || '')); } catch { /* tiho */ }
+    if (location.pathname !== targetPath) {
+      try { history.replaceState(null, '', targetPath + (location.search || '') + (location.hash || '')); } catch { /* tiho */ }
     }
+  }
+  activateStudioTabSync('office');
+  if (typeof document !== 'undefined' && (!document.title || /Monter/i.test(document.title))) {
+    document.title = 'Pregled – Pisarna | Roksal';
   }
   toast(`Prijavljeni v Pisarno (${name}${email ? ` · ${email}` : ''})`);
 }
@@ -730,13 +796,33 @@ export async function loadWorkOrderById(woId) {
 
 const MONTER_VIEW_MAP = {
   nalogi: { tab: 'out', sub: 'ws', title: 'Delovni nalogi' },
+  delavnica: { tab: 'out', sub: 'ws', title: 'Razrez in QR' },
   razrez: { tab: 'out', sub: 'cut', title: 'Razrez' },
   kosovnica: { tab: 'out', sub: 'bom', title: 'Kosovnica' },
-  risbe: { tab: 'out', sub: 'sheet', title: 'Tehnične risbe' },
+  risbe: { tab: 'out', sub: 'sheets', title: 'Tehnične risbe' },
   montaza: { tab: 'out', sub: 'assembly', title: 'Montaža' },
+  kontrola: { tab: 'out', sub: 'qc', title: 'WoodCore kontrola' },
+  specifikacija: { tab: 'out', sub: 'spec', title: 'Specifikacija' },
+  dokumentacija: { tab: 'out', sub: 'doc', title: 'Dokumentacija' },
+  izvoz: { tab: 'out', sub: 'ex', title: 'Izvoz CAD' },
   meritve: { tab: 'measure', sub: '', title: 'Meritve' },
   risba: { tab: 'draw', sub: '', title: '2D risba' },
+  '3d': { tab: 'model', sub: '', title: '3D model' },
+  stopnice: { tab: 'build', buildSub: 'stairs', sub: '', title: 'Stopnice' },
+  terase: { tab: 'build', buildSub: 'deck', sub: '', title: 'Terase' },
+  fasade: { tab: 'build', buildSub: 'facade', sub: '', title: 'Fasade' },
+  ograje: { tab: 'build', buildSub: 'fence', sub: '', title: 'Ograje' },
 };
+function monterSlugFromControls(tab, sub = '', buildSub = '') {
+  if (tab === 'build') return ({ stairs: 'stopnice', deck: 'terase', facade: 'fasade', fence: 'ograje' })[buildSub] || 'ograje';
+  if (tab === 'measure') return 'meritve';
+  if (tab === 'draw') return 'risba';
+  if (tab === 'model') return '3d';
+  if (tab === 'out') {
+    return ({ ws: 'delavnica', cut: 'razrez', bom: 'kosovnica', sheets: 'risbe', sheet: 'risbe', assembly: 'montaza', qc: 'kontrola', spec: 'specifikacija', doc: 'dokumentacija', ex: 'izvoz' })[sub] || 'nalogi';
+  }
+  return 'nalogi';
+}
 function monterViewFromPath(pathname = '') {
   const m = String(pathname || '').match(/^\/monter\/([a-z0-9-]+)\/?$/i);
   return m && MONTER_VIEW_MAP[m[1].toLowerCase()] ? m[1].toLowerCase() : 'nalogi';
@@ -781,13 +867,13 @@ export async function enterInstallerPortal({ name = 'Monter', email = '', sub = 
   applyPermissions();
   const initialSlug = monterViewFromPath(typeof location !== 'undefined' ? location.pathname : '');
   const initialView = MONTER_VIEW_MAP[initialSlug] || MONTER_VIEW_MAP.nalogi;
-  document.querySelector(`.tab-btn[data-tab="${initialView.tab}"]`)?.click();
+  closePortalAuthModal();
+  activateStudioTabSync(initialView.tab, initialView.sub ? `.osub[data-o="${initialView.sub}"]` : '', initialView.buildSub || '');
   // Ko je zavihki vrstica pripravljena, se pult monterja izriše brez zakasnitve.
   if (!el('monter-portal-bar')) setTimeout(() => renderMonterBar(), 60);
   // Pult monterja mora biti v DOM takoj, ko je stran pripravljena (tudi ob neposredni povezavi #nalog=).
   renderMonterBar();
   scheduleRoleSync();
-  if (initialView.sub) setTimeout(() => document.querySelector(`.osub[data-o="${initialView.sub}"]`)?.click(), 40);
   syncMonterUrlAndTitle(initialSlug);
   toast(`🔧 Prijavljen monter: ${name} (cene in ponudbe so skrite)`);
 }
@@ -860,12 +946,11 @@ function renderMonterBar() {
   bar.querySelectorAll('[data-mpb-nav]').forEach((b) => {
     b.addEventListener('click', () => {
       const k = b.dataset.mpbNav;
-      const slugMap = { meas: 'meritve', sheets: 'risbe', bom: 'kosovnica', ws: 'razrez', qc: 'nalogi' };
+      const slugMap = { meas: 'meritve', sheets: 'risbe', bom: 'kosovnica', ws: 'delavnica', cut: 'razrez', qc: 'kontrola' };
       if (k === 'meas') {
-        document.querySelector('.tab-btn[data-tab="measure"]')?.click();
+        activateStudioTabSync('measure');
       } else {
-        document.querySelector('.tab-btn[data-tab="out"]')?.click();
-        setTimeout(() => document.querySelector(`.osub[data-o="${k}"]`)?.click(), 30);
+        activateStudioTabSync('out', `.osub[data-o="${k}"]`);
       }
       syncMonterUrlAndTitle(slugMap[k] || 'nalogi');
     });
@@ -2363,6 +2448,11 @@ function cpScheduleLivePreview(input) {
 function cpApplyLivePreview(fieldId, rawValue) {
   if (typeof document === 'undefined') return;
   if (!CP_LIVE_INPUT_MAP[fieldId]) return;
+  const parsed = Number(cpSanitizeNumeric(rawValue));
+  if (CP_LIVE_INPUT_MAP[fieldId][1] === 'primary' && Number.isFinite(parsed) && parsed >= 300) {
+    _cpState._merePredlagane = false;
+  }
+  cpFlushMeasureFieldsToState();
   cpRefreshPreviewOnly();
 }
 
@@ -2485,9 +2575,36 @@ function cpRefreshPreviewOnly() {
   if (dimNote) {
     const L = +st.lengthMm || 0;
     const W = +st.widthOrHeightMm || 0;
-    dimNote.textContent = (L >= 300 && W >= 300)
-      ? `Meri se v živo: ${(L / 1000).toFixed(2).replace('.', ',')} m × ${(W / 1000).toFixed(2).replace('.', ',')} m`
-      : 'Vnesite mere za takojšen prikaz geometrije.';
+    dimNote.textContent = ok
+      ? `Meri se v živo: ${(totalL / 1000).toFixed(2).replace('.', ',')} m × ${(W / 1000).toFixed(2).replace('.', ',')} m`
+      : (L >= 300 && W >= 300
+        ? `Meri se v živo: ${(L / 1000).toFixed(2).replace('.', ',')} m × ${(W / 1000).toFixed(2).replace('.', ',')} m`
+        : 'Vnesite mere za takojšen prikaz geometrije.');
+  }
+  const deskbar = document.querySelector('#customer-portal .cp-deskbar');
+  if (deskbar) {
+    const est = estimateCustomerPreview(st);
+    const areaText = ok ? `${cpPovrsinaM2(st).toFixed(1).replace('.', ',')} m²` : 'Mere še niso vnesene';
+    const dimsText = ok ? `${(totalL / 1000).toFixed(2).replace('.', ',')} m × ${(+st.widthOrHeightMm / 1000).toFixed(2).replace('.', ',')} m` : '—';
+    const boardsText = ok ? `${est.boards} kos` : '—';
+    const bEl = deskbar.querySelector('.cp-deskbar-meta > b');
+    if (bEl) bEl.textContent = areaText;
+    const flagEl = deskbar.querySelector('.cp-deskbar-flag');
+    if (ok && flagEl) flagEl.remove();
+    const dEl = deskbar.querySelector('[data-cp-deskbar-dims]');
+    if (dEl) dEl.textContent = dimsText;
+    const cEl = deskbar.querySelector('[data-cp-deskbar-boards]');
+    if (cEl) cEl.textContent = boardsText;
+  }
+  const d3Count = document.getElementById('cp-3d-count');
+  if (d3Count && !ok) {
+    d3Count.textContent = 'Orientacijski 3D prikaz — vnesite mere za izračun količin.';
+  }
+  const d3Cfg = document.querySelector('[data-cp-3d-config]');
+  if (d3Cfg) {
+    const catInfo = findCategoryByIdOrSlug(st.category) || CP_CATEGORIES[0];
+    const colInfo = WOODCORE_COLORS.find((c) => c.id === st.wpcColor) || WOODCORE_COLORS[0];
+    d3Cfg.textContent = `Konfiguracija: ${catInfo.label} · ${ok ? `${(totalL / 1000).toFixed(2).replace('.', ',')} m × ${(+st.widthOrHeightMm / 1000).toFixed(2).replace('.', ',')} m` : 'mere še niso vnesene'} · ${colInfo.name} · ${cpTerrainLabel(st.terrain)}`;
   }
 }
 
@@ -5515,7 +5632,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
               <button type="button" class="btn small" id="cp-3d-to-2d">← Nazaj na 2D</button>
               <span style="font-size:12px;color:#cbd5e1" id="cp-3d-count">Orientacijski 3D prikaz konfiguracije (ne nadomesti tehničnega načrta).</span>
             </div>
-            <div style="font-size:12px;color:#cbd5e1">Konfiguracija: ${esc(previewCat.label)} · ${previewDimsOk ? `${(previewTotalL/1000).toFixed(2).replace('.',',')} m × ${(+previewSt.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'mere še niso vnesene'} · ${esc(previewCol.name)} · ${esc(cpTerrainLabel(previewSt.terrain))}</div>
+            <div style="font-size:12px;color:#cbd5e1" data-cp-3d-config>Konfiguracija: ${esc(previewCat.label)} · ${previewDimsOk ? `${(previewTotalL/1000).toFixed(2).replace('.',',')} m × ${(+previewSt.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'mere še niso vnesene'} · ${esc(previewCol.name)} · ${esc(cpTerrainLabel(previewSt.terrain))}</div>
           </div>` : `<div class="cp-preview-svg" data-cp-view="${esc(_cpState.previewMode || 'tloris')}">${cpRenderView(previewSt, profileById(previewSt.profileId) || {}, _cpState.previewMode === '3d' ? 'tloris' : _cpState.previewMode)}</div>`}
         <div class="cp-live-dims-note" id="cp-live-dims" aria-live="polite">${previewDimsOk ? `Meri se v živo: ${(previewTotalL/1000).toFixed(2).replace('.', ',')} m × ${(+previewSt.widthOrHeightMm/1000).toFixed(2).replace('.', ',')} m` : 'Vnesite mere za takojšen prikaz geometrije.'}</div>
         <div class="cp-kpis" id="cp-kpis">
@@ -5609,9 +5726,9 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <span class="cp-deskbar-sep" aria-hidden="true">·</span>
         <span>${esc(previewCat.label)}</span>
         <span class="cp-deskbar-sep" aria-hidden="true">·</span>
-        <span>${previewDimsOk ? `${(previewTotalL/1000).toFixed(2).replace('.',',')} m × ${(+previewSt.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : '—'}</span>
+        <span data-cp-deskbar-dims>${previewDimsOk ? `${(previewTotalL/1000).toFixed(2).replace('.',',')} m × ${(+previewSt.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : '—'}</span>
         <span class="cp-deskbar-sep" aria-hidden="true">·</span>
-        <span>${previewDimsOk ? `${previewEst.boards} kos` : '—'}</span>
+        <span data-cp-deskbar-boards>${previewDimsOk ? `${previewEst.boards} kos` : '—'}</span>
         <span class="cp-deskbar-sep" aria-hidden="true">·</span>
         <span>${esc(previewCol.name)}</span>
       </div>
@@ -5927,8 +6044,11 @@ async function renderCp3D() {
       }
       const dSum = gen.summary || {};
       const dNote = document.getElementById('cp-3d-count');
+      const dDimsOk = cpDimsComplete(st) && !(activeC !== 'second' && _cpState._merePredlagane);
       if (dNote) {
-        dNote.textContent = `${dSum.boardPieces || 0} kos desk · ${dSum.joistPieces || 0} letev · ${dSum.pedestalQty || 0} podnozij · ${dSum.joints || 0} stikov`;
+        dNote.textContent = dDimsOk
+          ? `${dSum.boardPieces || 0} kos desk · ${dSum.joistPieces || 0} letev · ${dSum.pedestalQty || 0} podnozij · ${dSum.joints || 0} stikov`
+          : 'Orientacijski 3D prikaz — vnesite mere za izračun količin.';
       }
       return;
     }
@@ -5998,8 +6118,11 @@ async function renderCp3D() {
       _cp3dBindControls(fDraw, { az: Number.isFinite(_cp3dCam.az) ? _cp3dCam.az : 30, el: Number.isFinite(_cp3dCam.el) ? _cp3dCam.el : 12, distMul: Number.isFinite(_cp3dCam.distMul) ? _cp3dCam.distMul : 1 });
       const fS = fGen.summary || {};
       const fNote = document.getElementById('cp-3d-count');
+      const fDimsOk = cpDimsComplete(st) && !(activeC !== 'second' && _cpState._merePredlagane);
       if (fNote) {
-        fNote.textContent = `${fS.boardPieces || 0} kos obloge · ${fS.battenPieces || 0} nosilnih letev · ${fS.counterPieces || 0} distancnikov · ${fS.anchorQty || 0} sider`;
+        fNote.textContent = fDimsOk
+          ? `${fS.boardPieces || 0} kos obloge · ${fS.battenPieces || 0} nosilnih letev · ${fS.counterPieces || 0} distancnikov · ${fS.anchorQty || 0} sider`
+          : 'Orientacijski 3D prikaz — vnesite mere za izračun količin.';
       }
       return;
     }
@@ -6748,10 +6871,10 @@ function renderCustomerPortal() {
     if (next.classList?.contains('cp-measure')) cpValidateMeasure(next, true);
     next.focus({ preventScroll: true });
   };
-  el('cp-len')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.lengthMm = parseDimInput(e.target.value); _cpState._merePredlagane = false; saveCustomerDraft(); rerenderKeepFocus('cp-len'); });
+  el('cp-len')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.lengthMm = parseDimInput(e.target.value); _cpState._merePredlagane = false; _cpDeckGenZadnji = { kljuc: '', gen: null }; saveCustomerDraft(); rerenderKeepFocus('cp-len'); });
   el('cp-side-b')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.sideBMm = parseDimInput(e.target.value); _cpState._merePredlagane = false; _cpDeckGenZadnji = { kljuc: '', gen: null }; saveCustomerDraft(); rerenderKeepFocus('cp-side-b'); });
   el('cp-side-c')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.sideCMm = parseDimInput(e.target.value); _cpState._merePredlagane = false; _cpDeckGenZadnji = { kljuc: '', gen: null }; saveCustomerDraft(); rerenderKeepFocus('cp-side-c'); });
-  el('cp-dim2')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.widthOrHeightMm = parseDimInput(e.target.value); _cpState._merePredlagane = false; saveCustomerDraft(); rerenderKeepFocus('cp-dim2'); });
+  el('cp-dim2')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.widthOrHeightMm = parseDimInput(e.target.value); _cpState._merePredlagane = false; _cpDeckGenZadnji = { kljuc: '', gen: null }; saveCustomerDraft(); rerenderKeepFocus('cp-dim2'); });
   el('cp-second-len')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.secondLengthMm = parseDimInput(e.target.value); saveCustomerDraft(); rerenderKeepFocus('cp-second-len'); });
   el('cp-second-side-b')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.secondSideBMm = parseDimInput(e.target.value); saveCustomerDraft(); rerenderKeepFocus('cp-second-side-b'); });
   el('cp-second-side-c')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.secondSideCMm = parseDimInput(e.target.value); saveCustomerDraft(); rerenderKeepFocus('cp-second-side-c'); });
@@ -8015,6 +8138,7 @@ async function syncServerAccessSession({ oauthOk = '', oauthErr = '', oauthEmail
       if (explicitMonter) {
         _serverStaffSession = null;
         dismissWelcomeOverlay();
+        closePortalAuthModal();
         await enterInstallerPortal({
           name: srvSess.name || 'Monter',
           email: srvSess.email || '',
@@ -8036,7 +8160,8 @@ async function syncServerAccessSession({ oauthOk = '', oauthErr = '', oauthEmail
         || /[?&]open=pisarna\b/i.test((typeof location !== 'undefined' && location.search) || '');
       if (explicitStudio) {
         _serverStaffSession = null;
-        enterOfficePortal({
+        closePortalAuthModal();
+        await enterOfficePortal({
           name: srvSess.name || 'Pisarna Kranj',
           email: srvSess.email || '',
           sub: srvSess.sub || '',
@@ -8086,6 +8211,27 @@ export async function initPortals() {
   });
 
   if (typeof window !== 'undefined') {
+    document.addEventListener('click', (ev) => {
+      if (!ev?.isTrusted) return;
+      if (getPortalSession()?.portal !== 'monter' && state.user?.role !== 'monter') return;
+      const tabBtn = ev.target?.closest?.('.tab-btn');
+      if (tabBtn) {
+        const t = tabBtn.dataset.tab || 'out';
+        const bs = t === 'build' ? (tabBtn.dataset.sub || document.querySelector('.bsub.active')?.dataset?.b || 'fence') : '';
+        const os = t === 'out' ? (document.querySelector('.osub.active')?.dataset?.o || 'ws') : '';
+        syncMonterUrlAndTitle(monterSlugFromControls(t, os, bs));
+        return;
+      }
+      const bBtn = ev.target?.closest?.('.bsub');
+      if (bBtn) {
+        syncMonterUrlAndTitle(monterSlugFromControls('build', '', bBtn.dataset.b || 'fence'));
+        return;
+      }
+      const oBtn = ev.target?.closest?.('.osub');
+      if (oBtn) {
+        syncMonterUrlAndTitle(monterSlugFromControls('out', oBtn.dataset.o || 'ws', ''));
+      }
+    });
     window.addEventListener('popstate', () => {
       if (hasStaffPortalSession()) return;
       syncPublicSeo(location.pathname || '/');
@@ -8174,6 +8320,17 @@ export async function initPortals() {
     }
     if (roleIntent === 'monter' || roleIntent === 'pisarna') {
       dismissWelcomeOverlay();
+      const curSess = getPortalSession();
+      if (curSess?.portal === roleIntent) {
+        closePortalAuthModal();
+        if (roleIntent === 'monter') {
+          await enterInstallerPortal({ name: curSess.name || 'Monter', email: curSess.email || '', sub: curSess.sub || '', provider: curSess.provider || 'pin', token: curSess.token || '' });
+        } else {
+          await enterOfficePortal({ name: curSess.name || 'Pisarna Kranj', email: curSess.email || '', sub: curSess.sub || '', provider: curSess.provider || 'password', token: curSess.token || '' });
+        }
+        syncServerAccessSession({ oauthOk, oauthErr, oauthEmail });
+        return;
+      }
       if (!hasStaffPortalSession()) openStaffAuthBackdrop();
       const targetTab = roleIntent;
       openPortalAuthModal(targetTab);
