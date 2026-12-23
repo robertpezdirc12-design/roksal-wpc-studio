@@ -3,6 +3,7 @@
 // (ponudba, nabava, skladišče, delavnica, montaža). Roksal ostaja glavni sistem;
 // projektantski modul se odpre znotraj njega in vanj vrača potrjene rezultate.
 import { round } from './geometry.js';
+import { runOfficeInquiryAi, runOfficeOfferAi } from './airoles.js';
 import { state, profileById, commit, bus, importJSON } from './state.js';
 import { initSectionTools, renderSectionCheck } from './prerez.js';
 import { computeBOM, computeCut, estimateGenPrice, bomRowPrice } from './output.js';
@@ -406,6 +407,11 @@ function renderPisarnaInner(host) {
       </div>
       ${qf.signature.sigData ? `<img src="${esc(qf.signature.sigData)}" alt="Podpis naročnika" class="office-sig-img">` : ''}
     </div>` : `<div class="muted" style="font-size:12px;margin-top:6px">Ara ob potrditvi (${arabaCfg.pct} %): <b>${String(arabaEur).replace('.', ',')} € z DDV</b> · Pošljite povezavo stranki za ogled po plasteh, e-podpis in UPN QR / Stripe plačilo.</div>`}
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button type="button" class="btn small" id="btn-office-offer-ai" title="Pripravi osnutek spremnega dopisa in razlago cene iz dejanskih postavk (nič se ne pošlje samodejno)">✦ AI spremni dopis &amp; razlaga cene</button>
+      <span class="muted" style="font-size:11.5px">Osnutek — nič se ne pošlje samodejno.</span>
+    </div>
+    <div id="office-offer-ai-box" style="margin-top:8px"></div>
   </div>
 
   <div class="grid-2" style="margin-bottom:12px">
@@ -773,6 +779,39 @@ function renderPisarnaInner(host) {
   el('ord-workshop')?.addEventListener('change', (ev) => { state.order.workshop = ev.target.value; commit(); });
   el('ord-assembly')?.addEventListener('change', (ev) => { state.order.assembly = ev.target.value; commit(); });
 
+  el('btn-office-offer-ai')?.addEventListener('click', async () => {
+    const box = el('office-offer-ai-box');
+    if (!box) return;
+    box.innerHTML = '<div class="empty-box">Pripravljam spremni dopis in razlago cene (največ 5 s) …</div>';
+    const off = computeOffer();
+    const res = await runOfficeOfferAi(
+      { ...off, arabaPct: Number(el('ord-araba-pct')?.value || 30) },
+      state.order || {},
+      state.project || {}
+    );
+    box.innerHTML = `
+      <div class="office-portal-card" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc">
+        ${res.aiError ? `<div class="warn-box" style="margin-bottom:6px;font-size:12px">⚠ AI ni dosegljiv (${esc(res.aiError)}) — pripravljen je lokalni osnutek iz izračunane ponudbe.</div>` : ''}
+        <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
+          <b>✦ Osnutek spremnega dopisa (ni poslano)</b>
+          <span class="muted" style="font-size:11.5px">Vir: <b>${esc(res.source)}</b></span>
+        </div>
+        <textarea id="office-offer-cover-text" rows="5" style="width:100%">${esc(res.coverText)}</textarea>
+        <div style="margin-top:6px;font-size:12.5px"><b>Razlaga cene:</b> ${esc(res.priceExplanation)}</div>
+        ${(res.warnings || []).length ? `<div class="muted" style="margin-top:4px;font-size:12px">⚠ ${res.warnings.map(esc).join(' · ')}</div>` : ''}
+        <div class="row" style="margin-top:8px;gap:8px;align-items:center">
+          <button type="button" class="btn small" id="office-offer-copy">Kopiraj dopis</button>
+          <span class="muted" style="font-size:11.5px">Pred pošiljanjem vedno preverite vsebino — nič se ne pošlje samodejno.</span>
+        </div>
+      </div>`;
+    el('office-offer-copy')?.addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(el('office-offer-cover-text')?.value || '');
+      } catch (e) { /* ročno kopiranje */ }
+      toast('Osnutek spremnega dopisa kopiran (ni poslan).');
+    });
+  });
+
   el('ord-issue-wo')?.addEventListener('click', async () => {
     saveOrder();
     const installer = el('ord-wo-installer')?.value || ROKSAL_INSTALLERS[0];
@@ -995,7 +1034,9 @@ function paintOfficePortalDom(inquiries, workorders) {
               ${['novo', 'v obdelavi', 'ponudba pripravljena', 'v izvedbi', 'zaključeno'].map((st) => `<option value="${st}" ${(selectedInquiry.status || 'novo') === st ? 'selected' : ''}>${st}</option>`).join('')}
             </select>
           </label>
+          <button type="button" class="btn small" data-ai-inq="${esc(selectedInquiry.id)}" title="AI povzame povpraševanje, izlušči mere in pripravi osnutek odgovora (nič se ne pošlje samodejno)">✦ AI povzetek, mere &amp; osnutek</button>
         </div>
+        <div id="office-inq-ai-box" style="margin-top:8px"></div>
       ` : '<p class="muted">Izberi povpraševanje za podrobnosti.</p>';
       const inqErrBanner = _portalInqErr
         ? `<div class="warn-box" role="alert" style="margin-bottom:8px"><b>Napaka pri osveževanju povpraševanj:</b> ${esc(_portalInqErr)} <button type="button" class="btn small" data-retry-portal="inq" style="margin-left:6px">Poskusi znova</button></div>`
@@ -1051,6 +1092,45 @@ function paintOfficePortalDom(inquiries, workorders) {
           }
           paintOfficePortalDom(inquiries, workorders);
           if (!ok) { const s2 = inqHost.querySelector('[data-inq-status]'); if (s2) s2.value = previous; }
+        });
+      });
+      inqHost.querySelectorAll('[data-ai-inq]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const hit = inquiries.find((x) => x.id === b.dataset.aiInq);
+          const box = inqHost.querySelector('#office-inq-ai-box');
+          if (!hit || !box) return;
+          box.innerHTML = '<div class="empty-box">Analiziram povpraševanje in luščim mere (največ 5 s) …</div>';
+          const res = await runOfficeInquiryAi(hit, '');
+          const ex = res.extracted || {};
+          box.innerHTML = `
+            <div class="office-portal-card" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc">
+              ${res.aiError ? `<div class="warn-box" style="margin-bottom:6px;font-size:12px">⚠ AI ni dosegljiv (${esc(res.aiError)}) — prikazan je lokalni povzetek in osnutek.</div>` : ''}
+              <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px">
+                <b>✦ Povzetek &amp; izluščene mere</b>
+                <span class="muted" style="font-size:11.5px">Vir: <b>${esc(res.source)}</b></span>
+              </div>
+              <div style="font-size:12.5px;margin-bottom:6px">${esc(res.summary)}</div>
+              <div class="row" style="gap:8px;flex-wrap:wrap;font-size:12px;margin-bottom:6px">
+                <span>Kategorija: <b>${esc(ex.category || '—')}</b></span>
+                <span>Dolžina: <b>${ex.lengthMm ? `${ex.lengthMm} mm` : '—'}</b></span>
+                <span>Širina / višina: <b>${ex.widthOrHeightMm ? `${ex.widthOrHeightMm} mm` : '—'}</b></span>
+                ${ex.gateWidthMm ? `<span>Vrata: <b>${ex.gateWidthMm} mm</b></span>` : ''}
+              </div>
+              ${(res.missingInfo || []).length ? `<div class="muted" style="font-size:11.5px;margin-bottom:6px">Manjka še: ${res.missingInfo.map(esc).join(', ')}</div>` : ''}
+              <label style="display:block;font-size:12px"><b>Osnutek odgovora stranki (NI poslano samodejno)</b>
+                <textarea id="office-inq-draft-reply" rows="5" style="width:100%;margin-top:4px">${esc(res.draftReply)}</textarea>
+              </label>
+              <div class="row" style="margin-top:6px;gap:8px;align-items:center">
+                <button type="button" class="btn small" id="office-inq-copy-draft">Kopiraj osnutek</button>
+                <span class="muted" style="font-size:11.5px">Nič se ne pošlje samodejno — pred pošiljanjem preverite.</span>
+              </div>
+            </div>`;
+          inqHost.querySelector('#office-inq-copy-draft')?.addEventListener('click', async () => {
+            try {
+              if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(inqHost.querySelector('#office-inq-draft-reply')?.value || '');
+            } catch (e) { /* ročno kopiranje */ }
+            toast('Osnutek odgovora kopiran (ni poslan).');
+          });
         });
       });
       inqHost.querySelectorAll('[data-load-inq]').forEach((b) => {

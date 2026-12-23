@@ -20,6 +20,7 @@ import { stairsGeometry } from './stairs.js';
 import { facadeGeometry } from './facade.js';
 import { estimateGenPrice } from './output.js';
 import { profileById, undo } from './state.js';
+import { askMonterAi, stripPricesForInstaller } from './airoles.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -1305,9 +1306,44 @@ async function sendImage(dataUrl) {
   renderFoot();
 }
 
+function isMonterMode() {
+  if (state.user && state.user.role === 'monter') return true;
+  try {
+    const raw = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('roksal-portal-session');
+    if (raw && JSON.parse(raw)?.portal === 'monter') return true;
+  } catch (e) { /* tiho */ }
+  return false;
+}
+
 async function send(text) {
   let res = null;
   let aiError = null;
+  // Vloga monter: strogo tehnična razlaga risbe in montaže BREZ cen in BREZ €!
+  if (isMonterMode()) {
+    const pending = {
+      title: 'Pripravljam razlago za monterja (brez cen, največ 5 s) …',
+      q: stripPricesForInstaller(text),
+      answer: '',
+      streaming: true,
+      evidence: ['Portal monterja: cene in zneski so strogo izključeni.'],
+    };
+    history.push(pending);
+    renderCards();
+    const mr = await askMonterAi(text, state);
+    history = history.filter(h => h !== pending);
+    res = {
+      title: stripPricesForInstaller(mr.title),
+      answer: esc(stripPricesForInstaller(mr.answer)).replace(/\n/g, '<br>'),
+      source: mr.source,
+      aiError: mr.aiError || null,
+      q: stripPricesForInstaller(text),
+      evidence: ['Strogo brez cen / brez € (vloga monter)', 'Mere vedno preverite na terenu; nosilnost potrdi pooblaščeni statik.'],
+    };
+    history.push(res);
+    renderCards();
+    renderFoot();
+    return;
+  }
   if (cloudEnabled() && typeof fetch === 'function') {
     const pending = {
       title: 'Razmišljam (AI, največ 5 s) …',

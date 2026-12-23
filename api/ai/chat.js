@@ -229,6 +229,11 @@ const REVIEW_PROMPT = `Ti si izkušen projektant WPC konstrukcij s 20 leti praks
 const EXPLAIN_PROMPT = `Ti si učitelj gradbeništva. Uporabniku jasno in jedrnato pojasni problem, ki ga je zaznala samodejna kontrola kakovosti pri WPC konstrukciji, zakaj je pomemben in kako ga odpraviti (2-3 konkretni ukrepi). Odgovarjaj v slovenščini, največ 120 besed, brez seznama. Omeni, da geometrijo preverja program, nosilnost pa potrdi statik.`;
 const CUSTOMER_PROMPT = `Ti si svetovalec pri podjetju Roksal, ki pripravi WPC konstrukcije. Na podlagi priloženih podatkov projekta napiši kratko profesionalno sporočilo stranki v slovenščini (4-6 stavkov): kaj bomo izdelali, zakaj je rešitev dobra, okvirno vrednost materiala in naslednji korak (potrditev meritev/ogled). Prijazen, jasen jezik, brez tehničnih kratic. Ne obljubljaj rokov ali cene, ki jih ni v podatkih. Na koncu dodaj, da končno ponudbo in statično potrditev pripravimo po potrditvi meritev.`;
 
+const CUSTOMER_CHAT_PROMPT = `Ti si prijazen svetovalec podjetja Roksal (WoodCore® WPC konstrukcije: terase, ograje, fasade, stopnice) na slovenski spletni strani in v konfiguratorju. Odgovarjaj jedrnato in jasno v slovenščini (3–6 stavkov). Pomagaj glede mer, števila desk/stebrov (vedno uporabi številke iz priloženega konteksta konfiguratorja, če obstajajo), lastnosti materiala WoodCore® (brez barvanja/oljenja, ALU jedro, 15 let pisne garancije ob pravilni montaži) in vzdrževanja (čiščenje z vodo in blagim detergentom, brez agresivnih topil). STROGO PRAVILO: NIKOLI si ne izmišljaj cen ali zneskov v €; če cene ni v priloženih podatkih, jasno povej, da je cena odvisna od profila, podkonstrukcije, montaže in terena ter stranko usmeri na brezplačno povpraševanje v konfiguratorju ali na telefon (terase 064 123 020, ograje 064 123 030, fasade 064 120 969, info@roksal.com). Omeni, da dokončne količine in nosilnost potrdi Roksal oz. statik po ogledu.`;
+const OFFICE_INQUIRY_PROMPT = `Ti si strokovni asistent v Pisarni podjetja Roksal. Iz besedila povpraševanja stranke pripravi kratek povzetek, izlušči samo jasno zapisane mere (NE ugibaj manjkajočih!) in sestavi vljuden osnutek odgovora v slovenščini (nič se ne pošlje samodejno). Vrni SAMO veljaven JSON: {"summary": "1–2 stavka povzetka", "extracted": {"category": "deck|fence|facade|stairs|null", "lengthMm": null, "widthOrHeightMm": null, "gateWidthMm": null, "notes": []}, "draftReply": "vljuden osnutek odgovora stranki brez izmišljenih cen in rokov", "missingInfo": ["kaj še manjka, npr. kraj, podlaga, barva"]}.`;
+const OFFICE_OFFER_PROMPT = `Ti si strokovni svetovalec v Pisarni podjetja Roksal. Na podlagi priloženih dejanskih podatkov ponudbe (material, DDV, zneski, ara, konstrukcije) pripravi spremni dopis stranki in razumljivo razlago cene v slovenščini. STROGO: uporabi izključno priložene številke; NIKOLI si ne izmišljaj novih cen, popustov ali rokov. Vrni SAMO veljaven JSON: {"coverText": "4–6 stavkov spremnega dopisa za stranko", "priceExplanation": "kratka jasna razlaga strukture cene (material, delo če je navedeno, DDV, ara)", "warnings": ["opomba, če kakšen podatek manjka"]}.`;
+const INSTALLER_HELP_PROMPT = `Ti si tehnični mojster za montažo WPC konstrukcij (WoodCore®) v portalu za monterja. V preprosti, razumljivi slovenščini razloži tehnično risbo in zaporedje korakov montaže ter jasno opozori na morebitne nesmiselne ali tvegane mere iz priloženih podatkov (npr. prevelik razmik stebrov/letev, premajhna dilatacija ob steni, premajhno prezračevanje, ekstremna višina/dolžina, višina stopnic zunaj 150–200 mm). STROGO VARNOSTNO PRAVILO: NIKOLI ne omenjaj cen, zneskov, evrov, znaka €, EUR, DDV, are, popustov ali vrednosti ponudbe — niti če monter izrecno vpraša po ceni! Če vpraša po ceni, napiši samo, da cene ureja Pisarna. Vedno dodaj, da mere preveriš na terenu in nosilnost potrdi statik.`;
+
 const PROMPTS = {
   intent: SYSTEM_PROMPT,
   vision: VISION_PROMPT,
@@ -236,7 +241,36 @@ const PROMPTS = {
   review: REVIEW_PROMPT,
   explain: EXPLAIN_PROMPT,
   customer: CUSTOMER_PROMPT,
+  customer_chat: CUSTOMER_CHAT_PROMPT,
+  office_inquiry: OFFICE_INQUIRY_PROMPT,
+  office_offer: OFFICE_OFFER_PROMPT,
+  installer_help: INSTALLER_HELP_PROMPT,
 };
+
+// Stroga odstranitev cen in valutnih zneskov za portal monterja (tudi pri AI odgovorih).
+function stripInstallerPrices(text) {
+  if (typeof text !== 'string') return text;
+  let s = text
+    .replace(/\b\d[\d.\s]*(?:,\d{1,2})?\s*(?:€|EUR\b|eur\b|evr\w*)(?:\/m[²2]|\/tm|\/kos)?/gi, '[skrito]')
+    .replace(/€/g, '')
+    .replace(/\bEUR\b/gi, '')
+    .replace(/\b(okvirna\s+)?(cena|vrednost|znesek|ara|ddv|popust|marža|rabat)\s*[:=]\s*[^\n.;]*/gi, '$1$2: [ureja Pisarna]')
+    .replace(/\[skrito\](\s*\[skrito\])+/g, '[skrito]')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+  return s;
+}
+
+function sanitizeInstallerPayload(obj) {
+  if (typeof obj === 'string') return stripInstallerPrices(obj);
+  if (Array.isArray(obj)) return obj.map(sanitizeInstallerPayload);
+  if (obj && typeof obj === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) out[k] = sanitizeInstallerPayload(v);
+    return out;
+  }
+  return obj;
+}
 
 const HTTP_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) RoksalWPCStudio/1.0',
@@ -244,7 +278,7 @@ const HTTP_HEADERS = {
 };
 
 // pretakanje odgovorov (SSE) – le prečiščene vsebinske delte (+ meta z dejanskim ponudnikom/modelom)
-async function streamUpstream(upstream, res, meta = null) {
+async function streamUpstream(upstream, res, meta = null, strictNoPrice = false) {
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.flushHeaders && res.flushHeaders();
@@ -271,7 +305,8 @@ async function streamUpstream(upstream, res, meta = null) {
           const delta = ((j.choices && j.choices[0] && j.choices[0].delta) || {});
           const content = delta.content || '';
           if (content) {
-            const safe = sanitizeText(content);
+            let safe = sanitizeText(content);
+            if (strictNoPrice) safe = stripInstallerPrices(safe);
             if (safe) res.write('data: ' + JSON.stringify({ delta: { content: safe } }) + '\n\n');
           }
         } catch (e) { /* delni okvir */ }
@@ -381,6 +416,7 @@ module.exports = async function handler(req, res) {
   }
 
   const promptId = String(body.prompt_id || 'intent');
+  const strictNoPrice = promptId === 'installer_help' || String(body.role || '').toLowerCase() === 'monter';
   const maxBody = isVisionPrompt(promptId) ? MAX_VISION_BODY_CHARS : MAX_BODY_CHARS;
   if (rawBody.length > maxBody) return res.status(413).json({ error: 'telo zahteve preveliko' });
 
@@ -414,7 +450,10 @@ module.exports = async function handler(req, res) {
       const role = m.role === 'assistant' ? 'assistant' : 'user';
       const norm = normalizeMessageContent(m.content, promptId);
       if (norm.error) return res.status(400).json({ error: norm.error });
-      cleanMessages.push({ role, content: norm.content });
+      cleanMessages.push({
+        role,
+        content: strictNoPrice && typeof norm.content === 'string' ? stripInstallerPrices(norm.content) : norm.content,
+      });
     }
   }
 
@@ -473,7 +512,7 @@ module.exports = async function handler(req, res) {
       const upstream = await callUpstreamOnce(provider, p, payload, perStep);
       if (wantStream && upstream.ok && upstream.body) {
         _providerCooldown.delete(provider);
-        await streamUpstream(upstream, res, { provider, model });
+        await streamUpstream(upstream, res, { provider, model }, strictNoPrice);
         return;
       }
       const data = await upstream.json().catch(() => ({}));
@@ -492,7 +531,8 @@ module.exports = async function handler(req, res) {
         continue;
       }
       _providerCooldown.delete(provider);
-      const out = sanitizePayload(data);
+      let out = sanitizePayload(data);
+      if (strictNoPrice) out = sanitizeInstallerPayload(out);
       out._provider = provider;
       out._model = model;
       return res.status(200).json(out);
