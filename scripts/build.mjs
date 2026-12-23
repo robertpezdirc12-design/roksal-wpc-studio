@@ -58,6 +58,20 @@ mkdirSync(p('public/js'), { recursive: true });
 cpSync(p('js/app.bundle.js'), p('public/js/app.bundle.js'));
 cpSync(p('js/chunks'), p('public/js/chunks'), { recursive: true });
 
+// PDF.js (Apache-2.0): kopira se ločeno od app.bundle.js in sw.js SHELL,
+// da se naloži izključno na zahtevo ob odpiranju PDF-načrta.
+const pdfjsSrc = p('node_modules/pdfjs-dist');
+if (existsSync(p('node_modules/pdfjs-dist/build/pdf.min.mjs'))) {
+  const pdfjsDst = p('public/js/pdfjs');
+  mkdirSync(pdfjsDst, { recursive: true });
+  cpSync(join(pdfjsSrc, 'build/pdf.min.mjs'), join(pdfjsDst, 'pdf.min.mjs'));
+  cpSync(join(pdfjsSrc, 'build/pdf.worker.min.mjs'), join(pdfjsDst, 'pdf.worker.min.mjs'));
+  if (existsSync(join(pdfjsSrc, 'LICENSE'))) cpSync(join(pdfjsSrc, 'LICENSE'), join(pdfjsDst, 'LICENSE'));
+  if (existsSync(join(pdfjsSrc, 'standard_fonts'))) {
+    cpSync(join(pdfjsSrc, 'standard_fonts'), join(pdfjsDst, 'standard_fonts'), { recursive: true });
+  }
+}
+
 syncDir(p('css'), p('public/css'));
 
 mkdirSync(p('public/docs'), { recursive: true });

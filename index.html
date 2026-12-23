@@ -185,6 +185,7 @@
     <button type="button" class="msub" data-m="chain">Verižno merjenje</button>
     <button type="button" class="msub" data-m="coords">Koordinate točk</button>
     <button type="button" class="msub" data-m="laser">Laserski merilnik</button>
+    <button type="button" class="msub" data-m="pdf">PDF načrt</button>
     <button type="button" class="msub" data-m="photo">Meritve iz fotografije</button>
   </div>
 
@@ -210,7 +211,12 @@
               <select id="meas-source"></select>
             </label>
             <label class="grow">Zanesljivost
-              <select id="meas-conf"><option value="measured">merjeno</option><option value="estimated">ocenjeno</option></select>
+              <select id="meas-conf">
+                <option value="measured">merjeno (terensko)</option>
+                <option value="plan_read">prebrano iz načrta</option>
+                <option value="plan_calibrated">kalibrirano iz načrta</option>
+                <option value="estimated">ocenjeno</option>
+              </select>
             </label>
           </div>
           <label>Opomba <input type="text" id="meas-note" placeholder="npr. laserski merilnik Leica, 2. meritev"></label>
@@ -256,6 +262,9 @@
         <select id="meas-filter-conf" aria-label="Filter meritev po izvoru">
           <option value="all">vse</option>
           <option value="measured">samo merjene</option>
+          <option value="plan">samo iz načrta</option>
+          <option value="plan_read">prebrano iz načrta</option>
+          <option value="plan_calibrated">kalibrirano iz načrta</option>
           <option value="estimated">samo ocenjene</option>
         </select>
       </div>
@@ -264,7 +273,7 @@
         <thead><tr><th>#</th><th>Ime</th><th>Tip</th><th>Vrednost</th><th>Enota</th><th>Vir</th><th>Zanesljivost</th><th>Opomba</th><th></th></tr></thead>
         <tbody id="meas-tbody"></tbody>
       </table>
-      <p class="hint">Oznaka <span class="badge warn">ocenjeno</span> pomeni, da mera NI bila neposredno izmerjena (npr. iz fotografije). <b>Fotografija ni podlaga za natančen razrez</b> – takšne mere pred izvedbo preverite na objektu.</p>
+      <p class="hint">Oznake zanesljivosti: <span class="badge ok">✓ merjeno</span> je terensko potrjena mera za razrez; <span class="badge plan">📄 iz načrta</span> / <span class="badge plan">📐 kalibr. načrt</span> sta iz PDF-načrta; <span class="badge warn">≈ ocenjeno</span> je ocena (npr. fotografija). <b>Vse ne-terenske mere so privzeto izključene iz razreza</b> – pred izdelavo jih preverite na objektu in potrdite.</p>
     </div>
   </div>
 
@@ -357,6 +366,98 @@
       <div class="panel">
         <h3>Zadnja branja <button type="button" class="help-q" data-help-id="measure-basics" aria-label="Pomoč: laserski merilnik" title="Pomoč">?</button></h3>
         <div id="laser-history"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PDF načrt (lokalna obdelava brez AI) -->
+  <div class="msub-page" data-m="pdf">
+    <div class="warn-box">
+      <b>PDF načrt (100&nbsp;% lokalno v brskalniku):</b> datoteka se ne pošilja na strežnik.
+      Prebrane mere imajo oznako <span class="badge plan">📄 prebrano iz načrta</span>, kalibrirane pa <span class="badge plan">📐 kalibrirano iz načrta</span>.
+      Nobena mera iz načrta <b>ne gre samodejno v razrez</b>, dokler je ne potrdite na terenu.
+    </div>
+    <div class="bp-wrap">
+      <div class="bp-main">
+        <div class="bp-toolbar" role="toolbar" aria-label="Orodja za pregled PDF-načrta">
+          <label class="btn small file-btn">Naloži PDF načrt<input type="file" id="bp-file" accept=".pdf,application/pdf" hidden></label>
+          <button type="button" id="bp-reopen" class="btn small" hidden>Ponovno odpri</button>
+          <span class="bp-sep" aria-hidden="true"></span>
+          <button type="button" id="bp-prev" class="btn small" aria-label="Prejšnja stran" disabled>◀</button>
+          <span id="bp-page-info" class="bp-info">Stran 0 / 0</span>
+          <button type="button" id="bp-next" class="btn small" aria-label="Naslednja stran" disabled>▶</button>
+          <span class="bp-sep" aria-hidden="true"></span>
+          <button type="button" id="bp-zoom-out" class="btn small" aria-label="Pomanjšaj">−</button>
+          <span id="bp-zoom-info" class="bp-info">100 %</span>
+          <button type="button" id="bp-zoom-in" class="btn small" aria-label="Povečaj">+</button>
+          <button type="button" id="bp-fit" class="btn small">Prilagodi</button>
+          <span class="bp-sep" aria-hidden="true"></span>
+          <label class="bp-toggle"><input type="checkbox" id="bp-show-overlay" checked> Oznake mer</label>
+          <div class="bp-modes" role="group" aria-label="Način dela na načrtu">
+            <button type="button" class="btn small bp-mode active" data-bp-mode="inspect">Izbor / premik</button>
+            <button type="button" class="btn small bp-mode" data-bp-mode="calib">Kalibriraj 2 točki</button>
+            <button type="button" class="btn small bp-mode" data-bp-mode="measure">Meri razdaljo</button>
+          </div>
+          <button type="button" id="bp-send-photo" class="btn small" title="Pošlji trenutno stran v 4-točkovno perspektivno kalibracijo" disabled>↗ Foto-kalibracija</button>
+        </div>
+        <div class="bp-stage" id="bp-stage">
+          <canvas id="bp-canvas" role="img" aria-label="Stran PDF-načrta"></canvas>
+          <canvas id="bp-overlay" aria-label="Oznake prebranih in kalibriranih mer na PDF-načrtu"></canvas>
+          <div id="bp-empty" class="bp-empty" role="status">
+            Spustite <b>PDF-načrt</b> sem ali kliknite <b>Naloži PDF načrt</b><br>
+            <small>Podprti so večstranski vektorski PDF-načrti (in skenirani PDF z ročno kalibracijo) do 50 MB.</small>
+          </div>
+          <div id="bp-status-badge" class="bp-badge" hidden></div>
+        </div>
+      </div>
+
+      <div class="panel bp-side">
+        <div id="bp-error" class="field-err" role="alert" aria-live="assertive" hidden></div>
+        <div id="bp-doc-meta" class="bp-meta muted">Noben PDF-načrt še ni naložen.</div>
+
+        <div class="bp-section">
+          <div class="row" style="align-items:center">
+            <label class="grow">Privzeta enota številk brez enote
+              <select id="bp-default-unit">
+                <option value="mm" selected>mm (milimetri)</option>
+                <option value="cm">cm (centimetri)</option>
+                <option value="m">m (metri)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <details class="bp-section" id="bp-calib-box">
+          <summary><b>2-točkovna kalibracija merila</b> <span id="bp-calib-badge" class="muted">(ni kalibrirano)</span></summary>
+          <div class="form" style="margin-top:8px">
+            <label>Znana razdalja med K1 in K2 (mm)
+              <input type="text" id="bp-calib-known" placeholder="npr. 4500">
+            </label>
+            <div id="bp-calib-info" class="hint">Kliknite »Kalibriraj 2 točki« in na načrtu označite dve točki znane razdalje.</div>
+            <div class="row">
+              <button type="button" id="bp-calib-clear" class="btn small">Počisti kalibracijo</button>
+              <button type="button" id="bp-save-calib" class="btn small" disabled>Shrani izmerjene razdalje</button>
+            </div>
+            <div id="bp-calib-list" class="bp-calib-list"></div>
+          </div>
+        </details>
+
+        <div class="bp-section">
+          <div class="row" style="align-items:center;gap:6px">
+            <h3 style="margin:0" class="grow">Prebrane mere <span id="bp-count" class="muted">(0)</span></h3>
+            <label class="bp-toggle"><input type="checkbox" id="bp-all-pages"> Vse strani</label>
+          </div>
+          <div class="row" style="margin:6px 0">
+            <input type="text" id="bp-search" class="grow" placeholder="Išči vrednost ali oznako …">
+            <button type="button" id="bp-select-all" class="btn small">Izberi vidne</button>
+            <button type="button" id="bp-select-none" class="btn small">Počisti</button>
+          </div>
+          <div id="bp-list" class="bp-list" role="list" aria-label="Seznam prebranih mer iz PDF-načrta"></div>
+          <div class="bp-import-bar">
+            <button type="button" id="bp-import-selected" class="btn primary" disabled>Prenesi izbrane v meritve</button>
+            <div id="bp-import-hint" class="hint">Izberite vrstice z načrta, po potrebi popravite naziv ali vrednost in jih prenesite v tabelo meritev.</div>
+          </div>
+        </div>
       </div>
     </div>
   </div>

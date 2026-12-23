@@ -14,6 +14,35 @@ let measurePts = [];    // slika (px)
 let H = null;           // homografija ali podobnost
 let mode = 'sim';       // 'sim' (2 točki) | 'hom' (4 točke)
 let phase = 'idle';     // 'calib' | 'measure'
+let activeImageMeta = null; // kadar je naložena stran iz PDF-načrta
+
+export function loadImageIntoPhoto(dataUrl, meta = null) {
+  return new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onerror = () => reject(new Error('Slike strani ni bilo mogoče dekodirati.'));
+    im.onload = () => {
+      img = im;
+      activeImageMeta = meta && typeof meta === 'object' ? { ...meta } : null;
+      const empty = document.getElementById('photo-empty');
+      if (empty) empty.hidden = true;
+      const warn = document.getElementById('photo-warn');
+      if (warn) {
+        warn.style.display = 'block';
+        warn.textContent = activeImageMeta?.source === 'pdf'
+          ? `Način: kalibracija PDF-načrta${activeImageMeta.page ? ` (str. ${activeImageMeta.page})` : ''} – ni terensko potrjeno`
+          : 'Način: ocenjene mere iz fotografije';
+      }
+      requestAnimationFrame(() => {
+        fitImage();
+        resetAll();
+        draw();
+        readout();
+        resolve(true);
+      });
+    };
+    im.src = String(dataUrl || '');
+  });
+}
 
 export function initPhoto() {
   canvas = document.getElementById('photo-canvas');
@@ -44,13 +73,17 @@ export function initPhoto() {
       im.onerror = () => setPhotoError('Slika je poškodovana ali je ni mogoče dekodirati.');
       im.onload = () => {
         img = im;
+        activeImageMeta = null;
         const empty = document.getElementById('photo-empty');
         if (empty) empty.hidden = true;
         requestAnimationFrame(() => {
           fitImage();
           resetAll();
           const warn = document.getElementById('photo-warn');
-          if (warn) warn.style.display = 'block';
+          if (warn) {
+            warn.style.display = 'block';
+            warn.textContent = 'Način: ocenjene mere iz fotografije';
+          }
           draw();
         });
       };
@@ -96,18 +129,21 @@ export function initPhoto() {
   });
   document.getElementById('photo-send')?.addEventListener('click', () => {
     if (!H || measurePts.length < 2) { toast('Kalibrirajte in izmerite točke'); return; }
+    const fromPdf = activeImageMeta?.source === 'pdf';
+    const src = fromPdf ? 'pdf' : 'photo';
+    const conf = fromPdf ? 'plan_calibrated' : 'estimated';
     const wpts = measurePts.map(toWorld);
-    addEntity({ type: 'poly', layer: 'l-foto', pts: wpts, closed: false, meta: { source: 'photo', confidence: 'estimated' } });
+    addEntity({ type: 'poly', layer: 'l-foto', pts: wpts, closed: false, meta: { source: src, confidence: conf, ...(fromPdf ? { page: activeImageMeta.page } : {}) } });
     for (let i = 0; i < wpts.length - 1; i++) {
       addEntity({
         type: 'text', layer: 'l-foto',
         pts: [{ x: (wpts[i].x + wpts[i + 1].x) / 2, y: (wpts[i].y + wpts[i + 1].y) / 2 + 120 }],
-        text: `≈ ${round(dist(wpts[i], wpts[i + 1]))} mm`, height: 110,
-        meta: { source: 'photo', confidence: 'estimated' },
+        text: `${fromPdf ? '' : '≈ '}${round(dist(wpts[i], wpts[i + 1]))} mm${fromPdf ? ' [načrt]' : ''}`, height: 110,
+        meta: { source: src, confidence: conf, ...(fromPdf ? { page: activeImageMeta.page } : {}) },
       });
     }
     commit();
-    toast('Ocenjene mere poslane v risbo (sloj: meritve iz fotografije)');
+    toast(fromPdf ? 'Kalibrirane mere iz PDF-načrta poslane v risbo (nepotrjeno)' : 'Ocenjene mere poslane v risbo (sloj: meritve iz fotografije)');
   });
 
   canvas.addEventListener('pointerdown', (ev) => {
@@ -195,15 +231,19 @@ function buildTransform() {
 // kalibracija se shrani tudi za fotovizualizacijo (postavitev konstrukcije v merilu)
 function saveCalibration(known) {
   try {
+    const fromPdf = activeImageMeta?.source === 'pdf';
     state.photoCalib = {
-      img: img ? img.src : null,
+      img: fromPdf ? null : (img ? img.src : null),
+      ...(fromPdf ? { blueprintRef: { docId: activeImageMeta.docId, filename: activeImageMeta.filename, page: activeImageMeta.page || 1 } } : {}),
       type: mode,
       pts: calibPts.map(p => ({ x: p.x, y: p.y })),
       known,
       date: new Date().toISOString(),
     };
     commit();
-    toast('Kalibracija shranjena – v Pogledu na fotografiji lahko postavite konstrukcijo v pravem merilu');
+    toast(fromPdf
+      ? 'Kalibracija PDF-strani shranjena – mere so označene kot kalibrirane iz načrta'
+      : 'Kalibracija shranjena – v Pogledu na fotografiji lahko postavite konstrukcijo v pravem merilu');
   } catch (e) { /* tiho */ }
 }
 
@@ -290,30 +330,40 @@ function readout() {
 
 function exportMeasurements() {
   const wpts = measurePts.map(toWorld);
+  const fromPdf = activeImageMeta?.source === 'pdf';
+  const src = fromPdf ? 'pdf' : 'photo';
+  const conf = fromPdf ? 'plan_calibrated' : 'estimated';
+  const prefix = fromPdf ? `PDF načrt${activeImageMeta.page ? ` (str. ${activeImageMeta.page})` : ''}` : 'Fotografija';
+  const noteBase = fromPdf
+    ? `Kalibrirano iz PDF-načrta (${activeImageMeta.filename || 'načrt'}, str. ${activeImageMeta.page || 1}) – ni terensko potrjeno`
+    : 'Ocena iz fotografije – preverite na objektu';
+  const meta = fromPdf
+    ? { docId: activeImageMeta.docId, filename: activeImageMeta.filename, page: activeImageMeta.page || 1, verified: false }
+    : undefined;
   let total = 0;
   for (let i = 1; i < wpts.length; i++) {
     const d = dist(wpts[i - 1], wpts[i]);
     total += d;
     addMeasurement({
-      name: `Fotografija – odsek ${i}`, type: 'dolzina', value: round(d / 1000, 4), unit: 'm',
-      source: 'photo', confidence: 'estimated', note: 'Ocena iz fotografije – preverite na objektu',
+      name: `${prefix} – odsek ${i}`, type: 'dolzina', value: round(d / 1000, 4), unit: 'm',
+      source: src, confidence: conf, note: noteBase, ...(meta ? { meta } : {}),
     });
   }
   addMeasurement({
-    name: 'Fotografija – skupna dolžina', type: 'veriga', value: round(total / 1000, 4), unit: 'm',
-    source: 'photo', confidence: 'estimated', note: `odsekov: ${wpts.length - 1}`,
+    name: `${prefix} – skupna dolžina`, type: 'veriga', value: round(total / 1000, 4), unit: 'm',
+    source: src, confidence: conf, note: `odsekov: ${wpts.length - 1}${fromPdf ? ' · ni terensko potrjeno' : ''}`, ...(meta ? { meta } : {}),
   });
   if (wpts.length >= 3) {
     addMeasurement({
-      name: 'Fotografija – površina', type: 'povrsina', value: round(Math.abs(polyArea(wpts)) / 1e6, 3), unit: 'm²',
-      source: 'photo', confidence: 'estimated', note: 'Ocena iz fotografije',
+      name: `${prefix} – površina`, type: 'povrsina', value: round(Math.abs(polyArea(wpts)) / 1e6, 3), unit: 'm²',
+      source: src, confidence: conf, note: noteBase, ...(meta ? { meta } : {}),
     });
     const r = internalAngle(wpts[0], wpts[1], wpts[2]);
     addMeasurement({
-      name: 'Fotografija – kot', type: 'kot', value: round(r.int, 2), unit: '°',
-      source: 'photo', confidence: 'estimated', note: 'Ocena iz fotografije',
+      name: `${prefix} – kot`, type: 'kot', value: round(r.int, 2), unit: '°',
+      source: src, confidence: conf, note: noteBase, ...(meta ? { meta } : {}),
     });
   }
   renderMeasTable();
-  toast('Meritve shranjene kot OCENJENE (vir: fotografija)');
+  toast(fromPdf ? 'Meritve shranjene kot KALIBRIRANE IZ NAČRTA (vir: PDF načrt)' : 'Meritve shranjene kot OCENJENE (vir: fotografija)');
 }

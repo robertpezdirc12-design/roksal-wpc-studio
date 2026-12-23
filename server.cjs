@@ -68,6 +68,7 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8',
   '.pdf': 'application/pdf',
+  '.ttf': 'font/ttf',
 };
 
 const _FRAME_ANCESTORS = process.env.E2B_SANDBOX ? '' : " frame-ancestors 'none';";
@@ -176,8 +177,10 @@ const server = http.createServer(async (req, res) => {
       return res.end('Not Found');
     }
 
-    const fullPath = path.resolve(ROOT, relPath);
-    if (!fullPath.startsWith(ROOT + path.sep)) {
+    const isPdfjs = segments[0] === 'js' && segments[1] === 'pdfjs';
+    const baseRoot = isPdfjs ? path.join(ROOT, 'public') : ROOT;
+    const fullPath = path.resolve(baseRoot, relPath);
+    if (!fullPath.startsWith(baseRoot + path.sep)) {
       res.statusCode = 403;
       return res.end('Forbidden');
     }
