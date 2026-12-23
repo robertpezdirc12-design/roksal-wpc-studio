@@ -728,13 +728,19 @@ let _monterOrders = [];
 let _activeWorkOrder = null;
 
 const _portalFetchMeta = {
-  inquiries: { ok: true, error: '', status: 0, at: 0 },
-  workorders: { ok: true, error: '', status: 0, at: 0 },
+  inquiries: { ok: true, error: '', status: 0, code: '', reason: '', at: 0 },
+  workorders: { ok: true, error: '', status: 0, code: '', reason: '', at: 0 },
+  orders: { ok: true, error: '', status: 0, code: '', reason: '', at: 0 },
+  quotes: { ok: true, error: '', status: 0, code: '', reason: '', at: 0 },
+  projects: { ok: true, error: '', status: 0, code: '', reason: '', at: 0 },
 };
 export function getPortalFetchMeta() {
   return {
     inquiries: { ..._portalFetchMeta.inquiries },
     workorders: { ..._portalFetchMeta.workorders },
+    orders: { ..._portalFetchMeta.orders },
+    quotes: { ..._portalFetchMeta.quotes },
+    projects: { ..._portalFetchMeta.projects },
   };
 }
 async function postStoreJson(body, timeoutMs = 4500) {
@@ -753,15 +759,17 @@ async function postStoreJson(body, timeoutMs = 4500) {
       const msg = r.status === 401 || r.status === 403
         ? `Dostop zavrnjen (${r.status}) – prijavite se v Pisarno.`
         : (j?.error || `Strežnik je vrnil napako (${r.status}).`);
-      return { ok: false, status: r.status, data: j, error: msg };
+      return { ok: false, status: r.status, data: j, error: msg, code: j?.code || '', reason: j?.reason || '' };
     }
-    return { ok: true, status: r.status, data: j, error: '' };
+    return { ok: true, status: r.status, data: j, error: '', code: '', reason: '' };
   } catch (err) {
     const aborted = err?.name === 'AbortError';
     return {
       ok: false,
       status: 0,
       data: null,
+      code: aborted ? 'CLIENT_TIMEOUT' : 'NETWORK_ERROR',
+      reason: aborted ? 'timeout' : 'network',
       error: aborted
         ? 'Časovna omejitev strežnika (4,5 s) – poskusite znova.'
         : 'Strežnik trenutno ni dosegljiv – preverite povezavo.',
@@ -776,9 +784,9 @@ export async function fetchWorkOrdersForInstaller(installerName = '') {
   const res = await postStoreJson({ action: 'workorder.list', installer: installerName || 'vsi' }, 4500);
   if (res.ok) {
     if (Array.isArray(res.data?.workorders)) serverList = res.data.workorders;
-    _portalFetchMeta.workorders = { ok: true, error: '', status: res.status, at: Date.now() };
+    _portalFetchMeta.workorders = { ok: true, error: '', status: res.status, code: '', reason: '', at: Date.now() };
   } else {
-    _portalFetchMeta.workorders = { ok: false, error: res.error, status: res.status, at: Date.now() };
+    _portalFetchMeta.workorders = { ok: false, error: res.error, status: res.status, code: res.code || '', reason: res.reason || '', at: Date.now() };
   }
   const localList = readLsList(WO_LS_KEY).map(stripClientFinancials);
   const merged = new Map();
@@ -1285,7 +1293,12 @@ export async function issueInstallerWorkOrder({ installer, plannedDate, note }) 
 
 export async function listOfficeProjects() {
   const res = await postStoreJson({ action: 'project.list' }, 4500);
-  return res.ok && Array.isArray(res.data?.projects) ? res.data.projects : [];
+  if (res.ok) {
+    _portalFetchMeta.projects = { ok: true, error: '', status: res.status, code: '', reason: '', at: Date.now() };
+    return Array.isArray(res.data?.projects) ? res.data.projects : [];
+  }
+  _portalFetchMeta.projects = { ok: false, error: res.error, status: res.status, code: res.code || '', reason: res.reason || '', at: Date.now() };
+  return [];
 }
 
 export async function fetchOfficeProject(id) {
@@ -1295,7 +1308,12 @@ export async function fetchOfficeProject(id) {
 
 export async function listOfficeOrders() {
   const res = await postStoreJson({ action: 'order.list' }, 4500);
-  return res.ok && Array.isArray(res.data?.orders) ? res.data.orders : [];
+  if (res.ok) {
+    _portalFetchMeta.orders = { ok: true, error: '', status: res.status, code: '', reason: '', at: Date.now() };
+    return Array.isArray(res.data?.orders) ? res.data.orders : [];
+  }
+  _portalFetchMeta.orders = { ok: false, error: res.error, status: res.status, code: res.code || '', reason: res.reason || '', at: Date.now() };
+  return [];
 }
 
 export async function saveOfficeOrder(order) {
@@ -1312,6 +1330,20 @@ export async function listOfficeQuotes() {
     postStoreJson({ action: 'share.list' }, 4500),
     postStoreJson({ action: 'quote.draft.list' }, 4500),
   ]);
+  if (issuedRes.ok && draftsRes.ok) {
+    _portalFetchMeta.quotes = { ok: true, error: '', status: issuedRes.status, code: '', reason: '', at: Date.now() };
+  } else {
+    const errs = [...new Set([issuedRes.ok ? '' : issuedRes.error, draftsRes.ok ? '' : draftsRes.error].filter(Boolean))];
+    const firstFail = !issuedRes.ok ? issuedRes : draftsRes;
+    _portalFetchMeta.quotes = {
+      ok: false,
+      error: errs.join(' · ') || 'Napaka pri branju ponudb.',
+      status: firstFail.status,
+      code: firstFail.code || '',
+      reason: firstFail.reason || '',
+      at: Date.now(),
+    };
+  }
   const issued = issuedRes.ok ? (issuedRes.data || {}) : {};
   const drafts = draftsRes.ok ? (draftsRes.data || {}) : {};
   return [
@@ -1334,9 +1366,9 @@ export async function listOfficeInquiries() {
   const res = await postStoreJson({ action: 'inquiry.list' }, 4500);
   if (res.ok) {
     if (Array.isArray(res.data?.inquiries)) srv = res.data.inquiries;
-    _portalFetchMeta.inquiries = { ok: true, error: '', status: res.status, at: Date.now() };
+    _portalFetchMeta.inquiries = { ok: true, error: '', status: res.status, code: '', reason: '', at: Date.now() };
   } else {
-    _portalFetchMeta.inquiries = { ok: false, error: res.error, status: res.status, at: Date.now() };
+    _portalFetchMeta.inquiries = { ok: false, error: res.error, status: res.status, code: res.code || '', reason: res.reason || '', at: Date.now() };
   }
   const loc = readLsList(INQ_LS_KEY);
   const map = new Map();

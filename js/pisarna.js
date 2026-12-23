@@ -544,11 +544,14 @@ function renderPisarnaInner(host) {
     }
   })();
   if (!workspaceData) return;
+  const currentFetchErrors = officeFetchErrors();
   mountOfficeWorkspace(host, {
     activeView: activeOfficeView,
     counts: workspaceData.counts,
     customerRecords: workspaceData.customerRecords,
     reportMetrics: workspaceData.reportMetrics,
+    fetchErrors: currentFetchErrors,
+    onRetryPortal: () => renderOfficePortalBoxes(true),
     projectSummary: {
       name: state.project?.name || 'Aktivni projekt',
       number: state.project?.number || '',
@@ -615,7 +618,7 @@ function renderPisarnaInner(host) {
     },
   });
   syncOfficeUrlAndTitle(activeOfficeView);
-  updateOfficeWorkspaceCounts(host, workspaceData.counts, workspaceData);
+  updateOfficeWorkspaceCounts(host, workspaceData.counts, { ...workspaceData, fetchErrors: currentFetchErrors, onRetryPortal: () => renderOfficePortalBoxes(true) });
 
   // povezave
   host.querySelectorAll('[data-confirm]').forEach(b => b.addEventListener('click', () => {
@@ -660,6 +663,7 @@ function renderPisarnaInner(host) {
     if (!result.ok) { if (status) status.textContent = result.error || 'Shranjevanje ni uspelo.'; return; }
     state.order.id = id;
     _cachedOfficeOrders = await listOfficeOrders();
+    _portalOrdersErr = getPortalFetchMeta().orders.ok ? '' : getPortalFetchMeta().orders.error;
     if (status) status.textContent = 'Shranjeno v strežniško evidenco.';
     toast('Naročilo je shranjeno v strežniško evidenco.');
     renderPisarna();
@@ -699,6 +703,7 @@ function renderPisarnaInner(host) {
     const result = await saveOfficeQuoteDraft(snapshot);
     if (!result.ok) { toast(result.error || 'Osnutka ni bilo mogoče shraniti.'); return; }
     _cachedOfficeQuotes = await listOfficeQuotes();
+    _portalQuotesErr = getPortalFetchMeta().quotes.ok ? '' : getPortalFetchMeta().quotes.error;
     toast('Osnutek ponudbe je shranjen. Povezava stranki še ni bila izdana.');
     renderPisarna();
   });
@@ -707,6 +712,7 @@ function renderPisarnaInner(host) {
     saveOrder();
     await copyShareLink();
     _cachedOfficeQuotes = await listOfficeQuotes();
+    _portalQuotesErr = getPortalFetchMeta().quotes.ok ? '' : getPortalFetchMeta().quotes.error;
     renderPisarna();
   });
   el('ord-preview-cv')?.addEventListener('click', () => {
@@ -813,7 +819,8 @@ function renderPisarnaInner(host) {
   });
   el('ord-refresh-inquiries')?.addEventListener('click', () => renderOfficePortalBoxes(true));
   el('ord-refresh-wo')?.addEventListener('click', () => renderOfficePortalBoxes(true));
-  renderOfficePortalBoxes(false);
+  if (_suppressAutoPortalFetch) paintOfficePortalDom(_cachedInquiries, _cachedWorkorders);
+  else renderOfficePortalBoxes(false);
 }
 
 let _cachedInquiries = [];
@@ -822,6 +829,7 @@ let _cachedOfficeOrders = [];
 let _cachedOfficeQuotes = [];
 let _cachedCloudProjects = [];
 let _lastPortalFetchAt = 0;
+let _suppressAutoPortalFetch = false;
 let _inqFilter = 'all'; // 'all' | 'new' | 'sample' | 'photo'
 let _selectedInquiryId = '';
 let _inqShowAll = false;
@@ -852,6 +860,24 @@ function inqConstructionLine(c) {
 let _portalFetchState = 'idle'; // 'idle' | 'loading' | 'loaded' | 'error' | 'auth'
 let _portalInqErr = '';
 let _portalWoErr = '';
+let _portalOrdersErr = '';
+let _portalQuotesErr = '';
+let _portalProjectsErr = '';
+let _portalFetchSeq = 0;
+let _portalGuardTimer = null;
+
+function officeFetchErrors() {
+  const unique = (list) => [...new Set(list.filter(Boolean))].join(' · ');
+  return {
+    requests: _portalInqErr,
+    installers: _portalWoErr,
+    order: _portalOrdersErr,
+    quotes: _portalQuotesErr,
+    projects: _portalProjectsErr,
+    customers: unique([_portalInqErr, _portalOrdersErr, _portalQuotesErr]),
+    reports: unique([_portalInqErr, _portalWoErr, _portalOrdersErr, _portalQuotesErr, _portalProjectsErr]),
+  };
+}
 
 function updateOfficePriorities() {
   const prio = document.querySelector('[data-office-priorities]');
@@ -864,13 +890,17 @@ function updateOfficePriorities() {
     prio.textContent = 'Nalagam današnje povpraševanje in terenske naloge …';
     return;
   }
-  if (_portalFetchState === 'error' && !_cachedInquiries.length && !_cachedWorkorders.length) {
-    prio.innerHTML = `<span class="warn-txt">⚠ ${_portalInqErr || _portalWoErr || 'Strežnik ni dosegljiv.'}</span> <button type="button" class="btn small" data-retry-portal>Poskusi znova</button>`;
+  const allErr = officeFetchErrors().reports;
+  const openInq = _cachedInquiries.filter((q) => !q.status || q.status === 'novo').length;
+  const openWo = _cachedWorkorders.filter((w) => w.status !== 'zaključeno').length;
+  if (allErr) {
+    const suffix = (_cachedInquiries.length || _cachedWorkorders.length)
+      ? ` · Zadnji naloženi podatki: ${openInq} povpraševanj, ${openWo} nalogov.`
+      : '';
+    prio.innerHTML = `<span class="warn-txt">⚠ ${esc(allErr)}${esc(suffix)}</span> <button type="button" class="btn small" data-retry-portal>Poskusi znova</button>`;
     prio.querySelector('[data-retry-portal]')?.addEventListener('click', () => renderOfficePortalBoxes(true));
     return;
   }
-  const openInq = _cachedInquiries.filter((q) => !q.status || q.status === 'novo').length;
-  const openWo = _cachedWorkorders.filter((w) => w.status !== 'zaključeno').length;
   prio.textContent = `Odprta povpraševanja: ${openInq} · Aktivni delovni nalogi: ${openWo}.`;
 }
 
@@ -881,8 +911,8 @@ function paintOfficePortalDom(inquiries, workorders) {
   if (inqHost) {
     if (_portalFetchState === 'auth') {
       inqHost.innerHTML = '<div class="muted" style="font-size:12.5px">Prijavite se v Pisarno za prikaz povpraševanj strank.</div>';
-    } else if (_portalFetchState === 'error' && !inquiries.length) {
-      inqHost.innerHTML = `<div class="warn-box" role="alert"><b>Napaka pri nalaganju povpraševanj:</b> ${esc(_portalInqErr || 'Strežnik se ni odzval.')} <button type="button" class="btn small" data-retry-portal="inq" style="margin-left:6px">Poskusi znova</button></div>`;
+    } else if (_portalInqErr && !inquiries.length) {
+      inqHost.innerHTML = `<div class="warn-box" role="alert"><b>Napaka pri nalaganju povpraševanj:</b> ${esc(_portalInqErr)} <button type="button" class="btn small" data-retry-portal="inq" style="margin-left:6px">Poskusi znova</button></div>`;
       inqHost.querySelector('[data-retry-portal]')?.addEventListener('click', () => renderOfficePortalBoxes(true));
     } else if (_portalFetchState === 'loading' && !inquiries.length) {
       inqHost.innerHTML = '<div class="muted">Nalagam povpraševanja strank …</div>';
@@ -968,7 +998,11 @@ function paintOfficePortalDom(inquiries, workorders) {
           </label>
         </div>
       ` : '<p class="muted">Izberi povpraševanje za podrobnosti.</p>';
-      inqHost.innerHTML = filterBar + `<div class="office-inquiries-layout"><div class="office-inquiries-list">${rowsHtml}${inqMore}</div><aside class="office-inquiry-detail" aria-label="Podrobnosti izbranega povpraševanja">${detailHtml}</aside></div>`;
+      const inqErrBanner = _portalInqErr
+        ? `<div class="warn-box" role="alert" style="margin-bottom:8px"><b>Napaka pri osveževanju povpraševanj:</b> ${esc(_portalInqErr)} <button type="button" class="btn small" data-retry-portal="inq" style="margin-left:6px">Poskusi znova</button></div>`
+        : '';
+      inqHost.innerHTML = inqErrBanner + filterBar + `<div class="office-inquiries-layout"><div class="office-inquiries-list">${rowsHtml}${inqMore}</div><aside class="office-inquiry-detail" aria-label="Podrobnosti izbranega povpraševanja">${detailHtml}</aside></div>`;
+      inqHost.querySelector('[data-retry-portal]')?.addEventListener('click', () => renderOfficePortalBoxes(true));
       inqHost.querySelector('[data-inq-more]')?.addEventListener('click', () => { _inqShowAll = !_inqShowAll; paintOfficePortalDom(inquiries, workorders); });
       inqHost.querySelectorAll('[data-inq-select]').forEach((row) => {
         const selectRow = () => { _selectedInquiryId = row.dataset.inqSelect; paintOfficePortalDom(inquiries, workorders); };
@@ -1055,8 +1089,8 @@ function paintOfficePortalDom(inquiries, workorders) {
   if (woHost) {
     if (_portalFetchState === 'auth') {
       woHost.innerHTML = '<div class="muted" style="font-size:12.5px">Prijavite se v Pisarno za prikaz aktivnih delovnih nalogov.</div>';
-    } else if (_portalFetchState === 'error' && !workorders.length) {
-      woHost.innerHTML = `<div class="warn-box" role="alert"><b>Napaka pri nalaganju delovnih nalogov:</b> ${esc(_portalWoErr || 'Strežnik se ni odzval.')} <button type="button" class="btn small" data-retry-portal="wo" style="margin-left:6px">Poskusi znova</button></div>`;
+    } else if (_portalWoErr && !workorders.length) {
+      woHost.innerHTML = `<div class="warn-box" role="alert"><b>Napaka pri nalaganju delovnih nalogov:</b> ${esc(_portalWoErr)} <button type="button" class="btn small" data-retry-portal="wo" style="margin-left:6px">Poskusi znova</button></div>`;
       woHost.querySelector('[data-retry-portal]')?.addEventListener('click', () => renderOfficePortalBoxes(true));
     } else if (_portalFetchState === 'loading' && !workorders.length) {
       woHost.innerHTML = '<div class="muted">Preverjam aktivne delovne naloge …</div>';
@@ -1066,7 +1100,10 @@ function paintOfficePortalDom(inquiries, workorders) {
       const sortedWo = sortWorkOrdersForOffice(workorders);
       const shownWo = sortedWo.slice(0, _woShowAll ? sortedWo.length : 10);
       const woMore = sortedWo.length > 10 ? `<button type="button" class="btn small office-load-more" data-wo-more>${_woShowAll ? 'Prikaži manj' : `Prikaži vse (${sortedWo.length})`}</button>` : '';
-      woHost.innerHTML = shownWo.map((w) => `
+      const woErrBanner = _portalWoErr
+        ? `<div class="warn-box" role="alert" style="margin-bottom:8px"><b>Napaka pri osveževanju delovnih nalogov:</b> ${esc(_portalWoErr)} <button type="button" class="btn small" data-retry-portal="wo" style="margin-left:6px">Poskusi znova</button></div>`
+        : '';
+      woHost.innerHTML = woErrBanner + shownWo.map((w) => `
         <div class="office-inq-row">
           <div>
             <b><code class="wo-code-id">${esc(w.id)}</code> · ${esc(w.installer)}</b> · <span class="wc-status-pill ${w.status === 'zaključeno' ? 'ok' : 'warn'}">${esc(w.status || 'dodeljen')}</span>
@@ -1076,6 +1113,7 @@ function paintOfficePortalDom(inquiries, workorders) {
           <button type="button" class="btn small" data-copy-wo="${esc(w.id)}" title="Kopiraj povezavo za monterja (#nalog=...)">🔗 Povezava</button>
         </div>
       `).join('') + woMore;
+      woHost.querySelector('[data-retry-portal]')?.addEventListener('click', () => renderOfficePortalBoxes(true));
       woHost.querySelector('[data-wo-more]')?.addEventListener('click', () => { _woShowAll = !_woShowAll; paintOfficePortalDom(inquiries, workorders); });
       woHost.querySelectorAll('[data-copy-wo]').forEach((b) => {
         b.addEventListener('click', async () => {
@@ -1102,19 +1140,33 @@ async function renderOfficePortalBoxes(forceFetch = false) {
     paintOfficePortalDom(_cachedInquiries, _cachedWorkorders);
     return;
   }
+  const seq = ++_portalFetchSeq;
+  if (_portalGuardTimer) { clearTimeout(_portalGuardTimer); _portalGuardTimer = null; }
   _lastPortalFetchAt = Date.now();
   _portalFetchState = 'loading';
   _portalInqErr = '';
   _portalWoErr = '';
+  _portalOrdersErr = '';
+  _portalQuotesErr = '';
+  _portalProjectsErr = '';
   paintOfficePortalDom(_cachedInquiries, _cachedWorkorders);
+  const renderWithoutRefetch = () => {
+    _lastPortalFetchAt = Date.now();
+    _suppressAutoPortalFetch = true;
+    try { renderPisarna(); } finally { _suppressAutoPortalFetch = false; }
+  };
   const guardTimer = setTimeout(() => {
-    if (_portalFetchState === 'loading') {
-      _portalFetchState = 'error';
-      _portalInqErr = _portalInqErr || 'Časovna omejitev (5 s) – poskusite znova.';
-      _portalWoErr = _portalWoErr || 'Časovna omejitev (5 s) – poskusite znova.';
-      paintOfficePortalDom(_cachedInquiries, _cachedWorkorders);
-    }
+    if (seq !== _portalFetchSeq || _portalFetchState !== 'loading') return;
+    _portalFetchState = 'error';
+    const timeoutMsg = 'Časovna omejitev (5 s) – poskusite znova.';
+    _portalInqErr = _portalInqErr || timeoutMsg;
+    _portalWoErr = _portalWoErr || timeoutMsg;
+    _portalOrdersErr = _portalOrdersErr || timeoutMsg;
+    _portalQuotesErr = _portalQuotesErr || timeoutMsg;
+    _portalProjectsErr = _portalProjectsErr || timeoutMsg;
+    renderWithoutRefetch();
   }, 5000);
+  _portalGuardTimer = guardTimer;
   try {
     const [inquiries, workorders, orders, quotes, cloudProjects] = await Promise.all([
       listOfficeInquiries(),
@@ -1123,6 +1175,7 @@ async function renderOfficePortalBoxes(forceFetch = false) {
       listOfficeQuotes(),
       listOfficeProjects(),
     ]);
+    if (seq !== _portalFetchSeq) return;
     const meta = getPortalFetchMeta();
     _cachedInquiries = inquiries;
     _cachedWorkorders = workorders;
@@ -1131,15 +1184,25 @@ async function renderOfficePortalBoxes(forceFetch = false) {
     _cachedCloudProjects = cloudProjects;
     _portalInqErr = meta.inquiries.ok ? '' : meta.inquiries.error;
     _portalWoErr = meta.workorders.ok ? '' : meta.workorders.error;
-    _portalFetchState = (!meta.inquiries.ok || !meta.workorders.ok) ? 'error' : 'loaded';
-    renderPisarna();
+    _portalOrdersErr = meta.orders.ok ? '' : meta.orders.error;
+    _portalQuotesErr = meta.quotes.ok ? '' : meta.quotes.error;
+    _portalProjectsErr = meta.projects.ok ? '' : meta.projects.error;
+    const anyErr = !!(_portalInqErr || _portalWoErr || _portalOrdersErr || _portalQuotesErr || _portalProjectsErr);
+    _portalFetchState = anyErr ? 'error' : 'loaded';
+    renderWithoutRefetch();
   } catch (e) {
+    if (seq !== _portalFetchSeq) return;
+    const msg = e?.message || 'Nalaganje ni uspelo.';
     _portalFetchState = 'error';
-    _portalInqErr = e?.message || 'Nalaganje ni uspelo.';
-    _portalWoErr = e?.message || 'Nalaganje ni uspelo.';
-    paintOfficePortalDom(_cachedInquiries, _cachedWorkorders);
+    _portalInqErr = msg;
+    _portalWoErr = msg;
+    _portalOrdersErr = msg;
+    _portalQuotesErr = msg;
+    _portalProjectsErr = msg;
+    renderWithoutRefetch();
   } finally {
     clearTimeout(guardTimer);
+    if (_portalGuardTimer === guardTimer) _portalGuardTimer = null;
   }
 }
 
@@ -1169,10 +1232,20 @@ export function initPisarna() {
   }
   requestAnimationFrame(() => paintWhenVisible());
   bus.on('portal-logout', () => {
+    _portalFetchSeq += 1;
+    if (_portalGuardTimer) { clearTimeout(_portalGuardTimer); _portalGuardTimer = null; }
     _lastPortalFetchAt = 0;
     _portalFetchState = 'idle';
     _portalInqErr = '';
     _portalWoErr = '';
+    _portalOrdersErr = '';
+    _portalQuotesErr = '';
+    _portalProjectsErr = '';
+    _cachedInquiries = [];
+    _cachedWorkorders = [];
+    _cachedOfficeOrders = [];
+    _cachedOfficeQuotes = [];
+    _cachedCloudProjects = [];
     activeOfficeView = 'overview';
     try { sessionStorage.removeItem(OFFICE_VIEW_STORAGE_KEY); } catch { /* tiho */ }
   });

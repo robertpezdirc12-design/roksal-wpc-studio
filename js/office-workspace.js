@@ -73,7 +73,26 @@ export function officeViewTitle(viewId) {
   return `${hit ? hit.label : 'Pregled'} – Pisarna | Roksal`;
 }
 
-export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChange = () => {}, counts = {}, customerRecords = [], reportMetrics = {}, projectSummary = {}, orderSummary = {}, savedProjects = [], orderRecords = [], quoteRecords = [], onProjectOpen = () => {}, onOrderOpen = () => {} } = {}) {
+function renderOfficeFetchErrorSlot(host, viewId, label, errorMsg, onRetry) {
+  const slot = host.querySelector(`[data-office-fetch-error="${viewId}"]`);
+  if (!slot) return;
+  slot.replaceChildren();
+  const msg = String(errorMsg || '').trim();
+  if (!msg) {
+    slot.hidden = true;
+    return;
+  }
+  const box = el('div', { class: 'warn-box', role: 'alert' });
+  box.append(el('b', {}, `Napaka pri nalaganju (${label}): `));
+  box.append(document.createTextNode(`${msg} `));
+  const retry = el('button', { type: 'button', class: 'btn small', dataset: { retryPortal: viewId } }, 'Poskusi znova');
+  retry.addEventListener('click', () => { if (typeof onRetry === 'function') onRetry(); });
+  box.append(retry);
+  slot.append(box);
+  slot.hidden = false;
+}
+
+export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChange = () => {}, counts = {}, customerRecords = [], reportMetrics = {}, projectSummary = {}, orderSummary = {}, savedProjects = [], orderRecords = [], quoteRecords = [], onProjectOpen = () => {}, onOrderOpen = () => {}, fetchErrors = {}, onRetryPortal = () => {} } = {}) {
   if (!host) return null;
   const safeView = VIEWS.some((view) => view.id === activeView) ? activeView : 'overview';
   const shell = el('div', { class: 'office-workspace' });
@@ -173,7 +192,9 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
   overview.append(priorityPanel);
 
   const projectsPage = pages.get('projects');
-  const projectsIntro = el('p', { class: 'office-workspace-empty' }, savedProjects.length ? `${savedProjects.length} shranjenih projektov v tej napravi.` : 'Knjižnica je še prazna. Projekte lahko shranite iz projektantskega modula.');
+  projectsPage.append(el('div', { dataset: { officeFetchError: 'projects' }, hidden: '' }));
+  const projectsIntro = el('p', { class: 'office-workspace-empty', dataset: { officeEmpty: 'projects' } }, savedProjects.length ? `${savedProjects.length} shranjenih projektov.` : 'Knjižnica je še prazna. Projekte lahko shranite iz projektantskega modula.');
+  if (fetchErrors.projects && !savedProjects.length) projectsIntro.hidden = true;
   projectsPage.append(projectsIntro);
   const projectLibrary = el('div', { class: 'office-customer-list' });
   for (const saved of savedProjects.slice().reverse()) {
@@ -214,7 +235,10 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
 
   const quotePage = pages.get('quotes');
   quotePage.append(el('h3', {}, 'Izdane ponudbe'));
-  quotePage.append(el('p', { class: 'office-workspace-empty' }, quoteRecords.length ? `${quoteRecords.length} ponudb v strežniški evidenci.` : 'Ni še izdanih ponudb v strežniški evidenci. Osnutek lahko izdate iz aktivnega naročila.'));
+  quotePage.append(el('div', { dataset: { officeFetchError: 'quotes' }, hidden: '' }));
+  const quotesEmpty = el('p', { class: 'office-workspace-empty', dataset: { officeEmpty: 'quotes' } }, quoteRecords.length ? `${quoteRecords.length} ponudb v strežniški evidenci.` : 'Ni še izdanih ponudb v strežniški evidenci. Osnutek lahko izdate iz aktivnega naročila.');
+  if (fetchErrors.quotes && !quoteRecords.length) quotesEmpty.hidden = true;
+  quotePage.append(quotesEmpty);
   const quoteList = el('div', { class: 'office-customer-list' });
   for (const quote of quoteRecords) {
     const row = el('article', { class: 'office-record-summary' });
@@ -232,7 +256,10 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
   if (orderSummary.status) orderCard.append(el('span', { class: 'wc-status-pill warn' }, orderSummary.status));
   orderPage.append(orderCard);
   orderPage.append(el('h3', {}, 'Shranjena naročila'));
-  orderPage.append(el('p', { class: 'office-workspace-empty' }, orderRecords.length ? `${orderRecords.length} naročil v strežniški evidenci.` : 'Ni še shranjenih naročil. Uporabite »Shrani naročilo v evidenco« v podatkih naročila.'));
+  orderPage.append(el('div', { dataset: { officeFetchError: 'order' }, hidden: '' }));
+  const orderEmpty = el('p', { class: 'office-workspace-empty', dataset: { officeEmpty: 'order' } }, orderRecords.length ? `${orderRecords.length} naročil v strežniški evidenci.` : 'Ni še shranjenih naročil. Uporabite »Shrani naročilo v evidenco« v podatkih naročila.');
+  if (fetchErrors.order && !orderRecords.length) orderEmpty.hidden = true;
+  orderPage.append(orderEmpty);
   const orderList = el('div', { class: 'office-customer-list' });
   for (const record of orderRecords) {
     const row = el('article', { class: 'office-record-summary' });
@@ -246,11 +273,19 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
   orderPage.append(orderList);
 
   const customerPage = pages.get('customers');
+  customerPage.append(el('div', { dataset: { officeFetchError: 'customers' }, hidden: '' }));
   customerPage.append(el('p', { class: 'office-workspace-empty' }, 'Imenik združuje podatke iz povpraševanj, shranjenih naročil in ponudb, po e-pošti ali telefonu (kjer je podatek na voljo). Osnovnega zapisa stranke še ni mogoče urejati.'));
   customerPage.append(el('div', { class: 'office-customer-list', dataset: { officeCustomers: '' } }));
   const reportPage = pages.get('reports');
+  reportPage.append(el('div', { dataset: { officeFetchError: 'reports' }, hidden: '' }));
   reportPage.append(el('div', { class: 'office-report-metrics', dataset: { officeReportMetrics: '' } }));
   reportPage.append(el('p', { class: 'muted' }, 'Povzetek prikazuje podatke trenutnega projekta in Pisarne, ne pa računovodskih ali finančnih izkazov.'));
+
+  renderOfficeFetchErrorSlot(shell, 'projects', 'oblačni projekti', fetchErrors.projects, onRetryPortal);
+  renderOfficeFetchErrorSlot(shell, 'quotes', 'ponudbe', fetchErrors.quotes, onRetryPortal);
+  renderOfficeFetchErrorSlot(shell, 'order', 'naročila', fetchErrors.order, onRetryPortal);
+  renderOfficeFetchErrorSlot(shell, 'customers', 'stranke', fetchErrors.customers, onRetryPortal);
+  renderOfficeFetchErrorSlot(shell, 'reports', 'poročila', fetchErrors.reports, onRetryPortal);
 
   function activate(viewId) {
     for (const [id, page] of pages) page.hidden = id !== viewId;
@@ -301,7 +336,7 @@ export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChan
   return shell;
 }
 
-export function updateOfficeWorkspaceCounts(host, counts = {}, { customerRecords = [], priorities = [], reportMetrics = {} } = {}) {
+export function updateOfficeWorkspaceCounts(host, counts = {}, { customerRecords = [], priorities = [], reportMetrics = {}, fetchErrors = null, onRetryPortal = () => {} } = {}) {
   if (!host) return;
   host.querySelectorAll('[data-office-view]').forEach((button) => {
     const viewId = button.dataset.officeView;
@@ -353,7 +388,9 @@ export function updateOfficeWorkspaceCounts(host, counts = {}, { customerRecords
   const customerHost = host.querySelector('[data-office-customers]');
   if (customerHost) {
     customerHost.replaceChildren();
-    if (!customerRecords.length) customerHost.append(el('p', { class: 'muted' }, 'Ni strank v trenutno naloženih evidencah. Osveži podatke Pisarne.'));
+    if (!customerRecords.length && !(fetchErrors && fetchErrors.customers)) {
+      customerHost.append(el('p', { class: 'muted' }, 'Ni strank v trenutno naloženih evidencah. Osveži podatke Pisarne.'));
+    }
     for (const customer of customerRecords) {
       const card = el('article', { class: 'office-customer-card' });
       card.append(el('strong', {}, customer.name || 'Neimenovana stranka'));
@@ -367,6 +404,22 @@ export function updateOfficeWorkspaceCounts(host, counts = {}, { customerRecords
       ].filter(Boolean).join(' · ') || 'Stranka';
       card.append(el('span', { class: 'office-workspace-count' }, activity));
       customerHost.append(card);
+    }
+  }
+
+  if (fetchErrors) {
+    renderOfficeFetchErrorSlot(host, 'projects', 'oblačni projekti', fetchErrors.projects, onRetryPortal);
+    renderOfficeFetchErrorSlot(host, 'quotes', 'ponudbe', fetchErrors.quotes, onRetryPortal);
+    renderOfficeFetchErrorSlot(host, 'order', 'naročila', fetchErrors.order, onRetryPortal);
+    renderOfficeFetchErrorSlot(host, 'customers', 'stranke', fetchErrors.customers, onRetryPortal);
+    renderOfficeFetchErrorSlot(host, 'reports', 'poročila', fetchErrors.reports, onRetryPortal);
+    for (const [viewId, hasItems] of [
+      ['quotes', Number(counts.quotes) > 0],
+      ['order', Number(counts.order) > 0],
+      ['projects', Number(counts.projects) > 0],
+    ]) {
+      const emptyEl = host.querySelector(`[data-office-empty="${viewId}"]`);
+      if (emptyEl) emptyEl.hidden = !!(fetchErrors[viewId] && !hasItems);
     }
   }
 

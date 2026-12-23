@@ -69,7 +69,18 @@ function stripFinancials(val) {
 
 // ---- Singleton Postgres Pool (namesto new Client() na vsak zahtevek) ----
 let _pgPool = null;
+let _pgPoolUrl = '';
+let _pgPoolInitError = null;
 let _pgSchemaEnsured = false;
+let _pgSchemaPromise = null;
+
+function safeErrCode(err) {
+  const raw = (err && (err.code || (Array.isArray(err.errors) && err.errors[0] && err.errors[0].code))) || '';
+  const cleaned = String(raw).replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40);
+  if (cleaned) return cleaned;
+  const name = err && err.name ? String(err.name).replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) : '';
+  return (name === 'AbortError' || name === 'TimeoutError') ? name : '';
+}
 
 function getDatabaseUrl() {
   return String(process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || process.env.POSTGRES_URL_NON_POOLING || '').trim();
@@ -77,66 +88,131 @@ function getDatabaseUrl() {
 
 function getDbPool() {
   const connectionString = getDatabaseUrl();
-  if (!connectionString) return null;
-  if (_pgPool) return _pgPool;
+  if (!connectionString) {
+    _pgPool = null;
+    _pgPoolUrl = '';
+    _pgSchemaEnsured = false;
+    _pgSchemaPromise = null;
+    _pgPoolInitError = { reason: 'env_missing', code: 'ENV_MISSING' };
+    return null;
+  }
+  if (_pgPool && _pgPoolUrl === connectionString) return _pgPool;
+  if (_pgPool && _pgPoolUrl !== connectionString) {
+    try { _pgPool.end?.().catch(() => {}); } catch { /* tiho */ }
+    _pgPool = null;
+    _pgSchemaEnsured = false;
+    _pgSchemaPromise = null;
+  }
+  let Pool = null;
   try {
-    const { Pool } = require('pg');
+    ({ Pool } = require('pg'));
+  } catch (err) {
+    _pgPoolInitError = { reason: 'pg_module_missing', code: safeErrCode(err) || 'PG_MODULE_MISSING' };
+    return null;
+  }
+  let ssl = undefined;
+  try {
+    const parsed = new URL(connectionString);
+    const sslMode = String(parsed.searchParams.get('sslmode') || '').toLowerCase();
+    const hasCustomSslParams = !!(
+      parsed.searchParams.get('sslrootcert')
+      || parsed.searchParams.get('sslcert')
+      || parsed.searchParams.get('sslkey')
+      || parsed.searchParams.get('ssl')
+      || sslMode === 'no-verify'
+      || sslMode === 'disable'
+    );
+    if (/^(localhost|127\.0\.0\.1)$/.test(parsed.hostname)) {
+      if (!hasCustomSslParams) ssl = false;
+    } else if (process.env.PG_TLS_INSECURE === '1') {
+      ssl = { rejectUnauthorized: false };
+    } else if (!hasCustomSslParams) {
+      ssl = true;
+    }
+  } catch (err) {
+    _pgPoolInitError = { reason: 'db_url_invalid', code: safeErrCode(err) || 'DB_URL_INVALID' };
+    return null;
+  }
+  try {
     _pgPool = new Pool({
       connectionString,
+      ...(ssl !== undefined ? { ssl } : {}),
       max: 3,
       idleTimeoutMillis: 15000,
-      connectionTimeoutMillis: 5000,
+      connectionTimeoutMillis: 4000,
     });
+    if (typeof _pgPool.on === 'function') _pgPool.on('error', () => {});
+    _pgPoolUrl = connectionString;
+    _pgPoolInitError = null;
     return _pgPool;
-  } catch (e) {
+  } catch (err) {
+    _pgPoolInitError = { reason: 'db_pool_init_failed', code: safeErrCode(err) || 'DB_POOL_INIT_FAILED' };
     return null;
   }
 }
 
 async function ensurePortalSchema(pool) {
   if (_pgSchemaEnsured || !pool) return;
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS organizations (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-    INSERT INTO organizations (id, name) VALUES ('default', 'Roksal d.o.o.') ON CONFLICT (id) DO NOTHING;
-    CREATE TABLE IF NOT EXISTS portal_records (
-      key TEXT PRIMARY KEY,
-      kind TEXT NOT NULL,
-      owner_ref TEXT NOT NULL DEFAULT '',
-      payload JSONB NOT NULL,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-    CREATE INDEX IF NOT EXISTS portal_records_kind_idx ON portal_records(kind, updated_at DESC);
-    CREATE TABLE IF NOT EXISTS projects (
-      id TEXT PRIMARY KEY,
-      org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-      name TEXT NOT NULL,
-      number TEXT NOT NULL DEFAULT '',
-      state_json JSONB NOT NULL,
-      schema_ver INTEGER NOT NULL DEFAULT 2,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      deleted BOOLEAN NOT NULL DEFAULT false
-    );
-    CREATE INDEX IF NOT EXISTS projects_org_idx ON projects(org_id, updated_at DESC);
-    CREATE TABLE IF NOT EXISTS audit_log (
-      id BIGSERIAL PRIMARY KEY,
-      org_id TEXT,
-      user_id TEXT,
-      action TEXT NOT NULL,
-      object TEXT NOT NULL DEFAULT '',
-      detail JSONB,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-    CREATE INDEX IF NOT EXISTS audit_org_idx ON audit_log(org_id, created_at DESC);
-    CREATE TABLE IF NOT EXISTS portal_migrations (
-      name TEXT PRIMARY KEY,
-      completed_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-  `);
-  _pgSchemaEnsured = true;
+  if (!_pgSchemaPromise) {
+    _pgSchemaPromise = (async () => {
+      const check = await pool.query(
+        `SELECT to_regclass('organizations') AS org,
+                to_regclass('portal_records') AS pr,
+                to_regclass('projects') AS pj,
+                to_regclass('audit_log') AS al,
+                to_regclass('portal_migrations') AS pm`
+      );
+      const row = check?.rows?.[0];
+      if (!row || !row.org || !row.pr || !row.pj || !row.al || !row.pm) {
+        await pool.query(`
+          CREATE TABLE IF NOT EXISTS organizations (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          );
+          INSERT INTO organizations (id, name) VALUES ('default', 'Roksal d.o.o.') ON CONFLICT (id) DO NOTHING;
+          CREATE TABLE IF NOT EXISTS portal_records (
+            key TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            owner_ref TEXT NOT NULL DEFAULT '',
+            payload JSONB NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          );
+          CREATE INDEX IF NOT EXISTS portal_records_kind_idx ON portal_records(kind, updated_at DESC);
+          CREATE TABLE IF NOT EXISTS projects (
+            id TEXT PRIMARY KEY,
+            org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            number TEXT NOT NULL DEFAULT '',
+            state_json JSONB NOT NULL,
+            schema_ver INTEGER NOT NULL DEFAULT 2,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            deleted BOOLEAN NOT NULL DEFAULT false
+          );
+          CREATE INDEX IF NOT EXISTS projects_org_idx ON projects(org_id, updated_at DESC);
+          CREATE TABLE IF NOT EXISTS audit_log (
+            id BIGSERIAL PRIMARY KEY,
+            org_id TEXT,
+            user_id TEXT,
+            action TEXT NOT NULL,
+            object TEXT NOT NULL DEFAULT '',
+            detail JSONB,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          );
+          CREATE INDEX IF NOT EXISTS audit_org_idx ON audit_log(org_id, created_at DESC);
+          CREATE TABLE IF NOT EXISTS portal_migrations (
+            name TEXT PRIMARY KEY,
+            completed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          );
+        `);
+      }
+      _pgSchemaEnsured = true;
+    })().catch((err) => {
+      _pgSchemaPromise = null;
+      throw err;
+    });
+  }
+  return _pgSchemaPromise;
 }
 
 async function notifyNewInquiry(record) {
@@ -318,8 +394,79 @@ async function importLegacyKvRecord(pool, kind, id) {
 }
 
 // ---- portal_records: PostgreSQL v produkciji; KV/pomnilnik samo v neprodukcijskem okolju ----
+function describeStorageError(cause = null) {
+  if (!cause && _pgPoolInitError) {
+    const { reason, code } = _pgPoolInitError;
+    if (reason === 'env_missing') {
+      return {
+        reason,
+        code,
+        error: 'Manjka okoljska spremenljivka baze (DATABASE_URL / POSTGRES_URL) v Vercelu. Lastnik mora v Vercel → Settings → Environment Variables nastaviti ali znova povezati Neon PostgreSQL in ponovno objaviti.',
+      };
+    }
+    if (reason === 'pg_module_missing') {
+      return {
+        reason,
+        code,
+        error: `Strežniški gonilnik PostgreSQL (pg) ni naložen (koda ${code}). Preverite namestitev odvisnosti in ponovno objavite.`,
+      };
+    }
+    if (reason === 'db_url_invalid') {
+      return {
+        reason,
+        code,
+        error: `Povezovalni niz DATABASE_URL / POSTGRES_URL ni veljaven URL (koda ${code}). Preverite nastavitev v Vercelu.`,
+      };
+    }
+    return {
+      reason: reason || 'db_pool_init_failed',
+      code: code || 'DB_POOL_INIT_FAILED',
+      error: `Inicializacija povezave do PostgreSQL ni uspela (koda ${code || 'DB_POOL_INIT_FAILED'}). Preverite DATABASE_URL v Vercelu.`,
+    };
+  }
+  const code = safeErrCode(cause);
+  if (code === '28P01' || code === '28000') {
+    return { reason: 'db_auth_failed', code, error: `Baza je zavrnila prijavo (koda ${code}). Preverite geslo in uporabnika DATABASE_URL v Vercelu / Neonu.` };
+  }
+  if (code === '3D000') {
+    return { reason: 'db_not_found', code, error: 'Ciljna baza podatkov ne obstaja (koda 3D000). Preverite ime baze v DATABASE_URL.' };
+  }
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') {
+    return { reason: 'db_dns_failed', code, error: `Gostitelja baze ni mogoče razrešiti prek DNS (koda ${code}). Preverite, da Neon projekt obstaja in da povezava DATABASE_URL velja.` };
+  }
+  if (['SELF_SIGNED_CERT_IN_CHAIN', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_HAS_EXPIRED', 'ERR_TLS_CERT_ALTNAME_INVALID'].includes(code)) {
+    return { reason: 'db_tls_failed', code, error: `Preverjanje TLS/SSL certifikata baze ni uspelo (koda ${code}). Preverite SSL nastavitve DATABASE_URL.` };
+  }
+  if (['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', '57P03', '57P01', '08000', '08001', '08003', '08006'].includes(code)) {
+    return { reason: 'db_unreachable', code, error: `Centralna baza PostgreSQL ni dosegljiva (koda ${code}). Preverite v Neonu, ali je baza zagnana in ali povezava DATABASE_URL velja.` };
+  }
+  if (code === '53300' || code === '53400') {
+    return { reason: 'db_too_many_connections', code, error: `Baza ima trenutno preveč odprtih povezav (koda ${code}). Poskusite znova čez trenutek.` };
+  }
+  if (['53000', '53100', '53200', 'XX000'].includes(code)) {
+    return { reason: 'db_resource_error', code, error: `Baza je vrnila napako stanja ali kvote (koda ${code}). Preverite Neon nadzorno ploščo (kvota / zagon).` };
+  }
+  if (code === '42501') {
+    return { reason: 'db_permission_denied', code, error: 'Uporabnik baze nima dovoljenj za branje ali ustvarjanje tabel (koda 42501). Preverite pravice v Neon / PostgreSQL.' };
+  }
+  if (code === '42P01' || code === '42703') {
+    return { reason: 'db_schema_error', code, error: `Shema baze ni usklajena (manjka tabela ali stolpec, koda ${code}). Preverite docs/postgres-schema.sql.` };
+  }
+  if (code === '23505' || code === '40P01' || code === '40001') {
+    return { reason: 'db_concurrency_error', code, error: `Sočasna inicializacija ali zapis v bazi ni uspel (koda ${code}). Poskusite znova.` };
+  }
+  if (code === 'AbortError' || code === 'TimeoutError') {
+    return { reason: 'db_timeout', code, error: `Povezava do baze je presegla časovno omejitev (${code}). Poskusite znova.` };
+  }
+  return {
+    reason: 'db_unavailable',
+    code: code || 'DB_UNAVAILABLE',
+    error: `Centralna hramba PostgreSQL ni dosegljiva (${code ? `koda ${code}` : 'neznana koda napake'}). Preverite stanje Neon baze in DATABASE_URL v Vercelu ter poskusite znova.`,
+  };
+}
+
 function durableStorageError(cause = null) {
-  const error = new Error('Centralni PostgreSQL hramba ni nastavljena ali dosegljiva.');
+  const error = new Error('Centralna PostgreSQL hramba ni nastavljena ali dosegljiva.');
   error.code = 'DURABLE_STORAGE_UNAVAILABLE';
   if (cause) error.cause = cause;
   return error;
@@ -455,7 +602,12 @@ module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (isProdEnv() && !durableRateLimitStorageConfigured()) {
-    return res.status(503).json({ ok: false, error: 'Skupna trajna shramba za varnostne omejitve (KV ali PostgreSQL) ni konfigurirana.' });
+    return res.status(503).json({
+      ok: false,
+      reason: 'env_missing',
+      code: 'ENV_MISSING',
+      error: 'Manjka okoljska spremenljivka trajne hrambe v Vercelu (DATABASE_URL / POSTGRES_URL ali KV_REST_API_URL + KV_REST_API_TOKEN). Lastnik mora nastaviti povezavo v Vercel → Settings → Environment Variables in ponovno objaviti.',
+    });
   }
 
   const callerSess = await getSessionFromReq(req);
@@ -513,16 +665,20 @@ module.exports = async function handler(req, res) {
     if (!requireRole(res, callerSess, ['pisarna'])) return;
     const pool = getDbPool();
     if (!pool && isProdEnv()) {
+      const diag = describeStorageError(null);
       return res.status(503).json({
         ok: false,
-        configured: false,
+        configured: diag.reason !== 'env_missing',
         mode: 'unavailable',
-        message: 'Centralni PostgreSQL (DATABASE_URL ali POSTGRES_URL) ni nastavljen. Strežniška hramba ni na voljo.',
+        reason: diag.reason,
+        code: diag.code,
+        error: diag.error,
+        message: diag.error,
         schema: 'docs/postgres-schema.sql',
       });
     }
     if (!pool && !hasKv()) {
-      return res.status(501).json({ configured: false, message: 'Strežniška hramba ni nastavljena.', schema: 'docs/postgres-schema.sql' });
+      return res.status(501).json({ configured: false, reason: 'env_missing', message: 'Strežniška hramba ni nastavljena.', schema: 'docs/postgres-schema.sql' });
     }
     if (pool) {
       try {
@@ -531,8 +687,9 @@ module.exports = async function handler(req, res) {
         const r = await pool.query('SELECT count(*)::int AS n FROM projects WHERE deleted = false AND org_id = $1', [orgId]).catch(() => ({ rows: [{ n: 0 }] }));
         return res.status(200).json({ configured: true, mode: 'postgres', projects: r.rows[0].n, ok: true });
       } catch (e) {
-        console.error('[store:get:db]', e && e.code ? e.code : 'db_err');
-        return res.status(500).json({ error: 'Napaka strežniške baze podatkov.' });
+        const diag = describeStorageError(e);
+        console.error('[store:get:db]', diag.code || 'db_err');
+        return res.status(503).json({ ok: false, configured: true, mode: 'unavailable', reason: diag.reason, code: diag.code, error: diag.error });
       }
     }
     return res.status(200).json({ configured: true, mode: 'kv', ok: true });
@@ -660,9 +817,12 @@ module.exports = async function handler(req, res) {
       // Povpraševanja vsebujejo osebne podatke in so poslovni zapisi: produkcija jih ne sme
       // potrditi, če ni trajnega backend-a (ali če je backend nedosegljiv).
       if (isProdEnv() && !getDbPool()) {
+        const diag = describeStorageError(null);
         return res.status(503).json({
           ok: false,
-          error: 'Oddaja povpraševanja je začasno nedosegljiva, ker trajna hramba ni nastavljena. Poskusite pozneje ali nas pokličite.',
+          reason: diag.reason,
+          code: diag.code,
+          error: `Oddaja povpraševanja ni uspela: ${diag.error}`,
         });
       }
       const nowIso = new Date().toISOString();
@@ -1082,9 +1242,12 @@ module.exports = async function handler(req, res) {
       if (action === 'share.save') {
         if (!requireRole(res, callerSess, ['pisarna'])) return;
         if (isProdEnv() && !getDbPool()) {
+          const diag = describeStorageError(null);
           return res.status(503).json({
             ok: false,
-            error: 'Za izdajo ponudbe v produkciji mora biti nastavljen centralni PostgreSQL (DATABASE_URL ali POSTGRES_URL).',
+            reason: diag.reason,
+            code: diag.code,
+            error: `Izdaja ponudbe ni uspela: ${diag.error}`,
           });
         }
         const prev = (await loadPortalRecord('share', shareId, _shares)) || { shareId, feedback: [] };
@@ -1289,45 +1452,54 @@ module.exports = async function handler(req, res) {
       if (!requireRole(res, callerSess, ['pisarna'])) return;
       const pool = getDbPool();
       if (!pool) {
+        const diag = describeStorageError(null);
         return res.status(503).json({
           ok: false,
-          configured: false,
-          message: 'Centralni PostgreSQL (DATABASE_URL ali POSTGRES_URL) ni nastavljen. Projekt ni shranjen.',
+          configured: diag.reason !== 'env_missing',
+          reason: diag.reason,
+          code: diag.code,
+          error: diag.error,
+          message: diag.error,
           schema: 'docs/postgres-schema.sql',
         });
       }
-      await ensurePortalSchema(pool);
-      if (action === 'project.upsert') {
-        const p = body.project || {};
-        if (!p.id || !p.name) return res.status(400).json({ error: 'pričakujem project.id in project.name' });
-        const orgId = String(p.orgId || 'default').slice(0, 64);
-        await pool.query('INSERT INTO organizations (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING', [orgId, orgId === 'default' ? 'Roksal d.o.o.' : orgId]);
-        const savedProject = await pool.query(
-          `INSERT INTO projects (id, org_id, name, number, state_json, schema_ver, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, now())
-           ON CONFLICT (id) DO UPDATE SET name = $3, number = $4, state_json = $5, schema_ver = $6, updated_at = now()
-           RETURNING updated_at`,
-          [String(p.id).slice(0, 64), orgId, String(p.name).slice(0, 200), String(p.number || '').slice(0, 64), JSON.stringify(p.state || {}), +p.schemaVer || 2]
-        );
-        await pool.query('INSERT INTO audit_log (org_id, user_id, action, object) VALUES ($1, $2, $3, $4)', [
-          orgId,
-          String(callerSess.email || callerSess.name || 'pisarna').slice(0, 120),
-          'project.upsert',
-          String(p.id).slice(0, 64),
-        ]).catch(() => {});
-        return res.status(200).json({ ok: true, saved: p.id, updatedAt: savedProject.rows[0]?.updated_at || new Date().toISOString() });
+      try {
+        await ensurePortalSchema(pool);
+        if (action === 'project.upsert') {
+          const p = body.project || {};
+          if (!p.id || !p.name) return res.status(400).json({ error: 'pričakujem project.id in project.name' });
+          const orgId = String(p.orgId || 'default').slice(0, 64);
+          await pool.query('INSERT INTO organizations (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING', [orgId, orgId === 'default' ? 'Roksal d.o.o.' : orgId]);
+          const savedProject = await pool.query(
+            `INSERT INTO projects (id, org_id, name, number, state_json, schema_ver, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, now())
+             ON CONFLICT (id) DO UPDATE SET name = $3, number = $4, state_json = $5, schema_ver = $6, updated_at = now()
+             RETURNING updated_at`,
+            [String(p.id).slice(0, 64), orgId, String(p.name).slice(0, 200), String(p.number || '').slice(0, 64), JSON.stringify(p.state || {}), +p.schemaVer || 2]
+          );
+          await pool.query('INSERT INTO audit_log (org_id, user_id, action, object) VALUES ($1, $2, $3, $4)', [
+            orgId,
+            String(callerSess.email || callerSess.name || 'pisarna').slice(0, 120),
+            'project.upsert',
+            String(p.id).slice(0, 64),
+          ]).catch(() => {});
+          return res.status(200).json({ ok: true, saved: p.id, updatedAt: savedProject.rows[0]?.updated_at || new Date().toISOString() });
+        }
+        const orgId = String(body.orgId || 'default').slice(0, 64);
+        if (action === 'project.get') {
+          const id = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+          if (!id) return res.status(400).json({ ok: false, error: 'manjka project id' });
+          const r = await pool.query('SELECT id, name, number, state_json, schema_ver, updated_at FROM projects WHERE deleted = false AND org_id = $1 AND id = $2 LIMIT 1', [orgId, id]);
+          if (!r.rows.length) return res.status(404).json({ ok: false, error: 'Projekt ni najden.' });
+          const row = r.rows[0];
+          return res.status(200).json({ ok: true, project: { ...row, state: typeof row.state_json === 'string' ? JSON.parse(row.state_json) : row.state_json } });
+        }
+        const r = await pool.query('SELECT id, name, number, updated_at FROM projects WHERE deleted = false AND org_id = $1 ORDER BY updated_at DESC LIMIT 50', [orgId]);
+        return res.status(200).json({ ok: true, projects: r.rows });
+      } catch (error) {
+        if (isProdEnv()) throw durableStorageError(error);
+        throw error;
       }
-      const orgId = String(body.orgId || 'default').slice(0, 64);
-      if (action === 'project.get') {
-        const id = String(body.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
-        if (!id) return res.status(400).json({ ok: false, error: 'manjka project id' });
-        const r = await pool.query('SELECT id, name, number, state_json, schema_ver, updated_at FROM projects WHERE deleted = false AND org_id = $1 AND id = $2 LIMIT 1', [orgId, id]);
-        if (!r.rows.length) return res.status(404).json({ ok: false, error: 'Projekt ni najden.' });
-        const row = r.rows[0];
-        return res.status(200).json({ ok: true, project: { ...row, state: typeof row.state_json === 'string' ? JSON.parse(row.state_json) : row.state_json } });
-      }
-      const r = await pool.query('SELECT id, name, number, updated_at FROM projects WHERE deleted = false AND org_id = $1 ORDER BY updated_at DESC LIMIT 50', [orgId]);
-      return res.status(200).json({ ok: true, projects: r.rows });
     }
 
     if (action === 'newsletter.subscribe') {
@@ -1359,7 +1531,13 @@ module.exports = async function handler(req, res) {
     if (action === 'contractor.register') {
       // Registracija podizvajalca je poslovni zapis; trenutno se trajno zapisuje samo v Postgres.
       if (isProdEnv() && !getDbPool()) {
-        return res.status(503).json({ ok: false, error: 'Registracija je začasno nedosegljiva, ker trajna hramba ni nastavljena. Poskusite pozneje ali nas pokličite.' });
+        const diag = describeStorageError(null);
+        return res.status(503).json({
+          ok: false,
+          reason: diag.reason,
+          code: diag.code,
+          error: `Registracija ni uspela: ${diag.error}`,
+        });
       }
       const name = String(body.name || '').trim().slice(0, 120);
       const company = String(body.company || '').trim().slice(0, 160);
@@ -1386,8 +1564,14 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: 'neznan action: ' + action.slice(0, 40) });
   } catch (e) {
     if (e && e.code === 'DURABLE_STORAGE_UNAVAILABLE') {
-      console.error('[store:durable]', e.cause && e.cause.code ? e.cause.code : 'unavailable');
-      return res.status(503).json({ ok: false, error: 'Centralna hramba je trenutno nedosegljiva. Sprememba ni potrjena; poskusite znova.' });
+      const diag = describeStorageError(e.cause || null);
+      console.error('[store:durable]', diag.code || 'unavailable');
+      return res.status(503).json({
+        ok: false,
+        reason: diag.reason,
+        code: diag.code,
+        error: diag.error,
+      });
     }
     console.error('[store:error]', e && e.code ? e.code : 'internal_err');
     return res.status(500).json({ error: 'Napaka strežniške shrambe.' });
