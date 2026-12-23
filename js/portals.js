@@ -316,6 +316,7 @@ export function syncRoleBodyClasses() {
   document.body.classList.toggle('role-monter', isMonter);
   document.body.classList.toggle('portal-monter', !isPisarna && sess?.portal === 'monter');
   document.body.classList.toggle('portal-stranka', isStranka);
+  document.body.classList.toggle('cp-open', !!(cpHost && !cpHost.hidden));
   document.body.classList.toggle('portal-pisarna', isPisarna);
   syncMonterFoldState(isMonter);
 
@@ -969,6 +970,8 @@ function renderMonterBar() {
       <div class="mpb-actions">
         <button type="button" class="btn small" data-mpb-nav="meas">📏 Meritve</button>
         <button type="button" class="btn small" data-mpb-nav="sheets">📐 Risbe</button>
+        <button type="button" class="btn small" data-mpb-nav="draw" title="Odpri 2D risalnik trenutnega projekta (tipka 6)">✏️ 2D risalnik</button>
+        <button type="button" class="btn small" data-mpb-nav="model" title="Odpri 3D shematski model trenutnega projekta (tipka 7)">🧊 3D – shematski</button>
         <button type="button" class="btn small" data-mpb-nav="bom">📦 Količine</button>
         <button type="button" class="btn small" data-mpb-nav="ws">🪚 Razrez & QR</button>
         <button type="button" class="btn small" data-mpb-nav="qc">🛡 WoodCore kontrola</button>
@@ -1002,9 +1005,13 @@ function renderMonterBar() {
   bar.querySelectorAll('[data-mpb-nav]').forEach((b) => {
     b.addEventListener('click', () => {
       const k = b.dataset.mpbNav;
-      const slugMap = { meas: 'meritve', sheets: 'risbe', bom: 'kosovnica', ws: 'delavnica', cut: 'razrez', qc: 'kontrola' };
+      const slugMap = { meas: 'meritve', sheets: 'risbe', draw: 'risba', model: '3d', bom: 'kosovnica', ws: 'delavnica', cut: 'razrez', qc: 'kontrola' };
       if (k === 'meas') {
         activateStudioTabSync('measure');
+      } else if (k === 'draw') {
+        activateStudioTabSync('draw');
+      } else if (k === 'model') {
+        activateStudioTabSync('model');
       } else {
         activateStudioTabSync('out', `.osub[data-o="${k}"]`);
       }
@@ -3161,8 +3168,11 @@ function openCustomerPortalUI() {
   const host = el('customer-portal');
   if (!host) return;
   host.hidden = false;
+  document.body.classList.add('cp-open');
   document.getElementById('studio-sr-h1')?.remove();
   document.querySelector('.topbar')?.setAttribute('inert', '');
+  document.querySelector('.nav-host')?.setAttribute('inert', '');
+  document.querySelector('.flow-host')?.setAttribute('inert', '');
   document.querySelector('#main-content')?.setAttribute('inert', '');
   renderCustomerPortal();
 }
@@ -3174,6 +3184,7 @@ export function closeCustomerPortalUI() {
     host.hidden = true;
     host.innerHTML = '';
   }
+  document.body.classList.remove('cp-open');
   document.getElementById('cp-ai-fab')?.remove();
   document.getElementById('cp-ai-panel')?.remove();
   const mainEl = document.getElementById('main-content');

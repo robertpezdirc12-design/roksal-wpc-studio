@@ -2047,11 +2047,17 @@ body.portal-monter .live-price,
 body.role-monter .tab-btn[data-tab="office"],
 body.role-monter #tab-office,
 body.role-monter #btn-catalog,
+body.portal-monter #btn-catalog,
 body.role-monter #bom-catalog-btn,
+body.portal-monter #bom-catalog-btn,
 body.role-monter #btn-customer,
+body.portal-monter #btn-customer,
 body.role-monter #bom-sort option[value="value"],
+body.portal-monter #bom-sort option[value="value"],
 body.role-monter .osub[data-o="variants"],
-body.role-monter #o-variants {
+body.portal-monter .osub[data-o="variants"],
+body.role-monter #o-variants,
+body.portal-monter #o-variants {
   display: none !important;
 }
 .portal-chip.monter { border-color: #f59e0b; color: #fbbf24; }
@@ -2526,10 +2532,23 @@ body.theme-dark .cp-review { background: #1e293b; border-left-color: #d97706; }
 /* Skrij neaktivni CAD chrome v portalu; display:none prepreči tudi njegov nevidni horizontalni preliv
    (glavni #customer-portal ostane samostojen <main> landmark za bralnike zaslona). */
 body.portal-stranka .topbar,
+body.portal-stranka .nav-host,
+body.portal-stranka .tabs.nav-host,
+body.portal-stranka .flow-host,
+body.portal-stranka .subtabs,
 body.portal-stranka #main-content,
-body.portal-stranka #monter-portal-bar { display: none !important; }
+body.portal-stranka #monter-portal-bar,
+body.cp-open .topbar,
+body.cp-open .nav-host,
+body.cp-open .tabs.nav-host,
+body.cp-open .flow-host,
+body.cp-open .subtabs,
+body.cp-open #main-content,
+body.cp-open #monter-portal-bar { display: none !important; }
 body.portal-stranka .soma-fab,
-body.portal-stranka .soma-panel { display: none !important; }
+body.portal-stranka .soma-panel,
+body.cp-open .soma-fab,
+body.cp-open .soma-panel { display: none !important; }
 #cp-brand-home { cursor: pointer; }
 .cp-promo-hero { display: grid; grid-template-columns: 1.12fr 1fr; gap: 26px; align-items: center; margin-top: 18px; padding: 26px 28px; border-radius: 18px; background: var(--panel, #ffffff); border: 1px solid var(--v2-line, #dbe3ef); box-shadow: 0 12px 34px rgba(15,23,42,.07); }
 body.theme-dark .cp-promo-hero { background: #141c2e; border-color: #2a364f; }
@@ -4467,3 +4486,13 @@ code, pre { font-family: var(--font-mono); font-size: 0.9em; }
 .link:hover { text-decoration-thickness: 2px; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .line-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ===== SKRITE GONILNE VRSTICE IN SLOJI NAD CANVASOM =====
+   .nav-host / .flow-host / .subtabs so skriti gonilni DOM (zamenjujejo jih meniji v .topbar
+   in gumbi v Pisarni / Monterju); Paket 13 .tabs { display: flex } jih ne sme nikoli odkriti. */
+.nav-host, .tabs.nav-host, .flow-host, .subtabs, .tabs[hidden] { display: none !important; }
+.monter-portal-bar { position: relative; z-index: 40; }
+#tab-draw .ed-tools, #tab-draw .ed-top, #tab-model .m3-side { position: relative; z-index: 4; }
+#tab-draw .canvas-holder, #tab-model .m3-main { position: relative; z-index: 1; overflow: hidden; }
+.office-overview-shortcut { position: relative; z-index: 2; cursor: pointer; }
+#tb-more .tb-drop { z-index: 200; }
