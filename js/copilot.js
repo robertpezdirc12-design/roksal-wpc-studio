@@ -352,16 +352,16 @@ const modelLabel = (id) => MODEL_LABELS[id] || id;
 // (DeepSeek-V4.1-Flash-1214). Uporabnik lahko Munito AI (EU) kadarkoli izbere neposredno v #soma-model.
 // Vizualni model se NIKOLI ne uporablja za besedilne naloge!
 export const TASK_ROUTES = {
-  intent: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
-  explain: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
-  customer: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
-  review: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado-overflow', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
+  intent: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
+  explain: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
+  customer: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
+  review: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
   vision: ['bytez:Qwen/Qwen2.5-VL-7B', 'crow:nemotron-3.5-super-vl', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
 };
 const CHAIN_AUTO = [
   { provider: 'bytez', model: 'Qwen/Qwen3-4B' },
   { provider: 'crow', model: 'nemotron-3.5-bolt-e4b:free' },
-  { provider: 'kado', model: 'kado-overflow' },
+  { provider: 'kado', model: 'kado' },
   { provider: 'munito', model: 'deepseek-ai/deepseek-v4.1-flash-1214' },
 ];
 
@@ -372,32 +372,75 @@ function setSelectedProvider(v) {
   try { if (typeof localStorage !== 'undefined') localStorage.setItem(AI_PROVIDER_KEY, v); } catch (e) { /* tiho */ }
 }
 
-async function fetchAi(provider, model, text, promptId = 'intent', wantJson = true, maxTokens = 1200, contentArg = null) {
+function inferProviderFromModel(prov, model) {
+  if (prov && prov !== 'auto') return prov;
+  const m = String(model || '');
+  if (/nemotron/i.test(m)) return 'crow';
+  if (/^kado/i.test(m)) return 'kado';
+  if (/deepseek|munito/i.test(m)) return 'munito';
+  if (/qwen|bytez/i.test(m)) return 'bytez';
+  return 'auto';
+}
+
+function formatAiSource(prov, model) {
+  const realProv = inferProviderFromModel(prov, model);
+  if (realProv === 'auto' && (!model || model === 'auto')) return 'AI';
+  const pLabel = PROVIDER_LABELS[realProv] || realProv;
+  const mLabel = model && model !== 'auto' ? ` · ${modelLabel(model)}` : '';
+  return `AI · ${pLabel}${mLabel}`;
+}
+
+function formatAiError(status, data, fallbackProvider) {
+  const errObj = data && data.error;
+  const prov = (errObj && errObj.provider) || fallbackProvider || '';
+  const code = (errObj && errObj.upstream) || status || '';
+  const msg = (typeof errObj === 'string' ? errObj : (errObj && errObj.message)) || '';
+  const head = [prov, code].filter(Boolean).join(': ');
+  if (head && msg) return msg.includes(prov) && msg.includes(String(code)) ? msg : `${head} – ${msg}`;
+  if (msg) return msg;
+  return head ? `${head} – AI ni dosegljiv` : 'AI ni dosegljiv';
+}
+
+async function fetchAi(provider, model, text, promptId = 'intent', wantJson = true, maxTokens = 1200, contentArg = null, budgetMs = null) {
   // Kratka oznaka iz benchmarka → polno ime modela, ki ga zahteva strežnik (vizualni modeli).
   const requestModel = MODEL_LABELS[model] && model === 'Qwen/Qwen2.5-VL-7B' ? 'Qwen/Qwen2.5-VL-7B-Instruct' : model;
   if (!canUseAiCall()) {
     const u = getAiUsage();
     throw new Error(`Dosežen dnevni proračun AI (${u.calls}/${u.limit} klicev)`);
   }
+  const timeoutMs = budgetMs || (promptId === 'review' || promptId === 'vision' || promptId === 'blueprint_roi' ? 14000 : 4500);
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), 45000) : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   try {
     const resp = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         provider, model: requestModel, safety_id: installId(), max_tokens: maxTokens, prompt_id: promptId,
+        budget_ms: Math.max(1500, timeoutMs - 300),
         ...(wantJson ? { response_format: { type: 'json_object' } } : {}),
         messages: [{ role: 'user', content: contentArg || text }],
       }),
       signal: ctrl ? ctrl.signal : undefined,
     });
     const data = await resp.json().catch(() => null);
-    if (!resp.ok || data?.error) throw new Error('AI napaka');
+    if (!resp.ok || data?.error) {
+      const err = new Error(formatAiError(resp.status, data, provider));
+      if (provider === 'auto' && data && data.error && Array.isArray(data.error.tried) && data.error.tried.length >= 1) {
+        err.exhausted = true;
+      }
+      throw err;
+    }
     recordAiCall(promptId);
     const content = data?.choices?.[0]?.message?.content || '';
+    const usedProv = data?._provider || provider;
     return { text: content, out: wantJson ? extractJSON(content) : null,
-             provider, model: data?._model || data?.model || model };
+             provider: usedProv, model: data?._model || data?.model || model };
+  } catch (e) {
+    if (e && (e.name === 'AbortError' || e.name === 'TimeoutError')) {
+      throw new Error(`${provider}: timeout (>${Math.round(timeoutMs / 1000 * 10) / 10} s)`);
+    }
+    throw e;
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -416,7 +459,6 @@ function parseModelRef(ref) {
 function buildChain(promptId) {
   if (promptId === 'vision') return [...TASK_ROUTES.vision].map(parseModelRef);
   const sel = selectedProvider();
-  // 'provider:model' – model lahko vsebuje dvopičje (npr. končnica :free), zato razdelimo le na prvem.
   const parse = parseModelRef;
   const dedupe = (list) => {
     const seen = new Set();
@@ -437,27 +479,68 @@ function buildChain(promptId) {
   return dedupe([chosen, ...route, ...CHAIN_AUTO]);
 }
 
-// pretakanje odgovora po delih (SSE) – živ prikaz med oblikovanjem odgovora
-export async function aiStream(promptId, userText, onDelta) {
+// pretakanje odgovora po delih (SSE) – strogo omejeno na skupni časovni rok (privzeto 4,5 s)
+export async function aiStream(promptId, userText, onDelta, opts = {}) {
   if (!canUseAiCall()) {
     const u = getAiUsage();
     throw new Error(`Dosežen dnevni proračun AI (${u.calls}/${u.limit} klicev)`);
   }
-  const chain = buildChain(promptId);
+  const budgetMs = opts.budgetMs || (promptId === 'review' ? 14000 : 4500);
+  const deadline = Date.now() + budgetMs;
+  const sel = selectedProvider();
+  // V načinu 'auto' pošljemo EN klic s provider:'auto' – strežnik opravi preklop med ponudniki znotraj roka in s cooldownom nedelujočih ključev.
+  const chain = sel === 'auto' && promptId !== 'vision'
+    ? [{ provider: 'auto', model: 'auto' }, ...buildChain(promptId)]
+    : buildChain(promptId).slice(0, 2);
   let lastErr = null;
   for (const step of chain) {
+    const remaining = deadline - Date.now();
+    if (remaining < 400) {
+      lastErr = lastErr || new Error(`timeout (>${Math.round(budgetMs / 1000 * 10) / 10} s)`);
+      break;
+    }
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), remaining) : null;
+    let usedProvider = step.provider;
+    let usedModel = step.model;
     try {
       const resp = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          provider: step.provider, model: step.model === 'Qwen/Qwen2.5-VL-7B' ? 'Qwen/Qwen2.5-VL-7B-Instruct' : step.model, safety_id: installId(),
-          max_tokens: promptId === 'review' ? 1600 : 1200, prompt_id: promptId, stream: true,
-          response_format: { type: 'json_object' },
+          provider: step.provider,
+          model: step.model === 'Qwen/Qwen2.5-VL-7B' ? 'Qwen/Qwen2.5-VL-7B-Instruct' : step.model,
+          safety_id: installId(),
+          max_tokens: promptId === 'review' ? 1600 : 1200,
+          prompt_id: promptId,
+          stream: true,
+          budget_ms: Math.max(1500, remaining - 250),
+          ...(promptId === 'intent' || promptId === 'review' ? { response_format: { type: 'json_object' } } : {}),
           messages: [{ role: 'user', content: userText }],
         }),
+        signal: ctrl ? ctrl.signal : undefined,
       });
-      if (!resp.ok || !resp.body || !resp.body.getReader) throw new Error('tok ni na voljo');
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => null);
+        // Če strežnik v načinu 'auto' že izčrpa vse konfigurirane ponudnike (tried.length >= 2), ne ponavljaj znova.
+        const exhausted = step.provider === 'auto' && errData && errData.error && Array.isArray(errData.error.tried) && errData.error.tried.length >= 1;
+        lastErr = new Error(formatAiError(resp.status, errData, step.provider));
+        if (exhausted) break;
+        continue;
+      }
+      const ctype = (resp.headers && resp.headers.get && resp.headers.get('content-type')) || '';
+      if (!resp.body || !resp.body.getReader || ctype.includes('application/json')) {
+        const data = await resp.json().catch(() => null);
+        if (!data || data.error) throw new Error(formatAiError(resp.status, data, step.provider));
+        const content = data?.choices?.[0]?.message?.content || '';
+        if (!content) throw new Error(`${step.provider}: prazen odgovor`);
+        usedProvider = data._provider || step.provider;
+        usedModel = data._model || data.model || step.model;
+        recordAiCall(promptId);
+        const source = formatAiSource(usedProvider, usedModel);
+        onDelta && onDelta(sanitizeKado(content), true, source);
+        return { text: sanitizeKado(content), json: extractJSON(content), source };
+      }
       const reader = resp.body.getReader();
       const dec = new TextDecoder();
       let buf = '', full = '';
@@ -474,6 +557,11 @@ export async function aiStream(promptId, userText, onDelta) {
           if (!data || data === '[DONE]') continue;
           try {
             const j = JSON.parse(data);
+            if (j && j.meta) {
+              if (j.meta.provider) usedProvider = j.meta.provider;
+              if (j.meta.model) usedModel = j.meta.model;
+              continue;
+            }
             const d = j?.delta?.content || '';
             if (d) {
               full += d;
@@ -482,13 +570,19 @@ export async function aiStream(promptId, userText, onDelta) {
           } catch (e) { /* delni okvir */ }
         }
       }
-      if (!full) throw new Error('prazen tok');
+      if (!full) throw new Error(`${usedProvider}: prazen tok`);
       recordAiCall(promptId);
-      const source = `${PROVIDER_LABELS[step.provider] || step.provider} · ${modelLabel(step.model)}`;
+      const source = formatAiSource(usedProvider, usedModel);
       onDelta && onDelta(sanitizeKado(full), true, source);
       return { text: sanitizeKado(full), json: extractJSON(full), source };
     } catch (e) {
-      lastErr = e;
+      if (e && (e.name === 'AbortError' || e.name === 'TimeoutError')) {
+        lastErr = new Error(`${usedProvider}: timeout (>${Math.round(budgetMs / 1000 * 10) / 10} s)`);
+      } else {
+        lastErr = e;
+      }
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
   throw lastErr || new Error('AI ni na voljo');
@@ -496,14 +590,27 @@ export async function aiStream(promptId, userText, onDelta) {
 
 export async function aiComplete(promptId, userText, opts = {}) {
   const wantJson = opts.json !== false && (promptId === 'intent' || promptId === 'review' ? true : !!opts.json);
-  const chain = buildChain(promptId);
+  const budgetMs = opts.budgetMs || (promptId === 'review' || promptId === 'vision' || promptId === 'blueprint_roi' ? 14000 : 4500);
+  const deadline = Date.now() + budgetMs;
+  const sel = selectedProvider();
+  const chain = sel === 'auto' && promptId !== 'vision'
+    ? [{ provider: 'auto', model: 'auto' }, ...buildChain(promptId)]
+    : buildChain(promptId).slice(0, 2);
   let lastErr = null;
   for (const step of chain) {
+    const remaining = deadline - Date.now();
+    if (remaining < 400) {
+      lastErr = lastErr || new Error(`timeout (>${Math.round(budgetMs / 1000 * 10) / 10} s)`);
+      break;
+    }
     try {
-      const r = await fetchAi(step.provider, step.model, userText, promptId, wantJson, opts.maxTokens || 1200);
-      if (wantJson && !r.out) throw new Error('neveljaven JSON');
-      return { text: sanitizeKado(r.text), json: r.out, source: `${PROVIDER_LABELS[r.provider] || r.provider} · ${r.model}` };
-    } catch (e) { lastErr = e; }
+      const r = await fetchAi(step.provider, step.model, userText, promptId, wantJson, opts.maxTokens || 1200, null, remaining);
+      if (wantJson && !r.out) throw new Error(`${r.provider}: neveljaven JSON`);
+      return { text: sanitizeKado(r.text), json: r.out, source: formatAiSource(r.provider, r.model) };
+    } catch (e) {
+      lastErr = e;
+      if (e && e.exhausted) break;
+    }
   }
   throw lastErr || new Error('AI ni na voljo');
 }
@@ -1026,7 +1133,8 @@ function cardHTML(res) {
             : `<b>${d.to === undefined || d.to === null || d.to === '' ? '—' : esc(fmtVal(d.to))}</b>`
         }</td></tr>`).join('')}</table>` : ''}
       ${fmtDeltaBadge(res.dryRun)}
-      ${res.source ? `<div class="soma-src-tag">Vir razlage: <b>${esc(res.source)}</b></div>` : ''}
+      ${res.aiError ? `<div class="soma-ai-err" role="alert" style="margin:6px 0;padding:6px 8px;border:1px solid #d97706;border-radius:6px;background:rgba(217,119,6,0.12);font-size:12px"><b>⚠ AI ni dosegljiv:</b> ${esc(res.aiError)} — spodaj je lokalni odgovor.</div>` : ''}
+      ${res.source ? `<div class="soma-src-tag">Vir: <b>${esc(res.source)}</b></div>` : ''}
       ${res.evidence?.length ? `<div class="soma-evidence"><b>Dokazi:</b><br>${res.evidence.map(e => '• ' + esc(e)).join('<br>')}</div>` : ''}
       ${res.questions && res.questions.length ? `<div class="soma-ask">${res.questions.map((q, qi) => `
         <div class="soma-q-item">
@@ -1127,8 +1235,34 @@ function renderFoot() {
   const total = (s.applied || 0) + (s.dismissed || 0);
   const rate = total ? Math.round((s.applied || 0) / total * 100) : null;
   foot.innerHTML = 'Geometrija in količine: program · nosilnost in varnost: pooblaščeni statik'
-    + `<br>Razlagalec: <b>${cloudEnabled() ? (selectedProvider() === 'auto' ? 'AI veriga (Kado, CrowLLM) + lokalno nadomestilo' : 'AI: ' + esc(selectedProvider()) + ' + lokalno nadomestilo') : 'lokalno (brez povezave)'}</b>`
-    + (rate != null ? ` · Sprejetost predlogov: <b>${rate} %</b> (${total} odločitev)` : '');
+    + `<br>Razlagalec: <b>${cloudEnabled() ? (selectedProvider() === 'auto' ? 'AI veriga (samodejno) + lokalno nadomestilo' : 'AI: ' + esc(selectedProvider()) + ' + lokalno nadomestilo') : 'lokalno (brez povezave)'}</b>`
+    + ` · <button type="button" class="mini" id="soma-probe-ai" title="Preveri živo stanje AI ključev (brez razkritja skrivnosti)">Preveri AI</button>`
+    + (rate != null ? ` · Sprejetost predlogov: <b>${rate} %</b> (${total} odločitev)` : '')
+    + `<div id="soma-probe-out" class="muted" style="margin-top:4px;font-size:11px"></div>`;
+  el('soma-probe-ai')?.addEventListener('click', runAiProbe);
+}
+
+async function runAiProbe() {
+  const out = el('soma-probe-out');
+  if (!out || typeof fetch !== 'function') return;
+  out.textContent = 'Preverjam AI ponudnike …';
+  try {
+    const r = await fetch('/api/ai/health?probe=1', { cache: 'no-store' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.probe) {
+      out.textContent = `Diagnostika ni uspela (HTTP ${r.status}${d.error ? ': ' + d.error : ''}).`;
+      return;
+    }
+    const parts = Object.entries(d.probe).map(([name, info]) => {
+      if (!info.configured) return `${name}: brez ključa`;
+      return info.ok
+        ? `✓ ${name} (${info.status}, ${info.latencyMs} ms)`
+        : `✗ ${name} (${info.status}${info.errorShort ? ': ' + info.errorShort : ''})`;
+    });
+    out.textContent = parts.join(' · ') + (d.activeProvider ? ` → aktiven: ${d.activeProvider}` : ' → noben ponudnik ni dosegljiv');
+  } catch (e) {
+    out.textContent = 'Diagnostika ni uspela: ' + String((e && e.message) || e);
+  }
 }
 
 function followUps(res) {
@@ -1173,13 +1307,14 @@ async function sendImage(dataUrl) {
 
 async function send(text) {
   let res = null;
+  let aiError = null;
   if (cloudEnabled() && typeof fetch === 'function') {
     const pending = {
-      title: 'Razmišljam (AI) …',
+      title: 'Razmišljam (AI, največ 5 s) …',
       q: text,
       answer: '',
       streaming: true,
-      evidence: ['Odgovor se pretaka v živo; ob napaki veriga poskusi naslednjega ponudnika, na koncu ostane lokalni razlagalnik.'],
+      evidence: ['Poizvedba teče z rokom 5 s; ob napaki se takoj prikaže vzrok in lokalni odgovor.'],
     };
     history.push(pending);
     renderCards();
@@ -1189,7 +1324,7 @@ async function send(text) {
         if (done) { pending.source = source; pending.title = 'AI odgovor'; }
         clearTimeout(send._t);
         send._t = setTimeout(renderCards, 90);
-      });
+      }, { budgetMs: 4500 });
       const proposal = r.json ? cloudToProposal(r.json, text) : null;
       res = proposal || {
         title: 'AI odgovor',
@@ -1197,18 +1332,17 @@ async function send(text) {
         source: r.source,
         evidence: ['Vir: AI (preverite pred uporabo)', 'Omejitev: nosilnost potrdi pooblaščeni statik'],
       };
+      if (!res.source) res.source = r.source || 'AI';
     } catch (e) {
-      try {
-        res = await cloudInterpret(text);
-      } catch (e2) {
-        res = null; // padec na lokalni razlagalnik
-      }
+      aiError = String((e && e.message) || 'AI ni dosegljiv');
+      res = null; // takojšnji padec na lokalni razlagalnik (brez druge 45 s zanke!)
     }
     history = history.filter(h => h !== pending);
   }
   if (!res) {
     res = interpret(text);
     res.source = 'lokalno';
+    if (aiError) res.aiError = aiError;
   }
   if (!res.q) res.q = text;
   res.follow = followUps(res);

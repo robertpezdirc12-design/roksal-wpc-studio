@@ -17,11 +17,11 @@ function originAllowed(origin) {
 //   vision (skice/fotografije)      → Qwen/Qwen2.5-VL-7B-Instruct (odprt, brezplačen, večmodalni)
 // Zaporedje je tudi vrstni red padcev: najprej primarni brezplačni model, nato zanesljiva zaledja.
 const MODELS = {
-  intent: ['Qwen/Qwen3-4B', 'nemotron-3.5-bolt-e4b:free', 'deepseek-ai/deepseek-v4.1-flash-1214', 'kado-overflow'],
-  review: ['Qwen/Qwen3-4B', 'nemotron-3.5-bolt-e4b:free', 'deepseek-ai/deepseek-v4.1-flash-1214', 'kado-overflow'],
-  explain: ['Qwen/Qwen3-4B', 'nemotron-3.5-bolt-e4b:free', 'deepseek-ai/deepseek-v4.1-flash-1214', 'kado-overflow'],
-  customer: ['Qwen/Qwen3-4B', 'nemotron-3.5-bolt-e4b:free', 'deepseek-ai/deepseek-v4.1-flash-1214', 'kado-overflow'],
-  vision: ['deepseek-ai/deepseek-v4.1-flash-1214', 'Qwen/Qwen2.5-VL-7B-Instruct', 'nemotron-3.5-super-vl:free'],
+  intent: ['Qwen/Qwen3-4B', 'nemotron-3.5-bolt-e4b:free', 'kado', 'deepseek-ai/deepseek-v4.1-flash-1214'],
+  review: ['Qwen/Qwen3-4B', 'nemotron-3.5-bolt-e4b:free', 'kado', 'deepseek-ai/deepseek-v4.1-flash-1214'],
+  explain: ['Qwen/Qwen3-4B', 'nemotron-3.5-bolt-e4b:free', 'kado', 'deepseek-ai/deepseek-v4.1-flash-1214'],
+  customer: ['Qwen/Qwen3-4B', 'nemotron-3.5-bolt-e4b:free', 'kado', 'deepseek-ai/deepseek-v4.1-flash-1214'],
+  vision: ['Qwen/Qwen2.5-VL-7B-Instruct', 'nemotron-3.5-super-vl:free', 'deepseek-ai/deepseek-v4.1-flash-1214'],
 };
 
 const BYTEZ_BASE = 'https://api.bytez.com/models/v2';
