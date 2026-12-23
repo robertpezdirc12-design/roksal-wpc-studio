@@ -231,7 +231,8 @@ export function renderSOV() {
 const OFFICE_VIEW_STORAGE_KEY = 'roksal-office-workspace-view-v1';
 function syncOfficeUrlAndTitle(view) {
   if (typeof document === 'undefined' || !el('tab-office')?.classList.contains('active')) return;
-  if (document.body.classList.contains('role-monter') || document.body.classList.contains('portal-monter')) return;
+  if (isLockedInstallerSession()) return;
+  if (!document.body.classList.contains('portal-pisarna') && (document.body.classList.contains('role-monter') || document.body.classList.contains('portal-monter'))) return;
   document.title = officeViewTitle(view);
   const slug = OFFICE_VIEW_SLUGS[view] || 'pregled';
   if (typeof history !== 'undefined' && history.replaceState && typeof location !== 'undefined') {
@@ -310,6 +311,12 @@ function officeWorkspaceData() {
   };
 }
 
+function renderPisarnaError(host, err) {
+  if (!host) return;
+  host.innerHTML = `<div class="warn-box" role="alert"><b>Napaka pri izrisu Pisarne:</b> ${esc(err?.message || 'neznana napaka')} <button type="button" class="btn small" id="office-retry-render">Poskusi znova</button></div>`;
+  el('office-retry-render')?.addEventListener('click', () => renderPisarna());
+}
+
 function renderPisarna() {
   const host = el('office-container');
   if (!host) {
@@ -326,15 +333,17 @@ function renderPisarna() {
     host.replaceChildren();
     return;
   }
+  try {
+    renderPisarnaInner(host);
+  } catch (e) {
+    renderPisarnaError(host, e);
+  }
+}
+
+function renderPisarnaInner(host) {
   const pathView = typeof location !== 'undefined' ? officeViewFromPath(location.pathname) : '';
   if (pathView && pathView !== activeOfficeView) activeOfficeView = pathView;
-  try {
-    renderSOV();
-  } catch (e) {
-    host.innerHTML = `<div class="warn-box" role="alert"><b>Napaka pri izrisu Pisarne (SOV):</b> ${esc(e?.message || 'neznana napaka')} <button type="button" class="btn small" id="office-retry-render">Poskusi znova</button></div>`;
-    el('office-retry-render')?.addEventListener('click', () => renderPisarna());
-    return;
-  }
+  renderSOV();
   const o = state.order || {};
   // Predviden termin montaže: uporabi shranjenega ali predlagaj 3 dni naprej (urejevalno polje).
   const woDateDefault = o.plannedDate || new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
@@ -1159,6 +1168,14 @@ export function initPisarna() {
     new MutationObserver(paintWhenVisible).observe(officeTab, { attributes: true, attributeFilter: ['class'] });
   }
   requestAnimationFrame(() => paintWhenVisible());
+  bus.on('portal-logout', () => {
+    _lastPortalFetchAt = 0;
+    _portalFetchState = 'idle';
+    _portalInqErr = '';
+    _portalWoErr = '';
+    activeOfficeView = 'overview';
+    try { sessionStorage.removeItem(OFFICE_VIEW_STORAGE_KEY); } catch { /* tiho */ }
+  });
   bus.on('portal-data-change', () => renderOfficePortalBoxes(false));
   let offTimer = null;
   bus.on('change', () => {

@@ -519,6 +519,33 @@ function applyRaw(raw) {
 function savedAtOf(raw) {
   try { return Number(JSON.parse(raw)?._savedAt) || 0; } catch (e) { return 0; }
 }
+export function clearPersistedMonterRole() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(LS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.user?.role === 'monter') {
+          parsed.user = { role: 'upravitelj', name: 'Projektant' };
+          parsed._savedAt = Date.now();
+          const next = JSON.stringify(parsed);
+          localStorage.setItem(LS_KEY, next);
+          idbSet(LS_KEY, next).catch(() => {});
+        }
+      }
+    }
+  } catch { /* tiho */ }
+  idbGet(LS_KEY).then((raw) => {
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed?.user?.role === 'monter') {
+      parsed.user = { role: 'upravitelj', name: 'Projektant' };
+      parsed._savedAt = Date.now();
+      idbSet(LS_KEY, JSON.stringify(parsed)).catch(() => {});
+    }
+  }).catch(() => {});
+}
+
 export function loadLocal() {
   let applied = false;
   let lsSavedAt = 0;

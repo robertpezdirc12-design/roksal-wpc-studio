@@ -141,9 +141,12 @@ const BIZ_BTS = '#ord-make-offer, #ord-make-proc, #stk-add, #ws-oc-add, #cut-sav
 const MEAS_BTS = '#meas-add, #chain-add, #chain-send, #coord-add, #laser-record, #laser-parse, #photo-finish, #photo-send, #bp-import-selected, #bp-save-calib, #bp-send-photo, #bp-roi-analyze, #bp-bridge-apply';
 let _lastAppliedRole = null;
 export function applyPermissions() {
-  const curRole = state.user?.role || state.role || 'upravitelj';
+  const inPisarna = typeof document !== 'undefined' && document.body?.classList.contains('portal-pisarna');
+  const curRole = (inPisarna && (state.user?.role || state.role) === 'monter' && !state.user?.rolePreview)
+    ? 'upravitelj'
+    : (state.user?.role || state.role || 'upravitelj');
   if (typeof document !== 'undefined' && document.body) {
-    document.body.classList.toggle('role-monter', curRole === 'monter');
+    document.body.classList.toggle('role-monter', !inPisarna && curRole === 'monter');
   }
   const set = (sel, allowed) => document.querySelectorAll(sel).forEach(b => {
     b.disabled = !allowed;
@@ -352,6 +355,9 @@ export function initVersions() {
     rs.value = state.user.role;
     rs.addEventListener('change', () => {
       state.user.role = rs.value;
+      if (rs.value === 'monter') state.user.rolePreview = true;
+      else delete state.user.rolePreview;
+      delete state.user.sessionLocked;
       commit();
       applyPermissions();
       toast(`Vloga: ${ROLES[state.user.role].label}`);
