@@ -1,9 +1,24 @@
-// Vercel serverless funkcija: poenoten AI posrednik (Bytez + Kado + CrowLLM).
-// Ključi so izključno v okoljskih spremenljivkah (BYTEZ_API_KEY, KADO_API_KEY, CROW_API_KEY)
+// Vercel serverless funkcija: poenoten AI posrednik (Munito EU + Bytez + Kado + CrowLLM).
+// Ključi so izključno v okoljskih spremenljivkah (MUNITO_API_KEY, BYTEZ_API_KEY, KADO_API_KEY, CROW_API_KEY)
 // in se nikoli ne vrnejo odjemalcu. Vsi odgovori so sanitizirani.
 const crypto = require('crypto');
 
+const ALLOWED_MUNITO_BASES = new Set([
+  'https://api.eu.munito.ai/inference/v1',
+  'https://api.munito.ai/inference/v1',
+]);
+function resolveMunitoBase() {
+  const raw = String(process.env.MUNITO_BASE_URL || '').trim().replace(/\/+$/, '');
+  return ALLOWED_MUNITO_BASES.has(raw) ? raw : 'https://api.eu.munito.ai/inference/v1';
+}
+
 const PROVIDERS = {
+  munito: {
+    base: resolveMunitoBase(),
+    key: process.env.MUNITO_API_KEY || '',
+    needsSid: false,
+    defaultModel: 'deepseek-ai/deepseek-v4.1-flash-1214',
+  },
   bytez: {
     base: 'https://api.bytez.com/models/v2',
     key: process.env.BYTEZ_API_KEY || '',
@@ -147,10 +162,13 @@ function sanitizeText(s) {
     .trim();
 }
 
-// Ohrani večmodalni seznam (text + image_url) za prompt_id === 'vision',
+// Ohrani večmodalni seznam (text + image_url) za vizualne prompte ('vision', 'blueprint_roi'),
 // besedilo pa vedno očisti in omeji.
+function isVisionPrompt(promptId) {
+  return promptId === 'vision' || promptId === 'blueprint_roi';
+}
 function normalizeMessageContent(content, promptId) {
-  if (promptId === 'vision' && Array.isArray(content)) {
+  if (isVisionPrompt(promptId) && Array.isArray(content)) {
     const out = [];
     let images = 0;
     for (const part of content.slice(0, 4)) {
@@ -200,6 +218,7 @@ function deriveSafetyId(ip, clientSid) {
 
 const SYSTEM_PROMPT = `Ti si pomočnik za WPC konstrukcije v programu Roksal WPC Studio. Uporabnikove ukaze v slovenščini pretvori v strukturiran predlog. Vrni SAMO veljaven JSON brez dodatnega besedila v obliki: {"module": "wpcfence" | "deck" | "stairs" | "facade" | null, "title": "kratek naslov predloga", "params": {samo spremenjeni parametri modula}, "explain": "kratek odgovor ali pojasnilo v slovenščini", "actions": [{"op": "navigate|generate|run_check|export_pdf|export_xlsx|export_dxf|export_zip|create_revision|save_project|toggle_field_mode|open_help", "tab": "...", "sub": "...", "module": "..."}] – operacije vmesnika, ki jih sistem IZVEDE po uporabnikovi potrditvi (primeri: {"op":"run_check"} za kontrolo, {"op":"navigate","tab":"out","sub":"bom"} za kosovnico, {"op":"export_xlsx"} za Excel, {"op":"create_revision"} za revizijo). Uporabi jih, kadar uporabnik želi DEJANJE v programu, ne le pojasnila. Če ukaz zajema več korakov (npr. »pripravi za izdajo«), vrni več operaciji v pravem vrstnem redu (run_check, create_revision, export_pdf). } KLJUČI PARAMETROV MORAJO BITI NATANČNO (brez sufiksov mm/cm): wpcfence: height, postSpacingMax, gap, handrailHeight, boardDir (horizontal/vertical), segments ([{length, angle, slope}]), gates ([{segment, pos, width}]); deck: length, width, gap, joistSpacing, height, wallGap, slopePct, boardDir; stairs: totalHeight, width, gap, overhang; facade: length, height, gap, battenSpacing, vent, anchorSpacing, boardDir. Vrednosti so števila v mm (npr. ograja 8 m -> segments [{length: 8000, angle: 0, slope: 0}]). Če gre za vprašanje brez sprememb, naj bo params prazen objekt in module null. Če za ukaz manjkajo nujne mere, NE ugibaj, ampak vrni še polje "questions": [{"question": "vprašanje", "options": ["možnost 1", "možnost 2"]}] (največ 2 vprašanji, po 3 možnosti). Ne navajaj znamk in ne omenjaj sponzorjev. Vedno dodaj, da nosilnost potrdi statik.`;
 const VISION_PROMPT = `Ti si inženirski bralnik skic in fotografij za WPC konstrukcije v programu Roksal WPC Studio. Iz priložene skice ali fotografije preberi vrsto konstrukcije (wpcfence, deck, stairs ali facade) in vse razvidne mere ter jih pretvori v milimetre (npr. 6 m -> 6000, 180 cm -> 1800). Vrni SAMO veljaven JSON brez dodatnega besedila: {"module": "wpcfence" | "deck" | "stairs" | "facade" | null, "title": "kratek naslov predloga iz skice", "params": {samo prebrane mere po shemi: wpcfence -> height, gap, postSpacingMax, boardDir, segments:[{length,angle,slope}], gates:[{segment,pos,width}]; deck -> length, width, gap, joistSpacing, height; stairs -> totalHeight, width, gap, overhang; facade -> length, height, gap, battenSpacing, vent}, "questions": [{"question": "...", "options": ["...", "..."]}], "explain": "kratko pojasnilo prebranih mer v slovenščini"}. Če kakšna ključna mera na sliki ni čitljiva, je NE ugibaj, ampak jo uvrsti v "questions". Vedno dodaj, da so mere iz slike ocenjene in da nosilnost potrdi pooblaščeni statik.`;
+const BLUEPRINT_ROI_PROMPT = `Ti si natančen inženirski bralnik izrezov (ROI) iz gradbenih PDF-načrtov za WPC konstrukcije v programu Roksal WPC Studio. Izključno iz priloženega izreza slike preberi SAMO jasno vidne dimenzijske zapise, kote, naklone in višinske kote. Če je kateri zapis zamegljen, odrezan ali nečitljiv, ga NE ugibaj in ga uvrsti v "unreadable". Nikoli si ne izmišljuj mer. Vrni SAMO veljaven JSON brez dodatnega besedila v obliki: {"scale": "1:50 ali null", "dimensions": [{"label": "kratek naziv v slovenščini", "rawText": "točen zapis na sliki", "value": 1800, "unit": "mm|cm|m|°|%", "type": "dolzina|visina|sirina|globina|razdalja|diagonala|kot|naklon|visinska-razlika|drugo", "clarity": "high|medium|low", "note": "kratka opomba"}], "unreadable": ["opis nečitljivega dela"], "notes": "kratka opomba; vedno poudari, da so vrednosti iz slike ocenjene, jih je treba potrditi na terenu in da nosilnost potrdi pooblaščeni statik."}.`;
 const REVIEW_PROMPT = `Ti si izkušen projektant WPC konstrukcij s 20 leti prakse. Preglej podatke projekta (konstrukcije, dimenzije, količine, rezultate kontrole) in pripravi strokovni pregled. Vrni SAMO veljaven JSON: {"verdict": "en stavek skupne ocene", "strengths": ["močne točke projekta"], "risks": [{"title": "...", "detail": "...", "severity": "visoka|srednja|nizka"}], "suggestions": [{"title": "...", "detail": "..."}], "questions": ["vprašanja za naročnika/projektanta"]}. STROGA KONCIZNOST: največ 3 tveganja, 3 predlogi, 2 vprašanji; vsak opis največ 15 besed; strengths največ 3 kratke točke. Preveri: smiselnost dimenzij in razmerij, razmake in dilatacije, odvodnjavanje, pritrditev in sidranje, razrez in odpad. Ne izmišljaj si podatkov, ki jih ni v prilogi. Vsak predlog naj bo izvedljiv. Vedno dodaj, da končno presojo in nosilnost potrdi pooblaščeni statik/inženir.`;
 const EXPLAIN_PROMPT = `Ti si učitelj gradbeništva. Uporabniku jasno in jedrnato pojasni problem, ki ga je zaznala samodejna kontrola kakovosti pri WPC konstrukciji, zakaj je pomemben in kako ga odpraviti (2-3 konkretni ukrepi). Odgovarjaj v slovenščini, največ 120 besed, brez seznama. Omeni, da geometrijo preverja program, nosilnost pa potrdi statik.`;
 const CUSTOMER_PROMPT = `Ti si svetovalec pri podjetju Roksal, ki pripravi WPC konstrukcije. Na podlagi priloženih podatkov projekta napiši kratko profesionalno sporočilo stranki v slovenščini (4-6 stavkov): kaj bomo izdelali, zakaj je rešitev dobra, okvirno vrednost materiala in naslednji korak (potrditev meritev/ogled). Prijazen, jasen jezik, brez tehničnih kratic. Ne obljubljaj rokov ali cene, ki jih ni v podatkih. Na koncu dodaj, da končno ponudbo in statično potrditev pripravimo po potrditvi meritev.`;
@@ -207,6 +226,7 @@ const CUSTOMER_PROMPT = `Ti si svetovalec pri podjetju Roksal, ki pripravi WPC k
 const PROMPTS = {
   intent: SYSTEM_PROMPT,
   vision: VISION_PROMPT,
+  blueprint_roi: BLUEPRINT_ROI_PROMPT,
   review: REVIEW_PROMPT,
   explain: EXPLAIN_PROMPT,
   customer: CUSTOMER_PROMPT,
@@ -278,7 +298,7 @@ module.exports = async function handler(req, res) {
   }
 
   const promptId = String(body.prompt_id || 'intent');
-  const maxBody = promptId === 'vision' ? MAX_VISION_BODY_CHARS : MAX_BODY_CHARS;
+  const maxBody = isVisionPrompt(promptId) ? MAX_VISION_BODY_CHARS : MAX_BODY_CHARS;
   if (rawBody.length > maxBody) return res.status(413).json({ error: 'telo zahteve preveliko' });
 
   const ip = String(((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || (req.headers && req.headers['x-real-ip']) || 'anon');
@@ -300,9 +320,12 @@ module.exports = async function handler(req, res) {
   const requestedModel = String(body.model || '');
   const allowed = MODEL_ALLOWLIST[provider];
   let model = (allowed && allowed.has(requestedModel)) ? requestedModel : p.defaultModel;
-  if (promptId === 'vision') {
-    if (provider === 'bytez' && !MODELS.vision.includes(model)) model = MODELS.vision[0];
-    else if (provider === 'crow') model = 'nemotron-3.5-super-vl:free';
+  if (isVisionPrompt(promptId)) {
+    if (provider === 'bytez' && (!MODELS.vision.includes(model) || providerFor(model) !== 'bytez')) {
+      model = MODELS.vision.find((m) => providerFor(m) === 'bytez') || 'Qwen/Qwen2.5-VL-7B-Instruct';
+    } else if (provider === 'crow') {
+      model = 'nemotron-3.5-super-vl:free';
+    }
   } else if (MODEL_ALLOWLIST.crow.has(model) && model !== 'nemotron-3.5-bolt-e4b:free') {
     model = 'nemotron-3.5-bolt-e4b:free'; // edini besedilni CrowLLM model – vizualni se nikoli ne uporablja za besedilo
   }
@@ -327,6 +350,9 @@ module.exports = async function handler(req, res) {
     max_tokens: maxTokens,
   };
   if (body.response_format) payload.response_format = body.response_format;
+  if (provider === 'munito' && ['low', 'high', 'max'].includes(body.reasoning_effort)) {
+    payload.reasoning_effort = body.reasoning_effort;
+  }
   if (p.needsSid) payload.safety_identifier = deriveSafetyId(ip, sid);
 
   const wantStream = !!body.stream;

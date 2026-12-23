@@ -354,6 +354,7 @@ function checkCutVsBom() {
 function checkFieldConfirmed() {
   // 12) kritične mere potrjene na terenu
   const measured = state.measurements.filter(m => m.confidence === 'measured').length;
+  const plan = state.measurements.filter(m => m.confidence === 'plan_read' || m.confidence === 'plan_calibrated').length;
   const estimated = state.measurements.filter(m => m.confidence === 'estimated').length;
   const confirmed = state.order?.confirmed?.measurements;
   const crit = [];
@@ -361,15 +362,16 @@ function checkFieldConfirmed() {
     const s = state.generators?.[mod]?.summary;
     if (s && s[key]) crit.push(`${mod}:${Math.round(s[key])}`);
   }
-  if (!measured && !estimated) {
+  if (!measured && !plan && !estimated) {
     return { status: 'pregled', detail: 'ni terenskih meritev – kritične mere še niso potrjene' };
   }
   if (confirmed) {
     return { status: 'ok', detail: `kritične mere potrjene na terenu (potrditev ${confirmed.rev || 'A'}, ${confirmed.date || ''})` };
   }
+  const planPart = plan ? ` / ${plan} iz načrta` : '';
   return {
-    status: estimated > measured ? 'ocenjeno' : 'ocenjeno',
-    detail: `${measured} merjenih / ${estimated} ocenjenih meritev – potrebna potrditev kritičnih mer (${crit.length} ključnih mer) v Roksal Pisarni`,
+    status: 'ocenjeno',
+    detail: `${measured} merjenih${planPart} / ${estimated} ocenjenih meritev – potrebna potrditev kritičnih mer (${crit.length} ključnih mer) v Roksal Pisarni`,
   };
 }
 

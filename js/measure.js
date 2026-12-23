@@ -1,7 +1,7 @@
 // Meritve: ročni vnos, izračuni (kot, naklon, površina, višinska razlika), verižno merjenje,
 // koordinatne točke, laserski merilnik (ročni vnos branja / uvoz zapisa).
 import { parseLen, parseCoord, fmtLen, round, dist, polyArea, polyLen, internalAngle, slopeInfo, DEG, uid } from './geometry.js';
-import { state, addMeasurement, updateMeasurement, removeMeasurement, addEntities, addEntity, commit, pushUndo, bus, fmtM, findEntity, entityLength } from './state.js';
+import { state, addMeasurement, updateMeasurement, removeMeasurement, addEntities, addEntity, commit, pushUndo, bus, fmtM, findEntity, entityLength, isPlanConfidence, isNonFieldConfidence, confidenceMeta } from './state.js';
 import { getSelection, requestRender, fitView } from './editor.js';
 
 const TYPES = [
@@ -9,7 +9,7 @@ const TYPES = [
   ['razdalja', 'Razdalja'], ['diagonala', 'Diagonala'], ['kot', 'Kot (°)'], ['naklon', 'Naklon (%)'],
   ['visinska-razlika', 'Višinska razlika'], ['povrsina', 'Površina (m²)'], ['obseg', 'Obseg'], ['veriga', 'Veriga odsekov'], ['drugo', 'Drugo'],
 ];
-const SOURCES = [['manual', 'Ročni vnos'], ['laser', 'Laserski merilnik'], ['photo', 'Fotografija (ocenjeno)'], ['derived', 'Izračun'], ['import', 'Uvoz']];
+const SOURCES = [['manual', 'Ročni vnos'], ['laser', 'Laserski merilnik'], ['pdf', 'PDF načrt'], ['photo', 'Fotografija (ocenjeno)'], ['derived', 'Izračun'], ['import', 'Uvoz']];
 
 function el(id) { return document.getElementById(id); }
 
@@ -116,10 +116,16 @@ export function initMeasure() {
     clearManualMeasurementError();
     const value = parsed.value;
     const src = el('meas-source').value;
+    const rawConf = el('meas-conf').value;
+    const conf = src === 'photo'
+      ? 'estimated'
+      : src === 'pdf'
+        ? (rawConf === 'plan_calibrated' || rawConf === 'estimated' ? rawConf : 'plan_read')
+        : rawConf;
     addMeasurement({
       name: el('meas-name').value || (TYPES.find(t => t[0] === type) || [])[1] || 'Meritev',
       type, value, unit: type === 'kot' ? '°' : type === 'naklon' ? '%' : type === 'povrsina' ? 'm²' : unit,
-      source: src, confidence: src === 'photo' ? 'estimated' : el('meas-conf').value,
+      source: src, confidence: conf,
       note: el('meas-note').value || '',
     });
     input.value = ''; el('meas-name').value = ''; el('meas-note').value = '';
@@ -404,8 +410,10 @@ export function renderMeasTable() {
   const q = (document.getElementById('meas-search')?.value || '').toLowerCase();
   const fconf = document.getElementById('meas-filter-conf')?.value || 'all';
   const rows = state.measurements.filter(m => {
-    if (fconf !== 'all' && m.confidence !== fconf) return false;
-    if (q && !(`${m.name} ${m.note} ${m.type}`.toLowerCase().includes(q))) return false;
+    if (fconf === 'plan') {
+      if (!isPlanConfidence(m.confidence)) return false;
+    } else if (fconf !== 'all' && m.confidence !== fconf) return false;
+    if (q && !(`${m.name} ${m.note} ${m.type} ${m.meta?.rawText || ''} ${m.meta?.filename || ''}`.toLowerCase().includes(q))) return false;
     return true;
   });
   if (!rows.length) {
@@ -429,49 +437,76 @@ export function renderMeasTable() {
       if (inp) { inp.focus(); if (!inp.value && inp.id === 'meas-value') inp.placeholder = 'npr. 5000 mm'; }
     });
   } else {
-    tb.innerHTML = rows.map((m) => `<tr class="${m.confidence === 'estimated' ? 'est' : ''}">
+    tb.innerHTML = rows.map((m) => {
+      const cm = confidenceMeta(m.confidence);
+      const isPlan = isPlanConfidence(m.confidence);
+      const rowCls = m.confidence === 'estimated' ? 'est' : isPlan ? 'plan' : '';
+      const pageTag = m.meta?.page ? ` <span class="muted">str. ${Number(m.meta.page)}</span>` : '';
+      return `<tr class="${rowCls}">
       <td>${state.measurements.indexOf(m) + 1}</td>
-      <td>${esc(m.name)}</td>
+      <td>${esc(m.name)}${pageTag}</td>
       <td>${esc((TYPES.find(t => t[0] === m.type) || [])[1] || m.type)}</td>
       <td class="num"><b>${fmtMeasVal(m)}</b></td>
       <td>${esc(m.unit)}</td>
       <td>${esc((SOURCES.find(s => s[0] === m.source) || [])[1] || m.source)}</td>
-      <td>${m.confidence === 'estimated' ? '<span class="badge warn">≈ ocenjeno</span>' : '<span class="badge ok">✓ merjeno</span>'}</td>
+      <td><span class="badge ${cm.badge}">${esc(cm.label)}</span></td>
       <td class="muted">${esc(m.note || '')}</td>
       <td>
+        ${isPlan ? `<button class="mini" data-confirm-field="${m.id}" title="Označi kot terensko potrjeno mero za razrez" aria-label="Terensko potrdi meritev ${esc(m.name)}">✓ potrdi</button>` : ''}
         ${['mm', 'cm', 'm'].includes(m.unit) ? `<button class="mini" data-use-gen="${m.id}" aria-label="Prenesi meritev ${esc(m.name)} v konstrukcijo">→ konstr.</button>` : ''}
         <button class="mini" data-send="${m.id}" aria-label="Pošlji meritev ${esc(m.name)} v risbo">↗ risba</button>
         <button class="mini danger" data-del="${m.id}" aria-label="Izbriši meritev ${esc(m.name)}">×</button>
-      </td></tr>`).join('');
+      </td></tr>`;
+    }).join('');
   }
+  tb.querySelectorAll('[data-confirm-field]').forEach(b => b.addEventListener('click', () => {
+    const m = state.measurements.find(x => x.id === b.dataset.confirmField);
+    if (!m) return;
+    const prevConf = m.confidence;
+    updateMeasurement(m.id, {
+      confidence: 'measured',
+      meta: { ...(m.meta || {}), verified: true, previousConfidence: prevConf, verifiedAt: new Date().toISOString().slice(0, 16).replace('T', ' ') },
+      note: `${m.note ? m.note + ' · ' : ''}terensko potrjeno`,
+    });
+    renderMeasTable();
+    toast(`Mera »${m.name}« je zdaj označena kot terensko potrjena.`);
+  }));
   tb.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => { removeMeasurement(b.dataset.del); renderMeasTable(); }));
   tb.querySelectorAll('[data-use-gen]').forEach(b => b.addEventListener('click', () => {
     const m = state.measurements.find(x => x.id === b.dataset.useGen);
     if (!m) return;
     const mm = m.unit === 'm' ? m.value * 1000 : m.unit === 'cm' ? m.value * 10 : m.value;
     applyMeasurementToGenerator(mm, { type: m.type, name: m.name });
+    if (isNonFieldConfidence(m.confidence)) {
+      toast(`Pozor: prenesena mera »${m.name}« (${confidenceMeta(m.confidence).short}) še ni terensko potrjena.`);
+    }
   }));
   tb.querySelectorAll('[data-send]').forEach(b => b.addEventListener('click', () => {
     const m = state.measurements.find(x => x.id === b.dataset.send);
     if (!m) return;
     const mm = m.unit === 'm' ? m.value * 1000 : m.unit === 'cm' ? m.value * 10 : m.unit === 'mm' ? m.value : null;
-    const layer = m.confidence === 'estimated' ? 'l-foto' : 'l-oznake';
+    const nonField = isNonFieldConfidence(m.confidence);
+    const layer = nonField ? 'l-foto' : 'l-oznake';
     const n = state.measurements.indexOf(m) + 1;
     if (mm == null || !Number.isFinite(mm) || Math.abs(mm) < 1 || Math.abs(mm) > 100000) {
       toast('Napaka: meritev ni veljavna za risbo (dolžina mora biti 1–100.000 mm). Popravite jo pred prenosom.');
       return;
     }
-    addEntity({ type: 'line', layer, pts: [{ x: 0, y: -n * 300 }, { x: mm, y: -n * 300 }], meta: { source: m.source, confidence: m.confidence } });
-    addEntity({ type: 'text', layer, pts: [{ x: 0, y: -n * 300 + 150 }], text: `${m.name}: ${fmtMeasVal(m)} ${m.unit}${m.confidence === 'estimated' ? ' ≈' : ''}`, height: 130, meta: { source: m.source, confidence: m.confidence } });
+    const suffix = m.confidence === 'estimated' ? ' ≈' : isPlanConfidence(m.confidence) ? ' [načrt]' : '';
+    addEntity({ type: 'line', layer, pts: [{ x: 0, y: -n * 300 }, { x: mm, y: -n * 300 }], meta: { source: m.source, confidence: m.confidence, page: m.meta?.page } });
+    addEntity({ type: 'text', layer, pts: [{ x: 0, y: -n * 300 + 150 }], text: `${m.name}: ${fmtMeasVal(m)} ${m.unit}${suffix}`, height: 130, meta: { source: m.source, confidence: m.confidence, page: m.meta?.page } });
     commit();
     requestRender();
-    toast(`1 meritev prenesena v risbo · sloj ${layer === 'l-foto' ? 'Fotografija (ocenjeno)' : 'Oznake'}`);
+    toast(`1 meritev prenesena v risbo · sloj ${layer === 'l-foto' ? (isPlanConfidence(m.confidence) ? 'Načrt (nepotrjeno)' : 'Fotografija (ocenjeno)') : 'Oznake'}`);
   }));
   // povzetek
   const sum = document.getElementById('meas-summary');
   if (sum) {
     const est = state.measurements.filter(m => m.confidence === 'estimated').length;
-    sum.innerHTML = `Skupaj meritev: <b>${state.measurements.length}</b> · merjenih: <b>${state.measurements.length - est}</b> · ocenjenih: <b>${est}</b>`;
+    const plan = state.measurements.filter(m => isPlanConfidence(m.confidence)).length;
+    const meas = state.measurements.length - est - plan;
+    const planPart = plan ? ` · iz načrta: <b>${plan}</b>` : '';
+    sum.innerHTML = `Skupaj meritev: <b>${state.measurements.length}</b> · merjenih: <b>${meas}</b>${planPart} · ocenjenih: <b>${est}</b>`;
   }
   refreshMeasSources();
 }
@@ -485,7 +520,8 @@ function refreshMeasSources() {
       .filter(m => ['dolzina', 'sirina', 'visina', 'razdalja', 'diagonala', 'veriga'].includes(m.type))
       .map(m => {
         const mm = m.unit === 'm' ? m.value * 1000 : m.unit === 'cm' ? m.value * 10 : m.value;
-        return `<option value="${m.id}">${esc(m.name)} = ${round(mm)} mm${m.confidence === 'estimated' ? ' (≈)' : ''}</option>`;
+        const tag = m.confidence === 'estimated' ? ' (≈)' : isPlanConfidence(m.confidence) ? ' (načrt)' : '';
+        return `<option value="${m.id}">${esc(m.name)} = ${round(mm)} mm${tag}</option>`;
       }).join('');
     sel.value = cur;
     sel.onchange = () => {
@@ -497,6 +533,7 @@ function refreshMeasSources() {
       if (inp) {
         inp.value = round(mm);
         if (m.confidence === 'estimated') toast('Pozor: ta mera je ocenjena (fotografija) – preverite na objektu!');
+        else if (isPlanConfidence(m.confidence)) toast('Pozor: ta mera je iz PDF-načrta – pred razrezom jo preverite na objektu!');
       }
     };
   }

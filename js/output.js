@@ -710,7 +710,7 @@ export function sheetSVG(viewId, scale) {
     if (layer && !layer.visible) continue;
     prims.push(...entityPrimitives(e, {
       color: '#111', width: 0.25 * scale, textH: 3 * scale,
-      dash: (layer && layer.dash) || (e.meta && e.meta.confidence === 'estimated'),
+      dash: (layer && layer.dash) || !!(e.meta && e.meta.confidence && e.meta.confidence !== 'measured'),
     }));
   }
   for (const d of view.dims) {

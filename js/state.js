@@ -264,6 +264,7 @@ export function newState() {
     ],
     activeView: 'plan',
     measurements: [],   // seznam meritev
+    blueprintMeta: null, // lahki metapodatki zadnjega PDF-načrta (binarni PDF živi v IndexedDB)
     points: [],         // koordinatne točke (x,y,z)
     components: [],     // kosovnica – komponente
     assembly: [],       // koraki montaže
@@ -762,7 +763,7 @@ export function bomRows() {
       totalLen = pieces.reduce((s, l) => s + l, 0);
       if (c.fixedQtyPerEntity) qty = pieces.length * c.fixedQtyPerEntity;
     }
-    rows.push({ comp: c, qty, totalLen, pieces, unit: c.unit || (c.mode === 'm' ? 'm' : 'kos'), ents, est: ents.some(e => e.meta && e.meta.confidence === 'estimated') });
+    rows.push({ comp: c, qty, totalLen, pieces, unit: c.unit || (c.mode === 'm' ? 'm' : 'kos'), ents, est: ents.some(e => e.meta && isNonFieldConfidence(e.meta.confidence)) });
   }
   return rows;
 }
@@ -789,10 +790,34 @@ export function removeComponentsByGen(genKey) {
   for (const v of state.views) v.entities = v.entities.filter(e => !e.componentId || !ids.has(e.componentId));
 }
 
+// ---- Stopnje zanesljivosti meritev (4-stopenjski model) ----
+export const CONFIDENCE_LEVELS = {
+  measured:        { id: 'measured',        label: '✓ merjeno',               short: 'merjeno',       badge: 'ok',   fieldConfirmed: true,  cutAllowed: true  },
+  plan_read:       { id: 'plan_read',       label: '📄 prebrano iz načrta',    short: 'iz načrta',     badge: 'plan', fieldConfirmed: false, cutAllowed: false },
+  plan_calibrated: { id: 'plan_calibrated', label: '📐 kalibrirano iz načrta', short: 'kalibr. načrt', badge: 'plan', fieldConfirmed: false, cutAllowed: false },
+  estimated:       { id: 'estimated',       label: '≈ ocenjeno',              short: 'ocenjeno',      badge: 'warn', fieldConfirmed: false, cutAllowed: false },
+};
+export function normalizeConfidence(conf) {
+  return Object.prototype.hasOwnProperty.call(CONFIDENCE_LEVELS, conf) ? conf : 'measured';
+}
+export function isPlanConfidence(conf) {
+  return conf === 'plan_read' || conf === 'plan_calibrated';
+}
+export function isNonFieldConfidence(conf) {
+  return conf === 'estimated' || conf === 'plan_read' || conf === 'plan_calibrated';
+}
+export function confidenceMeta(conf) {
+  return CONFIDENCE_LEVELS[normalizeConfidence(conf)];
+}
+export function isFieldMeasured(m) {
+  return normalizeConfidence(m?.confidence) === 'measured';
+}
+
 // ---- Meritve ----
 export function addMeasurement(m) {
-  pushUndo('Dodana meritev: ' + (m.label || m.type || 'mera'));
+  pushUndo('Dodana meritev: ' + (m.label || m.name || m.type || 'mera'));
   m.id = m.id || uid('m');
+  m.confidence = normalizeConfidence(m.confidence);
   m.created = m.created || new Date().toISOString().slice(0, 16).replace('T', ' ');
   state.measurements.push(m);
   commit();

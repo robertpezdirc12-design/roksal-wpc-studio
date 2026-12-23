@@ -43,10 +43,12 @@ export function workOrderCustomerLocation({ order = {}, project = {}, inquiry = 
 export function phaseStatus() {
   const o = state.order || {};
   const measured = state.measurements.filter(m => m.confidence === 'measured').length;
+  const plan = state.measurements.filter(m => m.confidence === 'plan_read' || m.confidence === 'plan_calibrated').length;
   const estimated = state.measurements.filter(m => m.confidence === 'estimated').length;
   const models = Object.values(state.models || {});
   const views = state.views.filter(v => v.entities.length > 0).length;
   const bom = computeBOM();
+  const planPart = plan ? ` / ${plan} iz načrta` : '';
   return [
     {
       key: 'order', n: 1, title: 'Roksal – naročilo in stranka', desc: 'Podatki objekta, naročilo, vrsta izdelka',
@@ -54,9 +56,9 @@ export function phaseStatus() {
       state: o.status || 'v pripravi',
     },
     {
-      key: 'measurements', n: 2, title: 'Meritve', desc: 'Fotografije, laserske mere, višine, koti, skice',
+      key: 'measurements', n: 2, title: 'Meritve', desc: 'PDF načrti, fotografije, laserske mere, višine, koti, skice',
       done: state.measurements.length > 0,
-      state: measured || estimated ? `${measured} merjenih / ${estimated} ocenjenih` : 'ni podatkov',
+      state: measured || plan || estimated ? `${measured} merjenih${planPart} / ${estimated} ocenjenih` : 'ni podatkov',
     },
     {
       key: 'design', n: 3, title: 'Projektiranje in 3D CAD', desc: 'Stopnice, terasa, fasada ali ograja',

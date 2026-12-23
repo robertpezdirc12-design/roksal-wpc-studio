@@ -250,7 +250,9 @@ export function render() {
   for (const e of view.entities) {
     const layer = layerById(e.layer);
     if (layer && !layer.visible) continue;
-    const est = e.meta && e.meta.confidence === 'estimated';
+    const conf = e.meta?.confidence;
+    const isPlan = conf === 'plan_read' || conf === 'plan_calibrated';
+    const est = conf === 'estimated' || isPlan;
     const prims = entityPrimitives(e, {
       color: (layer && layer.color) || '#111827',
       width: (layer && layer.width) || 1.4,
@@ -259,9 +261,12 @@ export function render() {
     });
     drawPrims(g, prims, toScreen, { scale, widthScale: 1 });
     if (est) {
-      // oznaka ocenjene mere
+      // oznaka ne-terenske mere (načrt ali ocena iz fotografije)
       const bb = entityBBox(e);
-      if (bb) drawPrims(g, [{ kind: 'text', p: { x: bb.minx, y: bb.maxy + 140 / scale }, text: '≈ ocenjeno', size: 11 / scale, color: '#f59e0b', anchor: 'start' }], toScreen, { scale });
+      if (bb) {
+        const tag = isPlan ? '📄 iz načrta' : '≈ ocenjeno';
+        drawPrims(g, [{ kind: 'text', p: { x: bb.minx, y: bb.maxy + 140 / scale }, text: tag, size: 11 / scale, color: isPlan ? '#2563eb' : '#f59e0b', anchor: 'start' }], toScreen, { scale });
+      }
     }
   }
   // kote

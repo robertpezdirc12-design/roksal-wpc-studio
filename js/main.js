@@ -124,6 +124,7 @@ function boot() {
   initSettings();
   // Dinamični paketi (code-splitting: esbuild --splitting loči težke pomožne module iz prvega prenosa)
   import('./export.js').then(m => m.initExport()).catch(() => {});
+  import('./blueprint.js').then(m => m.initBlueprint()).catch(() => {});
   import('./catalog.js').then(m => m.initCatalog()).catch(() => {});
   import('./templates.js').then(m => m.initTemplates()).catch(() => {});
   import('./tour.js').then(m => m.initTour()).catch(() => {});
