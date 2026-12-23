@@ -1739,6 +1739,11 @@ table.data tr.plan td { background: rgba(59, 130, 246, .06); }
 .bp-bridge-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
 .bp-bridge-warn { padding: 5px 8px; border-radius: 6px; border: 1px solid #d97706; background: rgba(217, 119, 6, 0.09); font-size: 11px; }
 .bp-bridge-miss { font-size: 11px; color: var(--muted); }
+.ed-underlay-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel-2, var(--panel)); font-size: 11px; }
+.ed-underlay-bar[hidden] { display: none; }
+.ed-ul-ctrl { display: inline-flex; align-items: center; gap: 4px; }
+.ed-ul-ctrl input[type="range"] { width: 68px; }
+.ed-ul-ctrl input[type="number"] { width: 66px; padding: 2px 4px; font-size: 11px; }
 #bp-overlay.panning { cursor: grabbing; }
 .bp-empty {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;

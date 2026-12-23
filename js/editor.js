@@ -25,6 +25,97 @@ export function setSelection(ids) { selection = new Set(ids); requestRender(); b
 export function clearSelection() { selection.clear(); requestRender(); bus.emit('selection', getSelection()); }
 export function isSelected(id) { return selection.has(id); }
 
+// ---- Faza 4: PDF podloga v 2D risbi (samo v pomnilniku seje, nikoli v state/localStorage) ----
+let blueprintUnderlay = null;
+
+export function computeUnderlayScreenRect(underlay, toScreenFn = worldToScreen) {
+  if (!underlay || !(underlay.widthMm > 0) || !(underlay.heightMm > 0)) return null;
+  const ox = Number(underlay.offsetX) || 0;
+  const oy = Number(underlay.offsetY) || 0;
+  const tl = toScreenFn({ x: ox, y: oy + underlay.heightMm });
+  const br = toScreenFn({ x: ox + underlay.widthMm, y: oy });
+  return {
+    x: Math.min(tl.x, br.x),
+    y: Math.min(tl.y, br.y),
+    w: Math.abs(br.x - tl.x),
+    h: Math.abs(br.y - tl.y),
+  };
+}
+
+export function syncUnderlayBar() {
+  if (typeof document === 'undefined') return;
+  const bar = document.getElementById('ed-underlay-bar');
+  if (!bar) return;
+  if (!blueprintUnderlay) { bar.hidden = true; return; }
+  bar.hidden = false;
+  const vis = document.getElementById('ed-ul-visible');
+  const op = document.getElementById('ed-ul-opacity');
+  const ox = document.getElementById('ed-ul-ox');
+  const oy = document.getElementById('ed-ul-oy');
+  const lbl = document.getElementById('ed-ul-label');
+  if (vis) vis.checked = blueprintUnderlay.visible !== false;
+  if (op) op.value = String(Math.round((blueprintUnderlay.opacity ?? 0.38) * 100));
+  if (ox) ox.value = String(Math.round(blueprintUnderlay.offsetX || 0));
+  if (oy) oy.value = String(Math.round(blueprintUnderlay.offsetY || 0));
+  if (lbl) {
+    const scaleTxt = blueprintUnderlay.impliedScaleDenom ? `~1:${Math.round(blueprintUnderlay.impliedScaleDenom)}` : '';
+    const calTxt = blueprintUnderlay.calibrated ? 'kalibrirano' : '⚠ nominalno';
+    lbl.textContent = `Podloga str. ${blueprintUnderlay.page || 1}${scaleTxt ? ` · ${scaleTxt}` : ''} (${calTxt})`;
+  }
+}
+
+export function setBlueprintUnderlay(data) {
+  if (!data || !data.image) return null;
+  const widthMm = Number(data.widthMm);
+  const heightMm = Number(data.heightMm);
+  if (!Number.isFinite(widthMm) || !Number.isFinite(heightMm) || widthMm <= 0 || heightMm <= 0) return null;
+  blueprintUnderlay = {
+    image: data.image,
+    widthMm,
+    heightMm,
+    offsetX: Number(data.offsetX) || 0,
+    offsetY: Number(data.offsetY) || 0,
+    opacity: clamp(Number.isFinite(Number(data.opacity)) ? Number(data.opacity) : 0.38, 0.05, 1),
+    visible: data.visible !== false,
+    page: Number(data.page) || 1,
+    filename: String(data.filename || 'načrt.pdf'),
+    calibrated: !!data.calibrated,
+    impliedScaleDenom: Number(data.impliedScaleDenom) || null,
+  };
+  syncUnderlayBar();
+  requestRender();
+  return getBlueprintUnderlay();
+}
+
+export function getBlueprintUnderlay() {
+  if (!blueprintUnderlay) return null;
+  const { image, ...meta } = blueprintUnderlay;
+  return { ...meta, hasImage: !!image };
+}
+
+export function updateBlueprintUnderlay(patch = {}) {
+  if (!blueprintUnderlay) return null;
+  if (patch.visible !== undefined) blueprintUnderlay.visible = !!patch.visible;
+  if (patch.opacity !== undefined && Number.isFinite(Number(patch.opacity))) {
+    blueprintUnderlay.opacity = clamp(Number(patch.opacity), 0.05, 1);
+  }
+  if (patch.offsetX !== undefined && Number.isFinite(Number(patch.offsetX))) {
+    blueprintUnderlay.offsetX = Number(patch.offsetX);
+  }
+  if (patch.offsetY !== undefined && Number.isFinite(Number(patch.offsetY))) {
+    blueprintUnderlay.offsetY = Number(patch.offsetY);
+  }
+  syncUnderlayBar();
+  requestRender();
+  return getBlueprintUnderlay();
+}
+
+export function clearBlueprintUnderlay() {
+  blueprintUnderlay = null;
+  syncUnderlayBar();
+  requestRender();
+}
+
 export function worldToScreen(p) {
   return {
     x: (p.x - cam.cx) * cam.scale + canvas.clientWidth / 2,
@@ -40,7 +131,7 @@ export function screenToWorld(p) {
 
 let rafPending = false;
 export function requestRender() {
-  if (rafPending) return;
+  if (rafPending || typeof requestAnimationFrame !== 'function') return;
   rafPending = true;
   requestAnimationFrame(() => { rafPending = false; render(); });
 }
@@ -242,6 +333,27 @@ export function render() {
   const o = worldToScreen({ x: 0, y: 0 });
   g.strokeStyle = '#d6d6d0'; g.lineWidth = 1;
   g.beginPath(); g.moveTo(0, o.y); g.lineTo(w, o.y); g.moveTo(o.x, 0); g.lineTo(o.x, h); g.stroke();
+
+  // kalibrirana PDF podloga pod vsemi WPC sloji (nikoli ne gre v razrez ali kosovnico)
+  if (blueprintUnderlay && blueprintUnderlay.visible && blueprintUnderlay.image) {
+    const ur = computeUnderlayScreenRect(blueprintUnderlay, worldToScreen);
+    if (ur && ur.w > 1 && ur.h > 1) {
+      g.save();
+      g.globalAlpha = clamp(blueprintUnderlay.opacity, 0.05, 1);
+      try { g.drawImage(blueprintUnderlay.image, ur.x, ur.y, ur.w, ur.h); } catch (e) { /* neveljavna slika */ }
+      g.globalAlpha = 0.85;
+      g.strokeStyle = blueprintUnderlay.calibrated ? '#2563eb' : '#d97706';
+      g.lineWidth = 1.2;
+      g.setLineDash([6, 4]);
+      g.strokeRect(ur.x, ur.y, ur.w, ur.h);
+      g.setLineDash([]);
+      g.font = 'bold 11px sans-serif';
+      g.fillStyle = blueprintUnderlay.calibrated ? '#1d4ed8' : '#b45309';
+      const uTag = `PDF podloga · str. ${blueprintUnderlay.page}${blueprintUnderlay.calibrated ? '' : ' (⚠ nominalno merilo)'}`;
+      g.fillText(uTag, ur.x + 6, Math.max(12, ur.y - 5));
+      g.restore();
+    }
+  }
 
   const view = activeView();
   const scale = cam.scale;
@@ -535,6 +647,13 @@ export function initEditor(canvasEl) {
   canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
   window.addEventListener('resize', resize);
   bus.on('change', requestRender);
+
+  document.getElementById('ed-ul-visible')?.addEventListener('change', (ev) => updateBlueprintUnderlay({ visible: ev.target.checked }));
+  document.getElementById('ed-ul-opacity')?.addEventListener('input', (ev) => updateBlueprintUnderlay({ opacity: Number(ev.target.value) / 100 }));
+  document.getElementById('ed-ul-ox')?.addEventListener('change', (ev) => updateBlueprintUnderlay({ offsetX: Number(ev.target.value) || 0 }));
+  document.getElementById('ed-ul-oy')?.addEventListener('change', (ev) => updateBlueprintUnderlay({ offsetY: Number(ev.target.value) || 0 }));
+  document.getElementById('ed-ul-clear')?.addEventListener('click', () => clearBlueprintUnderlay());
+  syncUnderlayBar();
 }
 
 export function getHoverWorld() { return hoverWorld; }

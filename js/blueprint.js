@@ -7,6 +7,7 @@ import { toast, renderMeasTable } from './measure.js';
 import { loadImageIntoPhoto } from './photo.js';
 import { canUseAiCall, recordAiCall } from './settings.js';
 import { GEN_FORMS, applyParamsToForm } from './formmap.js';
+import { setBlueprintUnderlay, fitView } from './editor.js';
 
 export const MAX_PDF_BYTES = 50 * 1024 * 1024;
 export const MAX_SCAN_PAGES = 50;
@@ -1069,6 +1070,68 @@ export function suggestGeneratorFromMeasurements(measurements = [], opts = {}) {
   };
 }
 
+// ================= FAZA 4: PODLOGA V 2D RISBI IN LOKALNI OCR UVOZ =================
+
+export function computeUnderlayDimensions(pageWidthPt, pageHeightPt, scaleMmPerPt = null, nominalScaleDenom = null) {
+  const pw = Number(pageWidthPt);
+  const ph = Number(pageHeightPt);
+  if (!Number.isFinite(pw) || !Number.isFinite(ph) || pw <= 0 || ph <= 0) return null;
+  if (Number.isFinite(Number(scaleMmPerPt)) && Number(scaleMmPerPt) > 0) {
+    const mpp = Number(scaleMmPerPt);
+    return {
+      widthMm: round(pw * mpp, 1),
+      heightMm: round(ph * mpp, 1),
+      mmPerPt: mpp,
+      calibrated: true,
+      impliedScaleDenom: round(mpp / PT_TO_MM, 1),
+    };
+  }
+  const denom = (Number.isFinite(Number(nominalScaleDenom)) && Number(nominalScaleDenom) > 0)
+    ? Number(nominalScaleDenom)
+    : 50;
+  const mpp = PT_TO_MM * denom;
+  return {
+    widthMm: round(pw * mpp, 1),
+    heightMm: round(ph * mpp, 1),
+    mmPerPt: mpp,
+    calibrated: false,
+    impliedScaleDenom: denom,
+  };
+}
+
+export function parseOcrTextToCandidates(ocrText, opts = {}) {
+  const { page = 1, defaultUnit = 'mm' } = opts;
+  const lines = String(ocrText || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (!lines.length) return [];
+  const items = lines.map((str, i) => ({
+    str,
+    transform: [10, 0, 0, 10, 40, Math.max(40, 560 - i * 18)],
+    width: Math.max(20, str.length * 6),
+    height: 10,
+    hasEOL: true,
+  }));
+  const extracted = extractDimensionsFromTextItems(items, {
+    page,
+    pageWidthPt: 842,
+    pageHeightPt: 595,
+    viewportTransform: null,
+    defaultUnit,
+  });
+  return extracted.candidates.map((c, idx) => ({
+    ...c,
+    id: `ocr-${page}-${idx + 1}-${uid('o')}`,
+    origin: 'ocr_local',
+    // STROGO: lokalni OCR na skeniranih dokumentih je vedno samo 'estimated'!
+    confidence: 'estimated',
+    selected: false,
+    ignored: false,
+    imported: false,
+  }));
+}
+
 // ================= INDEXEDDB SHRAMBA BINARNEGA PDF-JA =================
 
 function openBpDB() {
@@ -1248,11 +1311,13 @@ function setStatusBadge(msg = '') {
 function syncToolbar() {
   const prev = el('bp-prev'), next = el('bp-next'), info = el('bp-page-info'), zi = el('bp-zoom-info');
   const sendPhoto = el('bp-send-photo');
+  const sendUnderlay = el('bp-send-underlay');
   if (info) info.textContent = `Stran ${bp.pdf ? bp.currentPage : 0} / ${bp.pageCount}`;
   if (prev) prev.disabled = !bp.pdf || bp.currentPage <= 1;
   if (next) next.disabled = !bp.pdf || bp.currentPage >= bp.pageCount;
   if (zi) zi.textContent = `${Math.round(bp.zoom * 100)} %`;
   if (sendPhoto) sendPhoto.disabled = !bp.pdf;
+  if (sendUnderlay) sendUnderlay.disabled = !bp.pdf;
 
   const reopen = el('bp-reopen');
   if (reopen) {
@@ -1491,8 +1556,8 @@ function renderList() {
     importBtn.textContent = selCount > 0 ? `Prenesi izbrane v meritve (${selCount})` : 'Prenesi izbrane v meritve';
   }
 
-  if (!bp.pdf) {
-    list.innerHTML = '<div class="muted" style="font-size:12px">Najprej naložite PDF-načrt.</div>';
+  if (!bp.pdf && !bp.candidates.length) {
+    list.innerHTML = '<div class="muted" style="font-size:12px">Najprej naložite PDF-načrt (ali prilepite lokalno OCR besedilo).</div>';
     return;
   }
   if (!vis.length) {
@@ -2065,6 +2130,64 @@ async function sendPageToPhotoCalibration() {
   }
 }
 
+async function sendPageToCadUnderlay() {
+  if (!bp.pdf) return;
+  try {
+    setStatusBadge('Pripravljam kalibrirano podlogo za 2D risalnik …');
+    const page = await bp.pdf.getPage(bp.currentPage);
+    const vp1 = page.getViewport({ scale: 1 });
+    const targetScale = Math.min(2.4, 2400 / Math.max(vp1.width, vp1.height));
+    const vp = page.getViewport({ scale: targetScale });
+    const off = document.createElement('canvas');
+    off.width = Math.max(1, Math.floor(vp.width));
+    off.height = Math.max(1, Math.floor(vp.height));
+    const ctx = off.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, off.width, off.height);
+    await page.render({ canvasContext: ctx, canvas: off, viewport: vp }).promise;
+
+    const hint = bp.scaleHints.find((h) => h.page === bp.currentPage) || bp.scaleHints[0] || null;
+    const dims = computeUnderlayDimensions(vp1.width, vp1.height, bp.scaleMmPerPt, hint?.denom || null);
+    if (!dims) throw new Error('Neveljavne dimenzije PDF strani.');
+    setBlueprintUnderlay({
+      image: off,
+      widthMm: dims.widthMm,
+      heightMm: dims.heightMm,
+      offsetX: 0,
+      offsetY: 0,
+      opacity: 0.38,
+      visible: true,
+      page: bp.currentPage,
+      filename: bp.filename,
+      calibrated: dims.calibrated,
+      impliedScaleDenom: dims.impliedScaleDenom,
+    });
+    setStatusBadge(`Stran ${bp.currentPage} nastavljena kot 2D podloga (~1:${Math.round(dims.impliedScaleDenom)})`);
+    document.querySelector('.tab-btn[data-tab="draw"]')?.click();
+    setTimeout(() => fitView({ minx: 0, miny: 0, maxx: dims.widthMm, maxy: dims.heightMm }), 40);
+    toast(dims.calibrated
+      ? `PDF podloga str. ${bp.currentPage} je v 2D risbi (${round(dims.widthMm / 1000, 2)} × ${round(dims.heightMm / 1000, 2)} m, kalibrirano).`
+      : `PDF podloga str. ${bp.currentPage} je v 2D risbi z nominalnim merilom 1:${Math.round(dims.impliedScaleDenom)} – priporočamo 2-točkovno kalibracijo!`);
+  } catch (err) {
+    setBpError(`Prenos PDF podloge v 2D risbo ni uspel: ${err?.message || err}`);
+  }
+}
+
+async function checkLocalTessdataAvailability() {
+  const st = el('bp-ocr-status');
+  if (st) st.textContent = 'Preverjam lokalni jezikovni paket /js/tessdata/slv.traineddata.gz …';
+  try {
+    const r = await fetch('/js/tessdata/slv.traineddata.gz', { method: 'HEAD' });
+    if (r.ok) {
+      if (st) st.textContent = 'Lokalni paket slv.traineddata.gz je na voljo v /js/tessdata/.';
+    } else {
+      if (st) st.textContent = 'Lokalni paket /js/tessdata/slv.traineddata.gz še ni nameščen (zaradi strogega CSP brez zunanjih CDN klicev). Uporabite prilepljeno OCR besedilo, 2-točkovno kalibracijo ali AI izrez (ROI).';
+    }
+  } catch (e) {
+    if (st) st.textContent = 'Preverjanje lokalnega paketa ni uspelo – uporabite prilepljeno OCR besedilo ali AI izrez (ROI).';
+  }
+}
+
 function importSelectedCandidates() {
   const chosen = bp.candidates.filter((c) => c.selected && !c.ignored);
   if (!chosen.length) { toast('Izberite vsaj eno mero z načrta.'); return; }
@@ -2072,8 +2195,10 @@ function importSelectedCandidates() {
   let aiCount = 0;
   for (const c of chosen) {
     const isAi = c.origin === 'ai_roi';
-    const conf = isAi ? 'estimated' : 'plan_read';
-    if (isAi) aiCount++; else planCount++;
+    const isOcr = c.origin === 'ocr_local';
+    const isEst = isAi || isOcr;
+    const conf = isEst ? 'estimated' : 'plan_read';
+    if (isEst) aiCount++; else planCount++;
     addMeasurement({
       name: (c.suggestedLabel || `PDF str. ${c.page}`).trim(),
       type: c.type || 'dolzina',
@@ -2083,7 +2208,9 @@ function importSelectedCandidates() {
       confidence: conf,
       note: isAi
         ? `AI Vision ROI iz PDF ${bp.filename}, str. ${c.page} (${c.aiModel || 'VL'}, »${c.rawText}«) – OCENJENO, ni terensko potrjeno`
-        : `PDF ${bp.filename}, str. ${c.page} (izpis: »${c.rawText}«) – ni terensko potrjeno`,
+        : isOcr
+          ? `Lokalni OCR iz PDF ${bp.filename || 'načrta'}, str. ${c.page} (»${c.rawText}«) – OCENJENO, ni terensko potrjeno`
+          : `PDF ${bp.filename}, str. ${c.page} (izpis: »${c.rawText}«) – ni terensko potrjeno`,
       meta: {
         docId: bp.docId,
         filename: bp.filename,
@@ -2093,6 +2220,7 @@ function importSelectedCandidates() {
         scaleMmPerPt: bp.scaleMmPerPt,
         verified: false,
         ...(isAi ? { aiModel: c.aiModel, clarity: c.clarity, crossCheck: c.crossCheck } : {}),
+        ...(isOcr ? { origin: 'ocr_local' } : {}),
       },
     });
     c.imported = true;
@@ -2289,6 +2417,23 @@ export function initBlueprint() {
   });
   el('bp-import-selected')?.addEventListener('click', importSelectedCandidates);
   el('bp-send-photo')?.addEventListener('click', sendPageToPhotoCalibration);
+  el('bp-send-underlay')?.addEventListener('click', sendPageToCadUnderlay);
+  el('bp-ocr-parse')?.addEventListener('click', () => {
+    const txt = el('bp-ocr-text')?.value || '';
+    const found = parseOcrTextToCandidates(txt, { page: bp.currentPage || 1, defaultUnit: bp.defaultUnit });
+    const st = el('bp-ocr-status');
+    if (!found.length) {
+      if (st) st.textContent = 'V prilepljenem OCR besedilu ni bilo prepoznanih veljavnih mer.';
+      return;
+    }
+    bp.candidates.push(...found);
+    if (st) st.textContent = `Dodanih ${found.length} ocenjenih OCR mer (vedno označene kot ≈ ocenjeno).`;
+    renderList();
+    drawOverlay();
+    syncBridgeUI();
+    toast(`Lokalni OCR: ${found.length} ocenjenih mer dodanih na seznam.`);
+  });
+  el('bp-ocr-check')?.addEventListener('click', checkLocalTessdataAvailability);
   el('bp-save-calib')?.addEventListener('click', saveCalibratedMeasurements);
   el('bp-calib-clear')?.addEventListener('click', () => {
     bp.calibPts = [];
