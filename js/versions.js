@@ -248,7 +248,12 @@ export function renderVersions() {
     }
   }));
 }
+function isMonterView() {
+  return (state.user?.role || state.role) === 'monter'
+    || (typeof document !== 'undefined' && (document.body?.classList.contains('role-monter') || document.body?.classList.contains('portal-monter')));
+}
 function fmtEurDelta(h) {
+  if (isMonterView()) return '';
   if (h.deltaEur == null && h.afterEur == null) return '';
   const tot = h.afterEur != null ? `<span class="muted">→ ${String(h.afterEur).replace('.', ',')} €</span>` : '';
   if (!h.deltaEur) return tot;
@@ -260,21 +265,32 @@ function fmtEurDelta(h) {
 export function renderHistoryModal() {
   const host = el('hist-body');
   if (!host) return;
+  const monter = isMonterView();
   let off = { total: 0, net: 0 };
-  try { off = computeOffer(); annotateLatestChangePrice(off.total); } catch (e) { /* tiho */ }
+  if (!monter) {
+    try { off = computeOffer(); annotateLatestChangePrice(off.total); } catch (e) { /* tiho */ }
+  }
   const hist = getChangeHistory();
+  const hdrTitle = el('modal-history')?.querySelector('h3');
+  if (hdrTitle) {
+    hdrTitle.childNodes[0].textContent = monter ? 'Zgodovina sprememb ' : 'Zgodovina sprememb in vpliv na ceno (Δ €) ';
+  }
   host.innerHTML = `
     <div class="row bar" style="margin-bottom:10px">
-      <div>Trenutna vrednost projekta: <b>${String(off.total).replace('.', ',')} € z DDV</b> <span class="muted">(${String(off.net).replace('.', ',')} € neto · rev. ${esc(state.project?.rev || 'A')})</span></div>
+      <div>${monter
+        ? `Revizija projekta: <b>rev. ${esc(state.project?.rev || 'A')}</b> <span class="muted">(tehnični pogled brez cen)</span>`
+        : `Trenutna vrednost projekta: <b>${String(off.total).replace('.', ',')} € z DDV</b> <span class="muted">(${String(off.net).replace('.', ',')} € neto · rev. ${esc(state.project?.rev || 'A')})</span>`}</div>
       <div class="row" style="gap:6px">
         ${undoCount() ? `<button type="button" class="btn small" id="hist-undo-btn">↩ Razveljavi zadnjo (${undoCount()})</button>` : ''}
         <button type="button" class="btn primary small" id="hist-new-rev">Ustvari revizijo</button>
-        <button type="button" class="btn small" id="hist-open-office">Odpri vse revizije</button>
+        ${monter ? '' : '<button type="button" class="btn small" id="hist-open-office">Odpri vse revizije</button>'}
       </div>
     </div>
     <div class="change-timeline" style="max-height:320px">${hist.slice(0, 25).map(h =>
       `<div class="tl-row"><code class="tl-time">${esc(h.at)}</code> <span style="flex:1">${esc(h.label)}</span> ${fmtEurDelta(h)}</div>`
-    ).join('') || '<div class="muted">V tej seji še ni bilo zabeleženih sprememb – ob vsaki spremembi parametrov ali risbe se tu prikaže točen čas in cenovna razlika (Δ €).</div>'}</div>
+    ).join('') || (monter
+      ? '<div class="muted">V tej seji še ni bilo zabeleženih sprememb – ob vsaki spremembi parametrov ali risbe se tu prikaže točen čas.</div>'
+      : '<div class="muted">V tej seji še ni bilo zabeleženih sprememb – ob vsaki spremembi parametrov ali risbe se tu prikaže točen čas in cenovna razlika (Δ €).</div>')}</div>
     <p class="hint" style="margin-bottom:0">Vsaka sprememba se v 0,6 s samodejno zapiše v IndexedDB + localStorage in ohrani v skladu Razveljavi (Ctrl+Z).</p>`;
   el('hist-undo-btn')?.addEventListener('click', () => {
     if (undo()) {

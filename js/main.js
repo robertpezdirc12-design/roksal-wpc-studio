@@ -137,6 +137,7 @@ function boot() {
   wireFlowStrip();
   updateValueBadge();
   enhanceSwatches();
+  bus.on('role-change', () => { updateValueBadge(); });
   bus.on('change', () => { clearTimeout(updateValueBadge._t); updateValueBadge._t = setTimeout(updateValueBadge, 250); });
   wireHud();
   enhanceFormInputs();
@@ -179,7 +180,7 @@ function boot() {
   // Demo projekt in pozdravni zaslon CAD Studia se naložita LE ob aktivni seji osebja (Pisarna)!
   // Neprijavljeni obiskovalci na '/' vidijo čisto promocijsko vstopno stran brez demo cen v ozadju.
   const isDirectExternalLink = typeof location !== 'undefined' && (
-    ['/monter', '/pisarna', '/stranka'].includes((location.pathname || '/').replace(/\/+$/, '') || '/') ||
+    /^\/(monter|pisarna|stranka)(\/|$)/.test((location.pathname || '/')) ||
     /[?&](vloga|pogled|portal)=(monter|pisarna|stranka)\b/i.test(location.search || '') ||
     /^#(?:vloga|pogled|portal)=(?:monter|pisarna|stranka)\b/i.test(location.hash || '') ||
     (location.hash || '').startsWith('#share=') ||
@@ -1653,6 +1654,7 @@ function wireModals() {
     toast('Tema: ' + (now === 'system' ? 'sistemska' : now === 'dark' ? 'temna' : 'svetla'));
   });
   el('value-badge')?.addEventListener('click', () => {
+    if (isMonterMode()) return;
     document.querySelector('.tab-btn[data-tab="office"]')?.click();
   });
   el('qc-badge')?.addEventListener('click', () => {
@@ -2296,10 +2298,24 @@ function initA11yPolish() {
     const cpHost = el('customer-portal');
     const cpActive = !!(cpHost && !cpHost.hidden);
     if (!cpActive) {
-      const mod = el('nav-menu-label')?.textContent?.trim() || '';
-      const flow = el('flow-menu-label')?.textContent?.trim() || '';
-      const bits = [mod, flow].filter(Boolean).join(' › ');
-      document.title = (bits ? bits + ' – ' : '') + 'Roksal WPC Studio';
+      const inMonter = document.body.classList.contains('role-monter') || document.body.classList.contains('portal-monter');
+      const inOffice = el('tab-office')?.classList.contains('active') && !inMonter;
+      if (inOffice) {
+        const curBtn = document.querySelector('.office-workspace-navitem[aria-current="page"] .office-workspace-navlabel');
+        const lbl = curBtn?.textContent?.trim() || 'Pregled';
+        document.title = `${lbl} – Pisarna | Roksal`;
+      } else if (inMonter) {
+        const activeTab = document.querySelector('.tab-btn.active')?.dataset?.tab || 'out';
+        const activeSub = activeTab === 'out' ? (document.querySelector('.osub.active')?.dataset?.o || 'ws') : '';
+        const mTitles = { ws: 'Delovni nalogi', cut: 'Razrez', bom: 'Kosovnica', sheets: 'Tehnične risbe', sheet: 'Tehnične risbe', assembly: 'Montaža', qc: 'Kontrola', measure: 'Meritve', build: 'Konstrukcija', draw: '2D risba' };
+        const lbl = mTitles[activeSub] || mTitles[activeTab] || 'Delovni nalogi';
+        document.title = `${lbl} – Monter | Roksal`;
+      } else {
+        const mod = el('nav-menu-label')?.textContent?.trim() || '';
+        const flow = el('flow-menu-label')?.textContent?.trim() || '';
+        const bits = [mod, flow].filter(Boolean).join(' › ');
+        document.title = (bits ? bits + ' – ' : '') + 'Roksal WPC Studio';
+      }
     }
   };
   polish();
@@ -2399,9 +2415,22 @@ function fmtEurSl(n) {
   const [intPart, decPart] = Number(n || 0).toFixed(2).split('.');
   return intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + decPart;
 }
+function isMonterMode() {
+  return (state.user?.role || state.role) === 'monter'
+    || (typeof document !== 'undefined' && (document.body?.classList.contains('role-monter') || document.body?.classList.contains('portal-monter')));
+}
 function updateValueBadge() {
   const b = el('value-badge');
   if (!b) return;
+  if (isMonterMode()) {
+    b.hidden = true;
+    b.textContent = '';
+    b.removeAttribute('aria-label');
+    b.removeAttribute('title');
+    return;
+  }
+  b.hidden = false;
+  b.setAttribute('title', 'Vrednost projekta z DDV – klik za ponudbo');
   try {
     const off = computeOffer();
     annotateLatestChangePrice(off.total);

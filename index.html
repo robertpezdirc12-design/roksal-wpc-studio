@@ -1631,11 +1631,13 @@
       <h3 class="grow">Roksal Pisarna – naročilo, meritve, projektiranje, risbe in poslovni del (enoten sistem)</h3>
     </div>
     <div id="office-container"></div>
-    <div id="pregled-prerezov"></div>
-    <div id="versions-container"></div>
-    <div id="kpis-container"></div>
-    <div id="oplog-container"></div>
-    <div id="sov-container"></div>
+    <div class="office-extras" aria-label="Dodatni podatki in revizije">
+      <details class="office-extra-details"><summary>Prerezi profilov in masa</summary><div id="pregled-prerezov"></div></details>
+      <details class="office-extra-details"><summary>Revizije in različice</summary><div id="versions-container"></div></details>
+      <details class="office-extra-details"><summary>Poslovni kazalniki (KPI)</summary><div id="kpis-container"></div></details>
+      <details class="office-extra-details"><summary>Dnevnik operacij</summary><div id="oplog-container"></div></details>
+      <details class="office-extra-details"><summary>Obračunska lista (SOV)</summary><div id="sov-container"></div></details>
+    </div>
     <p class="hint">Roksal je glavni sistem: projektantski modul (SOMA) se odpre znotraj njega in vanj vrača
     potrjene rezultate. Vsak projekt ohrani povezavo z naročilom (<b>št. naročila</b>) in <b>revizijo risb</b> –
     obe sta zapisani v glavi vsake risbe in v celotni dokumentaciji.</p>

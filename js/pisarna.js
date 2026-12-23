@@ -9,7 +9,7 @@ import { computeBOM, computeCut, estimateGenPrice } from './output.js';
 export { estimateGenPrice };
 import { downloadCSV, toast } from './measure.js';
 import { DISCLAIMER } from './norms.js';
-import { mountOfficeWorkspace, updateOfficeWorkspaceCounts } from './office-workspace.js';
+import { mountOfficeWorkspace, updateOfficeWorkspaceCounts, OFFICE_VIEW_SLUGS, officeViewFromPath, officeViewTitle } from './office-workspace.js';
 import { GEN_FN } from './templates.js';
 import { kontrolaHTML, runChecks } from './kontrola.js';
 import { getArabaConfig, getQuoteFlow, copyShareLink, buildShareSnapshot, markQuotePaid, revokeShareLink, syncQuoteFlowFromServer, normalizeIban, validUpnReference } from './share.js';
@@ -17,6 +17,7 @@ import {
   ROKSAL_INSTALLERS, issueInstallerWorkOrder, listOfficeInquiries,
   loadInquiryIntoStudio, fetchWorkOrdersForInstaller, updateOfficeInquiryStatus,
   hasStaffPortalSession, isLockedInstallerSession, listOfficeOrders, listOfficeQuotes, saveOfficeOrder, listOfficeProjects, fetchOfficeProject, saveOfficeQuoteDraft,
+  getPortalFetchMeta,
 } from './portals.js';
 
 const el = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
@@ -228,9 +229,24 @@ export function renderSOV() {
 }
 
 const OFFICE_VIEW_STORAGE_KEY = 'roksal-office-workspace-view-v1';
+function syncOfficeUrlAndTitle(view) {
+  if (typeof document === 'undefined' || !el('tab-office')?.classList.contains('active')) return;
+  if (document.body.classList.contains('role-monter') || document.body.classList.contains('portal-monter')) return;
+  document.title = officeViewTitle(view);
+  const slug = OFFICE_VIEW_SLUGS[view] || 'pregled';
+  if (typeof history !== 'undefined' && history.replaceState && typeof location !== 'undefined') {
+    const target = `/pisarna/${slug}`;
+    if (location.pathname !== target) {
+      try { history.replaceState(null, '', target + (location.search || '') + (location.hash || '')); } catch { /* tiho */ }
+    }
+  }
+}
 let activeOfficeView = (() => {
-  try { return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(OFFICE_VIEW_STORAGE_KEY) || 'overview' : 'overview'; }
-  catch { return 'overview'; }
+  try {
+    const fromUrl = typeof location !== 'undefined' ? officeViewFromPath(location.pathname) : '';
+    if (fromUrl) return fromUrl;
+    return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(OFFICE_VIEW_STORAGE_KEY) || 'overview' : 'overview';
+  } catch { return 'overview'; }
 })();
 
 function officeWorkspaceData() {
@@ -570,8 +586,10 @@ function renderPisarna() {
     onViewChange: (view) => {
       activeOfficeView = view;
       try { sessionStorage.setItem(OFFICE_VIEW_STORAGE_KEY, view); } catch { /* session storage optional */ }
+      syncOfficeUrlAndTitle(view);
     },
   });
+  syncOfficeUrlAndTitle(activeOfficeView);
   updateOfficeWorkspaceCounts(host, workspaceData.counts, workspaceData);
 
   // povezave
@@ -806,11 +824,44 @@ function inqConstructionLine(c) {
   return `${esc(c?.categoryLabel || c?.category || 'Konstrukcija')}${shape !== 'I' ? ` · <b>${esc(shape)}-oblika</b> (${dims})` : ` · ${dims}`}${c?.hasGate ? ` · 🚪 vrata ${Math.round(+c.gateWidthMm || 1000)} mm` : ''} · odtenek: <b>${esc(c?.wpcColor || '—')}</b>${c?.surface ? ` · površina: <b>${esc(c.surface)}</b>` : ''}`;
 }
 
+let _portalFetchState = 'idle'; // 'idle' | 'loading' | 'loaded' | 'error' | 'auth'
+let _portalInqErr = '';
+let _portalWoErr = '';
+
+function updateOfficePriorities() {
+  const prio = document.querySelector('[data-office-priorities]');
+  if (!prio) return;
+  if (_portalFetchState === 'auth') {
+    prio.textContent = 'Za prikaz današnjih povpraševanj in nalogov se prijavite v Pisarno.';
+    return;
+  }
+  if (_portalFetchState === 'loading') {
+    prio.textContent = 'Nalagam današnje povpraševanje in terenske naloge …';
+    return;
+  }
+  if (_portalFetchState === 'error' && !_cachedInquiries.length && !_cachedWorkorders.length) {
+    prio.innerHTML = `<span class="warn-txt">⚠ ${_portalInqErr || _portalWoErr || 'Strežnik ni dosegljiv.'}</span> <button type="button" class="btn small" data-retry-portal>Poskusi znova</button>`;
+    prio.querySelector('[data-retry-portal]')?.addEventListener('click', () => renderOfficePortalBoxes(true));
+    return;
+  }
+  const openInq = _cachedInquiries.filter((q) => !q.status || q.status === 'novo').length;
+  const openWo = _cachedWorkorders.filter((w) => w.status !== 'zaključeno').length;
+  prio.textContent = `Odprta povpraševanja: ${openInq} · Aktivni delovni nalogi: ${openWo}.`;
+}
+
 function paintOfficePortalDom(inquiries, workorders) {
   const inqHost = el('office-inquiries-list');
   const woHost = el('office-wo-list');
+  updateOfficePriorities();
   if (inqHost) {
-    if (!inquiries.length) {
+    if (_portalFetchState === 'auth') {
+      inqHost.innerHTML = '<div class="muted" style="font-size:12.5px">Prijavite se v Pisarno za prikaz povpraševanj strank.</div>';
+    } else if (_portalFetchState === 'error' && !inquiries.length) {
+      inqHost.innerHTML = `<div class="warn-box" role="alert"><b>Napaka pri nalaganju povpraševanj:</b> ${esc(_portalInqErr || 'Strežnik se ni odzval.')} <button type="button" class="btn small" data-retry-portal="inq" style="margin-left:6px">Poskusi znova</button></div>`;
+      inqHost.querySelector('[data-retry-portal]')?.addEventListener('click', () => renderOfficePortalBoxes(true));
+    } else if (_portalFetchState === 'loading' && !inquiries.length) {
+      inqHost.innerHTML = '<div class="muted">Nalagam povpraševanja strank …</div>';
+    } else if (!inquiries.length) {
       inqHost.innerHTML = '<div class="muted" style="font-size:12.5px">Ni še novih spletnih povpraševanj. Ko stranka odda izris v <b>Portalu za stranko</b>, se takoj pojavi tukaj.</div>';
     } else {
       const cntNew = inquiries.filter((q) => !q.status || q.status === 'novo').length;
@@ -977,7 +1028,14 @@ function paintOfficePortalDom(inquiries, workorders) {
     }
   }
   if (woHost) {
-    if (!workorders.length) {
+    if (_portalFetchState === 'auth') {
+      woHost.innerHTML = '<div class="muted" style="font-size:12.5px">Prijavite se v Pisarno za prikaz aktivnih delovnih nalogov.</div>';
+    } else if (_portalFetchState === 'error' && !workorders.length) {
+      woHost.innerHTML = `<div class="warn-box" role="alert"><b>Napaka pri nalaganju delovnih nalogov:</b> ${esc(_portalWoErr || 'Strežnik se ni odzval.')} <button type="button" class="btn small" data-retry-portal="wo" style="margin-left:6px">Poskusi znova</button></div>`;
+      woHost.querySelector('[data-retry-portal]')?.addEventListener('click', () => renderOfficePortalBoxes(true));
+    } else if (_portalFetchState === 'loading' && !workorders.length) {
+      woHost.innerHTML = '<div class="muted">Preverjam aktivne delovne naloge …</div>';
+    } else if (!workorders.length) {
       woHost.innerHTML = '<div class="muted" style="font-size:12.5px">Ni aktivnih delovnih nalogov. Izberite monterja in kliknite <b>Izdaj nalog monterju</b>.</div>';
     } else {
       const sortedWo = sortWorkOrdersForOffice(workorders);
@@ -1010,14 +1068,28 @@ async function renderOfficePortalBoxes(forceFetch = false) {
   const inqHost = el('office-inquiries-list');
   const woHost = el('office-wo-list');
   if (!inqHost && !woHost) return;
-  if (_cachedInquiries.length || _cachedWorkorders.length) {
+  if (!hasStaffPortalSession() || isLockedInstallerSession()) {
+    _portalFetchState = 'auth';
     paintOfficePortalDom(_cachedInquiries, _cachedWorkorders);
+    return;
   }
-  if (!forceFetch && (!hasStaffPortalSession() || isLockedInstallerSession())) return;
   if (!forceFetch && _lastPortalFetchAt && (Date.now() - _lastPortalFetchAt < 4000)) {
+    paintOfficePortalDom(_cachedInquiries, _cachedWorkorders);
     return;
   }
   _lastPortalFetchAt = Date.now();
+  _portalFetchState = 'loading';
+  _portalInqErr = '';
+  _portalWoErr = '';
+  paintOfficePortalDom(_cachedInquiries, _cachedWorkorders);
+  const guardTimer = setTimeout(() => {
+    if (_portalFetchState === 'loading') {
+      _portalFetchState = 'error';
+      _portalInqErr = _portalInqErr || 'Časovna omejitev (5 s) – poskusite znova.';
+      _portalWoErr = _portalWoErr || 'Časovna omejitev (5 s) – poskusite znova.';
+      paintOfficePortalDom(_cachedInquiries, _cachedWorkorders);
+    }
+  }, 5000);
   try {
     const [inquiries, workorders, orders, quotes, cloudProjects] = await Promise.all([
       listOfficeInquiries(),
@@ -1026,13 +1098,24 @@ async function renderOfficePortalBoxes(forceFetch = false) {
       listOfficeQuotes(),
       listOfficeProjects(),
     ]);
+    const meta = getPortalFetchMeta();
     _cachedInquiries = inquiries;
     _cachedWorkorders = workorders;
     _cachedOfficeOrders = orders;
     _cachedOfficeQuotes = quotes;
     _cachedCloudProjects = cloudProjects;
-    renderPisarna(); // osveži registre projektov, ponudb in naročil po branju strežnika
-  } catch (e) { /* tiho */ }
+    _portalInqErr = meta.inquiries.ok ? '' : meta.inquiries.error;
+    _portalWoErr = meta.workorders.ok ? '' : meta.workorders.error;
+    _portalFetchState = (!meta.inquiries.ok || !meta.workorders.ok) ? 'error' : 'loaded';
+    renderPisarna();
+  } catch (e) {
+    _portalFetchState = 'error';
+    _portalInqErr = e?.message || 'Nalaganje ni uspelo.';
+    _portalWoErr = e?.message || 'Nalaganje ni uspelo.';
+    paintOfficePortalDom(_cachedInquiries, _cachedWorkorders);
+  } finally {
+    clearTimeout(guardTimer);
+  }
 }
 
 function PROFILES_SEL() {

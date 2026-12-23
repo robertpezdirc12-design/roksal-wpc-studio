@@ -1847,12 +1847,11 @@ console.log('REGRESIJA: izris portala za stranke');
     const cards = host.querySelectorAll('.cp-construction-card');
     ok(cards.length === 2, 'združeno: korak 3 prikaže dve kartici konstrukcij (' + cards.length + ')');
     // SPREMEMBA (privzete mere): prva konstrukcija ima ob odprtju ze predlagane
-    // mere (terasa 6,0 x 3,6), zato se ob vklopu druge odpre druga - stranka
-    // zacne takoj, brez praznih polj. Pravilo "prva ostane odprta" velja le,
-    // ko prva mer SE NIMA - to preverimo loceno spodaj.
+    // Nova terasa nima privzetih mer (točka 6: količine šele po vnesenih merah),
+    // zato ob vklopu druge konstrukcije ostane odprta prva za vnos njenih mer.
     const primaryOpen = !!host.querySelector('#cp-len') && !host.querySelector('#cp-second-len');
-    ok(!primaryOpen && !!host.querySelector('#cp-second-len'),
-      'združeno: prva ima privzete mere, zato se ob vklopu odpre druga (brez praznih polj)');
+    ok(primaryOpen && !host.querySelector('#cp-second-len'),
+      'združeno: prva brez mer ostane odprta ob vklopu druge (brez izmišljenih privzetih mer)');
     // vnesi mere prve
     const l1 = host.querySelector('#cp-len');
     const w1 = host.querySelector('#cp-dim2');
@@ -2612,7 +2611,7 @@ console.log('POPRAVKI: koraki, mere, slike profilov, Pisarna, glava, FAQ');
     ok(/activeC === 'second' \? cpSecondState\(\) : _cpState/.test(portalsSrc), '3D: renderCp3D uporablja aktivno konstrukcijo');
     // Safety cap na dimenzijah (brez neskončne zanke) – usklajeno z mejo obrazca 100000 mm
     ok(/const MAX_DIM = 100000/.test(portalsSrc), 'ocena: MAX_DIM varnostna meja obstaja (100000 mm, kot obrazec)');
-    ok(/Math\.min\(MAX_DIM, Math\.max\(500,\s*\+st\.lengthMm/.test(portalsSrc), 'ocena: dolžina omejena z MAX_DIM');
+    ok(/Math\.min\(MAX_DIM, Math\.max\((?:300|500),\s*\+st\.lengthMm/.test(portalsSrc), 'ocena: dolžina omejena z MAX_DIM');
     ok(!/const MAX_DIM = 50000/.test(portalsSrc), 'ocena: stara meja 50000 odstranjena');
 
     // CodeRabbit PR #47: pomanjkljivosti, odpravljene v tem PR-ju
