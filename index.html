@@ -466,6 +466,32 @@
           </div>
         </details>
 
+        <details class="bp-section" id="bp-bridge-box">
+          <summary><b>Osnutek gradnika in revizija mer</b> <span id="bp-ready-badge" class="muted">(—)</span></summary>
+          <div class="form" style="margin-top:8px">
+            <div id="bp-ready-summary" class="bp-ready-summary muted">Dodajte ali prenesite mere iz načrta za pregled pripravljenosti za razrez.</div>
+            <div class="row">
+              <label class="grow">Ciljna konstrukcija
+                <select id="bp-bridge-module">
+                  <option value="auto" selected>Samodejno (glede na nazive)</option>
+                  <option value="wpcfence">WPC ograja</option>
+                  <option value="deck">Terasa</option>
+                  <option value="stairs">Stopnice</option>
+                  <option value="facade">Fasada</option>
+                </select>
+              </label>
+              <button type="button" id="bp-bridge-preview" class="btn small">Pripravi predlog</button>
+            </div>
+            <div id="bp-bridge-out" class="bp-bridge-out"></div>
+            <div class="row">
+              <button type="button" id="bp-bridge-apply" class="btn small" disabled>Prenesi kot osnutek v gradnik</button>
+              <button type="button" id="bp-audit-csv" class="btn small">Izvozi kontrolni CSV</button>
+              <button type="button" id="bp-audit-json" class="btn small">Izvozi JSON</button>
+            </div>
+            <div class="hint">Osnutek samo izpolni obrazec gradnika (brez tihega prepisa modela). Pred razrezom na terenu potrdite vse mere z oznako načrta ali ocene.</div>
+          </div>
+        </details>
+
         <div class="bp-section">
           <div class="row" style="align-items:center;gap:6px">
             <h3 style="margin:0" class="grow">Prebrane mere <span id="bp-count" class="muted">(0)</span></h3>

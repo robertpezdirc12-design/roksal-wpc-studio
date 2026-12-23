@@ -131,10 +131,37 @@ function resolveApiHandler(pathname) {
   return null;
 }
 
+const STATIC_ROOT_FILES = new Set([
+  'index.html',
+  'manifest.webmanifest',
+  'sw.js',
+  'robots.txt',
+  'sitemap.xml',
+  'favicon.ico',
+]);
+const STATIC_ROOT_DIRS = new Set(['css', 'js', 'docs', 'assets', 'icons']);
+
 const server = http.createServer(async (req, res) => {
   try {
-    const parsed = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    const rawUrl = String(req.url || '/');
+    const rawPathPart = rawUrl.split('?')[0];
+    // Preden new URL() zloži ".." segmente, zavrni null bajte in kodirano/surovo potovanje po imenikih
+    if (
+      rawUrl.includes('\0') ||
+      /%00/i.test(rawPathPart) ||
+      /(^|\/|\\)(%2e){2}(\/|\\|$|%2f|%5c)/i.test(rawPathPart) ||
+      /(^|\/|\\)\.\.(\/|\\|$)/.test(rawPathPart) ||
+      rawPathPart.includes('\\')
+    ) {
+      res.statusCode = 404;
+      return res.end('Not Found');
+    }
+    const parsed = new URL(rawUrl, `http://${req.headers.host || 'localhost'}`);
     const pathname = decodeURIComponent(parsed.pathname);
+    if (pathname.includes('\0') || pathname.includes('\\')) {
+      res.statusCode = 404;
+      return res.end('Not Found');
+    }
 
     const apiFn = resolveApiHandler(pathname);
     if (apiFn) {
@@ -167,11 +194,12 @@ const server = http.createServer(async (req, res) => {
     const isIzrisSubroute = /^\/izris\/[A-Za-z0-9_-]+$/.test(cleanRoute);
     const relPath = (SPA_ROUTES.has(cleanRoute) || isPonudbaSubroute || isIzrisSubroute) ? 'index.html' : pathname.replace(/^\/+/, '');
     const segments = relPath.split('/');
-    // Strogo blokiraj skrite datoteke (.env, .git), mapo server/ in potovanja izven korena
+    // Strogo dovoli samo javne statične datoteke/mape – nikoli api/, server/, package.json, test/, .env, .git
+    const allowedStatic = (segments.length === 1 && STATIC_ROOT_FILES.has(segments[0]))
+      || (segments.length >= 2 && STATIC_ROOT_DIRS.has(segments[0]));
     if (
-      segments.some((seg) => !seg || seg === '..' || seg.startsWith('.')) ||
-      segments[0] === 'server' ||
-      segments[0] === 'node_modules'
+      !allowedStatic ||
+      segments.some((seg) => !seg || seg === '.' || seg === '..' || seg.startsWith('.'))
     ) {
       res.statusCode = 404;
       return res.end('Not Found');

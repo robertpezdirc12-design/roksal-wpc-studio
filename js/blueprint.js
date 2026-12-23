@@ -2,10 +2,11 @@
 // PDF.js (Apache-2.0) se naloži izključno na zahtevo ob odpiranju PDF-ja.
 // Izvirne binarne datoteke PDF se shranjujejo v IndexedDB (ne v state / localStorage).
 import { round, dist, uid } from './geometry.js';
-import { state, addMeasurement, commit } from './state.js';
+import { state, addMeasurement, commit, pushUndo } from './state.js';
 import { toast, renderMeasTable } from './measure.js';
 import { loadImageIntoPhoto } from './photo.js';
 import { canUseAiCall, recordAiCall } from './settings.js';
+import { GEN_FORMS, applyParamsToForm } from './formmap.js';
 
 export const MAX_PDF_BYTES = 50 * 1024 * 1024;
 export const MAX_SCAN_PAGES = 50;
@@ -815,6 +816,259 @@ export async function requestBlueprintRoiAnalysis(dataUrl, opts = {}) {
   throw lastErr || new Error('Noben vizualni AI model ni dosegljiv.');
 }
 
+// ================= FAZA 3: GLAVA NAČRTA, REVIZIJA PRIPRAVLJENOSTI IN OSNUTEK GRADNIKA =================
+
+const CONF_PRIORITY = { measured: 4, plan_calibrated: 3, plan_read: 2, estimated: 1 };
+const MODULE_LABELS = {
+  wpcfence: 'WPC ograja',
+  deck: 'Terasa',
+  stairs: 'Stopnice',
+  facade: 'Fasada',
+};
+
+export function extractTitleBlockMeta(items = []) {
+  const lines = [];
+  for (const it of items || []) {
+    const s = String(it?.str ?? '').replace(/\s+/g, ' ').trim();
+    if (s) lines.push(s);
+  }
+  const joined = lines.join('\n');
+  const pickAfter = (re) => {
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(re);
+      if (m) {
+        const inline = String(m[1] || '').trim().replace(/^[:;\-–]\s*/, '');
+        if (inline) return inline.slice(0, 120);
+        const next = String(lines[i + 1] || '').trim();
+        if (next && next.length <= 120) return next;
+      }
+    }
+    return null;
+  };
+  const scaleObj = detectScaleFromText(joined);
+  const projectName = pickAfter(/^(?:projekt|objekt|bauvorhaben|project|naziv)\s*[:\-–]?\s*(.*)$/i);
+  const sheet = pickAfter(/^(?:list|stran|sheet|blatt|risba\s*št\.?|drawing\s*no\.?)\s*[:\-–]?\s*(.*)$/i);
+  const revision = pickAfter(/^(?:revizija|rev\.?|index|verzija)\s*[:\-–]?\s*(.*)$/i);
+  const author = pickAfter(/^(?:projektant|izdelal|autor|author|zeichner|avtor)\s*[:\-–]?\s*(.*)$/i);
+  const dateMatch = joined.match(/\b(\d{1,2}\.\s*\d{1,2}\.\s*20\d{2}|20\d{2}-\d{2}-\d{2})\b/);
+  return {
+    scale: scaleObj ? scaleObj.raw : null,
+    scaleDenom: scaleObj ? scaleObj.denom : null,
+    projectName,
+    sheet,
+    revision,
+    date: dateMatch ? dateMatch[1].replace(/\s+/g, '') : null,
+    author,
+    rawCount: lines.length,
+  };
+}
+
+function measToMm(m) {
+  const v = Number(m?.value);
+  if (!Number.isFinite(v)) return NaN;
+  const u = String(m?.unit || 'm').toLowerCase();
+  return unitToMm(v, u);
+}
+
+function normConf(c) {
+  if (c === 'measured' || c === 'plan_calibrated' || c === 'plan_read' || c === 'estimated') return c;
+  return 'estimated';
+}
+
+export function auditBlueprintReadiness(measurements = [], candidates = []) {
+  const list = Array.isArray(measurements) ? measurements : [];
+  let measured = 0;
+  let planCalibrated = 0;
+  let planRead = 0;
+  let estimated = 0;
+  const items = list.map((m) => {
+    const conf = normConf(m?.confidence);
+    if (conf === 'measured') measured++;
+    else if (conf === 'plan_calibrated') planCalibrated++;
+    else if (conf === 'plan_read') planRead++;
+    else estimated++;
+    return {
+      id: String(m?.id || ''),
+      name: String(m?.name || 'Meritev'),
+      type: String(m?.type || 'drugo'),
+      value: Number(m?.value),
+      unit: String(m?.unit || 'm'),
+      valueMm: (m?.type === 'kot' || m?.type === 'naklon' || m?.type === 'povrsina') ? null : round(measToMm(m), 1),
+      source: String(m?.source || 'manual'),
+      confidence: conf,
+      needsFieldCheck: conf !== 'measured',
+      page: m?.meta?.page ?? null,
+      filename: m?.meta?.filename ?? '',
+    };
+  });
+  const conflicts = (Array.isArray(candidates) ? candidates : []).filter((c) => c && !c.ignored && c.crossCheck === 'conflict').length;
+  const total = items.length;
+  const pendingCount = planCalibrated + planRead + estimated;
+  return {
+    total,
+    measured,
+    planCalibrated,
+    planRead,
+    estimated,
+    pendingCount,
+    conflicts,
+    readyForCut: total > 0 && pendingCount === 0 && conflicts === 0,
+    items,
+  };
+}
+
+export function csvSafeCell(v) {
+  let s = String(v ?? '').replace(/\r?\n/g, ' ');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  if (/[;"\n]/.test(s)) s = `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+export function formatBlueprintAuditCsv(audit) {
+  const header = ['Naziv', 'Tip', 'Vrednost', 'Enota', 'Vrednost [mm]', 'Vir', 'Zanesljivost', 'Terenska potrditev', 'Stran', 'Datoteka'];
+  const rows = [header.map(csvSafeCell).join(';')];
+  for (const it of (audit?.items || [])) {
+    rows.push([
+      it.name,
+      it.type,
+      Number.isFinite(it.value) ? String(it.value).replace('.', ',') : '',
+      it.unit,
+      it.valueMm != null && Number.isFinite(it.valueMm) ? String(it.valueMm).replace('.', ',') : '',
+      it.source,
+      it.confidence,
+      it.needsFieldCheck ? 'DA – izmeriti na terenu' : 'Potrjeno',
+      it.page ?? '',
+      it.filename || '',
+    ].map(csvSafeCell).join(';'));
+  }
+  return rows.join('\n');
+}
+
+function clampVal(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function detectModuleFromMeasurements(list) {
+  const blob = list.map((m) => `${m?.name || ''} ${m?.note || ''}`).join(' ').toLowerCase();
+  if (/stopnic|pohod|nastop|stopniš/.test(blob)) return 'stairs';
+  if (/fasad|oblog|letv|prezrač|sidr/.test(blob)) return 'facade';
+  if (/teras|podest|plato|dilatacij/.test(blob)) return 'deck';
+  if (/ograj|lamel|steber|stebr|vrat|ročaj/.test(blob)) return 'wpcfence';
+  return 'deck';
+}
+
+export function suggestGeneratorFromMeasurements(measurements = [], opts = {}) {
+  const list = (Array.isArray(measurements) ? measurements : []).filter((m) => m && Number.isFinite(Number(m.value)));
+  const requested = opts.module && opts.module !== 'auto' ? opts.module : null;
+  const module = (requested && MODULE_LABELS[requested]) ? requested : detectModuleFromMeasurements(list);
+  const byConf = (a, b) => (CONF_PRIORITY[normConf(b.confidence)] || 0) - (CONF_PRIORITY[normConf(a.confidence)] || 0);
+  const sorted = [...list].sort(byConf);
+
+  const pick = (predicate, { min = 1, max = 100000, isLinear = true } = {}) => {
+    for (const m of sorted) {
+      const txt = `${m.name || ''} ${m.note || ''}`.toLowerCase();
+      if (!predicate(m, txt)) continue;
+      const val = isLinear ? measToMm(m) : Number(m.value);
+      if (!Number.isFinite(val) || val < min || val > max) continue;
+      return { value: round(isLinear ? val : val, isLinear ? 0 : 2), raw: m, confidence: normConf(m.confidence) };
+    }
+    return null;
+  };
+
+  const params = {};
+  const mapped = [];
+  const missing = [];
+  const record = (key, label, hit, unitLabel = 'mm', transform = null) => {
+    if (!hit) { missing.push(label); return null; }
+    params[key] = transform ? transform(hit.value) : clampVal(hit.value, -100, 100000);
+    mapped.push({
+      key,
+      label,
+      value: hit.value,
+      unit: unitLabel,
+      sourceId: hit.raw.id || '',
+      sourceName: hit.raw.name || label,
+      confidence: hit.confidence,
+    });
+    return hit;
+  };
+
+  if (module === 'wpcfence') {
+    const lenHit = pick((m, t) => !/vrat|razmik|višin/.test(t) && (m.type === 'dolzina' || /dolž|segment|ograj/.test(t)), { min: 300, max: 100000 });
+    const hHit = pick((m, t) => !/vrat|ročaj/.test(t) && (m.type === 'visina' || /višin|\bh\s*=/.test(t)), { min: 300, max: 4000 });
+    const slopeHit = pick((m, t) => m.type === 'naklon' || /naklon/.test(t), { min: -30, max: 30, isLinear: false });
+    const postHit = pick((m, t) => /razmik.*stebr|osni/.test(t), { min: 500, max: 3000 });
+    const gapHit = pick((m, t) => /rež|razmik.*lamel|razmik.*desk/.test(t), { min: 0, max: 120 });
+    const gateHit = pick((m, t) => /vrat|vhod/.test(t) && (m.type === 'sirina' || m.type === 'dolzina' || /širin|vrat/.test(t)), { min: 600, max: 6000 });
+    if (lenHit) {
+      params.segments = [{ length: lenHit.value, angle: 0, slope: slopeHit ? slopeHit.value : 0, mode: 'follow' }];
+      mapped.push({ key: 'segments', label: 'Dolžina ograje', value: lenHit.value, unit: 'mm', sourceId: lenHit.raw.id || '', sourceName: lenHit.raw.name || 'Dolžina', confidence: lenHit.confidence });
+    } else missing.push('Dolžina ograje');
+    record('height', 'Višina ograje', hHit, 'mm', (v) => clampVal(v, 300, 3500));
+    if (slopeHit) mapped.push({ key: 'slope', label: 'Naklon', value: slopeHit.value, unit: '%', sourceId: slopeHit.raw.id || '', sourceName: slopeHit.raw.name || 'Naklon', confidence: slopeHit.confidence });
+    if (postHit) record('postSpacingMax', 'Razmik stebrov', postHit, 'mm', (v) => clampVal(v, 500, 2500));
+    if (gapHit) record('gap', 'Razmik lamel', gapHit, 'mm', (v) => clampVal(v, 0, 120));
+    if (gateHit) {
+      const segLen = lenHit ? lenHit.value : 4000;
+      params.gates = [{ segment: 0, pos: Math.max(200, Math.round((segLen - gateHit.value) / 2)), width: gateHit.value, type: 'walk' }];
+      mapped.push({ key: 'gates', label: 'Širina vrat', value: gateHit.value, unit: 'mm', sourceId: gateHit.raw.id || '', sourceName: gateHit.raw.name || 'Vrata', confidence: gateHit.confidence });
+    }
+  } else if (module === 'deck') {
+    const lenHit = pick((m, t) => m.type === 'dolzina' || /dolž/.test(t), { min: 500, max: 100000 });
+    const wHit = pick((m, t) => m.type === 'sirina' || /širin/.test(t), { min: 500, max: 100000 });
+    const hHit = pick((m, t) => m.type === 'visina' || /višin|kota/.test(t), { min: 30, max: 5000 });
+    const slopeHit = pick((m, t) => m.type === 'naklon' || /naklon/.test(t), { min: 0, max: 15, isLinear: false });
+    const joistHit = pick((m, t) => /razmik.*letv|osni/.test(t), { min: 200, max: 800 });
+    const gapHit = pick((m, t) => /rež|fug/.test(t), { min: 2, max: 20 });
+    record('length', 'Dolžina terase', lenHit, 'mm', (v) => clampVal(v, 500, 100000));
+    record('width', 'Širina terase', wHit, 'mm', (v) => clampVal(v, 500, 100000));
+    if (hHit) record('height', 'Višina podkonstrukcije', hHit, 'mm', (v) => clampVal(v, 30, 5000));
+    if (slopeHit) record('slopePct', 'Naklon odvodnjavanja', slopeHit, '%', (v) => clampVal(v, 0, 15));
+    if (joistHit) record('joistSpacing', 'Razmik nosilnih letev', joistHit, 'mm', (v) => clampVal(v, 200, 800));
+    if (gapHit) record('gap', 'Reža med deskami', gapHit, 'mm', (v) => clampVal(v, 2, 20));
+  } else if (module === 'stairs') {
+    const hHit = pick((m, t) => !/stopnice\b/.test(t) && (m.type === 'visina' || /skupn.*višin|višin/.test(t)), { min: 150, max: 10000 });
+    const wHit = pick((m, t) => m.type === 'sirina' || /širin/.test(t), { min: 600, max: 5000 });
+    const lenHit = pick((m, t) => m.type === 'dolzina' || /dolž|razpoložljiv/.test(t), { min: 500, max: 20000 });
+    const gapHit = pick((m, t) => /rež|fug/.test(t), { min: 0, max: 20 });
+    record('totalHeight', 'Skupna višina stopnic', hHit, 'mm', (v) => clampVal(v, 150, 10000));
+    record('width', 'Širina stopnic', wHit, 'mm', (v) => clampVal(v, 600, 5000));
+    if (lenHit) record('availableLength', 'Razpoložljiva dolžina', lenHit, 'mm', (v) => clampVal(v, 500, 20000));
+    if (gapHit) record('gap', 'Reža med deskami', gapHit, 'mm', (v) => clampVal(v, 0, 20));
+  } else if (module === 'facade') {
+    const lenHit = pick((m, t) => m.type === 'dolzina' || m.type === 'sirina' || /dolž|širin/.test(t), { min: 500, max: 100000 });
+    const hHit = pick((m, t) => m.type === 'visina' || /višin/.test(t), { min: 500, max: 30000 });
+    const battenHit = pick((m, t) => /razmik.*letv|osni/.test(t), { min: 250, max: 1200 });
+    const ventHit = pick((m, t) => /prezrač|odmik/.test(t), { min: 15, max: 200 });
+    const gapHit = pick((m, t) => /rež|fug/.test(t), { min: 0, max: 30 });
+    record('length', 'Dolžina fasade', lenHit, 'mm', (v) => clampVal(v, 500, 100000));
+    record('height', 'Višina fasade', hHit, 'mm', (v) => clampVal(v, 500, 30000));
+    if (battenHit) record('battenSpacing', 'Razmik letev', battenHit, 'mm', (v) => clampVal(v, 250, 1200));
+    if (ventHit) record('vent', 'Prezračevalni prostor', ventHit, 'mm', (v) => clampVal(v, 15, 200));
+    if (gapHit) record('gap', 'Reža med deskami', gapHit, 'mm', (v) => clampVal(v, 0, 30));
+  }
+
+  const confidenceSummary = { measured: 0, plan_calibrated: 0, plan_read: 0, estimated: 0 };
+  for (const x of mapped) confidenceSummary[x.confidence] = (confidenceSummary[x.confidence] || 0) + 1;
+  const hasNonField = (confidenceSummary.plan_calibrated + confidenceSummary.plan_read + confidenceSummary.estimated) > 0;
+  const warnings = [];
+  if (hasNonField) warnings.push('Osnutek vsebuje nepotrjene mere iz načrta ali AI ocene – pred razrezom jih izmerite na terenu.');
+  if (confidenceSummary.estimated > 0) warnings.push(`Vključenih ${confidenceSummary.estimated} ocenjenih (AI) mer – obvezno preverite na PDF-načrtu in objektu.`);
+  if (missing.length) warnings.push(`Manjkajoče mere: ${missing.join(', ')}.`);
+  warnings.push('Geometrijo pripravi program; nosilnost in sidranje potrdi pooblaščeni statik.');
+
+  return {
+    module,
+    moduleLabel: MODULE_LABELS[module] || module,
+    params,
+    mapped,
+    missing,
+    confidenceSummary,
+    hasNonField,
+    warnings,
+  };
+}
+
 // ================= INDEXEDDB SHRAMBA BINARNEGA PDF-JA =================
 
 function openBpDB() {
@@ -954,10 +1208,13 @@ const bp = {
   roiDataUrl: null, // JPEG data URL izreza (nikoli ne gre v state/localStorage!)
   roiInfo: null,    // { width, height, approxKb, quality }
   roiBusy: false,
-  // Kalibracija in merjenje na trenutni strani
+  // Kalibracija in merjenje na trenutni strani (faza 3: shranjeno po posamezni strani)
   calibPts: [],      // v PDF viewport točkah (scale=1)
   scaleMmPerPt: null,
   impliedScale: null,
+  pageCalibrations: {}, // { [page]: { mmPerPt, impliedScaleDenom, knownMm, savedAt } }
+  titleBlock: null,
+  bridgeDraft: null,
   measurePts: [],    // v PDF viewport točkah
   calibratedMeasures: [], // [{ id, page, p1, p2, mm, saved }]
   // Medpomnilnik izrisane strani (da je zoom/pan gladek)
@@ -1097,7 +1354,13 @@ function syncMeta() {
     ? `Vektorsko besedilo (${ps.textCount} sklopov na str. ${bp.currentPage})`
     : 'Skeniran PDF / brez besedilnega sloja – uporabite 2-točkovno kalibracijo ali Foto-kalibracijo';
   const scaleText = hint ? ` · zaznano merilo <b>${esc(hint.raw)}</b> (nominalno)` : '';
-  meta.innerHTML = `<b>${esc(bp.filename)}</b> · ${bp.pageCount} str. · ${layerText}${scaleText}`;
+  const tbParts = [];
+  if (bp.titleBlock?.projectName) tbParts.push(`Projekt: ${esc(bp.titleBlock.projectName)}`);
+  if (bp.titleBlock?.sheet) tbParts.push(`List: ${esc(bp.titleBlock.sheet)}`);
+  if (bp.titleBlock?.revision) tbParts.push(`Rev.: ${esc(bp.titleBlock.revision)}`);
+  if (bp.titleBlock?.date) tbParts.push(`Datum: ${esc(bp.titleBlock.date)}`);
+  const tbHtml = tbParts.length ? `<div class="muted" style="font-size:11px;margin-top:2px">${tbParts.join(' · ')}</div>` : '';
+  meta.innerHTML = `<b>${esc(bp.filename)}</b> · ${bp.pageCount} str. · ${layerText}${scaleText}${tbHtml}`;
 }
 
 function saveBlueprintMeta() {
@@ -1109,10 +1372,100 @@ function saveBlueprintMeta() {
     currentPage: bp.currentPage,
     scaleMmPerPt: bp.scaleMmPerPt,
     impliedScale: bp.impliedScale,
+    pageCalibrations: bp.pageCalibrations,
+    titleBlock: bp.titleBlock,
     extractedCount: bp.candidates.length,
     savedAt: new Date().toISOString(),
   };
   commit();
+}
+
+function downloadAuditFile(content, filename, mime) {
+  if (typeof Blob === 'undefined' || typeof URL === 'undefined' || !document.body) return;
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function syncBridgeUI() {
+  const badge = el('bp-ready-badge');
+  const sum = el('bp-ready-summary');
+  const applyBtn = el('bp-bridge-apply');
+  const audit = auditBlueprintReadiness(state.measurements || [], bp.candidates || []);
+  if (badge) {
+    badge.textContent = !audit.total
+      ? '(brez mer)'
+      : audit.readyForCut
+        ? '(pripravljeno)'
+        : `(${audit.pendingCount + audit.conflicts} za potrditev)`;
+  }
+  if (sum) {
+    sum.className = `bp-ready-summary ${audit.readyForCut ? 'ready' : audit.total ? 'pending' : 'muted'}`;
+    if (!audit.total) {
+      sum.textContent = 'Dodajte ali prenesite mere iz načrta za pregled pripravljenosti za razrez.';
+    } else {
+      const status = audit.readyForCut
+        ? 'Pripravljeno za razrez: vse mere so terensko potrjene.'
+        : 'NI pripravljeno za razrez: pred izdelavo potrdite nepotrjene mere na terenu.';
+      sum.textContent = `${status} (potrjeno: ${audit.measured}, kalibr. PDF: ${audit.planCalibrated}, prebrano PDF: ${audit.planRead}, ocenjeno AI: ${audit.estimated}${audit.conflicts ? `, konflikti: ${audit.conflicts}` : ''})`;
+    }
+  }
+  if (applyBtn) {
+    applyBtn.disabled = !(bp.bridgeDraft && bp.bridgeDraft.mapped.length > 0 && canMutateMeas());
+  }
+}
+
+function renderBridgePreview() {
+  const out = el('bp-bridge-out');
+  const modSel = el('bp-bridge-module')?.value || 'auto';
+  const draft = suggestGeneratorFromMeasurements(state.measurements || [], { module: modSel });
+  bp.bridgeDraft = draft;
+  if (out) {
+    if (!draft.mapped.length) {
+      out.innerHTML = `<div class="muted">Za modul <b>${esc(draft.moduleLabel)}</b> v tabeli meritev še ni ustreznih dimenzij. Najprej prenesite mere z načrta ali jih dodajte ročno.</div>`;
+    } else {
+      const confBadge = (c) => {
+        if (c === 'measured') return '<span class="badge ok">✓ izmerjeno</span>';
+        if (c === 'plan_calibrated') return '<span class="badge plan">📐 kalibr. PDF</span>';
+        if (c === 'plan_read') return '<span class="badge plan">📄 iz načrta</span>';
+        return '<span class="badge warn">≈ ocenjeno</span>';
+      };
+      const rows = draft.mapped.map((m) => `
+        <div class="bp-bridge-row">
+          <span><b>${esc(m.label)}:</b> ${esc(m.value)} ${esc(m.unit)} <small class="muted">(${esc(m.sourceName)})</small></span>
+          ${confBadge(m.confidence)}
+        </div>
+      `).join('');
+      const warnHtml = draft.warnings.map((w) => `<div class="bp-bridge-warn">⚠ ${esc(w)}</div>`).join('');
+      out.innerHTML = `<div><b>Predlog: ${esc(draft.moduleLabel)}</b> (${draft.mapped.length} preslikanih polj)</div>${rows}${warnHtml}`;
+    }
+  }
+  syncBridgeUI();
+}
+
+function applyBridgeDraft() {
+  if (!canMutateMeas()) { toast('Vaša vloga nima pravice urejanja.'); return; }
+  if (!bp.bridgeDraft || !bp.bridgeDraft.mapped.length) {
+    renderBridgePreview();
+  }
+  const draft = bp.bridgeDraft;
+  if (!draft || !draft.mapped.length) {
+    toast('Ni zadostnih mer za prenos v gradnik.');
+    return;
+  }
+  const spec = GEN_FORMS[draft.module];
+  if (!spec) return;
+  pushUndo(`Osnutek iz PDF-načrta (${draft.moduleLabel})`);
+  applyParamsToForm(draft.module, draft.params);
+  document.querySelector('.tab-btn[data-tab="build"]')?.click();
+  setTimeout(() => document.querySelector(`.bsub[data-b="${spec.sub}"]`)?.click(), 30);
+  toast(`Osnutek za ${draft.moduleLabel} je izpolnjen – preglejte vrednosti in nato kliknite Generiraj.`);
 }
 
 function visibleCandidates() {
@@ -1489,6 +1842,9 @@ async function goToPage(num) {
   bp.roiBox = null;
   bp.roiDataUrl = null;
   bp.roiInfo = null;
+  const savedCal = bp.pageCalibrations?.[clamped] || null;
+  bp.scaleMmPerPt = savedCal ? savedCal.mmPerPt : null;
+  bp.impliedScale = savedCal ? savedCal.impliedScaleDenom : null;
   const page = await bp.pdf.getPage(clamped);
   const vp = page.getViewport({ scale: 1 });
   bp.pageWidthPt = vp.width;
@@ -1496,6 +1852,7 @@ async function goToPage(num) {
   fitPage();
   syncMeta();
   syncCalibUI();
+  syncBridgeUI();
   renderList();
   drawCanvas();
   drawOverlay();
@@ -1539,8 +1896,15 @@ async function openPdfBytes(bytes, filename, { docId = null, persist = true } = 
     bp.calibPts = [];
     bp.measurePts = [];
     bp.calibratedMeasures = [];
-    bp.scaleMmPerPt = null;
-    bp.impliedScale = null;
+    const prevMeta = (state.blueprintMeta && state.blueprintMeta.docId === bp.docId) ? state.blueprintMeta : null;
+    bp.pageCalibrations = (prevMeta && prevMeta.pageCalibrations && typeof prevMeta.pageCalibrations === 'object')
+      ? { ...prevMeta.pageCalibrations }
+      : {};
+    const p1Cal = bp.pageCalibrations[1] || null;
+    bp.scaleMmPerPt = p1Cal ? p1Cal.mmPerPt : null;
+    bp.impliedScale = p1Cal ? p1Cal.impliedScaleDenom : null;
+    bp.titleBlock = null;
+    bp.bridgeDraft = null;
     bp.activeCandId = null;
     bp.hoveredCandId = null;
     bp.candidates = [];
@@ -1553,6 +1917,7 @@ async function openPdfBytes(bytes, filename, { docId = null, persist = true } = 
       const page = await pdf.getPage(i);
       const vp = page.getViewport({ scale: 1 });
       const tc = await page.getTextContent();
+      if (i === 1) bp.titleBlock = extractTitleBlockMeta(tc.items);
       const extracted = extractDimensionsFromTextItems(tc.items, {
         page: i,
         pageWidthPt: vp.width,
@@ -1653,12 +2018,21 @@ function finishCalibIfReady() {
   }
   bp.scaleMmPerPt = res.mmPerPt;
   bp.impliedScale = res.impliedScaleDenom;
+  bp.pageCalibrations = {
+    ...(bp.pageCalibrations || {}),
+    [bp.currentPage]: {
+      mmPerPt: res.mmPerPt,
+      impliedScaleDenom: res.impliedScaleDenom,
+      knownMm,
+      savedAt: new Date().toISOString(),
+    },
+  };
   bp.mode = 'measure';
   saveBlueprintMeta();
   syncToolbar();
   syncCalibUI();
   drawOverlay();
-  toast(`Kalibracija uspešna: ${round(res.mmPerPt, 4)} mm/pt (~1:${round(res.impliedScaleDenom, 0)}). Zdaj klikajte merilne točke.`);
+  toast(`Kalibracija str. ${bp.currentPage} uspešna: ${round(res.mmPerPt, 4)} mm/pt (~1:${round(res.impliedScaleDenom, 0)}). Zdaj klikajte merilne točke.`);
 }
 
 async function sendPageToPhotoCalibration() {
@@ -1727,6 +2101,7 @@ function importSelectedCandidates() {
   renderMeasTable();
   renderList();
   drawOverlay();
+  syncBridgeUI();
   if (aiCount > 0 && planCount > 0) {
     toast(`Prenesenih ${chosen.length} mer (${planCount} iz načrta, ${aiCount} ocenjenih z AI) – izključene iz razreza do potrditve.`);
   } else if (aiCount > 0) {
@@ -1812,6 +2187,7 @@ async function runRoiAnalysis() {
     toast(`AI Vision ROI: ${parsed.candidates.length} ocenjenih mer dodanih na seznam (ne gredo v razrez do potrditve).`);
     renderList();
     drawOverlay();
+    syncBridgeUI();
   } catch (err) {
     const msg = err?.message || String(err);
     if (status) status.textContent = `Analiza izreza ni uspela: ${msg}`;
@@ -1849,6 +2225,7 @@ function saveCalibratedMeasurements() {
   }
   renderMeasTable();
   syncCalibUI();
+  syncBridgeUI();
   toast(`Shranjenih ${unsaved.length} kalibriranih mer iz PDF-načrta.`);
 }
 
@@ -1918,11 +2295,35 @@ export function initBlueprint() {
     bp.measurePts = [];
     bp.scaleMmPerPt = null;
     bp.impliedScale = null;
-    bp.calibratedMeasures = [];
+    if (bp.pageCalibrations && bp.currentPage in bp.pageCalibrations) {
+      delete bp.pageCalibrations[bp.currentPage];
+      saveBlueprintMeta();
+    }
+    bp.calibratedMeasures = bp.calibratedMeasures.filter((x) => x.page !== bp.currentPage || x.saved);
     bp.mode = 'inspect';
     syncToolbar();
     syncCalibUI();
     drawOverlay();
+  });
+  el('bp-bridge-preview')?.addEventListener('click', renderBridgePreview);
+  el('bp-bridge-module')?.addEventListener('change', renderBridgePreview);
+  el('bp-bridge-apply')?.addEventListener('click', applyBridgeDraft);
+  el('bp-audit-csv')?.addEventListener('click', () => {
+    const audit = auditBlueprintReadiness(state.measurements || [], bp.candidates || []);
+    if (!audit.total) { toast('Ni meritev za izvoz revizijskega CSV.'); return; }
+    downloadAuditFile(formatBlueprintAuditCsv(audit), 'roksal-nacrt-revizija.csv', 'text/csv;charset=utf-8');
+    toast(`Izvožen revizijski CSV (${audit.total} meritev).`);
+  });
+  el('bp-audit-json')?.addEventListener('click', () => {
+    const audit = auditBlueprintReadiness(state.measurements || [], bp.candidates || []);
+    if (!audit.total && !bp.titleBlock) { toast('Ni podatkov za izvoz revizijskega JSON.'); return; }
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      blueprint: bp.docId ? { filename: bp.filename, pageCount: bp.pageCount, titleBlock: bp.titleBlock, pageCalibrations: bp.pageCalibrations } : null,
+      readiness: audit,
+    };
+    downloadAuditFile(JSON.stringify(payload, null, 2), 'roksal-nacrt-revizija.json', 'application/json;charset=utf-8');
+    toast(`Izvožen revizijski JSON (${audit.total} meritev).`);
   });
   el('bp-calib-known')?.addEventListener('change', () => {
     if (bp.calibPts.length === 2 && !bp.scaleMmPerPt) finishCalibIfReady();
@@ -2090,6 +2491,7 @@ export function initBlueprint() {
       requestAnimationFrame(() => {
         syncToolbar();
         syncMeta();
+        syncBridgeUI();
         if (bp.pdf) { fitPage(); drawCanvas(); drawOverlay(); scheduleRasterRefresh(); }
       });
     }
@@ -2098,5 +2500,6 @@ export function initBlueprint() {
   syncToolbar();
   syncMeta();
   syncCalibUI();
+  syncBridgeUI();
   renderList();
 }
