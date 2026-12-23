@@ -56,7 +56,7 @@ function providerDisplay(prov, model) {
   return 'AI';
 }
 
-export async function callRoleAi(promptId, userText, { maxTokens = 700, budgetMs = 4500, wantJson = false, role = '' } = {}) {
+export async function callRoleAi(promptId, userText, { maxTokens = 700, budgetMs = 4900, wantJson = false, role = '' } = {}) {
   if (typeof fetch !== 'function') throw new Error('omrežje ni na voljo');
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), budgetMs) : null;
@@ -269,13 +269,29 @@ export async function askMonterAi(question, stateObj = {}) {
 export function openMonterAiDrawer(stateObj = {}) {
   if (typeof document === 'undefined') return;
   let dlg = document.getElementById('monter-ai-modal');
+  const runExplain = async (text) => {
+    const out = dlg?.querySelector('#monter-ai-out');
+    if (!out) return;
+    try {
+      out.innerHTML = '<div role="status" aria-live="polite">Pripravljam razlago risbe in korakov montaže (največ 5 s) …</div>';
+      const r = await askMonterAi(text, stateObj);
+      out.innerHTML = `${r.aiError ? `<div role="alert" style="margin-bottom:8px;padding:6px 8px;border:1px solid #d97706;border-radius:6px;background:#fef3c7;color:#78350f;font-size:12px">⚠ AI ni dosegljiv (${esc(r.aiError)}) — prikazan je lokalni tehnični vodnik iz risbe.</div>` : ''}`
+        + `<div style="white-space:pre-wrap">${esc(stripPricesForInstaller(r.answer))}</div>`
+        + `<div style="margin-top:8px;font-size:11.5px;color:#475569">Vir: <b>${esc(r.source)}</b> · strogo brez cen</div>`;
+    } catch (e) {
+      const loc = buildMonterLocalGuide(text, stateObj);
+      out.innerHTML = `<div role="alert" style="margin-bottom:8px;padding:6px 8px;border:1px solid #d97706;border-radius:6px;background:#fef3c7;color:#78350f;font-size:12px">⚠ Napaka pri pripravi razlage (${esc(e?.message || 'neznano')}) — prikazan je lokalni tehnični vodnik.</div>`
+        + `<div style="white-space:pre-wrap">${esc(stripPricesForInstaller(loc.answer))}</div>`
+        + `<div style="margin-top:8px;font-size:11.5px;color:#475569">Vir: <b>lokalno</b> · strogo brez cen</div>`;
+    }
+  };
   if (!dlg) {
     dlg = document.createElement('div');
     dlg.id = 'monter-ai-modal';
     dlg.setAttribute('role', 'dialog');
     dlg.setAttribute('aria-modal', 'true');
     dlg.setAttribute('aria-label', 'AI razlaga risbe za monterja');
-    dlg.style.cssText = 'position:fixed;inset:0;z-index:1200;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+    dlg.style.cssText = 'position:fixed;inset:0;z-index:2500;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:16px';
     dlg.innerHTML = `
       <div style="background:#fff;color:#0f172a;border-radius:12px;max-width:560px;width:100%;max-height:86vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35)">
         <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #e2e8f0">
@@ -287,7 +303,7 @@ export function openMonterAiDrawer(stateObj = {}) {
             <button type="button" class="chip" data-monter-q="Razloži risbo in korake montaže v preprosti slovenščini.">Razloži risbo in korake</button>
             <button type="button" class="chip" data-monter-q="Preveri, ali je katera mera nenavadna ali tvegana.">Preveri nenavadne mere</button>
           </div>
-          <div id="monter-ai-out" style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px">Kliknite predlog ali napišite vprašanje o risbi in montaži. Cene in zneski so v tem pogledu strogo izključeni.</div>
+          <div id="monter-ai-out" role="status" aria-live="polite" style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px">Pripravljam razlago risbe …</div>
         </div>
         <form id="monter-ai-form" style="display:flex;gap:8px;padding:12px 16px;border-top:1px solid #e2e8f0">
           <input id="monter-ai-inp" placeholder="Vprašanje o risbi, merah ali montaži …" style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px">
@@ -295,24 +311,26 @@ export function openMonterAiDrawer(stateObj = {}) {
         </form>
       </div>`;
     document.body.appendChild(dlg);
-    dlg.addEventListener('click', (ev) => { if (ev.target === dlg) dlg.remove(); });
-    dlg.querySelector('#monter-ai-close')?.addEventListener('click', () => dlg.remove());
-    const run = async (text) => {
-      const out = dlg.querySelector('#monter-ai-out');
-      if (!out) return;
-      out.textContent = 'Pripravljam razlago (največ 5 s) …';
-      const r = await askMonterAi(text, stateObj);
-      out.innerHTML = `${r.aiError ? `<div style="margin-bottom:8px;padding:6px 8px;border:1px solid #d97706;border-radius:6px;background:#fef3c7;font-size:12px">⚠ AI ni dosegljiv (${esc(r.aiError)}) — prikazan je lokalni tehnični vodnik.</div>` : ''}`
-        + `<div style="white-space:pre-wrap">${esc(stripPricesForInstaller(r.answer))}</div>`
-        + `<div style="margin-top:8px;font-size:11.5px;color:#475569">Vir: <b>${esc(r.source)}</b> · strogo brez cen</div>`;
+    const close = () => {
+      document.removeEventListener('keydown', onEsc);
+      dlg.remove();
     };
-    dlg.querySelectorAll('[data-monter-q]').forEach((b) => b.addEventListener('click', () => run(b.dataset.monterQ)));
+    const onEsc = (ev) => { if (ev.key === 'Escape') close(); };
+    document.addEventListener('keydown', onEsc);
+    dlg.addEventListener('click', (ev) => { if (ev.target === dlg) close(); });
+    dlg.querySelector('#monter-ai-close')?.addEventListener('click', close);
+    dlg.querySelectorAll('[data-monter-q]').forEach((b) => b.addEventListener('click', () => runExplain(b.dataset.monterQ)));
     dlg.querySelector('#monter-ai-form')?.addEventListener('submit', (ev) => {
       ev.preventDefault();
       const inp = dlg.querySelector('#monter-ai-inp');
-      if (inp && inp.value.trim()) { run(inp.value.trim()); inp.value = ''; }
+      if (inp && inp.value.trim()) { runExplain(inp.value.trim()); inp.value = ''; }
     });
+  } else {
+    dlg.hidden = false;
+    dlg.removeAttribute('inert');
+    dlg.style.display = 'flex';
   }
+  runExplain('Razloži risbo in korake montaže v preprosti slovenščini.');
 }
 
 // =========================================================================
@@ -606,15 +624,17 @@ export async function runOfficeInquiryAi(inq = {}, rawText = '') {
 
 export function buildOfficeOfferLocal(offer = {}, order = {}, project = {}) {
   const net = Number(offer.net || 0);
-  const vat = Number(offer.vat || 0);
+  const vat = Number((offer.ddv != null ? offer.ddv : offer.vat) || 0);
   const total = Number(offer.total || 0);
+  const items = Array.isArray(offer.items) ? offer.items : (Array.isArray(offer.rows) ? offer.rows : []);
   const arabaPct = Number(offer.arabaPct || 30);
   const arabaEur = Math.round(total * arabaPct) / 100;
   const f = (v) => v.toFixed(2).replace('.', ',') + ' €';
   const name = order.customer || project.client || 'stranka';
+  const itemSummary = items.length ? ` (${items.length} postavk iz kosovnice)` : '';
   return {
-    coverText: `Spoštovani ${name},\n\npošiljamo vam ponudbo za projekt ${project.name || 'WPC konstrukcija'} (naročilo ${order.number || '—'}). Skupna vrednost znaša ${f(total)} z DDV (neto ${f(net)} + DDV ${f(vat)}). Za potrditev naročila in rezervacijo materiala velja ara ${arabaPct} % (${f(arabaEur)}).\n\nKončno izvedbo in nosilnost potrdimo po preverbi mer na terenu.\n\nLep pozdrav,\nRoksal d.o.o.`,
-    priceExplanation: `Neto osnova: ${f(net)} · DDV: ${f(vat)} · Skupaj z DDV: ${f(total)} · Ara (${arabaPct} %): ${f(arabaEur)}. Vsi zneski izhajajo iz izračunane kosovnice brez dodanih ocen.`,
+    coverText: `Spoštovani ${name},\n\npošiljamo vam ponudbo za projekt ${project.name || 'WPC konstrukcija'} (naročilo ${order.number || '—'})${itemSummary}. Skupna vrednost znaša ${f(total)} z DDV (neto ${f(net)} + DDV ${f(vat)}). Za potrditev naročila in rezervacijo materiala velja ara ${arabaPct} % (${f(arabaEur)}).\n\nKončno izvedbo in nosilnost potrdimo po preverbi mer na terenu.\n\nLep pozdrav,\nRoksal d.o.o.`,
+    priceExplanation: `Postavke iz kosovnice: ${items.length} · Neto osnova: ${f(net)} · DDV (22 %): ${f(vat)} · Skupaj z DDV: ${f(total)} · Ara (${arabaPct} %): ${f(arabaEur)}. Vsi zneski izhajajo iz izračunane kosovnice brez dodanih ocen.`,
     warnings: total <= 0 ? ['V ponudbi še ni izračunanih postavk (0,00 €).'] : [],
     source: 'lokalno',
   };
@@ -622,10 +642,12 @@ export function buildOfficeOfferLocal(offer = {}, order = {}, project = {}) {
 
 export async function runOfficeOfferAi(offer = {}, order = {}, project = {}) {
   const net = Number(offer.net || 0);
-  const vat = Number(offer.vat || 0);
+  const vat = Number((offer.ddv != null ? offer.ddv : offer.vat) || 0);
   const total = Number(offer.total || 0);
+  const items = Array.isArray(offer.items) ? offer.items : (Array.isArray(offer.rows) ? offer.rows : []);
   const arabaPct = Number(offer.arabaPct || 30);
   const arabaEur = Math.round(total * arabaPct) / 100;
+  const sampleItems = items.slice(0, 8).map((i) => `${i.name || i.code || 'postavka'}: ${i.qty ?? ''} ${i.unit || ''}`).join('; ');
   const payload = [
     `Projekt: ${project.name || 'WPC konstrukcija'}`,
     `Stranka: ${order.customer || project.client || '—'}`,
@@ -634,10 +656,10 @@ export async function runOfficeOfferAi(offer = {}, order = {}, project = {}) {
     `DDV: ${vat.toFixed(2)} €`,
     `Skupaj z DDV: ${total.toFixed(2)} €`,
     `Ara (${arabaPct} %): ${arabaEur.toFixed(2)} €`,
-    `Postavke: ${(offer.rows || []).length}`,
+    `Postavke: ${items.length}${sampleItems ? ` (${sampleItems})` : ''}`,
   ].join('\n');
   try {
-    const r = await callRoleAi('office_offer', payload, { maxTokens: 700, budgetMs: 4500, wantJson: true });
+    const r = await callRoleAi('office_offer', payload, { maxTokens: 700, budgetMs: 4900, wantJson: true });
     const j = r.json;
     if (!j || typeof j !== 'object') throw new Error('neveljaven JSON iz AI');
     return {

@@ -311,6 +311,136 @@ function officeWorkspaceData() {
   };
 }
 
+let _lastOfferAi = null;
+const _lastInqAiById = new Map();
+let _officeAiDelegated = false;
+
+function offerAiCardHtml(res) {
+  if (!res) return '';
+  if (res.loading) return '<div class="empty-box" role="status" aria-live="polite">Pripravljam spremni dopis in razlago cene (največ 5 s) …</div>';
+  return `
+      <div class="office-portal-card" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc">
+        ${res.aiError ? `<div class="warn-box" role="alert" style="margin-bottom:6px;font-size:12px">⚠ AI ni dosegljiv (${esc(res.aiError)}) — pripravljen je lokalni osnutek iz izračunane ponudbe.</div>` : ''}
+        <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
+          <b>✦ Osnutek spremnega dopisa (ni poslano)</b>
+          <span class="muted" style="font-size:11.5px">Vir: <b>${esc(res.source || 'lokalno')}</b></span>
+        </div>
+        <textarea id="office-offer-cover-text" rows="5" style="width:100%">${esc(res.coverText || '')}</textarea>
+        <div style="margin-top:6px;font-size:12.5px"><b>Razlaga cene:</b> ${esc(res.priceExplanation || '')}</div>
+        ${(res.warnings || []).length ? `<div class="muted" style="margin-top:4px;font-size:12px">⚠ ${res.warnings.map(esc).join(' · ')}</div>` : ''}
+        <div class="row" style="margin-top:8px;gap:8px;align-items:center">
+          <button type="button" class="btn small" id="office-offer-copy">Kopiraj dopis</button>
+          <span class="muted" style="font-size:11.5px">Pred pošiljanjem vedno preverite vsebino — nič se ne pošlje samodejno.</span>
+        </div>
+      </div>`;
+}
+
+function inqAiCardHtml(res) {
+  if (!res) return '';
+  if (res.loading) return '<div class="empty-box" role="status" aria-live="polite">Analiziram povpraševanje in luščim mere (največ 5 s) …</div>';
+  const ex = res.extracted || {};
+  return `
+            <div class="office-portal-card" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc">
+              ${res.aiError ? `<div class="warn-box" role="alert" style="margin-bottom:6px;font-size:12px">⚠ AI ni dosegljiv (${esc(res.aiError)}) — prikazan je lokalni povzetek in osnutek.</div>` : ''}
+              <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px">
+                <b>✦ Povzetek &amp; izluščene mere</b>
+                <span class="muted" style="font-size:11.5px">Vir: <b>${esc(res.source || 'lokalno')}</b></span>
+              </div>
+              <div style="font-size:12.5px;margin-bottom:6px">${esc(res.summary || '')}</div>
+              <div class="row" style="gap:8px;flex-wrap:wrap;font-size:12px;margin-bottom:6px">
+                <span>Kategorija: <b>${esc(ex.category || '—')}</b></span>
+                <span>Dolžina: <b>${ex.lengthMm ? `${ex.lengthMm} mm` : '—'}</b></span>
+                <span>Širina / višina: <b>${ex.widthOrHeightMm ? `${ex.widthOrHeightMm} mm` : '—'}</b></span>
+                ${ex.gateWidthMm ? `<span>Vrata: <b>${ex.gateWidthMm} mm</b></span>` : ''}
+              </div>
+              ${(res.missingInfo || []).length ? `<div class="muted" style="font-size:11.5px;margin-bottom:6px">Manjka še: ${res.missingInfo.map(esc).join(', ')}</div>` : ''}
+              <label style="display:block;font-size:12px"><b>Osnutek odgovora stranki (NI poslano samodejno)</b>
+                <textarea id="office-inq-draft-reply" rows="5" style="width:100%;margin-top:4px">${esc(res.draftReply || '')}</textarea>
+              </label>
+              <div class="row" style="margin-top:6px;gap:8px;align-items:center">
+                <button type="button" class="btn small" id="office-inq-copy-draft">Kopiraj osnutek</button>
+                <span class="muted" style="font-size:11.5px">Nič se ne pošlje samodejno — pred pošiljanjem preverite.</span>
+              </div>
+            </div>`;
+}
+
+async function handleOfficeOfferAiClick() {
+  const box = el('office-offer-ai-box');
+  if (!box) { toast('Okvir za spremni dopis ni najden — odprite Ponudbe v Pisarni.'); return; }
+  const btn = el('btn-office-offer-ai');
+  _lastOfferAi = { loading: true };
+  box.innerHTML = offerAiCardHtml(_lastOfferAi);
+  if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
+  if (btn) btn.setAttribute('aria-busy', 'true');
+  try {
+    const off = computeOffer();
+    const res = await runOfficeOfferAi(
+      { ...off, arabaPct: Number(el('ord-araba-pct')?.value || 30) },
+      state.order || {},
+      state.project || {}
+    );
+    _lastOfferAi = res;
+    const liveBox = el('office-offer-ai-box');
+    if (liveBox) {
+      liveBox.innerHTML = offerAiCardHtml(res);
+      if (liveBox.scrollIntoView) liveBox.scrollIntoView({ block: 'nearest' });
+    }
+  } catch (e) {
+    const errRes = {
+      coverText: `Spoštovani,\n\npri pripravi AI spremnega dopisa je prišlo do napake (${e?.message || 'neznano'}). Zneske preverite neposredno v tabeli ponudbe.\n\nLep pozdrav,\nRoksal d.o.o.`,
+      priceExplanation: 'Napaka pri klicu AI — odprite tabelo ponudbe ali poskusite znova.',
+      warnings: [],
+      source: 'lokalno',
+      aiError: String(e?.message || 'neznana napaka'),
+    };
+    _lastOfferAi = errRes;
+    const liveBox = el('office-offer-ai-box');
+    if (liveBox) liveBox.innerHTML = offerAiCardHtml(errRes);
+    toast('Napaka pri pripravi dopisa: ' + errRes.aiError);
+  } finally {
+    el('btn-office-offer-ai')?.removeAttribute('aria-busy');
+  }
+}
+
+async function handleOfficeInquiryAiClick(inqId) {
+  const hit = (_cachedInquiries || []).find((x) => x.id === inqId);
+  const box = el('office-inq-ai-box');
+  if (!box) { toast('Okvir za AI povzetek ni najden.'); return; }
+  if (!hit) {
+    box.innerHTML = '<div class="warn-box" role="alert">Povpraševanja ni v trenutnem seznamu — kliknite <b>Osveži nabiralnik</b> in poskusite znova.</div>';
+    return;
+  }
+  _lastInqAiById.set(inqId, { loading: true });
+  box.innerHTML = inqAiCardHtml({ loading: true });
+  if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
+  const btn = document.querySelector(`[data-ai-inq="${CSS?.escape ? CSS.escape(inqId) : inqId}"]`);
+  if (btn) btn.setAttribute('aria-busy', 'true');
+  try {
+    const res = await runOfficeInquiryAi(hit, '');
+    _lastInqAiById.set(inqId, res);
+    const liveBox = el('office-inq-ai-box');
+    if (liveBox && _selectedInquiryId === inqId) {
+      liveBox.innerHTML = inqAiCardHtml(res);
+      if (liveBox.scrollIntoView) liveBox.scrollIntoView({ block: 'nearest' });
+    }
+  } catch (e) {
+    const errRes = {
+      summary: `Povpraševanje ${hit.id} (${hit.customerName || 'stranka'}): ${hit.note || hit.categoryLabel || 'brez opombe'}.`,
+      extracted: { category: hit.category || null, lengthMm: +hit.lengthMm || null, widthOrHeightMm: +hit.widthOrHeightMm || null, gateWidthMm: +hit.gateWidthMm || null },
+      missingInfo: [],
+      draftReply: `Spoštovani ${hit.customerName || ''},\n\nhvala za vaše povpraševanje. Ponudbo bomo pregledali in vam odgovorili.\n\nLep pozdrav,\nRoksal d.o.o.`,
+      source: 'lokalno',
+      aiError: String(e?.message || 'neznana napaka'),
+    };
+    _lastInqAiById.set(inqId, errRes);
+    const liveBox = el('office-inq-ai-box');
+    if (liveBox && _selectedInquiryId === inqId) liveBox.innerHTML = inqAiCardHtml(errRes);
+    toast('Napaka pri analizi povpraševanja: ' + errRes.aiError);
+  } finally {
+    document.querySelector(`[data-ai-inq="${CSS?.escape ? CSS.escape(inqId) : inqId}"]`)?.removeAttribute('aria-busy');
+  }
+}
+
 function renderPisarnaError(host, err) {
   if (!host) return;
   host.innerHTML = `<div class="warn-box" role="alert"><b>Napaka pri izrisu Pisarne:</b> ${esc(err?.message || 'neznana napaka')} <button type="button" class="btn small" id="office-retry-render">Poskusi znova</button></div>`;
@@ -411,7 +541,7 @@ function renderPisarnaInner(host) {
       <button type="button" class="btn small" id="btn-office-offer-ai" title="Pripravi osnutek spremnega dopisa in razlago cene iz dejanskih postavk (nič se ne pošlje samodejno)">✦ AI spremni dopis &amp; razlaga cene</button>
       <span class="muted" style="font-size:11.5px">Osnutek — nič se ne pošlje samodejno.</span>
     </div>
-    <div id="office-offer-ai-box" style="margin-top:8px"></div>
+    <div id="office-offer-ai-box" aria-live="polite" style="margin-top:8px">${offerAiCardHtml(_lastOfferAi)}</div>
   </div>
 
   <div class="grid-2" style="margin-bottom:12px">
@@ -779,38 +909,8 @@ function renderPisarnaInner(host) {
   el('ord-workshop')?.addEventListener('change', (ev) => { state.order.workshop = ev.target.value; commit(); });
   el('ord-assembly')?.addEventListener('change', (ev) => { state.order.assembly = ev.target.value; commit(); });
 
-  el('btn-office-offer-ai')?.addEventListener('click', async () => {
-    const box = el('office-offer-ai-box');
-    if (!box) return;
-    box.innerHTML = '<div class="empty-box">Pripravljam spremni dopis in razlago cene (največ 5 s) …</div>';
-    const off = computeOffer();
-    const res = await runOfficeOfferAi(
-      { ...off, arabaPct: Number(el('ord-araba-pct')?.value || 30) },
-      state.order || {},
-      state.project || {}
-    );
-    box.innerHTML = `
-      <div class="office-portal-card" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc">
-        ${res.aiError ? `<div class="warn-box" style="margin-bottom:6px;font-size:12px">⚠ AI ni dosegljiv (${esc(res.aiError)}) — pripravljen je lokalni osnutek iz izračunane ponudbe.</div>` : ''}
-        <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
-          <b>✦ Osnutek spremnega dopisa (ni poslano)</b>
-          <span class="muted" style="font-size:11.5px">Vir: <b>${esc(res.source)}</b></span>
-        </div>
-        <textarea id="office-offer-cover-text" rows="5" style="width:100%">${esc(res.coverText)}</textarea>
-        <div style="margin-top:6px;font-size:12.5px"><b>Razlaga cene:</b> ${esc(res.priceExplanation)}</div>
-        ${(res.warnings || []).length ? `<div class="muted" style="margin-top:4px;font-size:12px">⚠ ${res.warnings.map(esc).join(' · ')}</div>` : ''}
-        <div class="row" style="margin-top:8px;gap:8px;align-items:center">
-          <button type="button" class="btn small" id="office-offer-copy">Kopiraj dopis</button>
-          <span class="muted" style="font-size:11.5px">Pred pošiljanjem vedno preverite vsebino — nič se ne pošlje samodejno.</span>
-        </div>
-      </div>`;
-    el('office-offer-copy')?.addEventListener('click', async () => {
-      try {
-        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(el('office-offer-cover-text')?.value || '');
-      } catch (e) { /* ročno kopiranje */ }
-      toast('Osnutek spremnega dopisa kopiran (ni poslan).');
-    });
-  });
+  // Klik na #btn-office-offer-ai in #office-offer-copy obravnava delegiran poslušalec v initPisarna()
+  // (tako deluje tudi po ponovnem izrisu Pisarne in ne izgubi odgovora med čakanjem).
 
   el('ord-issue-wo')?.addEventListener('click', async () => {
     saveOrder();
@@ -1036,7 +1136,7 @@ function paintOfficePortalDom(inquiries, workorders) {
           </label>
           <button type="button" class="btn small" data-ai-inq="${esc(selectedInquiry.id)}" title="AI povzame povpraševanje, izlušči mere in pripravi osnutek odgovora (nič se ne pošlje samodejno)">✦ AI povzetek, mere &amp; osnutek</button>
         </div>
-        <div id="office-inq-ai-box" style="margin-top:8px"></div>
+        <div id="office-inq-ai-box" aria-live="polite" style="margin-top:8px">${inqAiCardHtml(_lastInqAiById.get(selectedInquiry.id))}</div>
       ` : '<p class="muted">Izberi povpraševanje za podrobnosti.</p>';
       const inqErrBanner = _portalInqErr
         ? `<div class="warn-box" role="alert" style="margin-bottom:8px"><b>Napaka pri osveževanju povpraševanj:</b> ${esc(_portalInqErr)} <button type="button" class="btn small" data-retry-portal="inq" style="margin-left:6px">Poskusi znova</button></div>`
@@ -1094,45 +1194,7 @@ function paintOfficePortalDom(inquiries, workorders) {
           if (!ok) { const s2 = inqHost.querySelector('[data-inq-status]'); if (s2) s2.value = previous; }
         });
       });
-      inqHost.querySelectorAll('[data-ai-inq]').forEach((b) => {
-        b.addEventListener('click', async () => {
-          const hit = inquiries.find((x) => x.id === b.dataset.aiInq);
-          const box = inqHost.querySelector('#office-inq-ai-box');
-          if (!hit || !box) return;
-          box.innerHTML = '<div class="empty-box">Analiziram povpraševanje in luščim mere (največ 5 s) …</div>';
-          const res = await runOfficeInquiryAi(hit, '');
-          const ex = res.extracted || {};
-          box.innerHTML = `
-            <div class="office-portal-card" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc">
-              ${res.aiError ? `<div class="warn-box" style="margin-bottom:6px;font-size:12px">⚠ AI ni dosegljiv (${esc(res.aiError)}) — prikazan je lokalni povzetek in osnutek.</div>` : ''}
-              <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px">
-                <b>✦ Povzetek &amp; izluščene mere</b>
-                <span class="muted" style="font-size:11.5px">Vir: <b>${esc(res.source)}</b></span>
-              </div>
-              <div style="font-size:12.5px;margin-bottom:6px">${esc(res.summary)}</div>
-              <div class="row" style="gap:8px;flex-wrap:wrap;font-size:12px;margin-bottom:6px">
-                <span>Kategorija: <b>${esc(ex.category || '—')}</b></span>
-                <span>Dolžina: <b>${ex.lengthMm ? `${ex.lengthMm} mm` : '—'}</b></span>
-                <span>Širina / višina: <b>${ex.widthOrHeightMm ? `${ex.widthOrHeightMm} mm` : '—'}</b></span>
-                ${ex.gateWidthMm ? `<span>Vrata: <b>${ex.gateWidthMm} mm</b></span>` : ''}
-              </div>
-              ${(res.missingInfo || []).length ? `<div class="muted" style="font-size:11.5px;margin-bottom:6px">Manjka še: ${res.missingInfo.map(esc).join(', ')}</div>` : ''}
-              <label style="display:block;font-size:12px"><b>Osnutek odgovora stranki (NI poslano samodejno)</b>
-                <textarea id="office-inq-draft-reply" rows="5" style="width:100%;margin-top:4px">${esc(res.draftReply)}</textarea>
-              </label>
-              <div class="row" style="margin-top:6px;gap:8px;align-items:center">
-                <button type="button" class="btn small" id="office-inq-copy-draft">Kopiraj osnutek</button>
-                <span class="muted" style="font-size:11.5px">Nič se ne pošlje samodejno — pred pošiljanjem preverite.</span>
-              </div>
-            </div>`;
-          inqHost.querySelector('#office-inq-copy-draft')?.addEventListener('click', async () => {
-            try {
-              if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(inqHost.querySelector('#office-inq-draft-reply')?.value || '');
-            } catch (e) { /* ročno kopiranje */ }
-            toast('Osnutek odgovora kopiran (ni poslan).');
-          });
-        });
-      });
+      // Klik na [data-ai-inq] in #office-inq-copy-draft obravnava delegiran poslušalec v initPisarna().
       inqHost.querySelectorAll('[data-load-inq]').forEach((b) => {
         b.addEventListener('click', () => {
           const hit = inquiries.find((x) => x.id === b.dataset.loadInq);
@@ -1294,6 +1356,33 @@ export function refreshPisarna() { renderPisarna(); }
 export function initPisarna() {
   if (!state.order) {
     state.order = { number: 'NR-' + new Date().getFullYear() + '-001', customer: '', object: '', productType: 'WPC ograja', date: new Date().toISOString().slice(0, 10), status: 'v pripravi', confirmed: {}, offer: { status: 'ni izdelana' }, procurement: { status: 'ni izdelan' }, workshop: 'ni začeto', assembly: 'ni začeta' };
+  }
+  if (!_officeAiDelegated && typeof document !== 'undefined') {
+    _officeAiDelegated = true;
+    document.addEventListener('click', (ev) => {
+      const target = ev.target && ev.target.closest ? ev.target : null;
+      if (!target) return;
+      if (target.closest('#btn-office-offer-ai')) {
+        handleOfficeOfferAiClick();
+        return;
+      }
+      if (target.closest('#office-offer-copy')) {
+        const val = el('office-offer-cover-text')?.value || '';
+        try { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(val).catch(() => {}); } catch (e) { /* tiho */ }
+        toast('Osnutek spremnega dopisa kopiran (ni poslan).');
+        return;
+      }
+      const inqBtn = target.closest('[data-ai-inq]');
+      if (inqBtn) {
+        handleOfficeInquiryAiClick(inqBtn.dataset.aiInq);
+        return;
+      }
+      if (target.closest('#office-inq-copy-draft')) {
+        const val = el('office-inq-draft-reply')?.value || '';
+        try { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(val).catch(() => {}); } catch (e) { /* tiho */ }
+        toast('Osnutek odgovora kopiran (ni poslan).');
+      }
+    });
   }
   renderPisarna();
   // Pregled prerezov: kateri profili imajo obliko prereza in ali se ujema z maso.

@@ -772,7 +772,7 @@ ok(typeof C.TASK_ROUTES === 'object', 'task routing: tabela usmerjanja prisotna'
 for (const t of ['intent', 'explain', 'customer', 'review']) {
   ok(Array.isArray(C.TASK_ROUTES[t]) && C.TASK_ROUTES[t].length >= 3, `task routing: ${t} ima ≥ 3 modele`);
 }
-ok(/^bytez:/.test(C.TASK_ROUTES.intent[0]), 'task routing: prvi izbor je brezplačni Bytez model (' + C.TASK_ROUTES.intent[0] + ')');
+ok(/^(kado|crow):/.test(C.TASK_ROUTES.intent[0]) && !C.TASK_ROUTES.intent.some(s => s.startsWith('bytez:')), 'task routing: prvi izbor je delujoč brezplačen ponudnik brez Bytez 404 (' + C.TASK_ROUTES.intent[0] + ')');
 // Modeli iz kataloga Bytez so v obliki 'organizacija/ime', zato poleg črk/številk dovolimo še '/' in '-'.
 ok(C.TASK_ROUTES.intent.every(s => /^[a-z]+:[\w.:/\-]+$/.test(s)), 'task routing: pravilna oblika ponudnik:model');
 

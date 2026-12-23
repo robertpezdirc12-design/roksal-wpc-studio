@@ -79,7 +79,7 @@ async function probeOne(name, cfg, ip) {
       Authorization: authVal,
     },
     body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(3000),
+    signal: AbortSignal.timeout(4500),
   });
   try {
     let resp = await doPost('Bearer ' + cfg.key);
@@ -91,7 +91,7 @@ async function probeOne(name, cfg, ip) {
     const latencyMs = Date.now() - t0;
     const data = await resp.json().catch(() => ({}));
     if (resp.ok) {
-      return { configured: true, ok: true, status: resp.status, model: cfg.model, latencyMs, authMode };
+      return { configured: true, ok: true, status: resp.status, model: cfg.model, latencyMs, authMode, inAuto: cfg.inAuto !== false };
     }
     const rawMsg = (data && data.error && (data.error.message || data.error)) || data?.message || resp.statusText || 'napaka';
     return {
@@ -101,6 +101,7 @@ async function probeOne(name, cfg, ip) {
       model: cfg.model,
       latencyMs,
       authMode,
+      inAuto: cfg.inAuto !== false,
       errorShort: scrubSecret(rawMsg, cfg.key),
     };
   } catch (e) {
@@ -112,7 +113,8 @@ async function probeOne(name, cfg, ip) {
       status: isTimeout ? 504 : 502,
       model: cfg.model,
       latencyMs,
-      errorShort: isTimeout ? 'timeout (>3 s)' : scrubSecret(e && e.message ? e.message : e, cfg.key),
+      inAuto: cfg.inAuto !== false,
+      errorShort: isTimeout ? 'timeout (>4.5 s)' : scrubSecret(e && e.message ? e.message : e, cfg.key),
     };
   }
 }
@@ -141,14 +143,14 @@ module.exports = async function handler(req, res) {
       }
       const munitoBase = (process.env.MUNITO_BASE_URL || 'https://api.eu.munito.ai/inference/v1').replace(/\/+$/, '');
       const targets = [
-        ['bytez', { url: 'https://api.bytez.com/models/v2/openai/v1/chat/completions', key: process.env.BYTEZ_API_KEY || '', model: 'Qwen/Qwen3-4B', needsSid: false }],
-        ['crow', { url: 'https://crowllm.com/v1/chat/completions', key: process.env.CROW_API_KEY || '', model: 'nemotron-3.5-bolt-e4b:free', needsSid: false }],
-        ['kado', { url: 'https://api.kado.so/v1/chat/completions', key: process.env.KADO_API_KEY || '', model: 'kado', needsSid: true }],
-        ['munito', { url: `${munitoBase}/chat/completions`, key: process.env.MUNITO_API_KEY || '', model: 'deepseek-ai/deepseek-v4.1-flash-1214', needsSid: false }],
+        ['kado', { url: 'https://api.kado.so/v1/chat/completions', key: process.env.KADO_API_KEY || '', model: 'kado', needsSid: true, inAuto: true }],
+        ['crow', { url: 'https://crowllm.com/v1/chat/completions', key: process.env.CROW_API_KEY || '', model: 'nemotron-3.5-bolt-e4b:free', needsSid: false, inAuto: true }],
+        ['munito', { url: `${munitoBase}/chat/completions`, key: process.env.MUNITO_API_KEY || '', model: 'deepseek-ai/deepseek-v4.1-flash-1214', needsSid: false, inAuto: true }],
+        ['bytez', { url: 'https://api.bytez.com/models/v2/openai/v1/chat/completions', key: process.env.BYTEZ_API_KEY || '', model: 'Qwen/Qwen3-4B', needsSid: false, inAuto: false }],
       ];
       const entries = await Promise.all(targets.map(async ([name, cfg]) => [name, await probeOne(name, cfg, ip)]));
       out.probe = Object.fromEntries(entries);
-      const firstOk = entries.find(([, r]) => r.ok);
+      const firstOk = entries.find(([, r]) => r.ok && r.inAuto !== false) || entries.find(([, r]) => r.ok);
       out.activeProvider = firstOk ? firstOk[0] : null;
     }
   }

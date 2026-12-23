@@ -1011,7 +1011,18 @@ function renderMonterBar() {
       syncMonterUrlAndTitle(slugMap[k] || 'nalogi');
     });
   });
-  el('mpb-ai-explain')?.addEventListener('click', () => openMonterAiDrawer(state));
+  if (typeof document !== 'undefined' && !window.__roksalMonterAiDelegated) {
+    window.__roksalMonterAiDelegated = true;
+    document.addEventListener('click', (ev) => {
+      const btn = ev.target && ev.target.closest && ev.target.closest('#mpb-ai-explain');
+      if (!btn) return;
+      try {
+        openMonterAiDrawer(state);
+      } catch (e) {
+        toast('Napaka pri odpiranju AI razlage risbe: ' + (e?.message || 'neznano'));
+      }
+    });
+  }
   el('mpb-open-handover')?.addEventListener('click', openHandoverModal);
   el('mpb-switch-office')?.addEventListener('click', () => openPortalAuthModal('pisarna'));
 }

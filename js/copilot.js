@@ -349,20 +349,19 @@ const MODEL_LABELS = {
   'nemotron-3.5-bolt-e4b:free': 'nemotron-3.5-bolt-e4b:free',
 };
 const modelLabel = (id) => MODEL_LABELS[id] || id;
-// Usmerjanje nalog: najprej brezplačni modeli (Bytez → CrowLLM → Kado), nato plačljivo EU zaledje Munito
-// (DeepSeek-V4.1-Flash-1214). Uporabnik lahko Munito AI (EU) kadarkoli izbere neposredno v #soma-model.
+// Usmerjanje nalog: najprej hitri delujoči brezplačni vira (Kado, CrowLLM), nato EU zaledje Munito (če je ključ).
+// Bytez je zaradi izpada kataloga (404 za vse modele) izključen iz samodejne verige; ostaja le kot ročna izbira.
 // Vizualni model se NIKOLI ne uporablja za besedilne naloge!
 export const TASK_ROUTES = {
-  intent: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
-  explain: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
-  customer: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
-  review: ['bytez:Qwen/Qwen3-4B', 'crow:nemotron-3.5-bolt-e4b:free', 'kado:kado', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
-  vision: ['bytez:Qwen/Qwen2.5-VL-7B', 'crow:nemotron-3.5-super-vl', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
+  intent: ['kado:kado', 'crow:nemotron-3.5-bolt-e4b:free', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
+  explain: ['kado:kado', 'crow:nemotron-3.5-bolt-e4b:free', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
+  customer: ['kado:kado', 'crow:nemotron-3.5-bolt-e4b:free', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
+  review: ['kado:kado', 'crow:nemotron-3.5-bolt-e4b:free', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
+  vision: ['crow:nemotron-3.5-super-vl', 'kado:kado', 'munito:deepseek-ai/deepseek-v4.1-flash-1214'],
 };
 const CHAIN_AUTO = [
-  { provider: 'bytez', model: 'Qwen/Qwen3-4B' },
-  { provider: 'crow', model: 'nemotron-3.5-bolt-e4b:free' },
   { provider: 'kado', model: 'kado' },
+  { provider: 'crow', model: 'nemotron-3.5-bolt-e4b:free' },
   { provider: 'munito', model: 'deepseek-ai/deepseek-v4.1-flash-1214' },
 ];
 
@@ -409,7 +408,7 @@ async function fetchAi(provider, model, text, promptId = 'intent', wantJson = tr
     const u = getAiUsage();
     throw new Error(`Dosežen dnevni proračun AI (${u.calls}/${u.limit} klicev)`);
   }
-  const timeoutMs = budgetMs || (promptId === 'review' || promptId === 'vision' || promptId === 'blueprint_roi' ? 14000 : 4500);
+  const timeoutMs = budgetMs || (promptId === 'review' || promptId === 'vision' || promptId === 'blueprint_roi' ? 14000 : 4900);
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   try {
@@ -591,7 +590,7 @@ export async function aiStream(promptId, userText, onDelta, opts = {}) {
 
 export async function aiComplete(promptId, userText, opts = {}) {
   const wantJson = opts.json !== false && (promptId === 'intent' || promptId === 'review' ? true : !!opts.json);
-  const budgetMs = opts.budgetMs || (promptId === 'review' || promptId === 'vision' || promptId === 'blueprint_roi' ? 14000 : 4500);
+  const budgetMs = opts.budgetMs || (promptId === 'review' || promptId === 'vision' || promptId === 'blueprint_roi' ? 14000 : 4900);
   const deadline = Date.now() + budgetMs;
   const sel = selectedProvider();
   const chain = sel === 'auto' && promptId !== 'vision'
@@ -897,18 +896,8 @@ export function interpret(text) {
     };
   }
 
-  // 3) poizvedbe o vrednosti / ponudbi
-  if (/(koliko|cena|ceni|stane|stroš|vrednost|ponudb)/i.test(lower)) {
-    const off = computeOffer();
-    return {
-      title: 'Okvirna vrednost projekta',
-      answer: `Material z DDV: <b>${String(off.total).replace('.', ',')} €</b> (brez DDV ${String(off.net).replace('.', ',')} €, DDV ${String(off.ddv).replace('.', ',')} €) · ${off.items.length} postavk.`,
-      evidence: ['Vir: kosovnica in cenik Roksal', 'Omejitev: okvirna vrednost materiala; montaža se obravnava ločeno'],
-    };
-  }
-
-  // 4) kontrola
-  if (/(preveri|kontrol|napak|praviln)/i.test(lower)) {
+  // 3) kontrola (pred ceno/ponudbo, da npr. »koliko napak je v kontroli?« ali »kontrola pred ponudbo« ne skoči na ceno!)
+  if (/(kontrol|napak|praviln|preveri|opozoril|\bqc\b|tveganj|pregled\s+projekt)/i.test(lower)) {
     const res = runChecks();
     const counts = { ok: 0, ocenjeno: 0, pregled: 0 };
     res.forEach(r => counts[r.status]++);
@@ -919,6 +908,31 @@ export function interpret(text) {
       evidence: ['Vir: samodejna kontrola pred izdajo', DISCLAIMER],
       nav: () => { document.querySelector('.tab-btn[data-tab="out"]')?.click(); setTimeout(() => document.querySelector('.osub[data-o="qc"]')?.click(), 30); },
       navLabel: 'Odpri kontrolo',
+    };
+  }
+
+  // 4) priprava in postopek ponudbe (ločeno od samega vprašanja o ceni!)
+  if (/(ponudb|predračun|predracun)/i.test(lower) && !/(koliko\s+stane|kakšna\s+je\s+cena|kaka\s+je\s+cena)/i.test(lower)) {
+    const off = computeOffer();
+    return {
+      title: 'Priprava ponudbe',
+      answer: `Trenutna osnova kosovnice: <b>${off.items.length}</b> postavk · material z DDV <b>${String(off.total).replace('.', ',')} €</b> (neto ${String(off.net).replace('.', ',')} € + DDV ${String(off.ddv).replace('.', ',')} €).<br>Koraki v Pisarni: 1) preveri mere in kontrolo, 2) vnesi podatke stranke in aro/IBAN, 3) klikni <b>✦ AI spremni dopis &amp; razlaga cene</b>, 4) izvozi PDF/Excel ali pošlji povezavo stranki.`,
+      actions: [
+        { op: 'navigate', args: { tab: 'office' } },
+      ],
+      evidence: ['Vir: Roksal Pisarna + dejanska kosovnica', 'Nič se ne pošlje samodejno – dopis in zneske vedno preveri pisarna'],
+      nav: () => { document.querySelector('.tab-btn[data-tab="office"]')?.click(); },
+      navLabel: 'Odpri Pisarna / Ponudbe',
+    };
+  }
+
+  // 5) poizvedbe o ceni / vrednosti materiala
+  if (/(cena|ceni|cene|stane|stroš|vrednost|koliko\s+je|koliko\s+bo|koliko\s+stane)/i.test(lower)) {
+    const off = computeOffer();
+    return {
+      title: 'Okvirna vrednost projekta',
+      answer: `Material z DDV: <b>${String(off.total).replace('.', ',')} €</b> (brez DDV ${String(off.net).replace('.', ',')} €, DDV ${String(off.ddv).replace('.', ',')} €) · ${off.items.length} postavk.`,
+      evidence: ['Vir: kosovnica in cenik Roksal', 'Omejitev: okvirna vrednost materiala; montaža se obravnava ločeno'],
     };
   }
 
@@ -1256,9 +1270,10 @@ async function runAiProbe() {
     }
     const parts = Object.entries(d.probe).map(([name, info]) => {
       if (!info.configured) return `${name}: brez ključa`;
+      const autoNote = info.inAuto === false ? ' [ni v auto]' : '';
       return info.ok
-        ? `✓ ${name} (${info.status}, ${info.latencyMs} ms)`
-        : `✗ ${name} (${info.status}${info.errorShort ? ': ' + info.errorShort : ''})`;
+        ? `✓ ${name}${autoNote} (${info.status}, ${info.latencyMs} ms)`
+        : `✗ ${name}${autoNote} (${info.status}${info.errorShort ? ': ' + info.errorShort : ''})`;
     });
     out.textContent = parts.join(' · ') + (d.activeProvider ? ` → aktiven: ${d.activeProvider}` : ' → noben ponudnik ni dosegljiv');
   } catch (e) {
@@ -1398,19 +1413,19 @@ function initModelSelect() {
     const cur = selectedProvider();
     sel.innerHTML = `
       <option value="auto">Samodejno (veriga)</option>
-      <optgroup label="Munito AI (EU)">
-        ${(munitoModels || []).filter(m => !m.endsWith('1017')).slice(0, 10).map(m => `<option value="munito:${esc(m)}">${esc(modelLabel(m))} (besedilo + slika)</option>`).join('')}
-      </optgroup>
-      <optgroup label="Bytez (brezplačni modeli)">
-        <option value="bytez:Qwen/Qwen3-4B">Qwen3 4B</option>
-        <option value="bytez:Qwen/Qwen2.5-VL-7B-Instruct">Qwen2.5-VL 7B (slika)</option>
-      </optgroup>
-      <optgroup label="Kado">
+      <optgroup label="Kado (privzeto v auto)">
         <option value="kado:kado">kado</option>
         <option value="kado:kado-overflow">kado-overflow</option>
       </optgroup>
-      <optgroup label="CrowLLM">
+      <optgroup label="CrowLLM (v auto)">
         ${(crowModels || []).slice(0, 30).map(m => `<option value="crow:${esc(m)}">${esc(m)}</option>`).join('')}
+      </optgroup>
+      <optgroup label="Munito AI (EU)">
+        ${(munitoModels || []).filter(m => !m.endsWith('1017')).slice(0, 10).map(m => `<option value="munito:${esc(m)}">${esc(modelLabel(m))} (besedilo + slika)</option>`).join('')}
+      </optgroup>
+      <optgroup label="Bytez (ročno – katalog vrača 404)">
+        <option value="bytez:Qwen/Qwen3-4B">Qwen3 4B (ročno)</option>
+        <option value="bytez:Qwen/Qwen2.5-VL-7B-Instruct">Qwen2.5-VL 7B (slika, ročno)</option>
       </optgroup>`;
     sel.value = [...sel.options].some(o => o.value === cur) ? cur : 'auto';
   };
