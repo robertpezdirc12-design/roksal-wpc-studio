@@ -321,15 +321,17 @@ async function streamUpstream(upstream, res, meta = null, strictNoPrice = false)
 // Hladen premor (5 min) za ponudnike, ki vrnejo 401/402/403/404, da auto-veriga ne izgublja časa z nedelujočim ključem.
 const _providerCooldown = new Map();
 const COOLDOWN_MS = 5 * 60 * 1000;
+// Bytez katalog od avgusta–decembra 2026 vrača 404 za vse modelId (Bytez-com/docs#59, #66, #69; Issue #762),
+// zato ga v samodejni verigi NE kličemo — ostaja le kot izrecna ročna izbira provider:'bytez'.
+// Vrstni red: najprej zanesljiva, hitra brezplačna vira (Kado, CrowLLM), nato EU zaledje Munito (če je ključ).
 const AUTO_ORDER_TEXT = [
-  ['bytez', 'Qwen/Qwen3-4B'],
-  ['crow', 'nemotron-3.5-bolt-e4b:free'],
   ['kado', 'kado'],
+  ['crow', 'nemotron-3.5-bolt-e4b:free'],
   ['munito', 'deepseek-ai/deepseek-v4.1-flash-1214'],
 ];
 const AUTO_ORDER_VISION = [
-  ['bytez', 'Qwen/Qwen2.5-VL-7B-Instruct'],
   ['crow', 'nemotron-3.5-super-vl:free'],
+  ['kado', 'kado'],
   ['munito', 'deepseek-ai/deepseek-v4.1-flash-1214'],
 ];
 
@@ -354,16 +356,22 @@ function resolveModelFor(provider, requestedModel, promptId, p) {
   return model;
 }
 
-async function callUpstreamOnce(provider, p, payload, timeoutMs) {
+async function callUpstreamOnce(provider, p, payload, timeoutMs, externalSignal = null) {
   const upstreamUrl = provider === 'bytez'
     ? p.base + '/openai/v1/chat/completions'
     : p.base + '/chat/completions';
-  const sendReq = (authVal, bodyObj, ms) => fetch(upstreamUrl, {
-    method: 'POST',
-    headers: { ...HTTP_HEADERS, Authorization: authVal },
-    body: JSON.stringify(bodyObj),
-    signal: AbortSignal.timeout(Math.max(800, ms)),
-  });
+  const sendReq = (authVal, bodyObj, ms) => {
+    const tSig = AbortSignal.timeout(Math.max(800, ms));
+    const signal = externalSignal && typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([tSig, externalSignal])
+      : (externalSignal || tSig);
+    return fetch(upstreamUrl, {
+      method: 'POST',
+      headers: { ...HTTP_HEADERS, Authorization: authVal },
+      body: JSON.stringify(bodyObj),
+      signal,
+    });
+  };
   const t0 = Date.now();
   const rem = () => Math.max(800, timeoutMs - (Date.now() - t0));
   let authUsed = 'Bearer ' + p.key;
@@ -458,7 +466,7 @@ module.exports = async function handler(req, res) {
   }
 
   const wantStream = !!body.stream;
-  const defaultBudget = isVisionPrompt(promptId) || promptId === 'review' ? 14000 : 4200;
+  const defaultBudget = isVisionPrompt(promptId) || promptId === 'review' ? 14000 : 4500;
   const budgetMs = Math.min(45000, Math.max(1500, parseInt(body.budget_ms, 10) || defaultBudget));
   const deadline = Date.now() + budgetMs;
 
@@ -472,12 +480,13 @@ module.exports = async function handler(req, res) {
     });
     if (!configured.length) {
       return res.status(503).json({
-        error: { message: 'Noben AI ključ ni nastavljen na strežniku (BYTEZ_API_KEY / CROW_API_KEY / KADO_API_KEY / MUNITO_API_KEY).', upstream: 503, provider: 'auto', tried: [] },
+        error: { message: 'Noben delujoč AI ključ za samodejno verigo ni nastavljen na strežniku (KADO_API_KEY / CROW_API_KEY / MUNITO_API_KEY).', upstream: 503, provider: 'auto', tried: [] },
       });
     }
     const ready = configured.filter(([prov]) => (_providerCooldown.get(prov) || 0) <= now);
     const cooled = configured.filter(([prov]) => (_providerCooldown.get(prov) || 0) > now);
-    candidates = [...ready, ...cooled];
+    // V auto načinu najhitrejši delujoč ponudnik zmaga vzporedno (poln rok za vsakega, brez rezanja na 1,3 s!).
+    candidates = ready.length ? ready : cooled;
   } else {
     candidates = [[reqProvider, String(body.model || '')]];
   }
@@ -487,18 +496,7 @@ module.exports = async function handler(req, res) {
   let lastProvider = reqProvider;
   let lastMsg = 'Povezava s ponudnikom ni uspela';
 
-  for (let i = 0; i < candidates.length; i++) {
-    const [provider, requestedModel] = candidates[i];
-    const p = getProviderRuntime(provider);
-    if (!p || !p.key) continue;
-    const remaining = deadline - Date.now();
-    if (remaining < 700 && tried.length > 0) {
-      tried.push({ provider, status: 504, message: 'časovni rok 4,5 s presežen' });
-      break;
-    }
-    const perStep = candidates.length > 1
-      ? Math.max(900, Math.min(2600, Math.floor(remaining / Math.max(1, candidates.length - i > 1 ? 2 : 1))))
-      : Math.max(900, remaining);
+  const makePayload = (provider, requestedModel, p) => {
     const model = resolveModelFor(provider, requestedModel, promptId, p);
     const payload = { model, messages: cleanMessages, max_tokens: maxTokens };
     if (body.response_format) payload.response_format = body.response_format;
@@ -507,6 +505,83 @@ module.exports = async function handler(req, res) {
     }
     if (p.needsSid) payload.safety_identifier = deriveSafetyId(ip, sid);
     if (wantStream) payload.stream = true;
+    return { model, payload };
+  };
+
+  if (isAuto && candidates.length > 1) {
+    const ctrls = candidates.map(() => (typeof AbortController !== 'undefined' ? new AbortController() : null));
+    const abortOthers = (winIdx) => ctrls.forEach((c, j) => { if (j !== winIdx && c) try { c.abort(); } catch (e) { /* tiho */ } });
+    const raceTasks = candidates.map(async ([provider, requestedModel], idx) => {
+      const p = getProviderRuntime(provider);
+      if (!p || !p.key) throw new Error('missing-key');
+      const { model, payload } = makePayload(provider, requestedModel, p);
+      const stepMs = Math.max(1200, deadline - Date.now());
+      try {
+        const upstream = await callUpstreamOnce(provider, p, payload, stepMs, ctrls[idx] ? ctrls[idx].signal : null);
+        if (wantStream && upstream.ok && upstream.body) {
+          _providerCooldown.delete(provider);
+          return { idx, provider, model, stream: true, upstream };
+        }
+        const data = await upstream.json().catch(() => ({}));
+        if (!upstream.ok) {
+          const rawErr = (data && data.error && (data.error.message || data.error)) || 'napaka pri ponudniku';
+          const cleanMsg = scrubSecret(rawErr, p.key);
+          const st = upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502;
+          if (st === 401 || st === 402 || st === 403 || st === 404) {
+            _providerCooldown.set(provider, Date.now() + COOLDOWN_MS);
+          }
+          const rec = { provider, model, status: st, message: cleanMsg };
+          tried.push(rec);
+          throw rec;
+        }
+        const hasContent = !!(data && data.choices && data.choices[0] && data.choices[0].message && String(data.choices[0].message.content || '').trim());
+        if (!hasContent) {
+          const rec = { provider, model, status: 502, message: 'prazen odgovor' };
+          tried.push(rec);
+          throw rec;
+        }
+        _providerCooldown.delete(provider);
+        return { idx, provider, model, stream: false, data };
+      } catch (e) {
+        if (e && typeof e.status === 'number' && e.provider) throw e;
+        const isTimeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+        const cleanMsg = isTimeout ? `timeout (>${Math.round(stepMs / 1000 * 10) / 10} s)` : scrubSecret(e && e.message ? e.message : e, p.key);
+        const rec = { provider, model, status: isTimeout ? 504 : 502, message: cleanMsg };
+        tried.push(rec);
+        throw rec;
+      }
+    });
+    try {
+      const winner = await Promise.any(raceTasks);
+      abortOthers(winner.idx);
+      if (winner.stream) {
+        await streamUpstream(winner.upstream, res, { provider: winner.provider, model: winner.model }, strictNoPrice);
+        return;
+      }
+      let out = sanitizePayload(winner.data);
+      if (strictNoPrice) out = sanitizeInstallerPayload(out);
+      out._provider = winner.provider;
+      out._model = winner.model;
+      return res.status(200).json(out);
+    } catch (aggErr) {
+      const last = tried[tried.length - 1];
+      if (last) { lastStatus = last.status; lastProvider = last.provider; lastMsg = last.message; }
+      const summary = tried.map((t) => `${t.provider}: ${t.status} ${t.message}`).join(' | ').slice(0, 320);
+      return res.status(lastStatus).json({ error: { message: summary || lastMsg, upstream: lastStatus, provider: lastProvider, tried } });
+    }
+  }
+
+  for (let i = 0; i < candidates.length; i++) {
+    const [provider, requestedModel] = candidates[i];
+    const p = getProviderRuntime(provider);
+    if (!p || !p.key) continue;
+    const remaining = deadline - Date.now();
+    if (remaining < 700 && tried.length > 0) {
+      tried.push({ provider, status: 504, message: `časovni rok ${Math.round(budgetMs / 100) / 10} s presežen` });
+      break;
+    }
+    const perStep = Math.max(900, remaining);
+    const { model, payload } = makePayload(provider, requestedModel, p);
 
     try {
       const upstream = await callUpstreamOnce(provider, p, payload, perStep);
