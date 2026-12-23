@@ -246,12 +246,13 @@ tr.group td { background: #eef2f7; }
 .sheet {
   background: #fff; border: 1px solid #c9ced6; box-shadow: 0 3px 14px rgba(15, 23, 42, .12);
   padding: 8mm; display: flex; flex-direction: column; color: #111;
+  max-width: 100%; box-sizing: border-box;
 }
 .sheet-header { border-bottom: 1.2px solid #111; padding-bottom: 2mm; margin-bottom: 2mm; }
 .sheet-title { font-size: 13pt; font-weight: 700; }
 .sheet-sub { font-size: 8.5pt; color: #444; }
-.sheet-body { flex: 1; min-height: 0; display: flex; }
-.sheet-svg { width: 100%; height: 100%; }
+.sheet-body { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.sheet-svg { width: 100%; height: 100%; max-width: 100%; max-height: 100%; display: block; }
 table.title-block { width: 78mm; align-self: flex-end; border-collapse: collapse; font-size: 7.5pt; margin-top: 2mm; }
 .sheet-note { font-size: 6.5pt; color: #7f1d1d; border-top: 0.4pt solid #d33; padding-top: 1mm; margin-top: 1mm; }
 table.title-block td { border: 0.5pt solid #111; padding: 1mm 1.5mm; }
@@ -405,6 +406,7 @@ ul.items { margin: 4px 0 6px; padding-left: 18px; font-size:12px; color: #374151
   flex: 1 1 0; min-height: 0; height: 100%; position: relative; border: 1px solid var(--line); border-radius: var(--radius);
   overflow: hidden; background: #eef1f4;
 }
+#m3-gl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #m3-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
 .m3-hintbar {
   margin-top: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
@@ -1324,6 +1326,8 @@ main{padding:12px 24px 56px}
 .flow-host{display:none}
 .tb-item.on{color:var(--v2-accent-2);font-weight:750;background:var(--v2-accent-soft)}
 .tb-item.on::after{content:'✓';margin-left:auto;font-size:11px}
+.tb-item.tb-subitem{padding:6px 11px 6px 24px;font-size:12.5px;font-weight:500;color:var(--v2-ink-3)}
+.tb-item.tb-subitem:hover{color:var(--v2-ink)}
 .tb-item.tb-go{color:var(--v2-accent-2)}
 .tb-drop{max-height:65vh;overflow-y:auto}
 
@@ -3344,6 +3348,15 @@ body.theme-dark .modal-box input[type=checkbox]{accent-color:#6366f1}
   .m3-main{height:clamp(320px,55vh,520px);min-height:320px;max-height:none}
   .m3-canvas-wrap{flex:0 0 auto;height:100%;min-height:320px}
 }
+/* Berljiva tabela kosovnice na vseh širinah zaslona (brez ozkega navpičnega lomljenja) */
+#bom-panel { max-width: 100%; min-width: 0; overflow-x: auto; }
+#bom-table { min-width: 1180px; width: 100%; }
+#bom-table th, #bom-table td { white-space: nowrap; vertical-align: middle; }
+#bom-table th:nth-child(3), #bom-table td:nth-child(3) { min-width: 190px; white-space: normal; }
+#bom-table th:nth-child(4), #bom-table td:nth-child(4) { min-width: 130px; white-space: normal; }
+#bom-table th:nth-child(15), #bom-table td:nth-child(15) { min-width: 170px; white-space: normal; }
+#bom-table .badge { white-space: nowrap; }
+
 @media(max-width:700px){
   /* Vrstica z orodji nikoli ne sme razširiti strani; presežek se pospravi v „⋯“. */
   .topbar{max-width:100vw;overflow-x:hidden}

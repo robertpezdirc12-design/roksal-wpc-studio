@@ -27,8 +27,8 @@ function R(x1, y1, x2, y2, layer, compId, role, genKey, extra = {}) {
 function dim(type, refs, opts = {}) {
   return Object.assign({ id: nid('d'), type, refs, layer: 'l-kote', off: 400, side: 1 }, opts);
 }
-function T(p, text, height = 140, layer = 'l-oznake') {
-  return { id: nid('e'), type: 'text', layer, pts: [{ x: p.x, y: p.y }], text, height, meta: { role: 'label' } };
+function T(p, text, height = 140, layer = 'l-oznake', genKey = 'deck') {
+  return { id: nid('e'), type: 'text', layer, pts: [{ x: p.x, y: p.y }], text, height, meta: { genKey, role: 'label' } };
 }
 // slovenski decimalni zapis
 const dn = (v, d = 0) => String(d ? Number(v).toFixed(d) : Math.round(v)).replace('.', ',');
@@ -591,7 +591,7 @@ export function deckParamsFromForm() {
 
 function showGen(gen, previewId, warnId, notesId) {
   const pv = document.getElementById(previewId);
-  if (pv) pv.innerHTML = genPreviewSVG(gen, 'deck-plan') + genPreviewSVG(gen, 'deck-boards');
+  if (pv) pv.innerHTML = genPreviewSVG(gen, 'deck-plan', ['deck-boards']);
   const w = document.getElementById(warnId);
   if (w) w.innerHTML = gen.warnings.map(x => `<div class="warn-box">${x.replace(/</g, '&lt;')}</div>`).join('');
   const n = document.getElementById(notesId);

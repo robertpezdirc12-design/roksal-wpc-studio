@@ -67,7 +67,7 @@ export const PROFILES = [
   { id: 'jeklo-40x40', name: 'Jekleni nosilec 40×40', spec: '40×40×2', stock: 6000, unit: 'kos', kind: 'rail', code: 'JEK-N40-40', kgPerM: 2.51 , cena: 3.6},
   { id: 'jeklo-50x200', name: 'Jekleni nosilec 50×200', spec: '50×200', stock: 6000, unit: 'kos', kind: 'rail', code: 'JEK-N50-200', kgPerM: 7.85 , cena: 12.5},
   { id: 'al-40x40', name: 'Aluminijasti profil 40×40', spec: '40×40', stock: 6000, unit: 'kos', kind: 'rail', code: 'ALU-P40-40', kgPerM: 0.65 , cena: 5.2},
-  { id: 'podnozje-nastavljivo', name: 'Nastavljivo podnožje (pedestal)', spec: '60–100 mm', stock: 0, unit: 'kos', kind: 'support', code: 'POD-N60', kgPerPc: 0.35 , cena: 4.5},
+  { id: 'podnozje-nastavljivo', name: 'Nastavljivo podnožje', spec: '60–100 mm', stock: 0, unit: 'kos', kind: 'support', code: 'POD-N60', kgPerPc: 0.35 , cena: 4.5},
   { id: 'vijak-5x60', name: 'Vijak 5×60 (nerjavni)', spec: '5×60', stock: 0, unit: 'kos', kind: 'screw', code: 'VIJ-5x60', kgPerPc: 0.012 , cena: 0.08},
   { id: 'vijak-4.2x50', name: 'Vijak 4,2×50 (nerjavni)', spec: '4,2×50', stock: 0, unit: 'kos', kind: 'screw', code: 'VIJ-42x50', kgPerPc: 0.009 , cena: 0.06},
   { id: 'vijak-4x35', name: 'Vijak 4×35 (montažni)', spec: '4×35', stock: 0, unit: 'kos', kind: 'screw', code: 'VIJ-4x35', kgPerPc: 0.006 , cena: 0.04},
@@ -732,12 +732,22 @@ export function applyGenerated(gen) {
   const kindLabel = gen.kind === 'deck' ? 'Terasa' : gen.kind === 'stairs' ? 'Stopnice' : gen.kind === 'facade' ? 'Fasada' : 'WPC ograja';
   pushUndo(`Generirano: ${gen.name || kindLabel}`);
   removeComponentsByGen(gen.genKey);
-  for (const [viewId, v] of Object.entries(gen.views)) {
-    const view = ensureView(viewId, v.name || viewId, gen.kind || '');
+  const nextViewIds = new Set(Object.keys(gen.views || {}));
+  // Odstrani vse prejšnje entitete/kote istega generatorja iz VSEH pogledov (tudi neobveznih, ki jih nova generacija ne vsebuje)
+  for (const view of state.views) {
     view.entities = view.entities.filter(e => !(e.meta && e.meta.genKey === gen.genKey));
     view.dims = view.dims.filter(d => d.genKey !== gen.genKey);
+  }
+  const genPrefix = gen.genKey === 'wpcfence' ? 'wf-' : gen.genKey === 'deck' ? 'deck-' : gen.genKey === 'facade' ? 'fac-' : gen.genKey === 'stairs' ? 'stair-' : '';
+  for (const [viewId, v] of Object.entries(gen.views)) {
+    const view = ensureView(viewId, v.name || viewId, gen.kind || '');
+    // Počisti tudi stare neoznačene samodejne napise iz prejšnjih različic (brez genKey, role==='label', ne ročni)
+    view.entities = view.entities.filter(e => !(e.meta && !e.meta.genKey && e.meta.role === 'label' && !e.meta.manual && (!genPrefix || viewId.startsWith(genPrefix))));
     view.entities.push(...v.entities);
     view.dims.push(...v.dims);
+  }
+  if (genPrefix) {
+    state.views = state.views.filter(v => !v.id.startsWith(genPrefix) || nextViewIds.has(v.id) || v.entities.length > 0 || v.dims.length > 0);
   }
   for (const c of gen.components) state.components.push(c);
   state.assembly = state.assembly.filter(a => a.genKey !== gen.genKey).concat(gen.assembly || []);

@@ -1658,9 +1658,9 @@ console.log('REGRESIJA: izris portala za stranke');
   ok(portalSource.includes('test(f.type)') && portalSource.includes('jpeg|png|webp')
     && copilotSource.includes('test(f.type)') && copilotSource.includes('jpeg|png|webp'),
     'nalaganje fotografij: neveljaven tip se zavrne z jasno napako');
-  ok(!/\baro\b/i.test(readFileSync(new URL('../js/main.js', import.meta.url), 'utf8'))
-    && !/\baro\b/i.test(readFileSync(new URL('../js/share.js', import.meta.url), 'utf8')),
-    'ponudba: UI besedilo uporablja enotno poimenovanje »araba«');
+  ok(!/\baraba\b/i.test(readFileSync(new URL('../js/main.js', import.meta.url), 'utf8').replace(/\b(getArabaConfig|arabaCfg|arabaEur|arabaPct|arabaMethod|cv-sign-araba-grid|cv-araba-box)\b/g, ''))
+    && !/\baraba\b/i.test(readFileSync(new URL('../js/share.js', import.meta.url), 'utf8').replace(/\b(getArabaConfig|arabaCfg|arabaEur|arabaPct|arabaMethod)\b/g, '')),
+    'ponudba: UI besedilo uporablja enotno poimenovanje »ara«');
 
   portalMod.enterCustomerPortal('', { tab: 'config', category: 'terasa' });
   await sleep(120);

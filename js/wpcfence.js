@@ -24,8 +24,8 @@ function R(x1, y1, x2, y2, layer, compId, role, genKey, extra = {}) {
 function dim(type, refs, opts = {}) {
   return Object.assign({ id: nid('d'), type, refs, layer: 'l-kote', off: 400, side: 1 }, opts);
 }
-function T(p, text, height = 130, layer = 'l-oznake') {
-  return { id: nid('e'), type: 'text', layer, pts: [{ x: p.x, y: p.y }], text, height, meta: { role: 'label' } };
+function T(p, text, height = 130, layer = 'l-oznake', genKey = 'wpcfence') {
+  return { id: nid('e'), type: 'text', layer, pts: [{ x: p.x, y: p.y }], text, height, meta: { genKey, role: 'label' } };
 }
 
 // ---- geometrija lomljene črte ----
@@ -1009,8 +1009,8 @@ export function wpcFenceGeometry(o) {
       if (p.kind === 'junction') continue;
       const dP = (b.slope / 100) * p.t;
       model.push(elBox({
-        genKey, compId: postComp ? postComp.id : null, name: `Steber (krak ${bi + 1})`, profileId: postProfile, profile: `${postW}×${postW}×${HH + 600}`,
-        L: postW, W: postW, H: HH + 600, pos: { x: p.x, y: p.y, z: (HH + 600) / 2 - 600 - dP }, rot: { z: bDir * 180 / Math.PI }, fixing: mount, role: 'post'
+        genKey, compId: postComp ? postComp.id : null, name: `Steber (krak ${bi + 1})`, profileId: postProfile, profile: `${postW}×${postW}×${HH + buried}`,
+        L: postW, W: postW, H: HH + buried, pos: { x: p.x, y: p.y, z: (HH - buried) / 2 - dP }, rot: { z: bDir * 180 / Math.PI }, fixing: mount, role: 'post'
       }));
     }
     // simple elevation marker

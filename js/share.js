@@ -469,7 +469,7 @@ export function buildUpnQrPayload({
   paymentDate = '',
   urgent = false,
   purposeCode = 'OTHR',
-  purpose = 'Araba za WPC ponudbo',
+  purpose = 'Ara za WPC ponudbo',
   dueDate = '',
   iban = '',
   reference = '',
@@ -779,8 +779,8 @@ export async function recordQuoteSignature({
   const qf = { ...getQuoteFlow(), ...result.quoteFlow };
   const canonical = qf.signature || signature;
   const fbText = comment
-    ? `${comment} (podpisano · araba ${canonical.arabaPct} % = ${Number(canonical.arabaEur || 0).toFixed(2).replace('.', ',')} €)`
-    : `Ponudba elektronsko podpisana · potrjena araba ${canonical.arabaPct} % (${Number(canonical.arabaEur || 0).toFixed(2).replace('.', ',')} € prek ${canonical.arabaMethod === 'stripe' ? 'Stripe' : 'UPN QR'})`;
+    ? `${comment} (podpisano · ara ${canonical.arabaPct} % = ${Number(canonical.arabaEur || 0).toFixed(2).replace('.', ',')} €)`
+    : `Ponudba elektronsko podpisana · potrjena ara ${canonical.arabaPct} % (${Number(canonical.arabaEur || 0).toFixed(2).replace('.', ',')} € prek ${canonical.arabaMethod === 'stripe' ? 'Stripe' : 'UPN QR'})`;
   const entry = { author, status: 'approved', comment: fbText, iso: canonical.signedAt || nowIso };
   state.project = state.project || {};
   state.project.clientFeedback = Array.isArray(state.project.clientFeedback) ? state.project.clientFeedback : [];
@@ -788,7 +788,7 @@ export async function recordQuoteSignature({
   snap.feedback = [...(snap.feedback || []), entry].slice(-15);
   snap.quoteFlow = { ...(snap.quoteFlow || {}), ...qf };
   if (state.order) {
-    state.order.status = canonical.paidVerified ? 'potrjeno – araba plačana' : 'podpisana ponudba';
+    state.order.status = canonical.paidVerified ? 'potrjeno – ara plačana' : 'podpisana ponudba';
     state.order.offer = { ...(state.order.offer || {}), status: 'izdelana', signedBy: author, signedAt: canonical.signedAt || nowIso };
   }
   if (typeof history !== 'undefined' && history.replaceState && typeof location !== 'undefined' && location.hash.startsWith('#share=')) {
@@ -799,10 +799,10 @@ export async function recordQuoteSignature({
   return { ok: true, entry, snap, quoteFlow: qf };
 }
 
-export async function markQuotePaid(paidRef = 'Potrjeno plačilo arabe', activeSnap = null, { byCustomer = false } = {}) {
+export async function markQuotePaid(paidRef = 'Potrjeno plačilo are', activeSnap = null, { byCustomer = false } = {}) {
   const sid = activeSnap?.shareId || state.project?.shareId;
   if (!sid || typeof fetch === 'undefined') return { ok: false, error: 'Ponudba ni dosegljiva v centralni hrambi.' };
-  const ref = String(paidRef || 'Potrjeno plačilo arabe').slice(0, 160);
+  const ref = String(paidRef || 'Potrjeno plačilo are').slice(0, 160);
   let response;
   let result;
   try {
@@ -823,7 +823,7 @@ export async function markQuotePaid(paidRef = 'Potrjeno plačilo arabe', activeS
   state.order = state.order || {};
   state.order.quoteFlow = { ...(state.order.quoteFlow || {}), ...qf };
   if (!byCustomer && qf.paidVerified) {
-    if (state.order) state.order.status = 'potrjeno – araba plačana';
+    if (state.order) state.order.status = 'potrjeno – ara plačana';
   }
   if (activeSnap) activeSnap.quoteFlow = { ...(activeSnap.quoteFlow || {}), ...qf };
   commit();

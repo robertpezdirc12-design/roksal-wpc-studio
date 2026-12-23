@@ -24,8 +24,8 @@ function R(x1, y1, x2, y2, layer, compId, role, genKey, extra = {}) {
 function dim(type, refs, opts = {}) {
   return Object.assign({ id: nid('d'), type, refs, layer: 'l-kote', off: 400, side: 1 }, opts);
 }
-function T(p, text, height = 130, layer = 'l-oznake') {
-  return { id: nid('e'), type: 'text', layer, pts: [{ x: p.x, y: p.y }], text, height, meta: { role: 'label' } };
+function T(p, text, height = 130, layer = 'l-oznake', genKey = 'facade') {
+  return { id: nid('e'), type: 'text', layer, pts: [{ x: p.x, y: p.y }], text, height, meta: { genKey, role: 'label' } };
 }
 function Dot(p, r, layer, compId, role, genKey) {
   return { id: nid('e'), type: 'circle', layer, pts: [{ x: p.x, y: p.y }], r, componentId: compId || null, meta: { genKey, role, confidence: 'measured' } };
