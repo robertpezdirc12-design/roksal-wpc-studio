@@ -326,7 +326,15 @@ function renderPisarna() {
     host.replaceChildren();
     return;
   }
-  renderSOV();
+  const pathView = typeof location !== 'undefined' ? officeViewFromPath(location.pathname) : '';
+  if (pathView && pathView !== activeOfficeView) activeOfficeView = pathView;
+  try {
+    renderSOV();
+  } catch (e) {
+    host.innerHTML = `<div class="warn-box" role="alert"><b>Napaka pri izrisu Pisarne (SOV):</b> ${esc(e?.message || 'neznana napaka')} <button type="button" class="btn small" id="office-retry-render">Poskusi znova</button></div>`;
+    el('office-retry-render')?.addEventListener('click', () => renderPisarna());
+    return;
+  }
   const o = state.order || {};
   // Predviden termin montaže: uporabi shranjenega ali predlagaj 3 dni naprej (urejevalno polje).
   const woDateDefault = o.plannedDate || new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
@@ -518,7 +526,15 @@ function renderPisarna() {
       if (ev.target.closest('.office-more-actions-body .btn')) details.open = false;
     });
   });
-  const workspaceData = officeWorkspaceData();
+  const workspaceData = (() => {
+    try { return officeWorkspaceData(); }
+    catch (e) {
+      host.innerHTML = `<div class="warn-box" role="alert"><b>Napaka pri pripravi podatkov Pisarne:</b> ${esc(e?.message || 'neznana napaka')} <button type="button" class="btn small" id="office-retry-render">Poskusi znova</button></div>`;
+      el('office-retry-render')?.addEventListener('click', () => renderPisarna());
+      return null;
+    }
+  })();
+  if (!workspaceData) return;
   mountOfficeWorkspace(host, {
     activeView: activeOfficeView,
     counts: workspaceData.counts,
