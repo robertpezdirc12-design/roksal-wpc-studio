@@ -73,7 +73,7 @@ export function computeBOM() {
       spec: r.comp.spec || '',
       mode: r.comp.mode,
       group: r.comp.group || '',
-      qty: r.mode === 'm' ? round(r.qty, 2) : Math.round(r.qty * 100) / 100,
+      qty: r.comp.mode === 'm' ? round(r.qty, 2) : Math.round(r.qty * 100) / 100,
       unit: r.unit,
       totalLen: round(r.totalLen, 0),
       pieces: r.pieces,
@@ -130,7 +130,9 @@ export function bomRowPrice(r) {
     if (!cena) return 0;
     const qty = r.unit === 'm' || r.unit === 'm³' ? round(r.qty, 2) : Math.ceil(+r.qty || 0);
     const linear = r.unit === 'm' || (r.pieces && r.pieces.length > 0) || (r.pieceLen || 0) > 50;
-    const meters = linear ? ((r.totalLen || 0) / 1000 || (qty * (r.pieceLen || 0)) / 1000) : 0;
+    const meters = linear
+      ? ((r.totalLen || 0) / 1000 || (qty * (r.pieceLen || 0)) / 1000 || (r.unit === 'm' ? qty : 0))
+      : 0;
     return round(linear ? meters * cena : qty * cena, 2);
   } catch (e) { return 0; }
 }
@@ -175,6 +177,13 @@ function renderBOM() {
   const isMonter = (state.user?.role || state.role) === 'monter' || (typeof document !== 'undefined' && document.body?.classList.contains('role-monter'));
   const renderRow = (r) => {
     const g = cutBy.get(r.profile || r.name);
+    const hasBars = !!(cut.barsByComp && cut.barsByComp.has(r.compId));
+    const compBars = hasBars ? cut.barsByComp.get(r.compId) : null;
+    const isSharedBar = !!(cut.sharedBarsByComp && cut.sharedBarsByComp.has(r.compId));
+    const barsTitle = isSharedBar
+      ? ' title="Del optimizirane palice z drugo pozicijo istega profila"'
+      : '';
+    const barsText = hasBars ? (isSharedBar && compBars === 0 ? '0*' : String(compBars)) : '—';
     const hit = rowMatches(r);
     const prof = profileById(r.profileId || r.profile || '') || {};
     const linear = r.unit === 'm' || (r.pieces && r.pieces.length > 0) || (r.pieceLen || 0) > 50;
@@ -186,7 +195,7 @@ function renderBOM() {
     <td class="num">${esc(r.pieceLenText)}</td>
     <td class="num"><b>${String(r.qty).replace('.', ',')}</b></td><td>${r.unit}</td>
     <td class="num">${r.totalLen ? r.totalLen + ' mm' : '—'}</td>
-    <td class="num">${g ? g.barsCount : '—'}</td>
+    <td class="num"${barsTitle}>${barsText}</td>
     <td class="num">${r.mass ? String(r.mass).replace('.', ',') + ' kg' : '—'}</td>
     <td class="num">${g ? g.wastePct + ' %' : '—'}</td>
     <td class="num col-price">${isMonter ? '' : (prof.cena ? String(prof.cena).replace('.', ',') + ' ' + unitTag : '—')}</td>
@@ -267,7 +276,7 @@ export function computeCut() {
       if (!byProfile.has(key)) byProfile.set(key, { profile: key, code: r.code, spec: r.spec, stockLen: r.stockLen || 5800, altStocks: Array.isArray(profObj.altStocks) ? profObj.altStocks : [], cuts: [], hasEst: false });
       const grp = byProfile.get(key);
       if (!includeEst && est) return;
-      grp.cuts.push({ len: round(len, 1), name: r.name, est: !!est, profileCode: r.code });
+      grp.cuts.push({ len: round(len, 1), name: r.name, est: !!est, profileCode: r.code, compId: r.compId });
       if (est) grp.hasEst = true;
     };
     if (r.mode === 'fixed') {
@@ -325,8 +334,37 @@ export function computeCut() {
       usedOffcuts: plan.usedOffcuts, totalCut: plan.totalCut, est: grp.hasEst,
     });
   }
+  // Vsaki poziciji kosovnice dodelimo dejansko število njenih palic (vsota == totalBars v glavi).
+  // Če palico v optimizaciji razreza deli več pozicij istega profila, jo prištejemo poziciji
+  // z največjo porabljeno dolžino na tej palici (ostale dobijo oznako deljene palice).
+  const barsByComp = new Map();
+  const sharedBarsByComp = new Set();
+  for (const g of out) {
+    for (const c of g.cuts || []) {
+      if (c.compId && !barsByComp.has(c.compId)) barsByComp.set(c.compId, 0);
+    }
+    for (const b of g.bars || []) {
+      const lenByComp = new Map();
+      let firstComp = '';
+      for (const c of b.cuts || []) {
+        if (!c.compId) continue;
+        if (!firstComp) firstComp = c.compId;
+        lenByComp.set(c.compId, (lenByComp.get(c.compId) || 0) + (c.len || 0));
+      }
+      if (!lenByComp.size) continue;
+      if (lenByComp.size > 1) {
+        for (const cid of lenByComp.keys()) sharedBarsByComp.add(cid);
+      }
+      let owner = firstComp;
+      let bestLen = -1;
+      for (const [cid, l] of lenByComp.entries()) {
+        if (l > bestLen) { bestLen = l; owner = cid; }
+      }
+      barsByComp.set(owner, (barsByComp.get(owner) || 0) + 1);
+    }
+  }
   return {
-    groups: out, kerf, includeEst, splitCount, savedOffcuts, strategy, useOffcuts, minOffcut,
+    groups: out, barsByComp, sharedBarsByComp, kerf, includeEst, splitCount, savedOffcuts, strategy, useOffcuts, minOffcut,
     warehouseUsed: warehouseRemaining.filter(o => o.used).length,
     compare: (piecesOverride) => compareStrategies(piecesOverride, {
       stockLen: out[0]?.stockLen, kerf, minOffcut, offcuts: state.cut.offcuts || [],
@@ -691,15 +729,16 @@ function primsBBox(prims) {
     else if (p.kind === 'arc') {
       pt(p.c.x - p.r, p.c.y - p.r); pt(p.c.x + p.r, p.c.y + p.r);
     } else if (p.kind === 'text') {
-      const w = (p.text || '').length * (p.size || 120) * 0.62;
+      const w = (p.text || '').length * (p.size || 120) * 0.68;
       const s = p.size || 120;
       const x0 = p.anchor === 'start' ? p.p.x : p.anchor === 'end' ? p.p.x - w : p.p.x - w / 2;
-      pt(x0, p.p.y - s * 0.7); pt(x0 + w, p.p.y + s * 0.7);
+      pt(x0, p.p.y - s * 0.8); pt(x0 + w, p.p.y + s * 0.8);
     } else if (p.kind === 'dot') pt(p.p.x, p.p.y);
   }
   if (!isFinite(minx)) return null;
   return { minx, miny, maxx, maxy, w: maxx - minx, h: maxy - miny };
 }
+function sheetPad(bb0) { return Math.max(260, Math.max(bb0.w, bb0.h) * 0.08); }
 
 export function sheetSVG(viewId, scale) {
   const view = viewById(viewId);
@@ -718,7 +757,7 @@ export function sheetSVG(viewId, scale) {
   }
   const bb0 = primsBBox(prims);
   if (!bb0) return '<div class="muted">Pogled je prazen.</div>';
-  const pad = Math.max(220, Math.max(bb0.w, bb0.h) * 0.06);
+  const pad = sheetPad(bb0);
   const bb = bboxPad(bb0, pad);
   const maxY = bb.maxy;
   const mapped = mapPrims(prims, p => ({ x: p.x, y: maxY - p.y }), true);
@@ -744,7 +783,7 @@ export function sheetFits(viewId, scale, availW, availH) {
   for (const d of view.dims) prims.push(...dimPrimitives(d, { view, textH: 2.8 * scale }));
   const bb0 = primsBBox(prims);
   if (!bb0) return true;
-  const pad = Math.max(220, Math.max(bb0.w, bb0.h) * 0.06);
+  const pad = sheetPad(bb0);
   return (bb0.w + 2 * pad) / scale <= availW && (bb0.h + 2 * pad) / scale <= availH;
 }
 
@@ -794,7 +833,7 @@ function renderSheets() {
   const body = views.map((v, i) => {
     const scale = scaleFor(v);
     return `
-    <div class="sheet" style="width:${dims.w}mm;height:${dims.h}mm">
+    <div class="sheet" style="width:min(${dims.w}mm,100%);aspect-ratio:${dims.w}/${dims.h}">
       <div class="sheet-header">
         <div class="sheet-title">${esc(p.name)} – ${esc(v.name)}</div>
         <div class="sheet-sub">${esc(p.objekt || '')} ${esc(p.client ? '· ' + p.client : '')}</div>

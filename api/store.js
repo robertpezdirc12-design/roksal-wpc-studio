@@ -1407,7 +1407,7 @@ module.exports = async function handler(req, res) {
         const fbEntry = {
           author: signerName,
           status: 'approved',
-          comment: comment || `Podpisana ponudba · araba ${canonicalPct} % (${canonicalAraba.toFixed(2).replace('.', ',')} € · ${arabaMethod === 'stripe' ? 'Stripe' : 'UPN TRR'})`,
+          comment: comment || `Podpisana ponudba · ara ${canonicalPct} % (${canonicalAraba.toFixed(2).replace('.', ',')} € · ${arabaMethod === 'stripe' ? 'Stripe' : 'UPN TRR'})`,
           iso: nowIso,
           signed: true,
         };

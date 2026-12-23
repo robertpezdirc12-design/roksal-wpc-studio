@@ -618,12 +618,11 @@ export function updateQcBadge() {
   const counts = { ok: 0, ocenjeno: 0, pregled: 0 };
   res.forEach(r => counts[r.status]++);
   badge.innerHTML = `<span class="qc-t">Kontrola:</span> <span class="qc-ok">✓ ${counts.ok}</span> · <span class="qc-warn">⚠ ${counts.ocenjeno}</span> · <span class="qc-err">✕ ${counts.pregled}</span>`;
-  badge.title = `Kontrola kakovosti: ${counts.ok} preverjenih · ${counts.ocenjeno} ocenjenih · ${counts.pregled} potrebuje pregled`;
   badge.classList.toggle('ok', counts.pregled === 0);
   badge.classList.toggle('warn', counts.pregled > 0);
   badge.title = counts.pregled
-    ? `${counts.pregled} postavk potrebuje pregled projektanta/statika`
-    : 'Risbe pripravljene za izdajo';
+    ? `Kontrola kakovosti: ${counts.ok} preverjenih · ${counts.ocenjeno} ocenjenih · ${counts.pregled} potrebuje pregled projektanta/statika`
+    : `Kontrola kakovosti: ${counts.ok} preverjenih · ${counts.ocenjeno} ocenjenih · risbe pripravljene za izdajo`;
 }
 
 function renderKontrolaPanel() {

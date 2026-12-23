@@ -189,8 +189,18 @@ function buildWizard(kind, formEl) {
   const summarizeStepValue = (stepNum) => {
     const w = wrappers[stepNum];
     if (!w) return '';
+    if (kind === 'wpcfence' && stepNum === 1) {
+      const segTxt = w.querySelector('#wf-segments')?.value || '';
+      const segLens = segTxt.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+        .map(l => Math.round(+l.split(/[,;\t]+/)[0] || 0)).filter(v => v > 0);
+      const totalL = segLens.reduce((s, v) => s + v, 0);
+      const h = Math.round(+(w.querySelector('#wf-height')?.value || 0));
+      if (totalL > 0 && h > 0) return `${segLens.length > 1 ? segLens.join('+') : totalL} × ${h} mm`;
+      if (h > 0) return `višina ${h} mm`;
+    }
     const vals = [];
     for (const inp of w.querySelectorAll('input:not([type="checkbox"]):not([type="range"]), select, textarea')) {
+      if (inp.id === 'wf-h0' || inp.id === 'wf-hend-total') continue;
       if (inp.tagName === 'SELECT') {
         const opt = inp.options[inp.selectedIndex];
         if (opt && opt.text) vals.push(opt.text.split('·')[0].trim().slice(0, 24));
@@ -316,7 +326,10 @@ function buildWizard(kind, formEl) {
       [nav, nav2].forEach(x => {
         const b = x.querySelector('[data-gs="expand"]');
         if (b) b.textContent = allOpen ? 'Po korakih' : 'Vsa polja';
+        const nb = x.querySelector('[data-gs="next"]');
+        if (nb && allOpen) nb.textContent = '✓ Generiraj model';
       });
+      if (!allOpen) setStep(activeStep[kind] in wrappers ? activeStep[kind] : used[0]);
     });
     n.querySelector('[data-gs="preview"]')?.addEventListener('click', () => {
       const grid = formEl.closest('.grid-2');

@@ -188,7 +188,12 @@ export function projector(cam, w, h) {
 }
 
 const FACE_IDX = [
-  [0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 3, 7, 4],
+  [0, 3, 2, 1], // spodaj (-Z)
+  [4, 5, 6, 7], // zgoraj (+Z)
+  [0, 1, 5, 4], // spredaj (-Y)
+  [2, 3, 7, 6], // zadaj (+Y)
+  [1, 2, 6, 5], // desno (+X)
+  [3, 0, 4, 7], // levo (-X)
 ];
 
 export function renderModel(ctx, w, h, scene) {
@@ -209,7 +214,9 @@ export function renderModel(ctx, w, h, scene) {
   })())));
   const useGL = glOk && !scene.flat;
   const glParts = useGL ? { sky: sky || ['#dde5ef', '#f4f6fa'], grid: [], shadows: [], faces: [] } : null;
-  if (!useGL) {
+  if (useGL) {
+    ctx.clearRect(0, 0, w, h);
+  } else {
     if (sky) {
       const gr = ctx.createLinearGradient(0, 0, 0, h);
       gr.addColorStop(0, sky[0]);
@@ -221,12 +228,33 @@ export function renderModel(ctx, w, h, scene) {
     ctx.fillRect(0, 0, w, h);
   }
   const project = projector(cam, w, h);
-  // tla
+  const hasBelowGround = elements.some(e => !hidden.has(e.id) && e.role === 'post' && (e.pos.z - e.H / 2) < -20);
+  // tla (polprosojna ravnina z=0 pri ograjah vkopanih v tla, da se loči podzemni del stebra)
   if (grid) {
-    ctx.strokeStyle = '#d3d9e0';
-    ctx.lineWidth = 1;
     const gc = scene.gridCenter || { x: 0, y: 0 };
     const step = 1000, n = 12;
+    if (hasBelowGround) {
+      const gPts = [
+        project({ x: gc.x - n * step, y: gc.y - n * step, z: 0 }),
+        project({ x: gc.x + n * step, y: gc.y - n * step, z: 0 }),
+        project({ x: gc.x + n * step, y: gc.y + n * step, z: 0 }),
+        project({ x: gc.x - n * step, y: gc.y + n * step, z: 0 }),
+      ];
+      if (glParts) {
+        glParts.shadows.push({ pts: gPts, color: '#cbd5e1', alpha: 0.28 });
+      } else {
+        ctx.save();
+        ctx.beginPath();
+        gPts.forEach((p, idx) => idx ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+        ctx.closePath();
+        ctx.globalAlpha = 0.28;
+        ctx.fillStyle = 'rgb(203,213,225)';
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.strokeStyle = '#d3d9e0';
+    ctx.lineWidth = 1;
     for (let i = -n; i <= n; i++) {
       const a = project({ x: gc.x + i * step, y: gc.y - n * step, z: 0 });
       const b = project({ x: gc.x + i * step, y: gc.y + n * step, z: 0 });
@@ -284,7 +312,7 @@ export function renderModel(ctx, w, h, scene) {
       const ax = v[1].x - v[0].x, ay = v[1].y - v[0].y;
       const bx = v[2].x - v[0].x, by = v[2].y - v[0].y;
       const crossZ = ax * by - ay * bx;
-      if (crossZ <= 0) continue; // zadnji obrazi
+      if (crossZ >= 0) continue; // zadnji obrazi (y na platnu je obrnjen navzdol, zato je zunanja normala < 0)
       const depth = (v[0].depth + v[1].depth + v[2].depth + v[3].depth) / 4;
       // senčenje po legi obraza
       const world = fi.map(i => corners[i]);
@@ -423,7 +451,7 @@ export function pickElement(elements, cam, w, h, mx, my, hidden = new Set(), exp
     for (const indices of FACE_IDX) {
       const pts = indices.map(i=>projected[i]);
       const crossZ=(pts[1].x-pts[0].x)*(pts[2].y-pts[0].y)-(pts[1].y-pts[0].y)*(pts[2].x-pts[0].x);
-      if(crossZ<=0) continue;
+      if(crossZ>=0) continue;
       const depth=pts.reduce((s,p)=>s+p.depth,0)/pts.length;
       faces.push({e,depth,role:e.role||'',hull:convexHull2D(pts)});
     }
@@ -484,6 +512,9 @@ function visibleElements() {
 const ROLE_LABELS = {
   post: 'Stebri', board: 'Deske/obloge', rail: 'Nosilci/letev', carrier: 'Nosilci', handrail: 'Ročaji',
   gate: 'Vrata', base: 'Sokl/podzidek', footing: 'Temelji', joist: 'Legarji/nosilci', batten: 'Letve',
+  counter: 'Kontraletve', pedestal: 'Podnožja', substrate: 'Podlaga', bracket: 'Kotniki',
+  starter: 'Začetni profili', finish: 'Zaključni profili', corner: 'Vogalni elementi', trim: 'Obrobe',
+  cap: 'Pokrovi', frame: 'Okvirji', infill: 'Polnila', beam: 'Nosilci', brace: 'Oporniki',
   fascia: 'Zaključne letve', tread: 'Pohodne plošče', riser: 'Čelnice', stringer: 'Policniki',
   anchor: 'Sidra', screw: 'Vijaki', clip: 'Sponke', panel: 'Paneli', flashing: 'Obrobe',
   mesh: 'Mrežica', other: 'Drugo'
@@ -772,7 +803,32 @@ export function fitCamera() {
   const bb = modelBBox(els);
   const c = modelCenter(els);
   ui.cam.target = c;
-  ui.cam.dist = Math.max(3000, Math.hypot(bb.w, bb.h, (bb.maxz - bb.minz)) * 2.4);
+  const canvas = document.getElementById('m3-canvas');
+  const w = Math.max(300, canvas?.clientWidth || 900);
+  const h = Math.max(240, canvas?.clientHeight || 540);
+  const padL = 44, padR = Math.min(112, Math.round(w * 0.16)), padT = 68, padB = 38;
+  const usableW = Math.max(120, w - padL - padR);
+  const usableH = Math.max(120, h - padT - padB);
+  const corners = [
+    { x: bb.minx, y: bb.miny, z: bb.minz }, { x: bb.maxx, y: bb.miny, z: bb.minz },
+    { x: bb.maxx, y: bb.maxy, z: bb.minz }, { x: bb.minx, y: bb.maxy, z: bb.minz },
+    { x: bb.minx, y: bb.miny, z: bb.maxz }, { x: bb.maxx, y: bb.miny, z: bb.maxz },
+    { x: bb.maxx, y: bb.maxy, z: bb.maxz }, { x: bb.minx, y: bb.maxy, z: bb.maxz },
+  ];
+  // Rešimo točno oddaljenost kamere, da je vseh 8 oglišč v celoti znotraj vidnega polja
+  // (tudi mimo zgornje informacijske vrstice in kocke pogledov na desni).
+  let dist = Math.max(3000, Math.hypot(bb.w, bb.h, bb.maxz - bb.minz) * 2.2);
+  for (let iter = 0; iter < 12; iter++) {
+    const P = projector({ ...ui.cam, dist }, w, h);
+    const pts = corners.map(P);
+    const sx0 = Math.min(...pts.map(p => p.x)), sx1 = Math.max(...pts.map(p => p.x));
+    const sy0 = Math.min(...pts.map(p => p.y)), sy1 = Math.max(...pts.map(p => p.y));
+    const spanX = Math.max(1, sx1 - sx0), spanY = Math.max(1, sy1 - sy0);
+    const k = Math.max(spanX / usableW, spanY / usableH);
+    if (k <= 0.96 && k >= 0.85) break;
+    dist = Math.max(2200, dist * k * 1.06);
+  }
+  ui.cam.dist = dist;
 }
 
 function syncViewCube() {
@@ -885,10 +941,14 @@ function draw3D() {
     }
   }
   syncViewCube();
-  // HUD
-  g.fillStyle = 'rgba(20,30,45,0.75)';
+  // HUD z berljivim ozadjem (nikoli se ne zlije z modelom)
+  const hudText = `Elementov: ${els.length - [...ui.hidden].filter(id => els.some(e => e.id === id)).length}/${els.length} · rotacija: vleci · približaj: kolesce · izbira: klik`;
   g.font = '12px sans-serif';
-  g.fillText(`Elementov: ${els.length - [...ui.hidden].filter(id => els.some(e => e.id === id)).length}/${els.length} · rotacija: vleci · približaj: kolesce · izbira: klik`, 12, 20);
+  const hudW = g.measureText(hudText).width;
+  g.fillStyle = dark ? 'rgba(15,23,42,0.78)' : 'rgba(255,255,255,0.86)';
+  g.fillRect(8, 6, Math.min(hudW + 16, Math.max(120, canvas.clientWidth - 118)), 22);
+  g.fillStyle = dark ? 'rgba(226,232,240,0.92)' : 'rgba(20,30,45,0.88)';
+  g.fillText(hudText, 16, 21);
 }
 
 function renderTree() {

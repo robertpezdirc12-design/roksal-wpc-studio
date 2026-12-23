@@ -1,5 +1,6 @@
 // Skupni izris: entitete -> primitivi -> canvas / SVG (za tisk in risbe).
 import { arcFrom3, add, mul, norm, perp, sub, dist, mid, ang, round } from './geometry.js';
+import { dimPrimitives } from './dims.js';
 
 const DASH = [120, 60, 30, 60];
 
@@ -170,22 +171,56 @@ function dashAttr(dash) {
 }
 
 // Predogled generiranega pogleda v SVG (konstrukcijski moduli)
-export function genPreviewSVG(gen, which = 'plan') {
+export function genPreviewSVG(gen, which = 'plan', overlayViews = []) {
   const v = (gen.views && gen.views[which]) || null;
   if (!v || !v.entities.length) return '<div style="color:#999;font-size:12px">Pogled je prazen.</div>';
+  const ents = [...v.entities];
+  for (const ovKey of (overlayViews || [])) {
+    const ov = gen.views && gen.views[ovKey];
+    if (ov && Array.isArray(ov.entities)) {
+      // iz dodatnega pogleda prenesemo deske/črte/letve, ne pa podvojenih napisov
+      for (const e of ov.entities) {
+        if (e.type !== 'text') ents.push(e);
+      }
+    }
+  }
   const xs = [], ys = [];
-  for (const e of v.entities) {
-    for (const p of e.pts) { xs.push(p.x); ys.push(p.y); }
-    if (e.type === 'rect' || e.type === 'cut') { xs.push(e.pts[1].x); ys.push(e.pts[1].y); }
-    if (e.type === 'circle') { xs.push(e.pts[0].x + e.r, e.pts[0].x - e.r); ys.push(e.pts[0].y + e.r, e.pts[0].y - e.r); }
+  for (const e of ents) {
+    for (const p of (e.pts || [])) { xs.push(p.x); ys.push(p.y); }
+    if ((e.type === 'rect' || e.type === 'cut') && e.pts?.[1]) { xs.push(e.pts[1].x); ys.push(e.pts[1].y); }
+    if (e.type === 'circle' && e.pts?.[0]) { xs.push(e.pts[0].x + e.r, e.pts[0].x - e.r); ys.push(e.pts[0].y + e.r, e.pts[0].y - e.r); }
+  }
+  const dims = Array.isArray(v.dims) ? v.dims : [];
+  const rawW = xs.length ? (Math.max(...xs) - Math.min(...xs)) || 1 : 1;
+  const rawH = ys.length ? (Math.max(...ys) - Math.min(...ys)) || 1 : 1;
+  const dimTextH = Math.max(120, Math.round(Math.max(rawW, rawH) * 0.036));
+  const dimPrims = [];
+  for (const d of dims) {
+    try {
+      const ps = dimPrimitives(d, { view: { id: which, entities: ents, dims }, color: '#b91c1c', textH: dimTextH, width: 1.5 });
+      for (const p of ps) {
+        dimPrims.push(p);
+        if (p.kind === 'line') { xs.push(p.a.x, p.b.x); ys.push(p.a.y, p.b.y); }
+        else if (p.kind === 'poly') { for (const q of p.pts) { xs.push(q.x); ys.push(q.y); } }
+        else if (p.kind === 'text') {
+          const tw = String(p.text || '').length * p.size * 0.55;
+          xs.push(p.p.x - tw * 0.6, p.p.x + tw * 0.6);
+          ys.push(p.p.y - p.size, p.p.y + p.size);
+        }
+      }
+    } catch (e) { /* tiho */ }
   }
   const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
   const w = maxx - minx || 1, h = maxy - miny || 1;
   const S = 420 / Math.max(w, h * 2.2);
   const body = [];
-  for (const e of v.entities) {
+  for (const e of ents) {
     const col = { 'l-stebri': '#2563eb', 'l-deske': '#16a34a', 'l-letve': '#0d9488', 'l-podkon': '#0891b2', 'l-objekt': '#8a8f98', 'l-izrezi': '#9333ea', 'l-pritrditev': '#dc2626', 'l-oznake': '#334155' }[e.layer] || '#333';
-    if (e.type === 'line') body.push(`<line x1="${e.pts[0].x}" y1="${-e.pts[0].y}" x2="${e.pts[1].x}" y2="${-e.pts[1].y}" stroke="${col}" stroke-width="${(e.width || 2) / S}"/>`);
+    if (e.type === 'line') {
+      const lw = (e.meta?.role === 'board' && e.width > 10) ? e.width : (e.width || 2) / S;
+      const op = (e.meta?.role === 'board' && e.width > 10) ? ' stroke-opacity="0.55"' : '';
+      body.push(`<line x1="${e.pts[0].x}" y1="${-e.pts[0].y}" x2="${e.pts[1].x}" y2="${-e.pts[1].y}" stroke="${col}" stroke-width="${lw}"${op}/>`);
+    }
     else if (e.type === 'rect') body.push(`<rect x="${e.pts[0].x}" y="${-e.pts[1].y}" width="${e.pts[1].x - e.pts[0].x}" height="${e.pts[1].y - e.pts[0].y}" fill="${col}" fill-opacity="0.15" stroke="${col}" stroke-width="${2 / S}"/>`);
     else if (e.type === 'circle') body.push(`<circle cx="${e.pts[0].x}" cy="${-e.pts[0].y}" r="${e.r}" fill="${col}" fill-opacity="0.25" stroke="${col}" stroke-width="${2 / S}"/>`);
     else if (e.type === 'poly') {
@@ -196,7 +231,16 @@ export function genPreviewSVG(gen, which = 'plan') {
     else if (e.type === 'arc') body.push(`<circle cx="${e.pts[1].x}" cy="${-e.pts[1].y}" r="140" fill="none" stroke="${col}" stroke-width="${2 / S}"/>`);
     else if (e.type === 'point') body.push(`<circle cx="${e.pts[0].x}" cy="${-e.pts[0].y}" r="${6 / S}" fill="${col}"/>`);
   }
-  return `<svg viewBox="${minx - w * 0.06} ${-maxy - h * 0.12} ${w * 1.12} ${h * 1.3}" width="100%" height="220" xmlns="http://www.w3.org/2000/svg">${body.join('')}</svg>`;
+  for (const p of dimPrims) {
+    if (p.kind === 'line') body.push(`<line x1="${p.a.x}" y1="${-p.a.y}" x2="${p.b.x}" y2="${-p.b.y}" stroke="${p.color || '#b91c1c'}" stroke-width="${Math.max(1.2, (p.w || 1.2)) / S}"/>`);
+    else if (p.kind === 'poly') body.push(`<polygon points="${p.pts.map(q => `${q.x},${-q.y}`).join(' ')}" fill="${p.fill || '#b91c1c'}"/>`);
+    else if (p.kind === 'text') {
+      const rot = p.rot ? ` transform="rotate(${-p.rot} ${p.p.x} ${-p.p.y})"` : '';
+      body.push(`<text x="${p.p.x}" y="${-p.p.y}" font-size="${Math.max(p.size || dimTextH, 160)}" fill="${p.color || '#b91c1c'}" text-anchor="${p.anchor || 'middle'}" font-family="sans-serif" font-weight="600"${rot}>${String(p.text || '').replace(/</g, '&lt;')}</text>`);
+    }
+  }
+  const padX = w * 0.08, padY = h * 0.14;
+  return `<svg viewBox="${minx - padX} ${-maxy - padY} ${w + padX * 2} ${h + padY * 2}" width="100%" height="240" xmlns="http://www.w3.org/2000/svg">${body.join('')}</svg>`;
 }
 
 // Preslikava primitivov (npr. svet y-navzgor -> SVG y-navzdol). flip=true obrne smer lokov in rotacije besedila.

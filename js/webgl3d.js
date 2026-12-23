@@ -112,7 +112,7 @@ export function drawSceneGL(canvas, parts, w, h, dpr = 1) {
   let zmin = Infinity, zmax = -Infinity;
   for (const f of (parts.faces || [])) { zmin = Math.min(zmin, f.depth); zmax = Math.max(zmax, f.depth); }
   const zr = zmax - zmin || 1;
-  const zn = (d) => (d - zmin) / zr * 0.9 + 0.02;
+  const zn = (d) => (zmax - d) / zr * 0.9 + 0.02;
   for (const f of (parts.faces || [])) {
     const c = parseCol(f.fill, f.alpha ?? 1);
     const z = zn(f.depth);
