@@ -5,7 +5,7 @@
 //   3) STRANKA (javni WoodCore konfigurator povpraševanja + osebni portal ponudbe s kodo/#share=...) –
 //      popolnoma ločeno od pisarniškega CAD vmesnika in cenika surovih palic.
 
-import { state, newState, hasProjectWork, commit, flushLocalSave, bus, WOODCORE_COLORS, woodcoreColorById, woodcoreColorsForProfile, woodcoreColorAvailable, profileById, importJSON, exportJSON } from './state.js';
+import { state, newState, hasProjectWork, commit, flushLocalSave, clearPersistedMonterRole, bus, WOODCORE_COLORS, woodcoreColorById, woodcoreColorsForProfile, woodcoreColorAvailable, profileById, importJSON, exportJSON } from './state.js';
 import { dismissWelcomeOverlay } from './welcome.js';
 import { compareStockLengths } from './cutplan.js';
 import { kontroleZaKategorijo, tezaTerase, tezaOgraje, DECK_PRIVZETO } from './portalkontrole.js';
@@ -40,7 +40,8 @@ export function registerStudioBridge(fns = {}) {
 function applyPermissions() {
   if (typeof document === 'undefined') return;
   // Pult monterja: če še ni v DOM, ga zgradimo, ko bo stran pripravljena (sicer bar pusti praznino).
-  if (state.user?.role === 'monter' && !el('monter-portal-bar')) scheduleRoleSync();
+  const curSess = getPortalSession();
+  if (curSess?.portal !== 'pisarna' && curSess?.portal !== 'stranka' && state.user?.role === 'monter' && !el('monter-portal-bar')) scheduleRoleSync();
   if (_studioBridge.applyPermissions) {
     _studioBridge.applyPermissions();
     return;
@@ -125,7 +126,9 @@ export async function logoutPortalSession() {
   const mbar = el('monter-portal-bar');
   if (mbar) { mbar.innerHTML = ''; mbar.hidden = true; }
   state.user = { role: 'upravitelj', name: 'Projektant' };
-  document.body.classList.remove('field-mode', 'role-monter', 'portal-monter', 'portal-pisarna');
+  document.body.classList.remove('field-mode', 'role-monter', 'portal-monter', 'portal-pisarna', 'portal-stranka');
+  syncMonterFoldState(false);
+  bus.emit('portal-logout');
   document.querySelectorAll('.tab-page').forEach((p) => p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach((b) => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
   if (typeof location !== 'undefined' && typeof history !== 'undefined' && history.replaceState) {
@@ -133,6 +136,8 @@ export async function logoutPortalSession() {
       try { history.replaceState(null, '', '/'); } catch { /* tiho */ }
     }
   }
+  // Ena aktivna vloga naenkrat: počisti morebitno prejšnjo sejo monterja v lokalni shrambi (ne briše projekta).
+  clearPersistedMonterRole();
   syncRoleBodyClasses();
   applyPermissions();
   renderPortalAuthBody();
@@ -279,20 +284,39 @@ function scheduleRoleSync() {
   setTimeout(() => { _roleSyncPending = false; syncRoleBodyClasses(); }, 0);
 }
 
+function syncMonterFoldState(isMonter) {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('details[data-monter-fold]').forEach((d) => {
+    d.open = !isMonter;
+  });
+}
+
 export function syncRoleBodyClasses() {
   if (typeof document === 'undefined') return;
-  const role = state.user?.role || 'upravitelj';
   const sess = getPortalSession();
-  const isMonter = role === 'monter' || sess?.portal === 'monter';
+  const isPisarna = sess?.portal === 'pisarna';
+  // Seja portala je glavni vir resnice: zastarel state.user.role = 'monter' iz localStorage/IndexedDB
+  // ali uvoženega JSON-a ne sme nikoli skriti Pisarne ali prikazati vrstice MONTER · BREZ CEN.
+  if (isPisarna && state.user?.role === 'monter' && !state.user?.rolePreview) {
+    state.user = { role: 'upravitelj', name: sess.name || 'Pisarna Kranj', ...(sess.email ? { email: sess.email, provider: sess.provider } : {}) };
+  }
+  const role = (isPisarna && !state.user?.rolePreview) ? 'upravitelj' : (state.user?.role || 'upravitelj');
+  const isMonter = !isPisarna && (role === 'monter' || sess?.portal === 'monter');
   const cpHost = el('customer-portal');
   // Razred portal-stranka skrije CAD Studio (CSS display:none). Če je portal zaprt,
   // razreda NE smemo dodati – sicer ostaneta skrita oba pogleda in stran je prazna.
   const isStranka = sess?.portal === 'stranka' && !!cpHost && !cpHost.hidden;
 
+  if (isPisarna) {
+    document.body.classList.remove('field-mode', 'role-monter', 'portal-monter', 'portal-stranka');
+    const mbar = el('monter-portal-bar');
+    if (mbar) { mbar.innerHTML = ''; mbar.hidden = true; }
+  }
   document.body.classList.toggle('role-monter', isMonter);
-  document.body.classList.toggle('portal-monter', sess?.portal === 'monter');
+  document.body.classList.toggle('portal-monter', !isPisarna && sess?.portal === 'monter');
   document.body.classList.toggle('portal-stranka', isStranka);
-  document.body.classList.toggle('portal-pisarna', sess?.portal === 'pisarna');
+  document.body.classList.toggle('portal-pisarna', isPisarna);
+  syncMonterFoldState(isMonter);
 
   // Sensitive office data must not remain inspectable in the DOM for customer/installer sessions.
   if (isMonter || isStranka) {
@@ -675,7 +699,14 @@ export async function enterOfficePortal({ name = 'Pisarna Kranj', email = '', su
   if (_onOfficeUnlockCb) {
     try { _onOfficeUnlockCb(); } catch (e) { /* tiho */ }
   }
+  // loadLocal() znotraj _onOfficeUnlockCb lahko obnovi state.user.role = 'monter' iz prejšnje seje.
+  // Takoj znova uveljavimo vlogo Pisarne in jo sinhrono zapišemo v lokalno shrambo.
+  state.user = { role: 'upravitelj', name, ...(email ? { email, provider } : {}) };
+  document.body.classList.remove('field-mode', 'role-monter', 'portal-monter', 'portal-stranka');
+  syncRoleBodyClasses();
+  applyPermissions();
   commit();
+  try { flushLocalSave(); } catch { /* tiho */ }
   const targetPath = (typeof location !== 'undefined' && /^\/pisarna\/[a-z0-9-]+\/?$/i.test(location.pathname || ''))
     ? location.pathname.replace(/\/+$/, '')
     : '/pisarna/pregled';
@@ -685,8 +716,9 @@ export async function enterOfficePortal({ name = 'Pisarna Kranj', email = '', su
     }
   }
   activateStudioTabSync('office');
-  if (typeof document !== 'undefined' && (!document.title || /Monter/i.test(document.title))) {
-    document.title = 'Pregled – Pisarna | Roksal';
+  if (typeof document !== 'undefined') {
+    const activeNavLbl = document.querySelector('.office-workspace-navitem[aria-current="page"] .office-workspace-navlabel')?.textContent?.trim();
+    document.title = `${activeNavLbl || 'Pregled'} – Pisarna | Roksal`;
   }
   toast(`Prijavljeni v Pisarno (${name}${email ? ` · ${email}` : ''})`);
 }
@@ -829,6 +861,7 @@ function monterViewFromPath(pathname = '') {
 }
 export function syncMonterUrlAndTitle(slug = '') {
   if (typeof document === 'undefined') return;
+  if (getPortalSession()?.portal === 'pisarna') return;
   const resolved = slug && MONTER_VIEW_MAP[slug] ? slug : monterViewFromPath(typeof location !== 'undefined' ? location.pathname : '');
   const info = MONTER_VIEW_MAP[resolved] || MONTER_VIEW_MAP.nalogi;
   document.title = `${info.title} – Monter | Roksal`;
@@ -838,6 +871,18 @@ export function syncMonterUrlAndTitle(slug = '') {
       try { history.replaceState(null, '', target + (location.search || '') + (location.hash || '')); } catch { /* tiho */ }
     }
   }
+}
+
+export function syncMonterRouteFromActiveControls() {
+  if (typeof document === 'undefined') return;
+  const sess = getPortalSession();
+  if (sess?.portal === 'pisarna' || sess?.portal === 'stranka') return;
+  if (sess?.portal !== 'monter' && state.user?.role !== 'monter') return;
+  const activeTabBtn = document.querySelector('.tab-btn.active');
+  const t = activeTabBtn?.dataset?.tab || 'out';
+  const bs = t === 'build' ? (activeTabBtn?.dataset?.sub || document.querySelector('.bsub.active')?.dataset?.b || 'fence') : '';
+  const os = t === 'out' ? (document.querySelector('.osub.active')?.dataset?.o || 'ws') : '';
+  syncMonterUrlAndTitle(monterSlugFromControls(t, os, bs));
 }
 
 export async function enterInstallerPortal({ name = 'Monter', email = '', sub = '', provider = 'pin', token = '', woCode = '' } = {}) {
@@ -869,6 +914,7 @@ export async function enterInstallerPortal({ name = 'Monter', email = '', sub = 
   const initialView = MONTER_VIEW_MAP[initialSlug] || MONTER_VIEW_MAP.nalogi;
   closePortalAuthModal();
   activateStudioTabSync(initialView.tab, initialView.sub ? `.osub[data-o="${initialView.sub}"]` : '', initialView.buildSub || '');
+  syncMonterFoldState(true);
   // Ko je zavihki vrstica pripravljena, se pult monterja izriše brez zakasnitve.
   if (!el('monter-portal-bar')) setTimeout(() => renderMonterBar(), 60);
   // Pult monterja mora biti v DOM takoj, ko je stran pripravljena (tudi ob neposredni povezavi #nalog=).
@@ -881,7 +927,7 @@ export async function enterInstallerPortal({ name = 'Monter', email = '', sub = 
 function renderMonterBar() {
   let bar = el('monter-portal-bar');
   const sess = getPortalSession();
-  const show = sess?.portal === 'monter' || state.user?.role === 'monter';
+  const show = sess?.portal === 'monter' || (sess?.portal !== 'pisarna' && sess?.portal !== 'stranka' && state.user?.role === 'monter');
   if (!show) {
     if (bar) { bar.innerHTML = ''; bar.hidden = true; }
     return;

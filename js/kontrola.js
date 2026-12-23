@@ -566,36 +566,48 @@ export function kontrolaHTML() {
   const wcChecks = runWoodCoreChecks();
   const counts = { ok: 0, ocenjeno: 0, pregled: 0 };
   results.forEach(r => counts[r.status]++);
+  const inMonter = typeof document !== 'undefined'
+    && !document.body?.classList.contains('portal-pisarna')
+    && (document.body?.classList.contains('role-monter') || document.body?.classList.contains('portal-monter'));
+  const foldAttr = inMonter ? '' : ' open';
   return `
     <div class="warn-box ${counts.pregled ? 'red' : 'green'}">
       <b>Kontrola pred izdajo risbe:</b> preverjeno <b>${counts.ok}</b> · ocenjeno <b>${counts.ocenjeno}</b> ·
       potrebuje pregled projektanta/statika <b>${counts.pregled}</b>.
     </div>
-    <div class="wc-warranty-box" id="wc-warranty-box">
-      <div class="wc-warranty-head">
-        <b>🛡 Roksal WoodCore® – 15-letni garancijski in montažni kontrolni list</b>
-        <span class="muted">Savska Loka 21, Kranj · obvezno za monterja in samograditelja</span>
+    <details class="monter-fold" data-monter-fold${foldAttr}>
+      <summary>🛡 WoodCore® – 15-letni garancijski in montažni kontrolni list (${wcChecks.length})</summary>
+      <div class="wc-warranty-box" id="wc-warranty-box">
+        <div class="wc-warranty-head">
+          <b>🛡 Roksal WoodCore® – 15-letni garancijski in montažni kontrolni list</b>
+          <span class="muted">Savska Loka 21, Kranj · obvezno za monterja in samograditelja</span>
+        </div>
+        <div class="wc-warranty-grid">
+          ${wcChecks.map(w => `<div class="wc-warranty-item ${w.ok ? 'ok' : 'err'}">
+            <div class="wc-w-top"><span class="wc-status-pill ${w.ok ? 'ok' : 'err'}">${w.ok ? 'USTREZA' : 'POZOR'}</span> <b>${w.title}</b></div>
+            <div class="muted">${w.detail}</div>
+          </div>`).join('')}
+        </div>
       </div>
-      <div class="wc-warranty-grid">
-        ${wcChecks.map(w => `<div class="wc-warranty-item ${w.ok ? 'ok' : 'err'}">
-          <div class="wc-w-top"><span class="wc-status-pill ${w.ok ? 'ok' : 'err'}">${w.ok ? 'USTREZA' : 'POZOR'}</span> <b>${w.title}</b></div>
-          <div class="muted">${w.detail}</div>
-        </div>`).join('')}
+    </details>
+    <details class="monter-fold" data-monter-fold${foldAttr}>
+      <summary>📋 Samodejne tehnične kontrole (${results.length})</summary>
+      <div class="office-table-scroll">
+        <table class="data">
+          <thead><tr><th style="width:22%">Kontrola</th><th style="width:10%">Status</th><th style="width:34%">Ugotovitev</th><th style="width:34%">Priporočeni ukrep</th></tr></thead>
+          <tbody>${results.map(r => `<tr>
+            <td>${r.name}</td>
+            <td><span class="badge ${r.status === 'ok' ? 'ok' : r.status === 'ocenjeno' ? 'warn' : 'err'}">${STATUS_LABEL[r.status]}</span></td>
+            <td class="muted">${r.detail}</td>
+            <td class="fix-cell">${r.fix ? `<span class="fix-ico">→</span> ${r.fix}` : '<span class="muted">—</span>'}
+              ${LOCATE[r.id] ? `<button class="mini" data-loc="${r.id}" title="Pokaži problematično mesto v sistemu">Pokaži v kontekstu</button>` : ''}
+              <button class="mini" data-ai-explain="${r.id}" title="AI pojasni problem in predlaga ukrepe (zahteva vklopljen AI)">✦ AI pojasnilo</button>
+              ${r.fix && FIX_ACTIONS[r.id] ? `<button class="mini pri fix-apply" data-fix="${r.id}">Uporabi ukrep</button>` : ''}
+            </td>
+          </tr>`).join('')}</tbody>
+        </table>
       </div>
-    </div>
-    <table class="data">
-      <thead><tr><th style="width:22%">Kontrola</th><th style="width:10%">Status</th><th style="width:34%">Ugotovitev</th><th style="width:34%">Priporočeni ukrep</th></tr></thead>
-      <tbody>${results.map(r => `<tr>
-        <td>${r.name}</td>
-        <td><span class="badge ${r.status === 'ok' ? 'ok' : r.status === 'ocenjeno' ? 'warn' : 'err'}">${STATUS_LABEL[r.status]}</span></td>
-        <td class="muted">${r.detail}</td>
-        <td class="fix-cell">${r.fix ? `<span class="fix-ico">→</span> ${r.fix}` : '<span class="muted">—</span>'}
-          ${LOCATE[r.id] ? `<button class="mini" data-loc="${r.id}" title="Pokaži problematično mesto v sistemu">Pokaži v kontekstu</button>` : ''}
-          <button class="mini" data-ai-explain="${r.id}" title="AI pojasni problem in predlaga ukrepe (zahteva vklopljen AI)">✦ AI pojasnilo</button>
-          ${r.fix && FIX_ACTIONS[r.id] ? `<button class="mini pri fix-apply" data-fix="${r.id}">Uporabi ukrep</button>` : ''}
-        </td>
-      </tr>`).join('')}</tbody>
-    </table>
+    </details>
     <p class="hint">${DISCLAIMER}</p>`;
 }
 
@@ -664,12 +676,15 @@ export function initKontrola() {
   render();
   if (typeof window !== 'undefined') {
     let qcTimer = null;
-    import('./state.js').then(({ bus }) => bus.on('change', () => {
-      const vis = el('tab-out')?.classList.contains('active') || el('tab-office')?.classList.contains('active');
-      const host = el('qc-container');
-      if (!vis && host && host.children.length) return;
-      clearTimeout(qcTimer);
-      qcTimer = setTimeout(render, 120);
-    }));
+    import('./state.js').then(({ bus }) => {
+      bus.on('role-change', () => render());
+      bus.on('change', () => {
+        const vis = el('tab-out')?.classList.contains('active') || el('tab-office')?.classList.contains('active');
+        const host = el('qc-container');
+        if (!vis && host && host.children.length) return;
+        clearTimeout(qcTimer);
+        qcTimer = setTimeout(render, 120);
+      });
+    });
   }
 }

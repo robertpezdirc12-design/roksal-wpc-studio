@@ -939,7 +939,9 @@
           <div id="d-wizard-hint" class="hint" style="margin:8px 0 0">Korak 1/3: določite obliko in mere terase.</div>
         </div>
         <div class="form">
-          <div class="dwiz-panel" data-dstep-panel="1">
+          <details class="monter-fold" data-monter-fold open>
+            <summary>📐 Oblika in mere terase</summary>
+            <div class="dwiz-panel" data-dstep-panel="1">
             <label>Ime konstrukcije <input type="text" id="d-name" value="Terasa"></label>
             <div class="wf-shape-bar" id="d-shape-presets" role="group" aria-label="Hitra izbira oblike terase" style="margin:6px 0 10px">
               <span class="muted" style="font-size:12px">Hitra oblika:</span>
@@ -997,9 +999,12 @@
                 </label>
               </details>
             </div>
-          </div>
+            </div>
+          </details>
 
-          <div class="dwiz-panel" data-dstep-panel="2">
+          <details class="monter-fold" data-monter-fold open>
+            <summary>🪵 Deske in podkonstrukcija</summary>
+            <div class="dwiz-panel" data-dstep-panel="2">
             <div class="row">
               <label class="grow">Smer polaganja desk
                 <select id="d-board-dir"><option value="length">Vzdolž dolžine</option><option value="width">Vzdolž širine</option></select>
@@ -1058,18 +1063,22 @@
                 </div>
               </div>
             </details>
-          </div>
+            </div>
+          </details>
 
-          <div class="dwiz-panel" data-dstep-panel="3">
-            <div class="wiz-summary" id="d-wizard-summary">
-              <div class="hint">Povzetek se osveži samodejno.</div>
+          <details class="monter-fold" data-monter-fold open>
+            <summary>📋 Povzetek in generiranje</summary>
+            <div class="dwiz-panel" data-dstep-panel="3">
+              <div class="wiz-summary" id="d-wizard-summary">
+                <div class="hint">Povzetek se osveži samodejno.</div>
+              </div>
+              <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+                <button type="button" id="d-generate" class="btn primary big">Generiraj teraso v model</button>
+                <button type="button" id="d-quote-pack" class="btn big" title="Generiraj teraso in odpri tisk/PDF ponudbeni paket">Generiraj + ponudbeni paket (PDF)</button>
+                <button type="button" id="d-copy-summary" class="btn" title="Kopiraj kratek povzetek ponudbe (WhatsApp/e-mail)">Kopiraj povzetek</button>
+              </div>
             </div>
-            <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
-              <button type="button" id="d-generate" class="btn primary big">Generiraj teraso v model</button>
-              <button type="button" id="d-quote-pack" class="btn big" title="Generiraj teraso in odpri tisk/PDF ponudbeni paket">Generiraj + ponudbeni paket (PDF)</button>
-              <button type="button" id="d-copy-summary" class="btn" title="Kopiraj kratek povzetek ponudbe (WhatsApp/e-mail)">Kopiraj povzetek</button>
-            </div>
-          </div>
+          </details>
 
           <div id="d-warnings"></div>
 
@@ -1081,9 +1090,13 @@
         </div>
       </div>
       <div class="panel">
-        <h3>Predogled</h3>
-        <div id="d-preview"></div>
-        <div id="d-notes" class="hint"></div>
+        <details class="monter-fold" data-monter-fold open>
+          <summary>👁 Predogled terase</summary>
+          <div>
+            <div id="d-preview"></div>
+            <div id="d-notes" class="hint"></div>
+          </div>
+        </details>
       </div>
     </div>
   </div>

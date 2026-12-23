@@ -39,9 +39,10 @@ import { genPreviewSVG } from './draw.js';
 import { initProjects } from './projects.js';
 import { initSettings, cycleTheme, playSound } from './settings.js';
 import {
-  initPortals, setCustomerQuoteOpener, isLockedCustomerSession,
+  initPortals, setCustomerQuoteOpener, isLockedCustomerSession, getPortalSession,
   enterCustomerPortal, openPortalAuthModal, getVerifiedGoogleIdentity, startGoogleOAuth,
   hasStaffPortalSession, setOfficeUnlockHandler, registerStudioBridge,
+  syncMonterRouteFromActiveControls,
 } from './portals.js';
 import { phaseStatus, computeOffer } from './pisarna.js';
 import { runChecks } from './kontrola.js';
@@ -161,6 +162,10 @@ function boot() {
     if (!loadLocal() && !hasProjectWork(state)) {
       buildDemo();
     }
+    const sess = getPortalSession();
+    if (sess?.portal === 'pisarna' && state.user?.role === 'monter') {
+      state.user = { role: 'upravitelj', name: sess.name || 'Pisarna Kranj', ...(sess.email ? { email: sess.email, provider: sess.provider } : {}) };
+    }
     updateValueBadge();
     import('./welcome.js').then(({ initWelcome }) => initWelcome()).catch(() => { /* tiho */ });
   });
@@ -192,6 +197,10 @@ function boot() {
   );
   if (hasStaffPortalSession() && !isDirectExternalLink) {
     const loaded = loadLocal();
+    const sess = getPortalSession();
+    if (sess?.portal === 'pisarna' && state.user?.role === 'monter') {
+      state.user = { role: 'upravitelj', name: sess.name || 'Pisarna Kranj', ...(sess.email ? { email: sess.email, provider: sess.provider } : {}) };
+    }
     if (!loaded && !hasProjectWork(state)) {
       buildDemo();
       setTimeout(() => toast('Naložen demo projekt: WPC ograja + terasa. Raziščite zavihke 1–4.'), 400);
@@ -605,10 +614,13 @@ function wireContextBar() {
       tabBtns.map((b, i) => `<button class="tb-item ${b.classList.contains('active') ? 'on' : ''}" data-nav-idx="${i}" role="menuitem">${clean(b)}</button>`).join('');
     navList.querySelectorAll('[data-nav-idx]').forEach(x => x.addEventListener('click', () => {
       tabBtns[+x.dataset.navIdx]?.click();
+      syncMonterRouteFromActiveControls();
       el('nav-menu')?.removeAttribute('open');
     }));
     el('nav-menu-next')?.addEventListener('click', () => {
       document.querySelector('#flow-strip .next-chip')?.click();
+      syncMonterRouteFromActiveControls();
+      setTimeout(syncMonterRouteFromActiveControls, 50);
       el('nav-menu')?.removeAttribute('open');
     });
     const active = tabBtns.find(b => b.classList.contains('active'));
@@ -625,6 +637,7 @@ function wireContextBar() {
     subList.innerHTML = btns.map((b, i) => `<button class="tb-item ${b.classList.contains('active') ? 'on' : ''}" data-sub-idx="${i}" role="menuitem">${clean(b)}</button>`).join('');
     subList.querySelectorAll('[data-sub-idx]').forEach(x => x.addEventListener('click', () => {
       btns[+x.dataset.subIdx]?.click();
+      syncMonterRouteFromActiveControls();
       el('sub-menu')?.removeAttribute('open');
       setTimeout(buildSub, 40);
     }));
@@ -666,10 +679,14 @@ function wireContextBar() {
       }).join('');
     flowList.querySelectorAll('[data-flow-idx]').forEach(x => x.addEventListener('click', () => {
       document.querySelectorAll('#flow-strip .flow-step')[+x.dataset.flowIdx]?.click();
+      syncMonterRouteFromActiveControls();
+      setTimeout(syncMonterRouteFromActiveControls, 50);
       flowMenu?.removeAttribute('open');
     }));
     el('flow-menu-next')?.addEventListener('click', () => {
       document.querySelector('#flow-strip .next-chip')?.click();
+      syncMonterRouteFromActiveControls();
+      setTimeout(syncMonterRouteFromActiveControls, 50);
       flowMenu?.removeAttribute('open');
     });
     const doneCount = steps.filter(s => s.classList.contains('done')).length;
@@ -2298,7 +2315,8 @@ function initA11yPolish() {
     const cpHost = el('customer-portal');
     const cpActive = !!(cpHost && !cpHost.hidden);
     if (!cpActive) {
-      const inMonter = document.body.classList.contains('role-monter') || document.body.classList.contains('portal-monter');
+      const inPisarna = document.body.classList.contains('portal-pisarna');
+      const inMonter = !inPisarna && (document.body.classList.contains('role-monter') || document.body.classList.contains('portal-monter'));
       const inOffice = el('tab-office')?.classList.contains('active') && !inMonter;
       if (inOffice) {
         const curBtn = document.querySelector('.office-workspace-navitem[aria-current="page"] .office-workspace-navlabel');
@@ -2306,19 +2324,37 @@ function initA11yPolish() {
         document.title = `${lbl} – Pisarna | Roksal`;
       } else if (inMonter) {
         const pathMatch = (typeof location !== 'undefined' ? (location.pathname || '') : '').match(/^\/monter\/([a-z0-9-]+)\/?$/i);
-        const slugTitles = {
-          nalogi: 'Delovni nalogi', delavnica: 'Razrez in QR', razrez: 'Razrez', kosovnica: 'Kosovnica',
-          risbe: 'Tehnične risbe', montaza: 'Montaža', kontrola: 'WoodCore kontrola', specifikacija: 'Specifikacija',
-          dokumentacija: 'Dokumentacija', izvoz: 'Izvoz CAD', meritve: 'Meritve', risba: '2D risba',
-          '3d': '3D model', stopnice: 'Stopnice', terase: 'Terase', fasade: 'Fasade', ograje: 'Ograje',
+        const slugViewMap = {
+          nalogi: { tab: 'out', sub: 'ws', title: 'Delovni nalogi' },
+          delavnica: { tab: 'out', sub: 'ws', title: 'Razrez in QR' },
+          razrez: { tab: 'out', sub: 'cut', title: 'Razrez' },
+          kosovnica: { tab: 'out', sub: 'bom', title: 'Kosovnica' },
+          risbe: { tab: 'out', sub: 'sheets', title: 'Tehnične risbe' },
+          montaza: { tab: 'out', sub: 'assembly', title: 'Montaža' },
+          kontrola: { tab: 'out', sub: 'qc', title: 'WoodCore kontrola' },
+          specifikacija: { tab: 'out', sub: 'spec', title: 'Specifikacija' },
+          dokumentacija: { tab: 'out', sub: 'doc', title: 'Dokumentacija' },
+          izvoz: { tab: 'out', sub: 'ex', title: 'Izvoz CAD' },
+          meritve: { tab: 'measure', sub: '', title: 'Meritve' },
+          risba: { tab: 'draw', sub: '', title: '2D risba' },
+          '3d': { tab: 'model', sub: '', title: '3D model' },
+          stopnice: { tab: 'build', buildSub: 'stairs', title: 'Stopnice' },
+          terase: { tab: 'build', buildSub: 'deck', title: 'Terase' },
+          fasade: { tab: 'build', buildSub: 'facade', title: 'Fasade' },
+          ograje: { tab: 'build', buildSub: 'fence', title: 'Ograje' },
         };
-        const slugTitle = pathMatch ? slugTitles[pathMatch[1].toLowerCase()] : '';
+        const slugEntry = pathMatch ? slugViewMap[pathMatch[1].toLowerCase()] : null;
         const activeTab = document.querySelector('.tab-btn.active')?.dataset?.tab || 'out';
         const activeSub = activeTab === 'out' ? (document.querySelector('.osub.active')?.dataset?.o || 'ws') : '';
         const activeBuild = activeTab === 'build' ? (document.querySelector('.tab-btn.active')?.dataset?.sub || document.querySelector('.bsub.active')?.dataset?.b || '') : '';
+        const slugMatchesActive = !!(slugEntry && slugEntry.tab === activeTab && (
+          (activeTab === 'out' && (slugEntry.sub === activeSub || (slugEntry.sub === 'sheets' && activeSub === 'sheet')))
+          || (activeTab === 'build' && slugEntry.buildSub === activeBuild)
+          || (activeTab !== 'out' && activeTab !== 'build')
+        ));
         const mTitles = { ws: 'Razrez in QR', cut: 'Razrez', bom: 'Kosovnica', sheets: 'Tehnične risbe', sheet: 'Tehnične risbe', assembly: 'Montaža', qc: 'WoodCore kontrola', spec: 'Specifikacija', doc: 'Dokumentacija', ex: 'Izvoz CAD', measure: 'Meritve', build: 'Konstrukcija', draw: '2D risba', model: '3D model' };
         const bTitles = { stairs: 'Stopnice', deck: 'Terase', facade: 'Fasade', fence: 'Ograje' };
-        const lbl = slugTitle || bTitles[activeBuild] || mTitles[activeSub] || mTitles[activeTab] || 'Delovni nalogi';
+        const lbl = (slugMatchesActive ? slugEntry.title : '') || bTitles[activeBuild] || mTitles[activeSub] || mTitles[activeTab] || 'Delovni nalogi';
         document.title = `${lbl} – Monter | Roksal`;
       } else {
         const mod = el('nav-menu-label')?.textContent?.trim() || '';
