@@ -2035,14 +2035,19 @@ body.theme-dark .wiz-ss-row { background: #121826; border-color: #2a364c; color:
 
 /* ---- 3 LOČENI PORTALI (Pisarna / Monter brez cen / Stranka) + WoodCore® ---- */
 body.role-monter #value-badge,
+body.portal-monter #value-badge,
 body.role-monter .col-price,
+body.portal-monter .col-price,
 body.role-monter .live-price,
+body.portal-monter .live-price,
 body.role-monter .tab-btn[data-tab="office"],
 body.role-monter #tab-office,
 body.role-monter #btn-catalog,
 body.role-monter #bom-catalog-btn,
 body.role-monter #btn-customer,
-body.role-monter #bom-sort option[value="value"] {
+body.role-monter #bom-sort option[value="value"],
+body.role-monter .osub[data-o="variants"],
+body.role-monter #o-variants {
   display: none !important;
 }
 .portal-chip.monter { border-color: #f59e0b; color: #fbbf24; }
@@ -2059,13 +2064,23 @@ body.role-monter #bom-sort option[value="value"] {
 .mpb-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; max-width: 100%; }
 @media (max-width: 640px) { .mpb-top { align-items: flex-start; } .mpb-actions .btn { flex: 1 1 auto; } }
 .mpb-who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; max-width: 100%; }
-// Na ozkih zaslonih (monterjev telefon) seznami in gumbi ne smejo razsiriti vrstice cez zaslon.
+/* Na ozkih zaslonih (monterjev telefon) seznami in gumbi ne smejo razsiriti vrstice cez zaslon. */
 .mpb-who b, .mpb-who .muted { min-width: 0; overflow-wrap: anywhere; }
 .mpb-who select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 .mpb-actions { min-width: 0; max-width: 100%; }
 .mpb-who select { background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 7px; padding: 4px 8px; }
 .mpb-badge { background: #f59e0b; color: #0f172a; font-weight: 800; font-size: 11px; padding: 2px 8px; border-radius: 999px; }
 .mpb-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 480px) {
+  .monter-portal-bar { padding: 8px 10px; }
+  .mpb-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 6px; }
+  .mpb-actions .mpb-handover-btn { grid-column: 1 / -1; }
+}
+.office-extras { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+.office-extra-details { border: 1px solid var(--border, #dbe3ef); border-radius: 8px; background: var(--panel, #fff); overflow: hidden; }
+.office-extra-details > summary { cursor: pointer; padding: 9px 12px; font-weight: 600; font-size: 13px; list-style: disclosure-closed inside; }
+.office-extra-details[open] > summary { border-bottom: 1px solid var(--border, #dbe3ef); list-style: disclosure-open inside; }
+.office-extra-details > div { padding: 10px 12px; }
 .mpb-actions .btn { background: #1e293b; color: #f1f5f9; border-color: #475569; }
 .mpb-actions .btn:hover { border-color: #f59e0b; }
 .mpb-actions .mpb-handover-btn { background: #047857; border-color: #059669; color: #fff; font-weight: 700; }

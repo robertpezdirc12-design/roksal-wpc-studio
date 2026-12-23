@@ -20,9 +20,9 @@ const normalizePortalRole = (value) => ({
 
 export function resolvePortalIntent(pathname = '/', search = '', hash = '') {
   const path = String(pathname || '/').replace(/\/+$/, '') || '/';
-  if (path === '/monter') return 'monter';
-  if (path === '/pisarna') return 'pisarna';
-  if (path === '/stranka') return 'stranka';
+  if (path === '/monter' || path.startsWith('/monter/')) return 'monter';
+  if (path === '/pisarna' || path.startsWith('/pisarna/')) return 'pisarna';
+  if (path === '/stranka' || path.startsWith('/stranka/')) return 'stranka';
   const query = new URLSearchParams(String(search || '').replace(/^\?/, ''));
   const fragment = new URLSearchParams(String(hash || '').replace(/^#/, ''));
   for (const key of ['vloga', 'pogled', 'portal']) {
@@ -117,7 +117,18 @@ export function hasStaffPortalSession() {
 export async function logoutPortalSession() {
   savePortalSession(null);
   _serverStaffSession = null;
+  _monterOrders = [];
+  _activeWorkOrder = null;
   _myItemsCache = { loaded: false, inquiries: [], quotes: [] };
+  const officeHost = el('office-container');
+  if (officeHost) officeHost.replaceChildren();
+  const mbar = el('monter-portal-bar');
+  if (mbar) { mbar.innerHTML = ''; mbar.hidden = true; }
+  state.user = { role: 'upravitelj', name: 'Projektant' };
+  document.body.classList.remove('field-mode', 'role-monter', 'portal-monter', 'portal-pisarna');
+  syncRoleBodyClasses();
+  applyPermissions();
+  renderPortalAuthBody();
   let serverRevoked = false;
   let revokeError = '';
   try {
@@ -131,8 +142,6 @@ export async function logoutPortalSession() {
     serverRevoked = response.ok && result.ok === true;
     revokeError = result.error || '';
   } catch (e) { revokeError = 'Strežnik ni dosegljiv.'; }
-  state.user = { role: 'upravitelj', name: 'Projektant' };
-  document.body.classList.remove('field-mode');
   closePortalAuthModal();
   enterCustomerPortal('', { tab: 'home' });
   applyPermissions();
@@ -296,6 +305,20 @@ export function syncRoleBodyClasses() {
     }
   }
 
+  // Posodobi #value-badge in #save-indicator (brez € / cen za monterja tudi v DOM in tooltipih)
+  const vb = el('value-badge');
+  if (vb && isMonter) {
+    vb.hidden = true;
+    vb.textContent = '';
+    vb.removeAttribute('aria-label');
+    vb.removeAttribute('title');
+  }
+  const si = el('save-indicator');
+  if (si) {
+    si.title = isMonter
+      ? 'Kliknite za zgodovino sprememb'
+      : 'Kliknite za zgodovino sprememb in vpliv na ceno (Δ €)';
+  }
   // Če je monter, preprečimo razvrščanje kosovnice po ceni in zapremo morebitni zavihek Pisarna
   if (isMonter) {
     const bomSortEl = el('bom-sort');
@@ -308,6 +331,8 @@ export function syncRoleBodyClasses() {
     }
     el('modal-catalog')?.classList.remove('open');
   }
+  // Obvestilo glavnim pogledom (npr. ponovni izris #value-badge ob preklopu vloge)
+  bus.emit('role-change', isMonter ? 'monter' : role);
 
   // Posodobi značko aktivnega dostopa v glavi
   const pBtn = el('btn-portal-switch');
@@ -571,6 +596,13 @@ async function handlePortalSubmit() {
 
 // ==================== 2. VSTOP V PISARNO ====================
 export async function enterOfficePortal({ name = 'Pisarna Kranj', email = '', sub = '', provider = 'password', token = '' } = {}) {
+  // Ena aktivna vloga naenkrat: počisti morebitno prejšnjo sejo monterja/stranke
+  _serverStaffSession = null;
+  _monterOrders = [];
+  _activeWorkOrder = null;
+  const mbar = el('monter-portal-bar');
+  if (mbar) { mbar.innerHTML = ''; mbar.hidden = true; }
+  document.body.classList.remove('role-monter', 'portal-monter', 'portal-stranka');
   savePortalSession({ portal: 'pisarna', role: 'pisarna', name, email, sub, provider, token, exp: Date.now() + 30 * 24 * 3600 * 1000 });
   if (_ensureStudioCb) {
     try { await _ensureStudioCb(); } catch (e) { /* tiho */ }
@@ -585,6 +617,11 @@ export async function enterOfficePortal({ name = 'Pisarna Kranj', email = '', su
   }
   commit();
   document.querySelector('.tab-btn[data-tab="office"]')?.click();
+  if (typeof location !== 'undefined' && typeof history !== 'undefined' && history.replaceState) {
+    if (!location.pathname.startsWith('/pisarna/')) {
+      try { history.replaceState(null, '', '/pisarna/pregled' + (location.search || '') + (location.hash || '')); } catch { /* tiho */ }
+    }
+  }
   toast(`Prijavljeni v Pisarno (${name}${email ? ` · ${email}` : ''})`);
 }
 
@@ -592,20 +629,59 @@ export async function enterOfficePortal({ name = 'Pisarna Kranj', email = '', su
 let _monterOrders = [];
 let _activeWorkOrder = null;
 
-export async function fetchWorkOrdersForInstaller(installerName = '') {
-  let serverList = [];
+const _portalFetchMeta = {
+  inquiries: { ok: true, error: '', status: 0, at: 0 },
+  workorders: { ok: true, error: '', status: 0, at: 0 },
+};
+export function getPortalFetchMeta() {
+  return {
+    inquiries: { ..._portalFetchMeta.inquiries },
+    workorders: { ..._portalFetchMeta.workorders },
+  };
+}
+async function postStoreJson(body, timeoutMs = 4500) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   try {
     const r = await fetch('/api/store', {
       method: 'POST',
       credentials: 'same-origin',
       headers: portalAuthHeaders(),
-      body: JSON.stringify({ action: 'workorder.list', installer: installerName || 'vsi' }),
+      body: JSON.stringify(body),
+      ...(ctrl ? { signal: ctrl.signal } : {}),
     });
-    if (r.ok) {
-      const j = await r.json();
-      if (Array.isArray(j.workorders)) serverList = j.workorders;
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg = r.status === 401 || r.status === 403
+        ? `Dostop zavrnjen (${r.status}) – prijavite se v Pisarno.`
+        : (j?.error || `Strežnik je vrnil napako (${r.status}).`);
+      return { ok: false, status: r.status, data: j, error: msg };
     }
-  } catch (e) { /* offline */ }
+    return { ok: true, status: r.status, data: j, error: '' };
+  } catch (err) {
+    const aborted = err?.name === 'AbortError';
+    return {
+      ok: false,
+      status: 0,
+      data: null,
+      error: aborted
+        ? 'Časovna omejitev strežnika (4,5 s) – poskusite znova.'
+        : 'Strežnik trenutno ni dosegljiv – preverite povezavo.',
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export async function fetchWorkOrdersForInstaller(installerName = '') {
+  let serverList = [];
+  const res = await postStoreJson({ action: 'workorder.list', installer: installerName || 'vsi' }, 4500);
+  if (res.ok) {
+    if (Array.isArray(res.data?.workorders)) serverList = res.data.workorders;
+    _portalFetchMeta.workorders = { ok: true, error: '', status: res.status, at: Date.now() };
+  } else {
+    _portalFetchMeta.workorders = { ok: false, error: res.error, status: res.status, at: Date.now() };
+  }
   const localList = readLsList(WO_LS_KEY).map(stripClientFinancials);
   const merged = new Map();
   if (_activeWorkOrder && _activeWorkOrder.id) {
@@ -652,7 +728,39 @@ export async function loadWorkOrderById(woId) {
   return wo;
 }
 
+const MONTER_VIEW_MAP = {
+  nalogi: { tab: 'out', sub: 'ws', title: 'Delovni nalogi' },
+  razrez: { tab: 'out', sub: 'cut', title: 'Razrez' },
+  kosovnica: { tab: 'out', sub: 'bom', title: 'Kosovnica' },
+  risbe: { tab: 'out', sub: 'sheet', title: 'Tehnične risbe' },
+  montaza: { tab: 'out', sub: 'assembly', title: 'Montaža' },
+  meritve: { tab: 'measure', sub: '', title: 'Meritve' },
+  risba: { tab: 'draw', sub: '', title: '2D risba' },
+};
+function monterViewFromPath(pathname = '') {
+  const m = String(pathname || '').match(/^\/monter\/([a-z0-9-]+)\/?$/i);
+  return m && MONTER_VIEW_MAP[m[1].toLowerCase()] ? m[1].toLowerCase() : 'nalogi';
+}
+export function syncMonterUrlAndTitle(slug = '') {
+  if (typeof document === 'undefined') return;
+  const resolved = slug && MONTER_VIEW_MAP[slug] ? slug : monterViewFromPath(typeof location !== 'undefined' ? location.pathname : '');
+  const info = MONTER_VIEW_MAP[resolved] || MONTER_VIEW_MAP.nalogi;
+  document.title = `${info.title} – Monter | Roksal`;
+  if (typeof history !== 'undefined' && history.replaceState && typeof location !== 'undefined') {
+    const target = `/monter/${resolved}`;
+    if (location.pathname !== target) {
+      try { history.replaceState(null, '', target + (location.search || '') + (location.hash || '')); } catch { /* tiho */ }
+    }
+  }
+}
+
 export async function enterInstallerPortal({ name = 'Monter', email = '', sub = '', provider = 'pin', token = '', woCode = '' } = {}) {
+  // Ena aktivna vloga naenkrat: počisti morebitno prejšnjo sejo pisarne/stranke
+  _serverStaffSession = null;
+  _myItemsCache = { loaded: false, inquiries: [], quotes: [] };
+  const officeHost = el('office-container');
+  if (officeHost) officeHost.replaceChildren();
+  document.body.classList.remove('portal-pisarna', 'portal-stranka');
   savePortalSession({ portal: 'monter', role: 'monter', name, email, sub, provider, token, exp: Date.now() + 30 * 24 * 3600 * 1000 });
   if (_ensureStudioCb) {
     try { await _ensureStudioCb(); } catch (e) { /* tiho */ }
@@ -671,13 +779,16 @@ export async function enterInstallerPortal({ name = 'Monter', email = '', sub = 
   scrubRuntimeMonterPrices();
   syncRoleBodyClasses();
   applyPermissions();
-  document.querySelector('.tab-btn[data-tab="out"]')?.click();
+  const initialSlug = monterViewFromPath(typeof location !== 'undefined' ? location.pathname : '');
+  const initialView = MONTER_VIEW_MAP[initialSlug] || MONTER_VIEW_MAP.nalogi;
+  document.querySelector(`.tab-btn[data-tab="${initialView.tab}"]`)?.click();
   // Ko je zavihki vrstica pripravljena, se pult monterja izriše brez zakasnitve.
   if (!el('monter-portal-bar')) setTimeout(() => renderMonterBar(), 60);
   // Pult monterja mora biti v DOM takoj, ko je stran pripravljena (tudi ob neposredni povezavi #nalog=).
   renderMonterBar();
   scheduleRoleSync();
-  setTimeout(() => document.querySelector('.osub[data-o="ws"]')?.click(), 40);
+  if (initialView.sub) setTimeout(() => document.querySelector(`.osub[data-o="${initialView.sub}"]`)?.click(), 40);
+  syncMonterUrlAndTitle(initialSlug);
   toast(`🔧 Prijavljen monter: ${name} (cene in ponudbe so skrite)`);
 }
 
@@ -686,16 +797,20 @@ function renderMonterBar() {
   const sess = getPortalSession();
   const show = sess?.portal === 'monter' || state.user?.role === 'monter';
   if (!show) {
-    if (bar) bar.hidden = true;
+    if (bar) { bar.innerHTML = ''; bar.hidden = true; }
     return;
   }
+  const topAnchor = document.querySelector('#tab-measure') || document.querySelector('#tab-out') || document.querySelector('.flow-host');
   if (!bar) {
     bar = document.createElement('section');
     bar.id = 'monter-portal-bar';
     bar.className = 'monter-portal-bar';
     bar.setAttribute('aria-label', 'Delovni pult monterja');
-    const mainEl = document.querySelector('main');
-    if (mainEl && mainEl.parentNode) mainEl.parentNode.insertBefore(bar, mainEl);
+  }
+  if (topAnchor && topAnchor.parentNode && bar.nextElementSibling !== topAnchor && bar.compareDocumentPosition?.(topAnchor) !== 4) {
+    topAnchor.parentNode.insertBefore(bar, topAnchor);
+  } else if (!bar.parentNode && document.body) {
+    document.body.prepend(bar);
   }
   bar.hidden = false;
   const wo = _activeWorkOrder;
@@ -745,12 +860,14 @@ function renderMonterBar() {
   bar.querySelectorAll('[data-mpb-nav]').forEach((b) => {
     b.addEventListener('click', () => {
       const k = b.dataset.mpbNav;
+      const slugMap = { meas: 'meritve', sheets: 'risbe', bom: 'kosovnica', ws: 'razrez', qc: 'nalogi' };
       if (k === 'meas') {
         document.querySelector('.tab-btn[data-tab="measure"]')?.click();
       } else {
         document.querySelector('.tab-btn[data-tab="out"]')?.click();
         setTimeout(() => document.querySelector(`.osub[data-o="${k}"]`)?.click(), 30);
       }
+      syncMonterUrlAndTitle(slugMap[k] || 'nalogi');
     });
   });
   el('mpb-open-handover')?.addEventListener('click', openHandoverModal);
@@ -1036,27 +1153,18 @@ export async function issueInstallerWorkOrder({ installer, plannedDate, note }) 
 }
 
 export async function listOfficeProjects() {
-  try {
-    const r = await fetch('/api/store', { method: 'POST', credentials: 'same-origin', headers: portalAuthHeaders(), body: JSON.stringify({ action: 'project.list' }) });
-    const j = r.ok ? await r.json() : null;
-    return Array.isArray(j?.projects) ? j.projects : [];
-  } catch { return []; }
+  const res = await postStoreJson({ action: 'project.list' }, 4500);
+  return res.ok && Array.isArray(res.data?.projects) ? res.data.projects : [];
 }
 
 export async function fetchOfficeProject(id) {
-  try {
-    const r = await fetch('/api/store', { method: 'POST', credentials: 'same-origin', headers: portalAuthHeaders(), body: JSON.stringify({ action: 'project.get', id }) });
-    const j = r.ok ? await r.json() : null;
-    return j?.project || null;
-  } catch { return null; }
+  const res = await postStoreJson({ action: 'project.get', id }, 4500);
+  return res.ok ? (res.data?.project || null) : null;
 }
 
 export async function listOfficeOrders() {
-  try {
-    const r = await fetch('/api/store', { method: 'POST', credentials: 'same-origin', headers: portalAuthHeaders(), body: JSON.stringify({ action: 'order.list' }) });
-    const j = r.ok ? await r.json() : null;
-    return Array.isArray(j?.orders) ? j.orders : [];
-  } catch { return []; }
+  const res = await postStoreJson({ action: 'order.list' }, 4500);
+  return res.ok && Array.isArray(res.data?.orders) ? res.data.orders : [];
 }
 
 export async function saveOfficeOrder(order) {
@@ -1069,18 +1177,16 @@ export async function saveOfficeOrder(order) {
 }
 
 export async function listOfficeQuotes() {
-  try {
-    const [issuedResponse, draftsResponse] = await Promise.all([
-      fetch('/api/store', { method: 'POST', credentials: 'same-origin', headers: portalAuthHeaders(), body: JSON.stringify({ action: 'share.list' }) }),
-      fetch('/api/store', { method: 'POST', credentials: 'same-origin', headers: portalAuthHeaders(), body: JSON.stringify({ action: 'quote.draft.list' }) }),
-    ]);
-    const issued = issuedResponse.ok ? await issuedResponse.json() : {};
-    const drafts = draftsResponse.ok ? await draftsResponse.json() : {};
-    return [
-      ...(Array.isArray(issued.quotes) ? issued.quotes : []),
-      ...(Array.isArray(drafts.drafts) ? drafts.drafts.map((draft) => ({ ...draft, draft: true })) : []),
-    ].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
-  } catch { return []; }
+  const [issuedRes, draftsRes] = await Promise.all([
+    postStoreJson({ action: 'share.list' }, 4500),
+    postStoreJson({ action: 'quote.draft.list' }, 4500),
+  ]);
+  const issued = issuedRes.ok ? (issuedRes.data || {}) : {};
+  const drafts = draftsRes.ok ? (draftsRes.data || {}) : {};
+  return [
+    ...(Array.isArray(issued.quotes) ? issued.quotes : []),
+    ...(Array.isArray(drafts.drafts) ? drafts.drafts.map((draft) => ({ ...draft, draft: true })) : []),
+  ].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
 }
 
 export async function saveOfficeQuoteDraft(snapshot) {
@@ -1094,18 +1200,13 @@ export async function saveOfficeQuoteDraft(snapshot) {
 
 export async function listOfficeInquiries() {
   let srv = [];
-  try {
-    const r = await fetch('/api/store', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: portalAuthHeaders(),
-      body: JSON.stringify({ action: 'inquiry.list' }),
-    });
-    if (r.ok) {
-      const j = await r.json();
-      if (Array.isArray(j.inquiries)) srv = j.inquiries;
-    }
-  } catch (e) { /* tiho */ }
+  const res = await postStoreJson({ action: 'inquiry.list' }, 4500);
+  if (res.ok) {
+    if (Array.isArray(res.data?.inquiries)) srv = res.data.inquiries;
+    _portalFetchMeta.inquiries = { ok: true, error: '', status: res.status, at: Date.now() };
+  } else {
+    _portalFetchMeta.inquiries = { ok: false, error: res.error, status: res.status, at: Date.now() };
+  }
   const loc = readLsList(INQ_LS_KEY);
   const map = new Map();
   for (const x of [...loc, ...srv]) if (x && x.id) map.set(x.id, x);
@@ -2824,9 +2925,7 @@ export function enterCustomerPortal(quoteCode = '', { name = '', email = '', sub
   }
   // reset submit step ob novem vstopu v konfigurator (ne puščaj zaklenjenega "potrdi")
   if (_cpState.tab === 'config') { _cpState.submitStep = 1; }
-  // Takoj ziv model: ce stranka se ni vnesla mer, predlagaj privzete za
-  // kategorijo - predogled in spodnja vrstica nista prazna, ko se odpre.
-  if (_cpState.tab === 'config') { try { cpPredlagajMere(); } catch (e) { /* tiho */ } }
+  // Ne vpisuj privzetih mer samodejno: količine in površina se prikažejo šele po vnosu mer.
   if (color && WOODCORE_COLORS.some((c) => c.id === color)) {
     _cpState.wpcColor = color;
   }
@@ -3406,10 +3505,17 @@ function buildLiveWoodCoreSVG(st) {
 
 function estimateCustomerPreview(st) {
   try {
-    const MAX_DIM = 100000; // varnostna meja: usklajeno z dovoljeno mejo obrazca; prepreči zelo dolgo zanko pri ekstremnem vnosu
-    const L = Math.min(MAX_DIM, Math.max(500, +st.lengthMm || 5000));
-    const W = Math.min(MAX_DIM, Math.max(400, +st.widthOrHeightMm || 3000));
     const prof = profileById(st.profileId) || {};
+    if (!cpDimsComplete(st)) {
+      return {
+        areaM2: 0,
+        boards: 0,
+        specLabel: prof.name || st.profileId || 'WoodCore®',
+      };
+    }
+    const MAX_DIM = 100000; // varnostna meja: usklajeno z dovoljeno mejo obrazca; prepreči zelo dolgo zanko pri ekstremnem vnosu
+    const L = Math.min(MAX_DIM, Math.max(300, +st.lengthMm));
+    const W = Math.min(MAX_DIM, Math.max(300, +st.widthOrHeightMm));
     const bW = Number(prof.w) || (st.profileId?.includes('romb') ? 67 : st.profileId?.includes('kubo') ? 80 : st.profileId?.includes('polna-100') ? 100 : st.profileId?.includes('polna-128') ? 128 : 150);
     // Profil hrani dolzino v 'stock'. Staro branje 'stockLen' je vedno vrnilo
     // undefined in padlo na trdi fallback - za deck slucajno pravilen (4000),
@@ -5119,9 +5225,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
   const previewIsFence = isFenceCategory(previewCat.id);
   const previewEst = estimateCustomerPreview(previewSt);
   const previewTotalL = previewIsFence ? totalFenceLengthMm(previewSt) : (+previewSt.lengthMm || 0);
-  const previewDimsOk = previewIsFence
-    ? (+previewSt.lengthMm >= 300 && +previewSt.widthOrHeightMm >= 300)
-    : (+previewSt.lengthMm >= 300 && +previewSt.widthOrHeightMm >= 300);
+  const previewDimsOk = cpDimsComplete(previewSt) && !(activeC !== 'second' && _cpState._merePredlagane);
   const previewLabel = (_cpState.secondEnabled && activeC === 'second') ? `Predogled: konstrukcija 2 — ${previewCat.label}` : 'Živi predogled konstrukcije';
   // Povrsina aktivne konstrukcije (ne vedno prve) – za mobilno povzetek vrstico.
   const previewAreaLabel = previewDimsOk
@@ -5411,7 +5515,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
               <button type="button" class="btn small" id="cp-3d-to-2d">← Nazaj na 2D</button>
               <span style="font-size:12px;color:#cbd5e1" id="cp-3d-count">Orientacijski 3D prikaz konfiguracije (ne nadomesti tehničnega načrta).</span>
             </div>
-            <div style="font-size:12px;color:#cbd5e1">Konfiguracija: ${esc(cat.label)} · ${dimsOk ? `${(totalL/1000).toFixed(2).replace('.',',')} m × ${(+_cpState.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'mere še niso vnešene'} · ${esc(col.name)} · ${esc(cpTerrainLabel(_cpState.terrain))}</div>
+            <div style="font-size:12px;color:#cbd5e1">Konfiguracija: ${esc(previewCat.label)} · ${previewDimsOk ? `${(previewTotalL/1000).toFixed(2).replace('.',',')} m × ${(+previewSt.widthOrHeightMm/1000).toFixed(2).replace('.',',')} m` : 'mere še niso vnesene'} · ${esc(previewCol.name)} · ${esc(cpTerrainLabel(previewSt.terrain))}</div>
           </div>` : `<div class="cp-preview-svg" data-cp-view="${esc(_cpState.previewMode || 'tloris')}">${cpRenderView(previewSt, profileById(previewSt.profileId) || {}, _cpState.previewMode === '3d' ? 'tloris' : _cpState.previewMode)}</div>`}
         <div class="cp-live-dims-note" id="cp-live-dims" aria-live="polite">${previewDimsOk ? `Meri se v živo: ${(previewTotalL/1000).toFixed(2).replace('.', ',')} m × ${(+previewSt.widthOrHeightMm/1000).toFixed(2).replace('.', ',')} m` : 'Vnesite mere za takojšen prikaz geometrije.'}</div>
         <div class="cp-kpis" id="cp-kpis">
@@ -5500,7 +5604,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
     ${_cpState.submittedInquiry ? '' : `<div class="cp-deskbar" role="region" aria-label="Povzetek konstrukcije">
       <div class="cp-deskbar-meta">
         <span class="cp-deskbar-dot" aria-hidden="true"></span>
-        <b>${previewDimsOk ? esc(previewAreaLabel) : 'Mere še niso vnešene'}</b>
+        <b>${previewDimsOk ? esc(previewAreaLabel) : 'Mere še niso vnesene'}</b>
         ${_cpState._merePredlagane ? `<span class="cp-deskbar-flag" title="Mere, ki smo jih predlagali, dokler jih ne potrdite">predlagane mere</span>` : ''}
         <span class="cp-deskbar-sep" aria-hidden="true">·</span>
         <span>${esc(previewCat.label)}</span>
@@ -5509,7 +5613,7 @@ function renderConfigWizardHTML({cat, col, est, gIdent, prefillName, prefillEmai
         <span class="cp-deskbar-sep" aria-hidden="true">·</span>
         <span>${previewDimsOk ? `${previewEst.boards} kos` : '—'}</span>
         <span class="cp-deskbar-sep" aria-hidden="true">·</span>
-        <span>${esc(col.name)}</span>
+        <span>${esc(previewCol.name)}</span>
       </div>
       <div class="cp-deskbar-actions">
         <span class="cp-deskbar-step">Korak ${step} / 4 · ${esc(curStep.short || curStep.label)}</span>
@@ -6012,7 +6116,10 @@ async function renderCp3D() {
       // pomaga videti, ali je steber res tam, kjer stranka misli.
       const xrayF = _cpState._cp3dXray ? ['board'] : [];
       fencePickCtx.xrayActive = xrayF.includes('board');
-      renderModel(ctx, cw, ch, { elements: fencePickCtx.elements, cam, hidden: new Set(), selected: fencePickCtx.selected, hover: fencePickCtx.hover, highlight: [], explode: 0, grid: true, sky: ['#dbe7f3', '#f4f6fa'], shadows: false, gridCenter: { x: center.x, y: center.y }, center, xrayRoles: xrayF });
+      const fenceCol = WOODCORE_COLORS.find((c) => c.id === (st.wpcColor || 'amazon-wood')) || {};
+      const fHex = /^#?([0-9a-f]{6})$/i.exec(String(fenceCol.hex || ''));
+      const fenceRgb = fHex ? [parseInt(fHex[1], 16) >> 16 & 255, parseInt(fHex[1], 16) >> 8 & 255, parseInt(fHex[1], 16) & 255] : null;
+      renderModel(ctx, cw, ch, { elements: fencePickCtx.elements, cam, hidden: new Set(), selected: fencePickCtx.selected, hover: fencePickCtx.hover, highlight: [], explode: 0, grid: true, sky: ['#dbe7f3', '#f4f6fa'], shadows: false, gridCenter: { x: center.x, y: center.y }, center, ...(fenceRgb ? { colorOverride: { wpc: fenceRgb } } : {}), xrayRoles: xrayF });
     };
 
     const az0 = Number.isFinite(_cp3dCam.az) ? _cp3dCam.az : 35;
@@ -6195,7 +6302,6 @@ function renderCustomerPortal() {
           <a href="/projekti" class="cp-tab ${_cpState.tab === 'my' ? 'active' : ''}" data-cp-tab="my" ${_cpState.tab === 'my' ? 'aria-current="page"' : ''}>Moji projekti${gIdent?.email ? ' ✓' : ''}</a>
           <button type="button" class="cp-tab" id="cp-help-btn" aria-label="Odpri pomoč">? Pomoč</button>
           ${cpPhoneHeaderHTML()}
-          ${(() => { const s = getPortalSession(); const staff = (s && (s.portal === 'pisarna' || s.portal === 'monter')) ? s : _serverStaffSession; return (staff && (staff.portal === 'pisarna' || staff.portal === 'monter' || staff.role === 'pisarna' || staff.role === 'monter')) ? `<button type="button" class="btn small" id="cp-open-staff" title="Odpri notranji portal">${(staff.portal === 'monter' || staff.role === 'monter') ? '← Monter' : '← Pisarna'}</button>` : ''; })()}
           ${gIdent?.email ? `
             <span class="google-verified-pill" id="cp-header-user" title="Prijavljeni z Googlom">✓ ${esc(gIdent.email)}</span>
             <button type="button" class="btn small" id="cp-logout-btn">Odjava</button>
@@ -6535,8 +6641,10 @@ function renderCustomerPortal() {
     if (pL >= 300 && pW >= 300) {
       _cpState.lengthMm = pL;
       _cpState.widthOrHeightMm = pW;
+      _cpState._merePredlagane = false;
       _cpState.submitErrorMsg = '';
       _cpState.submitFailed = false;
+      saveCustomerDraft();
       renderCustomerPortal();
     }
   }));
@@ -6574,6 +6682,10 @@ function renderCustomerPortal() {
   host.querySelectorAll('[data-cp-prof]').forEach((b) => b.addEventListener('click', () => {
     cpUndoPush();
     _cpState.profileId = b.dataset.cpProf;
+    if (!woodcoreColorAvailable(_cpState.profileId, _cpState.wpcColor)) {
+      const avail = woodcoreColorsForProfile(_cpState.profileId);
+      if (avail.length) _cpState.wpcColor = avail[0].id;
+    }
     normalizeCpSurface(); // površina izbrane družine profila (gladko samo pri RUSTIC)
     saveCustomerDraft();
     renderCustomerPortal();
@@ -6636,14 +6748,14 @@ function renderCustomerPortal() {
     if (next.classList?.contains('cp-measure')) cpValidateMeasure(next, true);
     next.focus({ preventScroll: true });
   };
-  el('cp-len')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.lengthMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-len'); });
-  el('cp-side-b')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.sideBMm = parseDimInput(e.target.value); _cpDeckGenZadnji = { kljuc: '', gen: null }; rerenderKeepFocus('cp-side-b'); });
-  el('cp-side-c')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.sideCMm = parseDimInput(e.target.value); _cpDeckGenZadnji = { kljuc: '', gen: null }; rerenderKeepFocus('cp-side-c'); });
-  el('cp-dim2')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.widthOrHeightMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-dim2'); });
-  el('cp-second-len')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.secondLengthMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-second-len'); });
-  el('cp-second-side-b')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.secondSideBMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-second-side-b'); });
-  el('cp-second-side-c')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.secondSideCMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-second-side-c'); });
-  el('cp-second-dim2')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.secondWidthOrHeightMm = parseDimInput(e.target.value); rerenderKeepFocus('cp-second-dim2'); });
+  el('cp-len')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.lengthMm = parseDimInput(e.target.value); _cpState._merePredlagane = false; saveCustomerDraft(); rerenderKeepFocus('cp-len'); });
+  el('cp-side-b')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.sideBMm = parseDimInput(e.target.value); _cpState._merePredlagane = false; _cpDeckGenZadnji = { kljuc: '', gen: null }; saveCustomerDraft(); rerenderKeepFocus('cp-side-b'); });
+  el('cp-side-c')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.sideCMm = parseDimInput(e.target.value); _cpState._merePredlagane = false; _cpDeckGenZadnji = { kljuc: '', gen: null }; saveCustomerDraft(); rerenderKeepFocus('cp-side-c'); });
+  el('cp-dim2')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.widthOrHeightMm = parseDimInput(e.target.value); _cpState._merePredlagane = false; saveCustomerDraft(); rerenderKeepFocus('cp-dim2'); });
+  el('cp-second-len')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.secondLengthMm = parseDimInput(e.target.value); saveCustomerDraft(); rerenderKeepFocus('cp-second-len'); });
+  el('cp-second-side-b')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.secondSideBMm = parseDimInput(e.target.value); saveCustomerDraft(); rerenderKeepFocus('cp-second-side-b'); });
+  el('cp-second-side-c')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.secondSideCMm = parseDimInput(e.target.value); saveCustomerDraft(); rerenderKeepFocus('cp-second-side-c'); });
+  el('cp-second-dim2')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.secondWidthOrHeightMm = parseDimInput(e.target.value); saveCustomerDraft(); rerenderKeepFocus('cp-second-dim2'); });
   el('cp-second-gate-width')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.secondGateWidthMm = Math.max(600, Math.min(4000, +e.target.value || 1000)); rerenderKeepFocus('cp-second-gate-width'); });
   el('cp-has-gate')?.addEventListener('change', (e) => { cpUndoPush(); saveCustomerDraft(); _cpState.hasGate = !!e.target.checked; rerenderKeepFocus('cp-has-gate'); });
   el('cp-editor-gate-on')?.addEventListener('change', (e) => { cpUndoPush(); _cpState.hasGate = !!e.target.checked; saveCustomerDraft(); rerenderKeepFocus('cp-editor-gate-on'); });

@@ -49,6 +49,30 @@ function el(tag, attrs = {}, text = '') {
   return node;
 }
 
+export const OFFICE_VIEW_SLUGS = {
+  overview: 'pregled',
+  requests: 'povprasevanja',
+  quotes: 'ponudbe',
+  projects: 'projekti',
+  project: 'projekt',
+  order: 'narocilo',
+  installers: 'nalogi',
+  procurement: 'nabava',
+  checks: 'kontrola',
+  customers: 'stranke',
+  reports: 'porocila',
+};
+export function officeViewFromPath(pathname = '') {
+  const m = String(pathname || '').match(/^\/pisarna\/([a-z0-9-]+)\/?$/i);
+  if (!m) return '';
+  const slug = m[1].toLowerCase();
+  return Object.entries(OFFICE_VIEW_SLUGS).find(([, s]) => s === slug)?.[0] || '';
+}
+export function officeViewTitle(viewId) {
+  const hit = VIEWS.find((v) => v.id === viewId);
+  return `${hit ? hit.label : 'Pregled'} – Pisarna | Roksal`;
+}
+
 export function mountOfficeWorkspace(host, { activeView = 'overview', onViewChange = () => {}, counts = {}, customerRecords = [], reportMetrics = {}, projectSummary = {}, orderSummary = {}, savedProjects = [], orderRecords = [], quoteRecords = [], onProjectOpen = () => {}, onOrderOpen = () => {} } = {}) {
   if (!host) return null;
   const safeView = VIEWS.some((view) => view.id === activeView) ? activeView : 'overview';

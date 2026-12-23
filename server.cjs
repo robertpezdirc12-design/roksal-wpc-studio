@@ -185,14 +185,15 @@ const server = http.createServer(async (req, res) => {
     }
 
     const cleanRoute = pathname.replace(/\/+$/, '') || '/';
-    const isNoIndexRoute = cleanRoute === '/portal' || cleanRoute === '/osebje' || cleanRoute === '/ponudba' || cleanRoute.startsWith('/ponudba/');
+    const isNoIndexRoute = cleanRoute === '/portal' || cleanRoute === '/osebje' || cleanRoute === '/monter' || cleanRoute.startsWith('/monter/') || cleanRoute === '/pisarna' || cleanRoute.startsWith('/pisarna/') || cleanRoute === '/stranka' || cleanRoute === '/ponudba' || cleanRoute.startsWith('/ponudba/');
     if (isNoIndexRoute) {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     }
-    const SPA_ROUTES = new Set(['/', '/portal', '/osebje', '/izris', '/salon', '/ponudba', '/projekti', '/metodologija']);
+    const SPA_ROUTES = new Set(['/', '/portal', '/osebje', '/monter', '/pisarna', '/stranka', '/izris', '/salon', '/ponudba', '/projekti', '/metodologija']);
     const isPonudbaSubroute = /^\/ponudba\/[A-Za-z0-9_.-]+$/.test(cleanRoute);
     const isIzrisSubroute = /^\/izris\/[A-Za-z0-9_-]+$/.test(cleanRoute);
-    const relPath = (SPA_ROUTES.has(cleanRoute) || isPonudbaSubroute || isIzrisSubroute) ? 'index.html' : pathname.replace(/^\/+/, '');
+    const isStaffSubroute = /^\/(pisarna|monter)\/[a-z0-9-]+$/.test(cleanRoute);
+    const relPath = (SPA_ROUTES.has(cleanRoute) || isPonudbaSubroute || isIzrisSubroute || isStaffSubroute) ? 'index.html' : pathname.replace(/^\/+/, '');
     const segments = relPath.split('/');
     // Strogo dovoli samo javne statične datoteke/mape – nikoli api/, server/, package.json, test/, .env, .git
     const allowedStatic = (segments.length === 1 && STATIC_ROOT_FILES.has(segments[0]))
